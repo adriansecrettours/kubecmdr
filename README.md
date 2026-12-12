@@ -65,13 +65,39 @@ Drag the sidebar’s right edge or the top edge of the details panel to resize i
 
 ### Cluster metrics
 
-Open **Cluster → Info** to check ready nodes, CPU usage in cores and memory in GiB. Use **Refresh** for an immediate update. Sample times appear in your local time zone.
+Open **Cluster → Info** to check workload health, node readiness, CPU usage in cores and memory in GiB. Workloads and node metrics refresh independently every 30 seconds. Use **Refresh** for an immediate update. Sample times appear in your local time zone.
+
+#### Find workloads by status
+
+**Workloads** shows one ring each for Pods, Deployments, DaemonSets, StatefulSets, ReplicaSets, Jobs and CronJobs across all namespaces. The center shows the total number of objects. An empty ring means zero objects. **Unavailable** means the app could not get a complete list.
+
+Select a ring segment or its status button to open the matching resource list. For example, choose **Failed** under Pods to inspect failed Pods. Use Tab and Enter to select a small segment through its button. The list opens across all namespaces with an empty name search. You can narrow it by namespace or name, sort, refresh and inspect details while the status filter stays active. Use the × on the filter to clear it.
+
+The table follows live changes, so its count can differ from the last snapshot. A category can group several detailed statuses. For example, **Error** includes Pods in a crash loop or waiting after an image pull failure. **Not ready** includes running Pods with unready containers.
+
+#### Read node CPU and memory bars
+
+The full width of each bar represents the node's allocatable capacity. Green shows measured usage. The blue **Req** marker shows the sum of requests and the orange **Lim** marker shows configured limits for Pods assigned to that node. Completed and failed Pods are excluded.
+
+On a node with 8 allocatable cores, **Lim 10 (125%)** means the combined CPU limits exceed capacity. The marker stops at the right edge. **Partial** means the sum covers only configured limits, with a count of Pods missing some or all limits. **No limit** means no limit was configured for that resource. A dash means the value is unavailable.
 
 In **Live**, usage totals exclude samples older than two minutes or without a valid timestamp. Usage percentages divide total usage by total allocatable capacity and appear only when all nodes have data.
 
 On GKE, [Metrics Server](https://docs.cloud.google.com/architecture/best-practices-for-running-cost-effective-kubernetes-applications-on-gke) collects data from kubelets and exposes it through the [Kubernetes Metrics API](https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/). CPU is the average number of cores used over the sampling window. Memory is the working set at sample time, shown in GiB. Info uses your existing cluster credentials.
 
-Kubernetes RBAC checks two cluster-wide permissions independently. Listing `nodes` in the core API group (`""`) provides readiness and allocatable capacity. Listing `nodes` in `metrics.k8s.io` provides usage. If either `list` permission is missing, Info keeps showing the available data.
+#### Kubernetes read permissions
+
+Info uses cluster-wide `list` access for each data source independently.
+
+| API group | Resources | What they provide |
+| --- | --- | --- |
+| Core (`""`) | `nodes` | Readiness and allocatable capacity |
+| `metrics.k8s.io` | `nodes` | Live CPU and memory usage |
+| Core (`""`) | `pods` | Pod statuses and per-node requests and limits |
+| `apps` | `deployments`, `daemonsets`, `statefulsets`, `replicasets` | Controller readiness |
+| `batch` | `jobs`, `cronjobs` | Job and schedule statuses |
+
+If access to one kind is denied, the other charts remain available. Without cluster-wide Pod access, Info can still show node usage, but requests and limits are unavailable.
 
 If the Metrics API becomes available after you connect or API discovery failed temporarily, reconnect to the cluster to run discovery again.
 

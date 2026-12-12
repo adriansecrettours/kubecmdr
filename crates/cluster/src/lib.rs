@@ -1,3 +1,4 @@
+mod allocation;
 mod client;
 mod discovery;
 mod history;
@@ -5,6 +6,7 @@ mod info;
 mod pod_metrics;
 mod policy;
 mod watch;
+mod workloads;
 
 pub use client::Cluster;
 mod details;

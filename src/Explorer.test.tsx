@@ -828,3 +828,25 @@ test.each(["localWeb", "hosted"] as const)(
     expect(host.subscribe).toHaveBeenCalledTimes(calls);
   },
 );
+
+test("ReplicaSets expose the Ready column", async () => {
+  const host = fixtureHost();
+  const call = host.call.getMockImplementation()!;
+  host.call.mockImplementation(async (cmd) => {
+    const reply = await call(cmd);
+    if (reply.type === "kinds")
+      reply.kinds.push({
+        ...reply.kinds[0],
+        id: "rs",
+        group: "apps",
+        kind: "ReplicaSet",
+        plural: "replicasets",
+      });
+    return reply;
+  });
+  const user = userEvent.setup();
+  render(<App host={host} />);
+  await user.click(await screen.findByText("old-cluster"));
+  await user.click(await screen.findByRole("button", { name: "ReplicaSets" }));
+  expect(screen.getByRole("columnheader", { name: "Ready" })).toBeVisible();
+});

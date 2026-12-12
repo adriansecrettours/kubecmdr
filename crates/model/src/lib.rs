@@ -1,12 +1,14 @@
 //! Portable Kubernetes list state and deterministic row projection.
 
 mod rows;
+mod workload;
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
 pub use rows::{rows, Query, Row, Sort};
+pub use workload::{workload_status, WorkloadStatus};
 
 /// A Kubernetes API object, including its type metadata and object metadata.
 pub type Resource = serde_json::Value;
@@ -121,4 +123,15 @@ fn scoped_name(namespace: Option<&str>, name: &str) -> String {
 
 fn text(value: &serde_json::Value) -> Option<&str> {
     value.as_str().filter(|value| !value.is_empty())
+}
+
+fn condition<'a>(status: &'a Resource, kind: &str) -> Option<&'a str> {
+    items(&status["conditions"])
+        .iter()
+        .find(|condition| condition["type"] == kind)
+        .and_then(|condition| text(&condition["status"]))
+}
+
+fn items(value: &Resource) -> &[Resource] {
+    value.as_array().map(Vec::as_slice).unwrap_or_default()
 }

@@ -132,7 +132,10 @@ export function fixtureHost(mode: Mode = "desktop", saved = true) {
       { ...row, uid: "other", name: "backend" },
       row,
       { ...row, uid: "worker", name: "worker", status: "Pending", ready: "0/1" },
-    ].filter((r) => r.name.includes(query.search));
+    ].filter((r) =>
+      r.name.includes(query.search) &&
+      (!query.workloadStatus || r.status.toLowerCase() === query.workloadStatus)
+    );
     rows.sort((a, b) => {
       const field = query.sort === "status" ? "status" : "name";
       const primary = a[field].localeCompare(b[field]);
@@ -156,6 +159,21 @@ export function fixtureHost(mode: Mode = "desktop", saved = true) {
     }
     if (req.type === "podMetrics") {
       yield { ...base, payload: { type: "podMetrics", partial:false, timestamp: null, containers: [] } };
+      return;
+    }
+    if (req.type === "workloads") {
+      const unavailable = ["Deployment", "DaemonSet", "StatefulSet", "ReplicaSet", "Job", "CronJob"];
+      yield {
+        ...base,
+        payload: {
+          type: "workloads",
+          charts: [
+            { kind: "Pod", resource: "p", counts: { running: 2, pending: 1 }, error: null },
+            ...unavailable.map((kind) => ({ kind, resource: null, counts: {}, error: "notFound" })),
+          ],
+          allocations: {},
+        },
+      };
       return;
     }
     if (req.type === "clusterInfo") {

@@ -305,3 +305,34 @@ it("validates the history snapshot and generation for GKE cluster and Pod feeds"
     await valid.return(undefined);
   }
 });
+
+it("accepts one workloads snapshot for the requested generation followed by end", async () => {
+  const view = { generation: 7, connection: "a" };
+  const read = (type: string, generation = 7, second = frame(2, "end")) =>
+    subscribe(
+      { type: "workloads", view },
+      new AbortController().signal,
+      async () =>
+        body(
+          encode(
+            JSON.stringify({
+              generation,
+              sequence: 1,
+              subscription: "s",
+              payload: { type, charts: [], allocations: {} },
+            }) +
+              "\n" +
+              second,
+          ),
+        ),
+    );
+  await expect(read("workloads", 6).next()).rejects.toThrow("resync");
+  await expect(read("clusterInfo").next()).rejects.toThrow("resync");
+  const extra = read("workloads", 7, frame(2, "snapshot"));
+  await extra.next();
+  await expect(extra.next()).rejects.toThrow("resync");
+  const valid = read("workloads");
+  expect((await valid.next()).value?.payload.type).toBe("workloads");
+  expect((await valid.next()).value?.payload.type).toBe("end");
+  expect((await valid.next()).done).toBe(true);
+});

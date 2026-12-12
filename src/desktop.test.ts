@@ -67,3 +67,37 @@ it("aborts pending reads and ignores late frames", async () => {
   expect((await next).done).toBe(true);
   expect(invoke).toHaveBeenCalledWith("cancel", { id: "ticket" });
 });
+
+it("forwards the workloads view and aggregate snapshot through IPC", async () => {
+  const request = {
+    type: "workloads",
+    view: { connection: "a", generation: 5 },
+  } as const;
+  const frame = {
+    sequence: 1,
+    generation: 5,
+    subscription: "nodes",
+    payload: { type: "workloads", charts: [], allocations: {} },
+  };
+  vi.mocked(invoke).mockResolvedValue("nodes");
+  const stream = desktopHost()
+    .subscribe(request, new AbortController().signal)
+    [Symbol.asyncIterator]();
+  const next = stream.next();
+  await vi.waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith("advance", { id: "nodes" }),
+  );
+  const args = vi
+    .mocked(invoke)
+    .mock.calls.slice()
+    .reverse()
+    .find(([cmd]) => cmd === "subscribe")![1] as {
+    subscription: unknown;
+    channel: { onmessage: (value: unknown) => void };
+  };
+  expect(args.subscription).toEqual(request);
+  args.channel.onmessage({ frame });
+  expect((await next).value).toEqual(frame);
+  await stream.return!();
+  expect(invoke).toHaveBeenCalledWith("cancel", { id: "nodes" });
+});

@@ -244,6 +244,22 @@ fn dedicated_kinds_show_relevant_status() {
         ),
         (
             "apps/v1",
+            "ReplicaSet",
+            json!({"replicas": 3}),
+            json!({"readyReplicas": 3, "availableReplicas": 2}),
+            "Ready",
+            Some("3/3"),
+        ),
+        (
+            "apps/v1",
+            "ReplicaSet",
+            json!({"replicas": 3}),
+            json!({"readyReplicas": 1}),
+            "Progressing",
+            Some("1/3"),
+        ),
+        (
+            "apps/v1",
             "DaemonSet",
             json!({}),
             json!({"numberReady": 2, "desiredNumberScheduled": 3}),
@@ -405,4 +421,183 @@ fn daemon_set_distinguishes_missing_scheduling_data_from_zero() {
     let visible = rows(&state, &Query::default());
     assert_eq!(visible[0].status, "Ready");
     assert_eq!(visible[0].ready.as_deref(), Some("0/0"));
+}
+
+#[test]
+fn workload_query_matches_snapshot() {
+    use kubecmdr_model::{workload_status, WorkloadStatus::*};
+
+    let waiting = |reason: &str| json!({"state":{"waiting":{"reason":reason}}});
+    let crash = waiting("CrashLoopBackOff");
+    let pods = fixture();
+    let sidecar = |statuses: Value| {
+        let mut pod = pods["old"].clone();
+        pod["spec"]["initContainers"] = json!([
+            {"name":"setup"}, {"name":"proxy","restartPolicy":"Always"}
+        ]);
+        pod["status"]["initContainerStatuses"] = statuses;
+        pod
+    };
+    let completed =
+        json!({"name":"setup","ready":false,"state":{"terminated":{"reason":"Completed"}}});
+    for (mut object, expected) in [
+        (
+            sidecar(json!([{"name":"proxy","ready":false,"state":{"running":{}}}, completed])),
+            NotReady,
+        ),
+        (
+            sidecar(json!([{"name":"proxy","ready":true}, completed])),
+            Running,
+        ),
+        (sidecar(json!([completed])), Unknown),
+        (sidecar(json!([completed, {"name":"proxy"}])), Unknown),
+        (
+            json!({"apiVersion":"apps/v1","kind":"Deployment","spec":{"replicas":1},"status":{"replicas":1}}),
+            NotReady,
+        ),
+        (
+            json!({"apiVersion":"apps/v1","kind":"ReplicaSet","spec":{"replicas":1},"status":{"replicas":1}}),
+            NotReady,
+        ),
+        (
+            json!({"apiVersion":"apps/v1","kind":"StatefulSet","spec":{"replicas":1},"status":{"replicas":1}}),
+            NotReady,
+        ),
+        (pods["old"].clone(), Running),
+        (pods["replacement"].clone(), Error),
+        (
+            json!({"apiVersion":"v1","kind":"Pod","status":{"phase":"Running","containerStatuses":[{"ready":false}]}}),
+            NotReady,
+        ),
+        (
+            json!({"apiVersion":"v1","kind":"Pod","status":{"phase":"Running"}}),
+            Unknown,
+        ),
+        (
+            json!({"apiVersion":"v1","kind":"Pod","status":{"phase":"Pending"}}),
+            Pending,
+        ),
+        (
+            json!({"apiVersion":"v1","kind":"Pod","status":{"phase":"Pending","initContainerStatuses":[waiting("ErrImagePull")]}}),
+            Error,
+        ),
+        (
+            json!({"apiVersion":"v1","kind":"Pod","status":{"phase":"Pending","containerStatuses":[waiting("ImagePullBackOff")]}}),
+            Error,
+        ),
+        (
+            json!({"apiVersion":"v1","kind":"Pod","status":{"phase":"Succeeded","containerStatuses":[crash]}}),
+            Succeeded,
+        ),
+        (
+            json!({"apiVersion":"v1","kind":"Pod","status":{"phase":"Failed","containerStatuses":[crash]}}),
+            Failed,
+        ),
+        (
+            json!({"apiVersion":"v1","kind":"Pod","metadata":{"deletionTimestamp":"2026-12-12T10:00:00Z"},"status":{"phase":"Failed"}}),
+            Terminating,
+        ),
+        (
+            json!({"apiVersion":"apps/v1","kind":"Deployment","spec":{"replicas":2},"status":{"availableReplicas":1,"readyReplicas":2}}),
+            NotReady,
+        ),
+        (
+            json!({"apiVersion":"apps/v1","kind":"Deployment","spec":{"replicas":0}}),
+            Ready,
+        ),
+        (
+            json!({"apiVersion":"apps/v1","kind":"Deployment","spec":{"replicas":1}}),
+            Unknown,
+        ),
+        (
+            json!({"apiVersion":"apps/v1","kind":"StatefulSet","spec":{"replicas":1},"status":{"readyReplicas":2}}),
+            Ready,
+        ),
+        (
+            json!({"apiVersion":"apps/v1","kind":"ReplicaSet","spec":{"replicas":1},"status":{"readyReplicas":0}}),
+            NotReady,
+        ),
+        (
+            json!({"apiVersion":"apps/v1","kind":"DaemonSet","status":{"numberReady":2,"desiredNumberScheduled":2}}),
+            Ready,
+        ),
+        (
+            json!({"apiVersion":"apps/v1","kind":"DaemonSet","status":{"numberReady":0}}),
+            Unknown,
+        ),
+        (
+            json!({"apiVersion":"batch/v1","kind":"Job","spec":{"suspend":true},"status":{"conditions":[{"type":"Failed","status":"True"}]}}),
+            Failed,
+        ),
+        (
+            json!({"apiVersion":"batch/v1","kind":"Job","status":{"conditions":[{"type":"Complete","status":"True"}]}}),
+            Succeeded,
+        ),
+        (
+            json!({"apiVersion":"batch/v1","kind":"Job","spec":{"suspend":true},"status":{"active":1}}),
+            Suspended,
+        ),
+        (
+            json!({"apiVersion":"batch/v1","kind":"Job","status":{"active":1}}),
+            Running,
+        ),
+        (
+            json!({"apiVersion":"batch/v1","kind":"Job","status":{"failed":1}}),
+            Pending,
+        ),
+        (
+            json!({"apiVersion":"batch/v1","kind":"CronJob","spec":{"suspend":true}}),
+            Suspended,
+        ),
+        (
+            json!({"apiVersion":"batch/v1","kind":"CronJob","spec":{}}),
+            Scheduled,
+        ),
+    ] {
+        object["metadata"]["name"] = json!("api");
+        object["metadata"]["namespace"] = json!("payments");
+        object["metadata"]["uid"] = json!("1");
+        assert_eq!(workload_status(&object), Some(expected), "{object}");
+        let mut state = State::default();
+        reduce(&mut state, snapshot(1, vec![object]));
+        let mut q = Query {
+            workload_status: Some(expected),
+            search: "api".into(),
+            namespace: Some("payments".into()),
+            ..Default::default()
+        };
+        let visible = rows(&state, &q);
+        assert_eq!(visible.len(), 1);
+        assert_eq!(visible[0].status, rows(&state, &Query::default())[0].status);
+        q.search = "xyz".into();
+        assert!(rows(&state, &q).is_empty());
+        q.search.clear();
+        q.namespace = Some("tools".into());
+        assert!(rows(&state, &q).is_empty());
+    }
+    assert_eq!(
+        workload_status(&json!({"apiVersion":"other.io/v1","kind":"Pod"})),
+        None
+    );
+}
+
+#[test]
+fn workload_query_tracks_upserts_and_can_be_cleared() {
+    let running = fixture()["old"].clone();
+    let mut pending = running.clone();
+    pending["status"] = json!({"phase":"Pending"});
+    let mut state = State::default();
+    reduce(&mut state, snapshot(1, vec![pending]));
+    let q: Query = serde_json::from_value(json!({"workloadStatus":"pending"})).unwrap();
+    assert_eq!(rows(&state, &q).len(), 1);
+    reduce(
+        &mut state,
+        Change::Upsert {
+            generation: 1,
+            resource_version: "2".into(),
+            object: running,
+        },
+    );
+    assert!(rows(&state, &q).is_empty());
+    assert_eq!(rows(&state, &Query::default())[0].status, "Running");
 }

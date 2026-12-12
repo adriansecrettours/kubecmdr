@@ -9,9 +9,9 @@ use std::collections::{BTreeMap, HashSet};
 use tokio::time::{timeout, Duration};
 use tokio_util::sync::CancellationToken;
 
-const GIB: f64 = 1073741824.;
+pub(crate) const GIB: f64 = 1073741824.;
 
-fn quantity(value: &Value) -> Option<f64> {
+pub(crate) fn quantity(value: &Value) -> Option<f64> {
     let text = value.as_str()?;
     let (number, scale) = match text.find(|c: char| c.is_ascii_alphabetic()) {
         None => (text, 1.),

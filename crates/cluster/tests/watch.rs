@@ -1,6 +1,7 @@
 use kubecmdr_cluster::Cluster;
 use kubecmdr_core::*;
 use kubecmdr_model::Change;
+use serde_json::{json, Value};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc, Mutex,
@@ -117,6 +118,9 @@ async fn routed_server(
             let Some((status, body)) = reply else {
                 break;
             };
+            if status == 0 {
+                std::future::pending::<()>().await;
+            }
             let location = if status == 302 {
                 "Location: /forbidden\r\n"
             } else {
@@ -721,4 +725,136 @@ async fn cluster_info_preserves_discovery_denials_and_keeps_metrics_out_of_the_r
         );
         assert_eq!(nodes.len(), 1);
     }
+}
+
+const POD_PAGE: &str = r#"{"metadata":{"continue":"next"},"items":[{"metadata":{"uid":"first","name":"private"},"spec":{"nodeName":"n","containers":[{"resources":{"requests":{"cpu":"250m"}}}]},"status":{"phase":"Pending"}}]}"#;
+
+async fn workload_body(cluster: &Cluster) -> Value {
+    let mut feed = cluster.workloads(7, CancellationToken::new());
+    let body = serde_json::to_value(next(&mut feed).await.unwrap()).unwrap();
+    assert!(matches!(next(&mut feed).await.unwrap(), Payload::End));
+    assert!(feed.recv().await.is_none());
+    body
+}
+
+#[tokio::test]
+async fn workloads_discard_failed_pages() {
+    let (cluster, trace) = routed_server(false, |path| Some(match path {
+        "/api/v1" => (200, CORE),
+        "/apis" => (200, r#"{"groups":[{"name":"custom.example","preferredVersion":{"version":"v1"}},{"name":"batch","preferredVersion":{"version":"v1"}}]}"#),
+        "/apis/custom.example/v1" => (200, CORE),
+        "/apis/batch/v1" => (200, r#"{"resources":[{"name":"jobs","kind":"Job","namespaced":true,"verbs":["list"]}]}"#),
+        "/api/v1/pods?limit=500" => (200, POD_PAGE),
+        "/api/v1/pods?limit=500&continue=next" => (403, ""),
+        "/apis/batch/v1/jobs?limit=500" => (200, SECOND),
+        _ => (404, ""),
+    })).await;
+    let body = workload_body(&cluster).await;
+    assert_eq!(body["type"], "workloads");
+    assert_eq!(body["charts"].as_array().unwrap().len(), 7);
+    assert_eq!(body["charts"][0]["error"], "forbidden");
+    assert_eq!(body["charts"][0]["counts"], json!({}));
+    assert!(body["allocations"].is_null());
+    assert!(body["charts"][5]["error"].is_null());
+    assert_eq!(body["charts"][5]["counts"], json!({}));
+    assert_eq!(body["charts"][1]["error"], "notFound");
+    assert!(body["charts"][1]["resource"].is_null());
+    assert_eq!(trace.lock().unwrap().len(), 7);
+}
+
+#[tokio::test]
+async fn workloads_combine_pages_once_and_isolate_denied_controllers() {
+    let (cluster, trace) = routed_server(false, |path| Some(match path {
+        "/api/v1" => (200, CORE),
+        "/apis" => (200, r#"{"groups":[{"name":"apps","preferredVersion":{"version":"v1"}}]}"#),
+        "/apis/apps/v1" => (200, r#"{"resources":[{"name":"deployments","kind":"Deployment","namespaced":true,"verbs":["list"]}]}"#),
+        "/api/v1/pods?limit=500" => (200, POD_PAGE),
+        "/api/v1/pods?limit=500&continue=next" => (200, r#"{"items":[{"metadata":{"uid":"second","name":"b"},"spec":{"nodeName":"n","containers":[{"resources":{"requests":{"cpu":"500m"}}}]},"status":{"phase":"Pending"}}]}"#),
+        "/apis/apps/v1/deployments?limit=500" => (403, ""),
+        _ => (404, ""),
+    })).await;
+    let pod = cluster
+        .kinds()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|k| k.kind == "Pod")
+        .unwrap();
+    let body = workload_body(&cluster).await;
+    assert_eq!(
+        body["charts"][0],
+        json!({"kind":"Pod","resource":pod.id,"counts":{"pending":2},"error":null})
+    );
+    assert_eq!(body["allocations"]["n"]["cpu"]["requested"], 0.75);
+    assert_eq!(body["charts"][1]["error"], "forbidden");
+    assert!(!body.to_string().contains("private"));
+    assert_eq!(trace.lock().unwrap().len(), 6);
+}
+
+#[tokio::test]
+async fn workloads_reject_repeated_cursors_duplicate_uids_and_malformed_pages() {
+    for page in [
+        r#"{"metadata":{"continue":"next"},"items":[]}"#,
+        r#"{"items":[{"metadata":{"uid":"first"}}]}"#,
+        r#"{"items":{}}"#,
+        r#"{"items":[{"kind":"Job","apiVersion":"batch/v1","metadata":{"uid":"other"}}]}"#,
+        r#"{"items":[{"kind":123,"metadata":{"uid":"other"}}]}"#,
+        r#"{"items":[{"apiVersion":{},"metadata":{"uid":"other"}}]}"#,
+    ] {
+        let (cluster, _) =
+            server(vec![(200, CORE), (200, "{}"), (200, POD_PAGE), (200, page)]).await;
+        let body = workload_body(&cluster).await;
+        assert_eq!(body["charts"][0]["error"], "invalidResponse", "{page}");
+        assert_eq!(body["charts"][0]["counts"], json!({}));
+        assert!(body["allocations"].is_null());
+    }
+}
+
+#[tokio::test]
+async fn workloads_discard_totals_when_final_page_reports_remaining_items() {
+    let page = r#"{"metadata":{"remainingItemCount":1,"continue":""},"items":[]}"#;
+    let (cluster, _) = server(vec![(200, CORE), (200, "{}"), (200, POD_PAGE), (200, page)]).await;
+    let body = workload_body(&cluster).await;
+    assert_eq!(body["charts"][0]["error"], "invalidResponse");
+    assert_eq!(body["charts"][0]["counts"], json!({}));
+    assert!(body["allocations"].is_null());
+}
+
+#[tokio::test]
+async fn workloads_time_out_an_unresponsive_list() {
+    let (cluster, trace) = server(vec![(200, CORE), (200, "{}"), (0, "")]).await;
+    cluster.kinds().await.unwrap();
+    let mut feed = cluster.workloads(7, CancellationToken::new());
+    timeout(Duration::from_secs(2), async {
+        while trace.lock().unwrap().len() < 3 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(10)).await;
+    let body = serde_json::to_value(next(&mut feed).await.unwrap()).unwrap();
+    assert_eq!(body["charts"][0]["error"], "network");
+    assert!(body["allocations"].is_null());
+}
+
+#[tokio::test]
+async fn workloads_never_fall_back_to_custom_pods() {
+    let (cluster, trace) = server(vec![
+        (200, r#"{"resources":[]}"#),
+        (
+            200,
+            r#"{"groups":[{"name":"custom.example","preferredVersion":{"version":"v1"}}]}"#,
+        ),
+        (200, CORE),
+    ])
+    .await;
+    let body = workload_body(&cluster).await;
+    assert_eq!(
+        body["charts"][0],
+        json!({"kind":"Pod","resource":null,"counts":{},"error":"notFound"})
+    );
+    assert!(body["allocations"].is_null());
+    assert_eq!(trace.lock().unwrap().len(), 3);
 }

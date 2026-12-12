@@ -1,6 +1,7 @@
 use crate::KResult;
-use kubecmdr_model::{Change, Query, Resource, Row, State};
+use kubecmdr_model::{Change, Query, Resource, Row, State, WorkloadStatus};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -203,6 +204,9 @@ pub enum Subscription {
     PodHistory {
         object: ObjectRef,
     },
+    Workloads {
+        view: ClusterView,
+    },
     ClusterInfo {
         view: ClusterView,
     },
@@ -240,6 +244,10 @@ pub enum Payload {
         containers: Vec<ContainerUsage>,
         partial: bool,
     },
+    Workloads {
+        charts: Vec<WorkloadChart>,
+        allocations: Option<BTreeMap<String, NodeAllocation>>,
+    },
     ClusterInfo {
         nodes: Vec<NodeSummary>,
         nodes_error: Option<String>,
@@ -263,6 +271,15 @@ pub struct ClusterView {
     pub generation: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkloadChart {
+    pub kind: String,
+    pub resource: Option<ResourceId>,
+    pub counts: BTreeMap<WorkloadStatus, u32>,
+    pub error: Option<String>,
+}
+
 /// Minute bucket end in UTC milliseconds, CPU cores, used GiB and count of ready nodes.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -271,6 +288,33 @@ pub struct HistoryPoint {
     pub cpu: Option<f64>,
     pub memory: Option<f64>,
     pub ready: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeAllocation {
+    pub cpu: Allocation,
+    pub memory: Allocation,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Allocation {
+    pub requested: Option<f64>,
+    pub limit: Option<f64>,
+    pub missing_limits: u32,
+    pub invalid_limit: bool,
+}
+
+impl Default for Allocation {
+    fn default() -> Self {
+        Self {
+            requested: Some(0.0),
+            limit: None,
+            missing_limits: 0,
+            invalid_limit: false,
+        }
+    }
 }
 
 /// CPU in cores and memory in GiB. Unknown quantities stay absent.

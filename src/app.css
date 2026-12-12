@@ -1053,6 +1053,73 @@ nav button[aria-current="true"]:hover {
 .node-heading h2 {
   margin: 0;
 }
+.allocation-key {
+  gap: 12px;
+}
+.allocation-key span::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 5px;
+  width: 18px;
+  height: 8px;
+  border-radius: 2px;
+  background: #169879;
+}
+.allocation-request {
+  --marker: var(--blue);
+  color: var(--blue);
+}
+.allocation-limit {
+  --marker: #df8200;
+  color: #ad4606;
+}
+.allocation-key span[class]::before {
+  width: 3px;
+  height: 12px;
+  background: var(--marker);
+}
+.allocation {
+  min-width: 195px;
+  font-size: 12px;
+  padding: 8px 0;
+  white-space: normal;
+}
+.allocation .line {
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+.allocation .line > * {
+  white-space: nowrap;
+}
+.allocation-track {
+  position: relative;
+  height: 8px;
+  background: #e6ebf3;
+  border-radius: 4px;
+  margin: 8px 0 4px;
+}
+.allocation-track div {
+  height: 100%;
+  border-radius: inherit;
+  background: #169879;
+}
+.allocation-track i {
+  position: absolute;
+  top: -4px;
+  transform: translateX(-50%);
+  height: 16px;
+  width: 3px;
+  background: var(--marker);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px white;
+}
+.allocation-track.split i {
+  height: 8px;
+}
+.allocation-track.split .allocation-limit {
+  top: 4px;
+}
 .node-list {
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -1455,4 +1522,75 @@ button.brand {
       "Segoe UI",
       sans-serif;
   }
+}
+
+.workloads {
+  container-type: inline-size;
+}
+.workload-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 16px;
+  padding: 16px 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  text-align: center;
+}
+@container (width < 940px) {
+  .workload-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (width < 540px) {
+  .workload-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.workload-grid article {
+  padding: 0 6px;
+  overflow-wrap: anywhere;
+}
+.workload-grid h3 {
+  font-size: 13px;
+  margin: 0 0 9px;
+}
+.workload-grid svg {
+  display: block;
+  width: 88px;
+  height: 88px;
+  margin: 0 auto 9px;
+}
+.workload-grid circle[pathLength] {
+  cursor: pointer;
+}
+.workload-grid circle[pathLength]:hover {
+  stroke-width: 12;
+}
+.workload-grid button {
+  display: flex;
+  width: min(100%, 120px);
+  margin: auto;
+  border: none;
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 400;
+  color: #43546b;
+  min-height: 24px;
+  padding: 3px;
+}
+.workload-grid i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.workload-grid b {
+  margin-left: auto;
+}
+.workload-filter {
+  align-self: flex-start;
+  margin: 0 var(--inset) 6px;
+  color: var(--blue);
+  border-color: #bacff9;
+  background: var(--tint);
 }

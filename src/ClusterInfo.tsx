@@ -2,7 +2,10 @@ import { CloudGraphs, useCloudHistory } from "./CloudGraphs";
 import type { ReactNode } from "react";
 import { Cpu, MemoryStick, RefreshCw, Server } from "lucide-react";
 import type { Active } from "./App";
-import type { Host } from "./host";
+import type { Allocation, Host, WorkloadSnapshot } from "./host";
+import { Workloads, type SelectWorkload } from "./Workloads";
+import { useWorkloads } from "./useWorkloads";
+import { NodeAllocation } from "./NodeAllocation";
 import { useMetrics, amount, type Summary, type Point } from "./metrics";
 import { Trend } from "./Trend";
 
@@ -91,7 +94,27 @@ function issue(code: string, metrics: boolean) {
   return metrics ? "Metrics API unavailable." : "Node inventory unavailable.";
 }
 
-function Dashboard({ summary, history }: { summary: ClusterSummary; history?: Point[] }) {
+const emptyAllocation: Allocation = {
+  requested: 0,
+  limit: null,
+  missingLimits: 0,
+  invalidLimit: false,
+};
+
+function Dashboard({
+  summary,
+  history,
+  allocations,
+  children,
+}: {
+  children: ReactNode;
+  summary: ClusterSummary;
+  history?: Point[];
+  allocations?: WorkloadSnapshot["allocations"];
+}) {
+  function allocation(name: string, field: "cpu" | "memory") {
+    return allocations ? allocations[name]?.[field] ?? emptyAllocation : undefined;
+  }
   const { rows, ready, unknown, nodesError, metricsError } = summary;
   const count = rows.length;
   const warnings = [
@@ -127,13 +150,19 @@ function Dashboard({ summary, history }: { summary: ClusterSummary; history?: Po
           <Usage summary={summary} history={history} resource="memory" />
         </div>
       )}
+      {children}
       {count === 0 ? (
         <p className="empty">{nodesError ? "No node data available." : "No nodes found."}</p>
       ) : (
         <>
           <div className="line node-heading">
             <h2>Nodes</h2>
-            <small>Live usage / allocatable</small>
+            <small className="line allocation-key">
+              <span>Usage</span>
+              <span className="allocation-request">Requests</span>
+              <span className="allocation-limit">Limits</span>
+              Full bar = allocatable
+            </small>
           </div>
           <div className="node-list">
             <table aria-label="Node metrics">
@@ -158,10 +187,18 @@ function Dashboard({ summary, history }: { summary: ClusterSummary; history?: Po
                       </span>
                     </td>
                     <td>
-                      {amount(n.cpu)} / {amount(n.allocatableCpu)}
+                      <NodeAllocation
+                        usage={n.cpu}
+                        capacity={n.allocatableCpu}
+                        allocation={allocation(n.name, "cpu")}
+                      />
                     </td>
                     <td>
-                      {amount(n.memory)} / {amount(n.allocatableMemory)}
+                      <NodeAllocation
+                        usage={n.memory}
+                        capacity={n.allocatableMemory}
+                        allocation={allocation(n.name, "memory")}
+                      />
                     </td>
                     <td>
                       {n.sample ? (
@@ -192,16 +229,20 @@ function Dashboard({ summary, history }: { summary: ClusterSummary; history?: Po
 export function ClusterInfo({
   host,
   active,
+  onSelect,
   children,
 }: {
   host: Host;
   active: Active;
+  onSelect: SelectWorkload;
   children: ReactNode;
 }) {
   const { selection, connection } = active;
   const gke = selection.type === "google";
+  const workloads = useWorkloads(host, connection);
   const cloud = useCloudHistory(host, connection, gke);
   const { result, history, error, pending, refresh } = useMetrics(host, connection);
+  const charts = <Workloads {...workloads} onSelect={onSelect} />;
   return (
     <>
       <div className="line toolbar info-toolbar">
@@ -215,6 +256,7 @@ export function ClusterInfo({
           onClick={() => {
             refresh();
             cloud.refresh();
+            workloads.refresh();
           }}
           title="Refresh"
           aria-label="Refresh"
@@ -237,8 +279,16 @@ export function ClusterInfo({
         </div>
         {gke && <CloudGraphs cloud={cloud} />}
         {error && <p role="alert">{error}</p>}
-        {result?.type === "clusterInfo" && (
-          <Dashboard summary={result} history={cloud.data ? undefined : history} />
+        {result?.type === "clusterInfo" ? (
+          <Dashboard
+            summary={result}
+            history={cloud.data ? undefined : history}
+            allocations={workloads.data?.allocations}
+          >
+            {charts}
+          </Dashboard>
+        ) : (
+          charts
         )}
       </div>
     </>
