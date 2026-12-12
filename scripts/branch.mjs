@@ -67,7 +67,14 @@ function start(args) {
     : "origin";
   if (git("ls-remote", "--heads", remote, ref))
     throw new Error("Remote branch already exists.");
-  git("switch", "--no-track", "-c", name, "refs/remotes/origin/main");
+  git(
+    "switch",
+    "--no-overwrite-ignore",
+    "--no-track",
+    "-c",
+    name,
+    "refs/remotes/origin/main",
+  );
   console.log(
     `Created ${name} from origin/main. Push the topic to ${remote} after verification.`,
   );

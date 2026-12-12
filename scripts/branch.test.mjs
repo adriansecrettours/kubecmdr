@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -142,4 +142,22 @@ test("incomplete or malformed history blocks the decision", () => {
     [[7, null]],
   ])
     assert.ok(branchErrors({ ...valid, merged }).length);
+});
+
+test("keeps ignored files and current branch when fetched main tracks the same path", (t) => {
+  const { root, git, start } = fixture(t);
+  const file = join(root, "work", "local.txt");
+  git("switch", "-c", "advance");
+  writeFileSync(file, "upstream");
+  git("add", "--", "local.txt");
+  git("commit", "-S", "-m", "track local.txt");
+  git("push", join(root, "remote"), "HEAD:refs/heads/main");
+  git("switch", "main");
+  writeFileSync(join(root, "work", ".git", "info", "exclude"), "local.txt\n");
+  writeFileSync(file, "keep me");
+  assert.equal(git("status", "--porcelain"), "");
+  assert.throws(() => start(valid.name), /local\.txt/);
+  assert.equal(readFileSync(file, "utf8"), "keep me");
+  assert.equal(git("branch", "--show-current"), "main");
+  assert.equal(git("branch", "--list", valid.name), "");
 });
