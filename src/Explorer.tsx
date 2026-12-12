@@ -20,6 +20,7 @@ import type { Active } from "./App";
 import { message, request } from "./transport";
 import { Namespaces } from "./Namespaces";
 import { statusLabel } from "./Workloads";
+import { CronCalendar } from "./CronCalendar";
 import { ClusterInfo } from "./ClusterInfo";
 import { Details } from "./Details";
 import { ResizeHandle } from "./ResizeHandle";
@@ -405,6 +406,7 @@ function Table({
   clearStatus: () => void;
 }) {
   const [search, setSearch] = useState("");
+  const [calendar, setCalendar] = useState(false);
   const [sort, setSort] = useState<Sort>("name");
   const [descending, setDescending] = useState(false);
   const [selection, select] = useState<{ view: View; uid: string }>();
@@ -544,50 +546,70 @@ function Table({
             : "No changes needed"}
         </p>
       )}
-      <div className="list">
-        <table ref={table} tabIndex={-1} aria-label={title(kind)}>
-          <thead>
-            <tr>
-              {columns.map((c) => (
-                <th
-                  key={c}
-                  aria-sort={sort !== c ? "none" : descending ? "descending" : "ascending"}
-                >
-                  <button
-                    onClick={() => {
-                      setDescending(c === sort && !descending);
-                      setSort(c);
-                    }}
-                  >
-                    {c[0].toUpperCase() + c.slice(1)}
-                    {c === sort && (descending ? <ArrowDown /> : <ArrowUp />)}
-                  </button>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {result?.rows.map((r) => (
-              <tr
-                key={r.uid}
-                aria-selected={r.uid === uid}
-                onClick={() => changeSelection(r)}
-              >
+      {key(kind) === "cronjobs.batch" && (
+        <div className="cron-mode" role="group" aria-label="CronJobs view">
+          <button aria-pressed={!calendar} onClick={() => setCalendar(false)}>List</button>
+          <button aria-pressed={calendar} onClick={() => {
+            navigate(() => {
+              setCompleted(undefined);
+              select(undefined);
+              setCalendar(true);
+            });
+          }}>Calendar</button>
+        </div>
+      )}
+      {calendar ? (
+        result && <CronCalendar
+          key={view.generation}
+          model={result}
+          stale={!!error || /stale|disconnected|reconnecting/i.test(status)}
+        />
+      ) : (
+        <div className="list">
+          <table ref={table} tabIndex={-1} aria-label={title(kind)}>
+            <thead>
+              <tr>
                 {columns.map((c) => (
-                  <td key={c}>
-                    {c === "name" ? <button className="plain">{r.name}</button> : cell(r, c)}
-                  </td>
+                  <th
+                    key={c}
+                    aria-sort={sort !== c ? "none" : descending ? "descending" : "ascending"}
+                  >
+                    <button
+                      onClick={() => {
+                        setDescending(c === sort && !descending);
+                        setSort(c);
+                      }}
+                    >
+                      {c[0].toUpperCase() + c.slice(1)}
+                      {c === sort && (descending ? <ArrowDown /> : <ArrowUp />)}
+                    </button>
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-        {result && !result.rows.length && !error && (
-          <p className="empty">
-            {search || workloadStatus ? "No matching resources." : "No resources in this scope."}
-          </p>
-        )}
-      </div>
+            </thead>
+            <tbody>
+              {result?.rows.map((r) => (
+                <tr
+                  key={r.uid}
+                  aria-selected={r.uid === uid}
+                  onClick={() => changeSelection(r)}
+                >
+                  {columns.map((c) => (
+                    <td key={c}>
+                      {c === "name" ? <button className="plain">{r.name}</button> : cell(r, c)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {result && !result.rows.length && !error && (
+            <p className="empty">
+              {search || workloadStatus ? "No matching resources." : "No resources in this scope."}
+            </p>
+          )}
+        </div>
+      )}
       {row && (
         <Details
           gke={gke}
