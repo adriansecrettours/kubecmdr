@@ -32,6 +32,8 @@ test("complete handbook passes until a required page goes missing", (t) => {
   mkdirSync(join(root, "docs/guides"), { recursive: true });
   mkdirSync(join(root, ".github"));
   const guides = [
+    "CHANGELOG.md",
+    "docs/releasing.md",
     "ARCHITECTURE.md",
     "CONTRIBUTING.md",
     "AGENTS.md",
@@ -58,6 +60,8 @@ test("complete handbook passes until a required page goes missing", (t) => {
     write(file, "# Guide");
   write("README.md", guides.map((file) => "[guide](" + file + ")").join("\n"));
   assert.deepEqual(check(), []);
+  rmSync(join(root, "CHANGELOG.md"));
+  assert.match(check().join("\n"), /^CHANGELOG\.md: ENOENT/m);
   rmSync(join(root, "ARCHITECTURE.md"));
   assert.match(check().join("\n"), /^ARCHITECTURE\.md: ENOENT/m);
 });

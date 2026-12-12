@@ -34,6 +34,8 @@
     "jsdom": "^29.1.1",
     "marked": "^18.4.1",
     "prettier": "^3.10.2",
+    "semver": "7.8.6",
+    "smol-toml": "1.9.1",
     "typescript": "^6.0.3",
     "vite": "^8.4.2",
     "vitest": "^4.1.12"

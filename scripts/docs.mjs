@@ -5,6 +5,8 @@ import GithubSlugger from "github-slugger";
 import { marked } from "marked";
 
 const guides = [
+  "CHANGELOG.md",
+  "docs/releasing.md",
   "ARCHITECTURE.md",
   "CONTRIBUTING.md",
   "AGENTS.md",

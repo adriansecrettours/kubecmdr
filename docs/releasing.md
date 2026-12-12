@@ -1,0 +1,24 @@
+# Releasing kubecmdr
+
+The only published release is [v0.1.0](../CHANGELOG.md). Version 0.2.0 is in development. Packaging produces Actions artifacts. Publication requires a separate authorized decision.
+
+## Prepare a reviewed PR
+
+1. Follow [Contributing](../CONTRIBUTING.md). Explain visibility in the PR and update Unreleased for user-facing changes. Record the maintainer’s decision and any correction reason for automated review. Only correct prior prose with documented review. Preserve every released version, date and [acceptance record](guides/acceptance.md).
+2. For a version bump, increase the SemVer in package.json, both package-lock.json versions (top level and root package), src-tauri/Cargo.toml, the kubecmdr-desktop entry in Cargo.lock and src-tauri/tauri.conf.json together. Leave internal crate versions independent. Review lock diffs for unintended dependency changes.
+3. In that PR, move the relevant notes to a new unique heading like `## [0.2.1] - YYYY-MM-DD` with the actual release date and concrete changes. Keep `## Unreleased` for later work. The initial 0.2.0 release also needs its own dated section before tagging.
+4. Fetch main, install with `npm ci` and compare committed Git objects with `node scripts/release.mjs --base origin/main`. Add `--visible` for user-facing changes and `--correction "reason for reviewed correction"` for historical prose. These inputs model declarations locally and grant no approval. Run `node --test scripts/*.test.mjs`, the [build checks](../README.md#verify-the-three-builds) and required CI. Resolve failures before merge.
+
+## Collect release evidence
+
+Use branch dispatch for development builds. A branch run checks the current snapshot and does not qualify as a release. Before tagging, confirm review, signatures, passing checks and the exact merged commit on protected main. Verify rules restrict creation of v* tags to the release actor and block updates and deletion. Stop if protections or evidence are missing. Only an authorized maintainer may create a signed annotated tag named v followed by the exact product version.
+
+Both desktop workflows fetch full history and run `node scripts/release.mjs --tag "$GITHUB_REF_NAME"` for tags. The check verifies the tag resolves to HEAD, main ancestry, matching versions and dated notes. Ancestry alone cannot prove review. Retain the PR, decision, SHA, tag verification, run links, tool versions, dependency reports, notices, SBOMs and hashes privately with the release record.
+
+- For Apple Silicon, verify the checksum and mounted app identity, version, architecture and signature. Test installation and first launch on a clean Mac and disclose signing and notarization limits.
+- For [Windows](guides/windows.md), verify both checksums, portable launch, installer version, installed launch and removal on x64.
+- Build the [hosted image](guides/hosted.md) from the same commit using `docker build -t kubecmdr:test .`. Record the image ID, scan results and deployment digest before promotion. Verify proxy HTTPS, allowlists, session isolation and sign-out. Repeat local browser and authorized live GKE checks, recording blocked results separately. Never include credentials in evidence.
+
+## Recover
+
+Stop distribution on any mismatch. Preserve failing runs and checksums, notify maintainers and use [private reporting](../SECURITY.md) for suspected compromise. Restore the last verified image by digest or reinstall a verified prior desktop build. Recheck startup and access. Fix through a fresh reviewed PR and issue a higher version for a tagged defect. Never move or delete an existing tag.

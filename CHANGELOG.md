@@ -1,0 +1,12 @@
+# kubecmdr changelog
+
+## Unreleased
+
+- Browse Pod files with explicit consent and review YAML patches before applying them to existing resources.
+- Plan maintenance with the weekly CronJob calendar. Trace FluxCD health from sources to Pods and find events in a single view.
+- Inspect workload health, node allocation, container status, live usage and previous Pod logs. Compare configuration resources and reveal individual Secret values temporarily.
+- Build a portable Windows x64 app or an NSIS installer. Desktop builds now share the proposed 0.2.0 version.
+
+## [0.1.0] - 2026-12-12
+
+- Published the [Apple Silicon DMG and SHA-256 checksum](https://github.com/dadasco/kubecmdr/releases/tag/v0.1.0). See the [original acceptance record](docs/guides/acceptance.md) for verified features and outstanding live checks.
