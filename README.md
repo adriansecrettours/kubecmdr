@@ -26,7 +26,7 @@ Use macOS 13 or later. Sign in to GitHub with access to the private repository, 
 2. Open the DMG, drag **kubecmdr** to **Applications**, eject the image and open the app from Applications.
 3. This private build uses an ad hoc signature and lacks Apple notarization. If macOS blocks first launch and you trust this build, follow [Apple’s instructions](https://support.apple.com/en-us/102445) for **System Settings → Privacy & Security → Open Anyway**.
 
-To build a new installer on GitHub, choose **Run workflow** on the workflow page. When the run finishes, download `kubecmdr-0.1.0-macOS-arm64` under **Artifacts** for version 0.1.0. A version tag matching the package version, such as `v0.1.0`, also starts the workflow. It checks the desktop UI and native host, mounts the DMG read-only and verifies the app’s identity, version, architecture and signature. The installer and checksum stay in private Actions artifacts.
+To build a new installer on GitHub, [configure the Desktop OAuth client](docs/guides/google.md#configure-a-desktop-client) and choose **Run workflow** on the workflow page. When the run finishes, download `kubecmdr-0.1.0-macOS-arm64` under **Artifacts** for version 0.1.0. A version tag matching the package version, such as `v0.1.0`, also starts the workflow. It checks the desktop UI and native host, mounts the DMG read-only and verifies the app’s identity, version, architecture and signature. The installer and checksum stay in private Actions artifacts.
 
 ## Build the Mac app
 
@@ -34,7 +34,7 @@ Use macOS 13 or later with Apple Command Line Tools, stable Rust and Cargo, Node
 
 ```sh
 npm ci
-npm run build:dmg
+KUBECMDR_DESKTOP_OAUTH_JSON="$(cat /path/to/desktop-client.json)" npm run build:dmg
 ```
 
 Find the installer and checksum in `target/release/bundle/dmg/`. To build only `target/release/bundle/macos/kubecmdr.app`, run `npm run tauri build -- --bundles app`. The app embeds the desktop UI and runs independently of the web server, WASM, Node, kubectl and gcloud.
@@ -43,7 +43,7 @@ Find the installer and checksum in `target/release/bundle/dmg/`. To build only `
 
 On **Connections**, choose a saved cluster or a connection method under **Add cluster**. To use **Kubeconfig**, pick a trusted file or select a context from `~/.kube/config`. Use a static bearer token or a client certificate with verified HTTPS. Executable credential plugins are unsupported.
 
-For GKE, choose a local authorized-user ADC file or import a Google Desktop OAuth client JSON file and sign in through your default browser. Follow the [Google setup guide](docs/guides/google.md). Keep credential files outside this repository. Missing Google configuration leaves kubeconfig available.
+For GKE in a configured Mac build, select **Google Sign-In → Sign in with Google** and choose your account in the default browser. You can also use a local authorized-user ADC file. Follow the [Google setup guide](docs/guides/google.md). Keep credential files outside this repository. Missing Google configuration leaves kubeconfig available.
 
 ## Switch and manage clusters
 
