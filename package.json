@@ -5,6 +5,7 @@
   "license": "BUSL-1.1",
   "type": "module",
   "scripts": {
+    "start:task": "node scripts/branch.mjs",
     "test": "vitest --dir src",
     "verify": "node scripts/verify.mjs",
     "typecheck": "tsc --noEmit",

@@ -8,11 +8,25 @@ Use a repository clone with upstream as `origin`. If contributing through an aut
 
 ```sh
 git status --short --branch
-git fetch origin main
-git switch -c docs/example-unique-topic origin/main
+npm run start:task -- docs/example-unique-topic
 ```
 
-Replace the example with a new name for every PR, including documentation. If the checkout has edits, leave it alone and create a separate worktree from fetched main. Never reuse a merged branch. GitHub cannot establish where local edits began.
+Choose a new name for every PR, including documentation. The helper requires a clean checkout, fetches upstream main and creates a topic without an upstream. It checks local branches and the intended push remote (`fork` when configured, otherwise `origin`). Check `git remote -v` first and keep fetch and push URLs pointed at the same repository for each remote. Never reuse a merged name. Deleted branches may be absent locally. The planned review service checks merged PR history by source repository ID and name. Commit ancestry shows which commits a topic contains. It cannot prove when someone created the local branch or began editing.
+
+To isolate a task while preserving another checkout, run `git fetch origin main:refs/remotes/origin/main`, then `git worktree add --detach ../new-task origin/main`. Run the helper inside the new worktree. Configure your signing key with `git config --local user.signingkey KEY` and enable signing with `git config --local commit.gpgsign true`. For SSH signing also set `git config --local gpg.format ssh` and use the public key path as KEY.
+
+### Optional local push guard
+
+Inspect [the pre-push hook](.githooks/pre-push) before installing it. It rejects pushes targeting main, including deletions. Run `git config --show-origin --get core.hooksPath` and inspect `git rev-parse --git-path hooks/pre-push`. If a hooks path or hook already exists, preserve it and coordinate integration with its owner. Both pre-push checks must receive the full input. Otherwise, from the repository root in a POSIX shell, install a reviewed copy shared by linked worktrees.
+
+```sh
+hook=$(git rev-parse --git-path hooks/pre-push) &&
+  mkdir -p "$(dirname "$hook")" &&
+  (set -C && cat .githooks/pre-push > "$hook") &&
+  chmod +x "$hook"
+```
+
+Review updates to the tracked hook before updating your installed copy. Local hooks supplement server controls.
 
 ## Prepare a workstation
 
@@ -36,6 +50,6 @@ If parity tests cannot load the generated module, verify `wasm-bindgen --version
 
 ## Submit and review
 
-Update relevant guides and release notes alongside the change. Review [third-party intake](docs/open-source-policy.md) for new dependencies. Stage only intended paths, inspect `git diff --cached` and commit with `git commit -S`. Verify with `git log -1 --show-signature`. Fetch main again and integrate updates with `git merge -S origin/main` on the topic. Rerun checks. Push only the topic to the authorized remote and open a PR against main using the [template](.github/pull_request_template.md).
+Update relevant guides and release notes alongside the change. Review [third-party intake](docs/open-source-policy.md) for new dependencies. Stage only intended paths, inspect `git diff --cached` and commit with `git commit -S`. Verify with `git log -1 --show-signature`. Run `git fetch origin main:refs/remotes/origin/main` again and integrate updates with `git merge --no-ff -S origin/main` on the topic. Rerun checks. Push only the topic with `git push -u origin HEAD` (or `git push -u fork HEAD` for a fork) and open a PR against main using the [template](.github/pull_request_template.md).
 
 The planned merge policy requires verified signatures, current checks and automated review for every revision. External work also needs explicit independent maintainer approval and verified CLA coverage, including co-authors. Resolve conversations and request fresh review after changes. Keep merges blocked on missing evidence or outages. Never bypass checks or push directly to main.
