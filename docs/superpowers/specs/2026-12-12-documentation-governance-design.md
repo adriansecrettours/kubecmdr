@@ -60,3 +60,10 @@ Select the automated review provider with the maintainer. Require a positive aut
 4. Document recovery for failed checks and outages. Public copies cannot be recalled by restoring privacy. Keep an audit of enabled settings and remaining manual controls.
 
 The builder chooses script structure, test fixtures, runner grouping and guide organization. Provider selection, legal adoption and publication clearance remain explicit decisions.
+
+## Proposed operating decisions after review
+
+- GitHub lists v0.1.0 as the only release and tag. Treat 0.2.0 as the next unreleased version. Align Tauri and lockfiles with it and record pending changes under Unreleased. Require the initial dated 0.2.0 entry before tagging, even though its package version already changed.
+- Require maintainer review for any external PR or external contribution in the incoming diff, including co-authors. Verify CLA status for each external human contributor. Ignore inherited base commits. Require verified bot identity and an approved automation policy for bot exemptions. Unresolved attribution blocks merging. If a maintainer submits external work, route through the original contributor’s PR or another authorized maintainer for independent approval.
+- Accept a recorded maintainer declaration on user visibility and historical corrections, subject to automated review. Never waive the version checks through a declaration.
+- Dadasco operates the integration through a designated administrator. Include setup, least-privilege installation, storage, key rotation and recovery in scope. Prefer a managed integration if it meets the trust requirements. No hosting provider, paid service or transfer of private code is authorized by this design.
