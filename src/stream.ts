@@ -93,7 +93,7 @@ export async function* subscribe(
   const snapshot =
     request.type === "clusterHistory" || request.type === "podHistory"
       ? "metricHistory"
-      : request.type === "clusterInfo" || request.type === "podMetrics"
+      : request.type === "clusterInfo" || request.type === "podMetrics" || request.type === "podFiles"
         ? request.type
         : undefined;
   let delivered = 0;

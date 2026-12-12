@@ -17,6 +17,8 @@ pub struct Engine {
 }
 struct Owner {
     registry: Registry,
+    files_allowed: bool,
+    file_slots: Arc<tokio::sync::Semaphore>,
     life: CancellationToken,
     state: Mutex<State>,
 }
@@ -25,6 +27,7 @@ struct State {
     account: Option<AccountId>,
     selection: CancellationToken,
     active: Option<Cluster>,
+    files_enabled: Option<ConnectionId>,
     connected: Option<Selection>,
     accounts: HashMap<AccountId, CancellationToken>,
 }
@@ -41,11 +44,17 @@ fn obsolete() -> AppError {
 }
 impl Engine {
     pub fn register(&self, registry: Registry) -> SessionId {
+        let allowed = registry.mode() != Mode::Hosted;
+        self.register_with_files(registry, allowed)
+    }
+    pub fn register_with_files(&self, registry: Registry, allowed: bool) -> SessionId {
         let id = SessionId::new();
         self.owners.lock().unwrap().insert(
             id,
             Arc::new(Owner {
                 registry,
+                files_allowed: allowed,
+                file_slots: Arc::new(tokio::sync::Semaphore::new(2)),
                 life: CancellationToken::new(),
                 state: Mutex::default(),
             }),
@@ -70,6 +79,7 @@ impl Engine {
     fn clear(&self, id: SessionId, state: &mut State) {
         state.selection.cancel();
         state.active = None;
+        state.files_enabled = None;
         state.connected = None;
         state.account = None;
         self.sessions.close_owner(id);

@@ -49,6 +49,7 @@ export type Command =
   | { type: "projects" | "forget"; account: string }
   | { type: "clusters"; account: string; project: string }
   | { type: "connect"; selection: Selection }
+  | { type: "fileAccess"; connection: string; enable: boolean }
   | { type: "disconnect" | "kinds"; connection: string }
   | { type: "details" | "events"; object: ObjectRef };
 export type Reply =
@@ -69,12 +70,22 @@ export type Reply =
   | { type: "projects"; projects: { id: string; name: string }[] }
   | { type: "clusters"; page: { clusters: Cluster[]; unreachable: string[] } }
   | { type: "connected"; connection: string; namespace: string }
+  | { type: "fileAccess"; allowed: boolean; enabled: boolean }
   | { type: "kinds"; kinds: Kind[] }
   | { type: "details"; yaml: string; object: Resource }
   | { type: "events"; events: Resource[] }
   | { type: "saved" | "removed" | "signInCancelled" | "disconnected" | "forgotten" | "loggedOut" };
 export type ResultOf<T extends Reply["type"]> = Extract<Reply, { type: T }>;
+export type FileAction = "list" | "preview" | "usage";
+export type FileKind = "directory" | "regular" | "link" | "special";
+export type FileEntry = { name: string; kind: FileKind; bytes: number; modified: number };
+export type FileResult =
+  | { type: "listing"; entries: FileEntry[]; partial: boolean }
+  | { type: "text"; text: string; truncated: boolean }
+  | { type: "binary" }
+  | { type: "usage"; kib: number };
 export type Subscription =
+  | { type: "podFiles"; object: ObjectRef; container: string; path: string; action: FileAction }
   | { type: "clusterHistory"; view: Pick<View, "connection" | "generation"> }
   | { type: "podHistory"; object: ObjectRef }
   | { type: "podMetrics"; object: ObjectRef }
@@ -119,6 +130,7 @@ export type Frame = {
   subscription: string;
   sequence: number;
   payload:
+    | { type: "podFiles"; result: FileResult }
     | MetricHistory
     | PodSnapshot
     | ClusterSnapshot

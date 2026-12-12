@@ -12,7 +12,7 @@ use axum::{
     routing::{get, post},
     Router,
 };
-use kubecmdr_core::{AppError, KResult};
+use kubecmdr_core::{AppError, KResult, Registry, SessionId};
 use kubecmdr_engine::Engine;
 use kubecmdr_google::OAuthClient;
 use serde::Deserialize;
@@ -36,6 +36,8 @@ pub(crate) struct Config {
     pub emails: Vec<String>,
     pub projects: Vec<String>,
     pub endpoints: Vec<String>,
+    #[serde(default)]
+    allow_pod_files: bool,
 }
 pub struct HostedOptions {
     pub(crate) config: Config,
@@ -64,6 +66,10 @@ fn endpoint(s: &str) -> bool {
         })
 }
 impl HostedOptions {
+    pub fn register(&self, engine: &Engine, registry: Registry) -> SessionId {
+        engine.register_with_files(registry, self.config.allow_pod_files)
+    }
+
     pub fn load(path: &Path) -> KResult<Self> {
         let config: Config = toml::from_str(&fs::read_to_string(path).map_err(|_| config_error())?)
             .map_err(|_| config_error())?;

@@ -246,3 +246,166 @@ async fn closing_one_tab_preserves_sibling_until_nonrenewable_grant_expires() {
     tokio::time::advance(Duration::from_secs(3600)).await;
     assert_eq!(call(&y).await.status(), 401);
 }
+
+#[path = "../../engine/tests/support/files.rs"]
+mod files;
+
+struct Google(AccountId, String, Option<Vec<u8>>);
+#[async_trait::async_trait]
+impl Provider for Google {
+    async fn accounts(&self) -> KResult<Vec<AccountRef>> {
+        Ok(vec![AccountRef {
+            id: self.0,
+            provider: ProviderKind::Google,
+            label: "test".into(),
+        }])
+    }
+    async fn resolve(&self, _: &Selection) -> KResult<Target> {
+        Target::new(
+            &self.1,
+            self.2.clone().map_or(Trust::System, Trust::CaPem),
+            Auth::Credential(Arc::new(AccessToken::new("fake"))),
+        )
+    }
+}
+#[tokio::test]
+async fn files_hosted_default() {
+    struct Access {
+        allowed: bool,
+        enabled: bool,
+    }
+    let engine = kubecmdr_engine::Engine::default();
+    let access = async |config: Option<&str>, enable| {
+        let account = AccountId::new();
+        let mut registry = Registry::new(Mode::Hosted);
+        registry
+            .register(
+                ProviderKind::Google,
+                Arc::new(Google(account, "https://example.gke.goog".into(), None)),
+            )
+            .unwrap();
+        let id = match config {
+            Some(config) => options(config).unwrap().register(&engine, registry),
+            None => engine.register(registry),
+        };
+        let selection = Selection::Google {
+            account,
+            project: "allowed".into(),
+            location: "zone".into(),
+            cluster: "demo".into(),
+            endpoint: Endpoint::Dns,
+        };
+        let Reply::Connected { connection, .. } = engine
+            .call(id, Command::Connect { selection })
+            .await
+            .unwrap()
+        else {
+            panic!()
+        };
+        let Reply::FileAccess { allowed, enabled } = engine
+            .call(id, Command::FileAccess { connection, enable })
+            .await
+            .unwrap()
+        else {
+            panic!()
+        };
+        Access { allowed, enabled }
+    };
+    assert!(!access(None, true).await.enabled);
+    let default_access = access(Some(CONFIG), false).await;
+    assert!(!default_access.allowed);
+    let forced_enable = access(Some(CONFIG), true).await;
+    assert!(!forced_enable.enabled);
+    assert!(
+        !access(Some(&format!("{CONFIG}allow_pod_files=false")), true)
+            .await
+            .allowed
+    );
+    let config = format!("{CONFIG}allow_pod_files=true");
+    let opted_in = access(Some(&config), false).await;
+    assert!(opted_in.allowed);
+    assert!(!opted_in.enabled);
+    assert!(access(Some(&config), true).await.enabled);
+}
+
+#[tokio::test]
+async fn files_hosted_route() {
+    // Use the shared HTTP routes with a single authenticated synthetic tab.
+    struct Tab(SessionId, tokio_util::sync::CancellationToken);
+    impl Access for Tab {
+        fn mode(&self) -> kubecmdr_server::WebMode {
+            kubecmdr_server::WebMode::Hosted
+        }
+        fn origin(&self) -> &str {
+            "https://app.test"
+        }
+        fn authorize(&self, headers: &HeaderMap) -> KResult<SessionId> {
+            assert_eq!(headers["x-kubecmdr-tab"], "test");
+            Ok(self.0)
+        }
+        fn csrf(&self, id: SessionId, token: &str) -> bool {
+            id == self.0 && token == "csrf"
+        }
+        fn lifetime(&self, _: SessionId) -> KResult<tokio_util::sync::CancellationToken> {
+            Ok(self.1.clone())
+        }
+        fn logout(&self, _: SessionId, _: &mut HeaderMap) {
+            self.1.cancel()
+        }
+    }
+    let cluster = files::start().await;
+    let engine = Arc::new(kubecmdr_engine::Engine::default());
+    let account = AccountId::new();
+    let mut registry = Registry::new(Mode::Hosted);
+    registry
+        .register(
+            ProviderKind::Google,
+            Arc::new(Google(
+                account,
+                cluster.endpoint.clone(),
+                Some(cluster.ca.clone()),
+            )),
+        )
+        .unwrap();
+    let id = options(&format!("{CONFIG}allow_pod_files=true"))
+        .unwrap()
+        .register(&engine, registry);
+    let app = kubecmdr_server::router(engine, Arc::new(Tab(id, Default::default())));
+    let auth = json!({"tab":"test","csrf":"csrf"});
+    let call = |cmd| send(&app, "/api/v1/call", "synthetic=test", &auth, cmd);
+    let connected = data(call(json!({"type":"connect","selection":{"type":"google","account":account,"project":"allowed","location":"zone","cluster":"demo","endpoint":"dns"}})).await).await;
+    let connection = &connected["connection"];
+    let kinds = data(call(json!({"type":"kinds","connection":connection})).await).await;
+    let subscribe = || {
+        send(
+            &app,
+            "/api/v1/subscribe",
+            "synthetic=test",
+            &auth,
+            json!({
+                "type":"podFiles","action":"list","container":"worker","path":"/private",
+                "object":{"view":{"connection":connection,"resource":kinds["kinds"][0]["id"],"generation":1},"name":"api","uid":"old","namespace":"prod"}
+            }),
+        )
+    };
+    assert_eq!(subscribe().await.status(), 403);
+    let enabled =
+        data(call(json!({"type":"fileAccess","connection":connection,"enable":true})).await).await;
+    assert_eq!(enabled["enabled"], true);
+    let response = subscribe().await;
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    let reply = data(response).await;
+    assert_eq!(reply["error"]["code"], "filesExecDenied");
+    assert!(!reply.to_string().contains("private"));
+    let pending = subscribe().await;
+    assert_eq!(pending.status(), 200);
+    files::wait_for_marker(&cluster.trace, "pending").await;
+    assert_eq!(cluster.exec_count(), 2);
+    data(call(json!({"type":"logout"})).await).await;
+    assert_eq!(
+        to_bytes(pending.into_body(), 1024).await.unwrap(),
+        "{\"expired\":true}\n"
+    );
+    files::wait_for_marker(&cluster.trace, "closed").await;
+    assert_eq!(subscribe().await.status(), 401);
+}

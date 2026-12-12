@@ -161,7 +161,7 @@ impl Cluster {
         self.snapshot_feed(generation, cancel, async move { cluster.summary().await })
     }
 
-    pub(crate) fn snapshot_feed(
+    pub fn snapshot_feed(
         &self,
         generation: u64,
         cancel: CancellationToken,
