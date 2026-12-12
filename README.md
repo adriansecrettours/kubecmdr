@@ -266,10 +266,11 @@ If you cannot list namespaces, type an exact namespace name and press Enter. Up 
 
 ## Develop
 
-After `npm ci`, run `npm run tauri dev`. This starts Vite on loopback port 1420 and opens the native development window. The release build runs `npm run build:desktop` automatically to produce `dist/desktop`. No browser assets or WASM tools are required for native Rust tests.
+After `npm ci`, run `npm run tauri dev`. This starts Vite on loopback port 1420 and opens the native development window. The release build runs `npm run build:desktop` automatically to produce `dist/desktop`. Native Rust tests run independently of the browser build. The Explorer UI tests use the shared WebAssembly model. [Install the WASM tools](#build-the-browser-ui) before running them on a fresh checkout.
 
 ```sh
 cargo test --locked -p kubecmdr-desktop
+node scripts/build-wasm.mjs
 npm test -- --run src/desktop.test.ts src/Connections.test.tsx src/Explorer.test.tsx
 npm run typecheck
 ```
