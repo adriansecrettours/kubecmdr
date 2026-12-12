@@ -123,6 +123,8 @@ test("defaults to All despite the context, filters and immediately combines sele
   expect(trigger()).toHaveTextContent("2 namespaces");
   expect(trigger()).toHaveAttribute("title", "dev, ops");
   expect(await table().findByText("worker")).toBeVisible();
+  const usageScopes = host.subscribe.mock.calls.flatMap(([r]) => r.type === "podUsage" ? [r.view.namespace] : []);
+  expect(usageScopes.slice(-2).sort()).toEqual(["dev", "ops"]);
   expect(table().getAllByText("api")).toHaveLength(2);
   expect(table().queryByText("qa")).toBeNull();
   await user.keyboard("{Escape}");

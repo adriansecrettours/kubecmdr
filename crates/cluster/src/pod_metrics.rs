@@ -102,19 +102,28 @@ fn sample(item: &Value, pod: &Value) -> KResult<(Option<String>, Vec<ContainerUs
         }
         _ => return Err(invalid()),
     };
-    let mut names: HashSet<_> = ["containers", "initContainers", "ephemeralContainers"]
+    let names: HashSet<_> = ["containers", "initContainers", "ephemeralContainers"]
         .into_iter()
         .filter_map(|key| pod["spec"][key].as_array())
         .flatten()
         .filter_map(|container| container["name"].as_str())
         .collect();
+    let containers = measurements(item)?;
+    if containers.iter().any(|c| !names.contains(c.name.as_str())) {
+        return Err(invalid());
+    }
+    Ok((timestamp, containers))
+}
+
+pub(crate) fn measurements(item: &Value) -> KResult<Vec<ContainerUsage>> {
+    let mut names = HashSet::new();
     let mut containers = Vec::new();
     for entry in item["containers"].as_array().ok_or_else(invalid)? {
         let name = entry["name"].as_str().ok_or_else(invalid)?;
         if !policy::segment(name)
             || name.contains('.')
             || name.len() > 63
-            || !names.remove(name)
+            || !names.insert(name)
             || !entry["usage"].is_object()
         {
             return Err(invalid());
@@ -129,7 +138,7 @@ fn sample(item: &Value, pod: &Value) -> KResult<(Option<String>, Vec<ContainerUs
     if containers.is_empty() {
         return Err(invalid());
     }
-    Ok((timestamp, containers))
+    Ok(containers)
 }
 
 #[test]

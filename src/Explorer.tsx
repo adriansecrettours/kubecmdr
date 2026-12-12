@@ -25,6 +25,10 @@ import { CronCalendar } from "./CronCalendar";
 import { ClusterInfo } from "./ClusterInfo";
 import { Details } from "./Details";
 import { ResizeHandle } from "./ResizeHandle";
+import { usePodUsage } from "./usePodUsage";
+import {
+  ContainerIndicators, comparePodValues, isPodSort, podCell, podHeaders, podValues, type PodSort,
+} from "./PodCells";
 import { useRows } from "./useRows";
 import { YamlEditor } from "./YamlEditor";
 
@@ -422,7 +426,8 @@ function Table({
 }) {
   const [search, setSearch] = useState("");
   const [calendar, setCalendar] = useState(false);
-  const [sort, setSort] = useState<Sort>("name");
+  const pods = key(kind) === "pods";
+  const [sort, setSort] = useState<Sort | PodSort>("name");
   const [descending, setDescending] = useState(false);
   const [selection, select] = useState<{ view: View; uid: string }>();
   const [edit, setEdit] = useState<{
@@ -442,9 +447,11 @@ function Table({
   const editButton = useRef<HTMLButtonElement>(null);
   const table = useRef<HTMLTableElement>(null);
   const restoreFocus = useRef(false);
+  const modelSort = isPodSort(sort) ? "name" : sort;
+  const modelDescending = !isPodSort(sort) && descending;
   const query = useMemo(
-    () => ({ namespace: view.namespace, search, sort, descending, workloadStatus }),
-    [view.namespace, search, sort, descending, workloadStatus],
+    () => ({ namespace: view.namespace, search, sort: modelSort, descending: modelDescending, workloadStatus }),
+    [view.namespace, search, modelSort, modelDescending, workloadStatus],
   );
   const { result, status, error } = useRows(host, view, query, namespaces);
   const applied = completed?.generation === view.generation ? completed : undefined;
@@ -506,7 +513,17 @@ function Table({
     });
   }
 
-  const columns: Sort[] = ["name"];
+  const samples = usePodUsage(host, pods ? view : undefined, namespaces);
+  const visible = useMemo(() => {
+    const now = Date.now();
+    const rows = result?.rows.map(r => ({
+      row: r, values: pods ? podValues(r, samples, now) : undefined,
+    }));
+    if (pods && isPodSort(sort))
+      rows?.sort((a, b) => comparePodValues(a.values![sort], b.values![sort], descending));
+    return rows;
+  }, [result, samples, pods, sort, descending]);
+  const columns: (Sort | PodSort)[] = ["name"];
   if (kind.namespaced) columns.push("namespace");
   if (
     [
@@ -520,7 +537,7 @@ function Table({
   )
     columns.push("ready");
   columns.push("status");
-  if (key(kind) === "pods") columns.push("restarts");
+  if (pods) columns.push("restarts", "cpu", "memory", "ports", "controlledBy");
   columns.push("age");
   return (
     <>
@@ -595,7 +612,7 @@ function Table({
                         setSort(c);
                       }}
                     >
-                      {c[0].toUpperCase() + c.slice(1)}
+                      {pods && c === "ready" ? "Containers" : isPodSort(c) ? podHeaders[c] : c[0].toUpperCase() + c.slice(1)}
                       {c === sort && (descending ? <ArrowDown /> : <ArrowUp />)}
                     </button>
                   </th>
@@ -603,7 +620,7 @@ function Table({
               </tr>
             </thead>
             <tbody>
-              {result?.rows.map((r) => (
+              {visible?.map(({ row: r, values }) => (
                 <tr
                   key={r.uid}
                   aria-selected={r.uid === uid}
@@ -611,7 +628,10 @@ function Table({
                 >
                   {columns.map((c) => (
                     <td key={c}>
-                      {c === "name" ? <button className="plain">{r.name}</button> : cell(r, c)}
+                      {c === "name" ? <button className="plain">{r.name}</button>
+                      : pods && c === "ready" ? <ContainerIndicators containers={r.pod?.containers ?? []} />
+                      : isPodSort(c) ? podCell(values!, c)
+                      : cell(r, c)}
                     </td>
                   ))}
                 </tr>

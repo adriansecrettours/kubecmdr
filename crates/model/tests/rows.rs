@@ -682,3 +682,30 @@ fn workload_query_tracks_upserts_and_can_be_cleared() {
     assert!(rows(&state, &q).is_empty());
     assert_eq!(rows(&state, &Query::default())[0].status, "Running");
 }
+
+#[test]
+fn pod_fields_follow_spec_order() {
+    let row = resource_row(
+        &json!({
+            "kind":"Pod","apiVersion":"v1",
+            "metadata":{"ownerReferences":[{"name":"ignore"},{"controller":true,"kind":"ReplicaSet","name":"api-7d8f"}]},
+            "spec":{"containers":[{"name":"api","ports":[{"containerPort":8080}]},{"name":"web","ports":[{"containerPort":8080},{"containerPort":8080,"protocol":"UDP"}]},{"name":"new"}],
+                "initContainers":[{"name":"setup"}],"ephemeralContainers":[{"name":"debug"}]},
+            "status":{"containerStatuses":[{"name":"web","ready":true,"state":{"running":{}}},{"name":"api","state":{"waiting":{"reason":"CrashLoopBackOff"}}}],
+                "initContainerStatuses":[{"name":"setup","state":{"terminated":{"exitCode":0}}}],
+                "ephemeralContainerStatuses":[{"name":"debug","state":{"terminated":{"exitCode":1}}}]}
+        }),
+        None,
+    );
+    let pod = row.pod.unwrap();
+    assert_eq!(pod.containers[0].name, "api");
+    assert_eq!(
+        pod.containers
+            .iter()
+            .map(|c| c.state.as_str())
+            .collect::<Vec<_>>(),
+        ["failed", "ready", "unknown", "completed", "failed"]
+    );
+    assert_eq!(pod.ports, ["8080/TCP", "8080/UDP"]);
+    assert_eq!(pod.controlled_by.as_deref(), Some("ReplicaSet/api-7d8f"));
+}

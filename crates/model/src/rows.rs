@@ -31,6 +31,8 @@ pub enum Sort {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pod: Option<crate::PodFields>,
     pub uid: String,
     pub namespace: Option<String>,
     pub name: String,
@@ -109,6 +111,7 @@ fn project_row(object: &Resource, now: Option<DateTime<FixedOffset>>) -> (Row, O
     let health = health(object);
     (
         Row {
+            pod: crate::pod::pod_fields(object),
             uid: text(&metadata["uid"]).unwrap_or_default().to_owned(),
             namespace: text(&metadata["namespace"]).map(str::to_owned),
             name: text(&metadata["name"]).unwrap_or_default().to_owned(),
