@@ -36,6 +36,7 @@ export function Connections({
   connected: (active: Active) => void;
 }) {
   const hosted = caps.mode === "hosted";
+  const signedIn = hosted && !host.openSignIn;
   const pick = caps.mode === "desktop" && host.pickFile;
   const [sources, setSources] = useState<ResultOf<"sources">>();
   const [local, setLocal] = useState<ResultOf<"localChoices">>();
@@ -86,6 +87,7 @@ export function Connections({
       try {
         if (!host.openSignIn) throw new Error("This host cannot open Google Sign-In.");
         await host.openSignIn(attempt);
+        if (hosted && !accounts.length) return;
         while (!cancel.current) {
           const { account } = await request(
             host,
@@ -167,9 +169,11 @@ export function Connections({
           <>
             <h1>Connections</h1>
             <p>
-              {saved.length
-                ? "Choose a saved cluster or add another connection."
-                : "Add a cluster to start exploring Kubernetes resources."}
+              {signedIn
+                ? "Choose your Google account to browse allowed GKE clusters."
+                : saved.length
+                  ? "Choose a saved cluster or add another connection."
+                  : "Add a cluster to start exploring Kubernetes resources."}
             </p>
             {saved.length > 0 && (
               <>
@@ -254,8 +258,8 @@ export function Connections({
                 </section>
               </>
             )}
-            <h2>Add cluster</h2>
-            <section className="group">
+            {signedIn ? <p>Sign out to switch Google accounts.</p> : <h2>Add cluster</h2>}
+            <section className="group" hidden={signedIn}>
               {choices
                 .filter(([id]) => caps.providers.includes(id) && (!hosted || id === "google"))
                 .map(([id, Icon, label, description]) => (

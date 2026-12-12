@@ -1,0 +1,13 @@
+# Register https://kubecmdr.example.org/oauth/callback on a Google Web client.
+# Allow only this HTTPS proxy to reach listen. Preserve Host, overwrite
+# X-Forwarded-Proto with https and omit callback query strings from logs.
+listen = "0.0.0.0:8080"
+trusted_proxy = "10.0.0.10"
+origin = "https://kubecmdr.example.org"
+client_id = "replace-me.apps.googleusercontent.com"
+# Read-only file containing the client secret alone, not the client JSON.
+secret_file = "/run/secrets/google/client-secret"
+emails = ["operator@example.org"]
+projects = ["example-project"]
+# Exact GKE DNS names or IPv4 addresses. No schemes, ports or wildcards.
+endpoints = ["example.gke.goog"]

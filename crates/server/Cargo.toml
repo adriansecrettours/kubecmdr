@@ -4,6 +4,14 @@ version = "0.1.0"
 edition.workspace = true
 
 [dependencies]
+getrandom = "0.3"
+kubecmdr-google = { path = "../google" }
+openidconnect = { version = "4", default-features = false }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+url = "2"
+async-trait = "0.1"
 axum = "0.8"
 futures-util = "0.3"
 kubecmdr-core = { path = "../core" }
@@ -13,13 +21,13 @@ tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 tokio-util = "0.7"
 
 [dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["test-util"] }
+rand = "0.8"
+rsa = { version = "0.9", features = ["sha2"] }
+base64 = "0.22"
 tower = { version = "0.5", features = ["util"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 kubecmdr-local = { path = "../local" }
-getrandom = "0.3"
 tokio = { version = "1", features = ["signal", "rt-multi-thread"] }
-
-[target.'cfg(target_os = "macos")'.dev-dependencies]
-tempfile = "3"
-tokio = { version = "1", features = ["test-util"] }

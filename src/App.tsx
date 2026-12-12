@@ -53,7 +53,7 @@ export function App({ host }: { host: Host }) {
           <ShieldCheck />
           Read-only
         </span>
-        {caps?.mode === "hosted" && !ended && !closing && (
+        {caps?.mode === "hosted" && !host.openSignIn && !ended && !closing && (
           <button onClick={() => close(true)}>Sign out</button>
         )}
       </header>

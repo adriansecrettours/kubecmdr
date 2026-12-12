@@ -96,6 +96,7 @@ export async function createHost(): Promise<Host> {
     redirect: "error",
   } as const;
   const mode = await (await fetch("/api/v1/mode", options)).json();
+  if (mode === "hosted") return hostedHost();
   if (mode !== "localWeb" || !/^[a-f0-9]{64}$/.test(link)) {
     throw new Error("Open a fresh terminal link.");
   }
@@ -210,4 +211,110 @@ async function localHost(headers: Record<string, string>): Promise<Host> {
       popup.location.replace(attempt.url);
     },
   };
+}
+
+const hostedPost = {
+  method: "POST",
+  credentials: "same-origin",
+  cache: "no-store",
+  mode: "same-origin",
+  redirect: "error",
+} as const;
+
+// Before the full-page redirect there is no engine owner or usable session.
+async function signedOutHost(): Promise<Host> {
+  let pending: string | undefined;
+  return {
+    evaluate: await loadModel(),
+    subscribe() {
+      throw new Error("Sign in first.");
+    },
+    async call(command) {
+      switch (command.type) {
+        case "capabilities":
+          return {
+            type: "capabilities",
+            mode: "hosted",
+            providers: ["google"],
+          };
+        case "sources":
+          return { type: "sources", accounts: [], sources: [] };
+        case "signInStart": {
+          const response = await fetch("/oauth/start", hostedPost);
+          if (!response.ok)
+            throw new Error(
+              "Could not start Google Sign-In. Reload this page.",
+            );
+          const { url } = await response.json();
+          if (new URL(url).origin !== "https://accounts.google.com")
+            throw new Error("Invalid sign-in URL.");
+          pending = url;
+          return { type: "signInStart", attempt: { id: "redirect", url } };
+        }
+        case "signInCancel":
+          pending = undefined;
+          return { type: "signInCancelled" };
+        default:
+          throw new Error("Sign in first.");
+      }
+    },
+    async openSignIn(attempt) {
+      if (!pending || pending !== attempt.url)
+        throw new Error("Sign-in expired.");
+      location.assign(pending);
+      pending = undefined;
+    },
+  };
+}
+
+async function hostedHost(): Promise<Host> {
+  const response = await fetch("/api/v1/session", hostedPost);
+  if (response.status === 401) return signedOutHost();
+  if (!response.ok) throw new Error("Could not open hosted session.");
+  const { tab, csrf, remaining } = await response.json();
+  const headers = { "x-kubecmdr-tab": tab, "x-kubecmdr-csrf": csrf };
+  const session = new AbortController();
+  const deadline = setTimeout(() => session.abort(), remaining * 1000);
+  let timer: ReturnType<typeof setTimeout>;
+  const host = await webHost({
+    headers,
+    signal: session.signal,
+    expired() {
+      session.abort();
+      clearTimeout(timer);
+      clearTimeout(deadline);
+      const link = document.createElement("a");
+      link.href = "/";
+      link.textContent = "Reopen kubecmdr";
+      document.body.replaceChildren("Session ended. ", link);
+    },
+  });
+  async function check() {
+    try {
+      await Promise.race([
+        host.call({ type: "capabilities" }),
+        new Promise((_, reject) => {
+          timer = setTimeout(reject, 15000);
+        }),
+      ]);
+    } catch {
+      session.abort();
+    }
+    clearTimeout(timer);
+    if (!session.signal.aborted) timer = setTimeout(check, 5000);
+  }
+  timer = setTimeout(check, 5000);
+  window.addEventListener(
+    "pagehide",
+    () => {
+      void fetch("/api/v1/close", {
+        ...hostedPost,
+        headers,
+        keepalive: true,
+      }).catch(() => {});
+      session.abort();
+    },
+    { once: true, signal: session.signal },
+  );
+  return host;
 }

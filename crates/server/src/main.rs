@@ -11,6 +11,20 @@ async fn main() {
 
 async fn run() -> KResult<()> {
     let mut args = std::env::args_os().skip(1).peekable();
+    if args.peek().is_some_and(|s| s == "hosted") {
+        use kubecmdr_server::hosted::{run_hosted, HostedOptions};
+        args.next();
+        let args: Vec<_> = args.collect();
+        if args.len() != 2 || args[0] != "--config" {
+            return Err(AppError::new(
+                "config",
+                "startup",
+                "Use hosted --config FILE.",
+                false,
+            ));
+        }
+        return run_hosted(HostedOptions::load(args[1].as_ref())?).await;
+    }
     if args.peek().is_some_and(|s| s == "local") {
         args.next();
     }
@@ -24,7 +38,7 @@ async fn run() -> KResult<()> {
             return Err(AppError::new(
                 "mode",
                 "startup",
-                "Unknown mode. Use local.",
+                "Unknown mode. Use local or hosted.",
                 false,
             ));
         }

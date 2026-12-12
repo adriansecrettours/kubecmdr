@@ -1,0 +1,180 @@
+pub use crate::oauth::Exchange;
+use crate::{
+    oauth::{self, Google, Pending},
+    protect, router,
+    sessions::{self, Session},
+};
+use axum::{
+    extract::{ConnectInfo, Request, State},
+    http::StatusCode,
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+    Router,
+};
+use kubecmdr_core::{AppError, KResult};
+use kubecmdr_engine::Engine;
+use kubecmdr_google::OAuthClient;
+use serde::Deserialize;
+use std::{
+    collections::HashMap,
+    fs,
+    net::{IpAddr, Ipv4Addr, SocketAddr},
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+};
+use url::Url;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Config {
+    listen: SocketAddr,
+    trusted_proxy: IpAddr,
+    pub origin: String,
+    client_id: String,
+    secret_file: PathBuf,
+    pub emails: Vec<String>,
+    pub projects: Vec<String>,
+    pub endpoints: Vec<String>,
+}
+pub struct HostedOptions {
+    pub(crate) config: Config,
+    pub(crate) client: Arc<OAuthClient>,
+    pub(crate) redirect: String,
+}
+pub(crate) fn config_error() -> AppError {
+    AppError::new(
+        "config",
+        "startup",
+        "Check the hosted configuration, secret file and listener.",
+        false,
+    )
+}
+fn label(s: &str) -> bool {
+    (1..=63).contains(&s.len())
+        && !s.starts_with('-')
+        && !s.ends_with('-')
+        && s.bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+}
+fn endpoint(s: &str) -> bool {
+    (s.len() <= 253 && s.ends_with(".gke.goog") && s.split('.').all(label))
+        || s.parse::<Ipv4Addr>().is_ok_and(|ip| {
+            !ip.is_loopback() && !ip.is_link_local() && (1..224).contains(&ip.octets()[0])
+        })
+}
+impl HostedOptions {
+    pub fn load(path: &Path) -> KResult<Self> {
+        let config: Config = toml::from_str(&fs::read_to_string(path).map_err(|_| config_error())?)
+            .map_err(|_| config_error())?;
+        let url = Url::parse(&config.origin).map_err(|_| config_error())?;
+        if url.scheme() != "https"
+            || url.origin().ascii_serialization() != config.origin
+            || url.port() == Some(0)
+            || config.trusted_proxy.is_unspecified()
+            || config.trusted_proxy.is_multicast()
+            || !config
+                .client_id
+                .strip_suffix(".apps.googleusercontent.com")
+                .is_some_and(label)
+            || !config.secret_file.is_absolute()
+            || !config.secret_file.is_file()
+            || config.emails.is_empty()
+            || !config.emails.iter().all(|e| {
+                e.split_once('@').is_some_and(|(a, b)| {
+                    !a.is_empty()
+                        && !a.contains('*')
+                        && !a.chars().any(char::is_whitespace)
+                        && b.split('.').all(label)
+                })
+            })
+            || config.projects.is_empty()
+            || !config.projects.iter().all(|p| label(p))
+            || config.endpoints.is_empty()
+            || !config.endpoints.iter().all(|e| endpoint(e))
+        {
+            return Err(config_error());
+        }
+        let secret = fs::read_to_string(&config.secret_file).map_err(|_| config_error())?;
+        let secret = secret.trim();
+        if secret.is_empty()
+            || !secret
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+        {
+            return Err(config_error());
+        }
+        Ok(Self {
+            client: Arc::new(OAuthClient {
+                client_id: config.client_id.clone(),
+                client_secret: secret.into(),
+            }),
+            redirect: format!("{}/oauth/callback", config.origin),
+            config,
+        })
+    }
+}
+
+pub struct Hosted {
+    pub(crate) options: HostedOptions,
+    pub(crate) exchange: Arc<dyn Exchange>,
+    pub(crate) engine: Arc<Engine>,
+    pub(crate) pending: Mutex<HashMap<String, Pending>>,
+    pub(crate) sessions: Mutex<HashMap<String, Session>>,
+}
+impl Hosted {
+    pub fn with_exchange(options: HostedOptions, exchange: Arc<dyn Exchange>) -> Arc<Self> {
+        Arc::new(Self {
+            options,
+            exchange,
+            engine: Arc::default(),
+            pending: Mutex::default(),
+            sessions: Mutex::default(),
+        })
+    }
+    pub fn router(self: &Arc<Self>) -> Router {
+        let proxy = self.options.config.trusted_proxy;
+        let auth = Router::new()
+            .route("/oauth/start", post(oauth::start))
+            .route("/oauth/callback", get(oauth::callback))
+            .route("/api/v1/session", post(sessions::tab))
+            .route("/api/v1/close", post(sessions::close))
+            .with_state(self.clone());
+        router(self.engine.clone(), self.clone())
+            .merge(protect(auth, &self.options.config.origin))
+            .layer(middleware::from_fn_with_state(proxy, proxy_guard))
+    }
+}
+// Trust the socket peer only. The operator's TLS terminator must overwrite
+// X-Forwarded-Proto and preserve the original Host.
+async fn proxy_guard(
+    State(proxy): State<IpAddr>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let mut proto = req.headers().get_all("x-forwarded-proto").iter();
+    if peer.ip() != proxy || !proto.next().is_some_and(|v| v == "https") || proto.next().is_some() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let callback = req.uri().path() == "/oauth/callback";
+    let mut res = next.run(req).await;
+    if callback {
+        res.headers_mut()
+            .insert("referrer-policy", "no-referrer".parse().unwrap());
+    }
+    res
+}
+pub async fn run_hosted(options: HostedOptions) -> KResult<()> {
+    let google = Google::new(&options)?;
+    let listener = tokio::net::TcpListener::bind(options.config.listen)
+        .await
+        .map_err(|_| config_error())?;
+    let app = Hosted::with_exchange(options, Arc::new(google)).router();
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await
+    .map_err(|_| config_error())
+}
