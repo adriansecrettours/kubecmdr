@@ -57,6 +57,12 @@ Allow browser access to Google sign-in at `accounts.google.com`. Allow server DN
 
 For private clusters verify DNS, routes, firewall rules and authorized source ranges from the server network. A route from the user's laptop alone is insufficient. Preserve TLS verification.
 
+## GKE metrics
+
+The server reads [Cloud Monitoring history](google.md#cloud-monitoring-history) using each signed-in user’s Google credentials. Check the Web OAuth consent configuration for `https://www.googleapis.com/auth/monitoring.read`. Users with older grants may need to sign in again. The selected connection fixes the project, location and cluster for every query.
+
+If history fails for one user, [check their access](google.md#troubleshoot-gke-graphs). If all users are affected, also verify API enablement and outbound HTTPS from the server to `monitoring.googleapis.com`.
+
 ## Restarts and rotation
 
 Keep one replica with the Recreate strategy. Configuration and the secret are read at startup. Restart after changes or rotation. Expect downtime and loss of all in-memory sessions, pending sign-ins, watches and log streams. Users must sign in again, select a cluster and reopen streams. Tabs have independent selections within a browser session. Signing out ends the shared session.

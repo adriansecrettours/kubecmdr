@@ -1,10 +1,20 @@
 # kubecmdr acceptance record
 
-## 12 December 2026
+## Version 0.1.0 · 12 December 2026
 
-**Cloud Monitoring follow-up at 12:54 CET.** The Rust Google provider built on `bed14ea` used an existing authorized-user ADC profile, verified the saved identity, resolved the selected GKE cluster and read the last hour of Cloud Monitoring history. Each of CPU, memory and ready nodes returned 60 one-minute samples. A separate read-only API check confirmed container CPU and memory data. Pod identity checks used fixtures. This leaves the full interactive sign-in, renewal and live Kubernetes checks below outstanding.
+[Build revision `d0ea0f2`](https://github.com/dadasco/kubecmdr/commit/d0ea0f2da736c2833aa39488582b52fd833c97ab) includes GKE history. The [private GitHub Actions run](https://github.com/dadasco/kubecmdr/actions/runs/48971616190) passed and uploaded the [Apple Silicon DMG and SHA-256 checksum](https://github.com/dadasco/kubecmdr/actions/runs/48971616190/artifacts/16615861141). See [Mac installation](../../README.md#install-on-an-apple-silicon-mac) for verification and first launch.
 
-**Earlier release checks.** No authorized Google clients, test accounts, ADC files or reachable test GKE cluster were supplied for these runs. The following fixture checks use isolated temporary profiles and synthetic credentials. No service was published.
+| Check | Result |
+| --- | --- |
+| Local automation | All 13 stages of `npm run verify` passed, including 104 Rust tests, 94 Vitest tests and six Node tests. The hosted HTTPS test ran separately in the proxy stage. |
+| Desktop installer | Local and GitHub builds mounted the image read-only and checked the app identity, version, architecture, minimum macOS version, Applications link and signature. The app is ad hoc signed and unnotarized. |
+| Browser builds | The WASM build, embedded web assets, Linux image and authenticated HTTPS subscription passed. The hosted test used synthetic identities to check cross-user denial, Pod updates and logout. |
+| Live Google API check | At 12:54 CET the Rust provider verified the saved ADC identity, resolved the selected GKE cluster and returned 60 one-minute samples each for CPU, memory and ready nodes. A separate read-only API check confirmed container CPU and memory data. |
+| Graph behavior | Browser fixtures covered cluster and Pod charts and switching to Live. Automated tests covered Pod UID reuse, creation time, missing series, permission failures, polling and cancellation. Kubeconfig connections skipped Cloud Monitoring. |
+
+The live check exercised the native provider during development. Interactive Google sign-in, renewal, live Pod history and the full Kubernetes walkthrough remain [separate checks](#authorized-live-checks). The automated verifier always reports `liveGke` as blocked and `releaseVerified` as false. It does not evaluate manual evidence.
+
+## Earlier verification · 12 December 2026
 
 All 13 automated checks passed on revision `b62bbe2` at 11:14 CET. The earlier run on `9e2f103` also passed. Its 10:45 CET rerun included the additional Node runtime check. Earlier interactive checks without exact times took place on the same date.
 
@@ -93,14 +103,20 @@ Both 10:44 sessions used a temporary loopback tracing proxy to the release serve
 
 ## Authorized live checks
 
-For each row, use the [Google setup guide](google.md) or [hosted configuration](hosted.md). Choose an authorized test project and cluster, switch namespaces, list Pods, repeat after renewal and switch accounts. Check isolation of the previous view. Verify local Keychain reopening where applicable. In the hosted image test two users and separate tabs, then restart during streaming and verify that sign-in is required again.
+Use the [Google setup guide](google.md) or [hosted configuration](hosted.md) with an authorized test cluster.
+
+1. Connect, switch namespaces and list Pods.
+2. Open **Cluster → Info** and check **Cloud Monitoring · 1h** for ready nodes, CPU and memory. Select **Live** and check the node table.
+3. Open **Metrics** on a running Pod. Compare its history with the same namespace and Pod in Google Cloud Monitoring. Check that the graph excludes intervals before Pod creation.
+4. Repeat after credential renewal, switch accounts and confirm the previous view is cleared. Check local Keychain reopening where applicable.
+5. For hosted mode, use two users and separate tabs. Restart during streaming and verify that sign-in is required again.
 
 | Mode | Credential | Result |
 | --- | --- | --- |
 | Mac app | Google Sign-In | **Blocked**. No authorized Desktop client and test account. |
-| Mac app | Local user ADC | **Blocked**. No authorized ADC file. |
+| Mac app | Local user ADC | **Partial**. Native provider identity, GKE metadata and cluster history passed. The complete app walkthrough remains open. |
 | [Local browser](local-web.md) | Google Sign-In | **Blocked**. No authorized Desktop client and test account. |
-| Local browser | Local user ADC | **Blocked**. No authorized ADC file. |
+| Local browser | Local user ADC | **Pending**. The native provider check did not exercise the local browser session. |
 | Hosted browser | Individual Google Sign-In | **Blocked**. No configured test Web client, authorized users or private GKE test environment. |
 
-Effective scopes, IAM, RBAC, network reachability and real renewal remain unverified. For a retry, record the revision, time, environment, credential type, expected result and observed outcome. Record the operation that failed without expanding consent. Omit identifiers, credentials, manifests and raw logs.
+The successful ADC check covers the selected account and cluster. For each additional check, record the revision, time, environment, credential type, expected result and observed outcome. Record the operation that failed without expanding consent. Omit identifiers, credentials, manifests and raw logs.

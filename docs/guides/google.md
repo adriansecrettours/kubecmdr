@@ -1,4 +1,13 @@
-# Google Sign-In on this Mac
+# Connect to Google Kubernetes Engine
+
+On the Mac app or in a [local browser](local-web.md), choose **Application Default Credentials (ADC)** if you already have a compatible [local ADC file](#existing-local-application-default-credentials). Check the displayed path and select **Use ADC**. Otherwise, [set up Google Sign-In](#google-sign-in-on-this-mac). In a [hosted browser](hosted.md), use the Google account allowed by your administrator.
+
+1. Select the account, choose or enter the **Project ID** and click **Find clusters**.
+2. Select a cluster or enter its location and name manually. Choose a reachable endpoint and click **Connect**.
+3. Open **Cluster → Info** for node readiness, CPU and memory. For a single Pod, select **Pods**, open the Pod and choose **Metrics**.
+4. Look for **Cloud Monitoring · 1h** above the graphs. Select **Live** to compare current Kubernetes readings. The [graph source guide](../../README.md#graph-sources) explains the units and sampling windows.
+
+## Google Sign-In on this Mac
 
 1. Choose a Google Cloud project for your application. Enable the Cloud Resource Manager and Kubernetes Engine APIs where you will use them.
 2. Configure OAuth consent with an application name, contact address and audience. For an external app in testing, add each intended Google account as a test user. Request only `openid`, `https://www.googleapis.com/auth/userinfo.email`, `https://www.googleapis.com/auth/cloud-platform.read-only`, `https://www.googleapis.com/auth/container.read-only` and `https://www.googleapis.com/auth/monitoring.read`.
@@ -18,13 +27,23 @@ kubecmdr checks the Google subject through UserInfo and stores the refresh token
 | Use a DNS endpoint | `container.clusters.connect` |
 | Read one hour of GKE history | `monitoring.timeSeries.list` |
 
-If discovery is denied, try a known project ID or cluster location and name. Private endpoints require a network route. Kubernetes workload and log reads also depend on effective IAM and RBAC permissions. OAuth scopes alone do not ensure read-only access. If a scope proves insufficient, record the failed operation for review before changing consent.
+If discovery is denied, try a known project ID or cluster location and name. Private endpoints require a network route. Kubernetes workload and log reads also depend on effective IAM and RBAC permissions. OAuth scopes alone do not ensure read-only access. A successful cluster connection can still have limited access to metrics.
 
 ## Cloud Monitoring history
 
 Enable the Cloud Monitoring API in the consuming project and check that GKE exports system metrics. The signed-in account needs [time series read access](https://docs.cloud.google.com/monitoring/access-control) on the cluster project. Pod history also needs permission to get that core Pod. Cloud graphs work independently of the Kubernetes Metrics API.
 
 If Google reports insufficient scope, sign in again to grant [Monitoring read access](https://docs.cloud.google.com/monitoring/api/ref_v3/rest/v3/projects.timeSeries/list). Existing ADC credentials that already include a supported scope need no change. If access is unavailable, choose **Live** to use Kubernetes readings.
+
+## Troubleshoot GKE graphs
+
+| What you see | What to check |
+| --- | --- |
+| No **Cloud Monitoring · 1h** button | Check how you opened the cluster. Kubeconfig connections use only Live. Open the cluster through Google Sign-In or ADC to request history. |
+| **No history yet** | Confirm GKE exports system metrics. For a new Pod, wait for a full minute of data after creation and for Google to publish it. |
+| **Partial history** | At least one requested series has no usable samples. Available series are still shown. Check **Last sample** on each graph and retry with **Refresh**. |
+| **Showing live readings** with an access error | Check the Cloud Monitoring API, the account’s `monitoring.timeSeries.list` permission and the sign-in scope. For Pod history also check `get` on the selected core Pod. After correcting access, click **Refresh**. |
+| History works but the live table is empty | Check the Kubernetes Metrics API and [Kubernetes read permissions](../../README.md#cluster-metrics). Reconnect if the API was enabled after the connection opened. |
 
 ## Existing local Application Default Credentials
 

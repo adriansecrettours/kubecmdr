@@ -1,6 +1,6 @@
 # Open kubecmdr in a browser on your Mac
 
-Build from the repository root after setting up the [web toolchain](../../README.md).
+Build from the repository root after setting up the [web toolchain](../../README.md#build-the-browser-ui).
 
 ```sh
 npm ci
@@ -24,10 +24,12 @@ target/release/kubecmdr-server local \
   --oauth-client "$HOME/desktop-client.json"
 ```
 
-- **Kubeconfig** lists contexts from ~/.kube/config and additional registered files. Select a context to connect. Use verified HTTPS with static bearer tokens or client certificates. Executable authentication is blocked.
-- **ADC** displays the selected path before activation. With no saved selection it uses GOOGLE_APPLICATION_CREDENTIALS and then the standard gcloud location. Only authorized_user credentials work.
+- **Kubeconfig** lists contexts from `~/.kube/config` and additional registered files. Select a context to connect. Use verified HTTPS with static bearer tokens or client certificates. Executable authentication is blocked.
+- **ADC** displays the selected path before activation. With no saved selection it uses `GOOGLE_APPLICATION_CREDENTIALS` and then the standard gcloud location. Only `authorized_user` credentials work.
 - **Google Sign-In** uses a [Desktop OAuth client](google.md). Allow pop-ups and complete authentication in the separate tab. Return to kubecmdr to select your cluster.
 
-The server remembers file paths and saved connections in its own local server profile under ~/Library/Application Support/kubecmdr/app.kubecmdr.local-server. Google grants use a separate Keychain service from the desktop app. No cluster connects automatically.
+For [GKE history](google.md#cloud-monitoring-history), choose ADC or Google Sign-In. The local Rust server queries Cloud Monitoring and sends chart samples to the browser. Kubeconfig contexts use live Kubernetes readings.
+
+The server remembers file paths and saved connections in its own local server profile under `~/Library/Application Support/kubecmdr/app.kubecmdr.local-server`. Google grants use a separate Keychain service from the desktop app. No cluster connects automatically.
 
 Disconnect applies to one tab. Forget account removes that account and its saved connections across this server and stops its streams. External files stay intact. Other affected tabs clear on their next session check. A suspended tab may need a fresh launch link after ten minutes without requests.

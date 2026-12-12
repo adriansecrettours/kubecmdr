@@ -2,15 +2,15 @@
 
 Copyright © 2026 Dadasco sp. z o.o. · [Business Source License 1.1](LICENSE)
 
-kubecmdr is a read-only Kubernetes explorer. Inspect workloads, events, YAML and Pod logs in a standalone Mac app, a browser on your Mac or a privately hosted browser session. No cluster connection starts until you choose one.
+kubecmdr is a read-only Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and metrics in a standalone Mac app, a browser on your Mac or a privately hosted browser session. The Rust host calls Kubernetes and Google APIs directly. You can connect without installing `kubectl` or `gcloud`.
 
 | Mode | Where credentials stay | Start here |
 | --- | --- | --- |
-| Mac app | Native app on Apple Silicon | [Build the app](#build-the-mac-app) |
+| Mac app | Native app on Apple Silicon | [Install the DMG](#install-on-an-apple-silicon-mac) or [build locally](#build-the-mac-app) |
 | Local browser | Loopback server on your Mac | [Open a private launch link](docs/guides/local-web.md) |
 | Hosted browser | Linux server with individual Google sessions for GKE | [Configure private HTTPS access](docs/guides/hosted.md) |
 
-See the [acceptance record](docs/guides/acceptance.md) for what has been tested. The read-only Cloud Monitoring check used a saved GKE connection with ADC. Full sign-in and Kubernetes access checks still depend on the target environment.
+For GKE, [connect with Google Sign-In or Application Default Credentials (ADC)](docs/guides/google.md) to load the last hour of [cluster and Pod metrics](#graph-sources). See the [0.1.0 verification results](docs/guides/acceptance.md) for tested environments and remaining live checks.
 
 ## License
 
@@ -20,13 +20,13 @@ The [license](LICENSE) permits non-production use and includes a personal-use gr
 
 ## Install on an Apple Silicon Mac
 
-Use macOS 13 or later. Open the private [macOS DMG workflow](https://github.com/dadasco/kubecmdr/actions/workflows/macos-dmg.yml) and select the successful build for the version you want. Download the `kubecmdr-0.1.0-macOS-arm64` artifact for version 0.1.0 and extract the ZIP.
+Use macOS 13 or later. Sign in to GitHub with access to the private repository, download the [0.1.0 installer and checksum](https://github.com/dadasco/kubecmdr/actions/runs/48971616190/artifacts/16615861141) and extract the ZIP. This build includes GKE history. If the artifact has expired, use the [macOS DMG workflow](https://github.com/dadasco/kubecmdr/actions/workflows/macos-dmg.yml) to build a fresh copy.
 
 1. In Terminal, go to the extracted folder and run `shasum -a 256 -c kubecmdr_0.1.0_aarch64.dmg.sha256`. Continue only if it reports `OK`.
 2. Open the DMG, drag **kubecmdr** to **Applications**, eject the image and open the app from Applications.
 3. This private build uses an ad hoc signature and lacks Apple notarization. If macOS blocks first launch and you trust this build, follow [Apple’s instructions](https://support.apple.com/en-us/102445) for **System Settings → Privacy & Security → Open Anyway**.
 
-To build a new installer on GitHub, choose **Run workflow** on the workflow page. A version tag matching the package version, such as `v0.1.0`, also starts the workflow. It checks the desktop UI and native host, mounts the DMG read-only and verifies the app’s identity, version, architecture and signature. The installer and checksum stay in private Actions artifacts.
+To build a new installer on GitHub, choose **Run workflow** on the workflow page. When the run finishes, download `kubecmdr-0.1.0-macOS-arm64` under **Artifacts** for version 0.1.0. A version tag matching the package version, such as `v0.1.0`, also starts the workflow. It checks the desktop UI and native host, mounts the DMG read-only and verifies the app’s identity, version, architecture and signature. The installer and checksum stay in private Actions artifacts.
 
 ## Build the Mac app
 
@@ -41,7 +41,7 @@ Find the installer and checksum in `target/release/bundle/dmg/`. To build only `
 
 ## Connect
 
-Choose **Add cluster**. Pick a trusted kubeconfig or select a context from `~/.kube/config`. Use a static bearer token or a client certificate with verified HTTPS. Executable credential plugins are unsupported.
+On **Connections**, choose a saved cluster or a connection method under **Add cluster**. To use **Kubeconfig**, pick a trusted file or select a context from `~/.kube/config`. Use a static bearer token or a client certificate with verified HTTPS. Executable credential plugins are unsupported.
 
 For GKE, choose a local authorized-user ADC file or import a Google Desktop OAuth client JSON file and sign in through your default browser. Follow the [Google setup guide](docs/guides/google.md). Keep credential files outside this repository. Missing Google configuration leaves kubeconfig available.
 
@@ -65,7 +65,9 @@ Drag the sidebar’s right edge or the top edge of the details panel to resize i
 
 ### Cluster metrics
 
-Open **Cluster → Info** to check node readiness, CPU usage and memory. Live readings refresh every 30 seconds while open. Use **Refresh** for an immediate update. Sample times appear in your local time zone. Usage totals exclude samples older than two minutes or without a valid timestamp. Percentages divide total usage by total allocatable capacity and appear only when all nodes have data.
+Open **Cluster → Info** to check ready nodes, CPU usage in cores and memory in GiB. Use **Refresh** for an immediate update. Sample times appear in your local time zone.
+
+In **Live**, usage totals exclude samples older than two minutes or without a valid timestamp. Usage percentages divide total usage by total allocatable capacity and appear only when all nodes have data.
 
 On GKE, [Metrics Server](https://docs.cloud.google.com/architecture/best-practices-for-running-cost-effective-kubernetes-applications-on-gke) collects data from kubelets and exposes it through the [Kubernetes Metrics API](https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/). CPU is the average number of cores used over the sampling window. Memory is the working set at sample time, shown in GiB. Info uses your existing cluster credentials.
 
@@ -79,11 +81,18 @@ Select a Pod and open **Metrics** in the details panel. The graphs show CPU in m
 
 ### Graph sources
 
-On a GKE connection opened through Google Sign-In or ADC, **Cloud Monitoring · 1h** opens automatically in Cluster Info and Pod Metrics. The Rust host reads the last hour of [GKE system metrics](https://docs.cloud.google.com/monitoring/api/metrics_kubernetes) in one-minute intervals. It refreshes once a minute while the graph is open. CPU is the rate of CPU time. **Memory used** is the mean number of bytes used in each interval. Cluster graphs sum usage across reporting nodes and count nodes reporting Ready. Pod graphs sum usage across reporting containers for the selected namespace and Pod. The host checks the current Pod UID before and after the query and skips intervals that started before the Pod was created.
+GKE connections opened through Google Sign-In or ADC default to **Cloud Monitoring · 1h**. Select **Live** to pause Cloud Monitoring queries and inspect Kubernetes readings. Kubeconfig connections always use Live, including contexts pointing to GKE.
 
-Select **Live** for Kubernetes samples and memory working set. The node and container tables always use live data. When Google returns no history or denies access, live readings remain available. [Google setup](docs/guides/google.md) covers permissions and sign-in. Kubeconfig connections use only Live, including contexts pointing to GKE.
+| Source | Time range and refresh | Memory |
+| --- | --- | --- |
+| Cloud Monitoring · 1h | Previous hour in one-minute intervals, refreshed every minute | Mean bytes used during each interval |
+| Live | From the first check while the view is open, refreshed every 30 seconds, up to one hour or 240 checks | Working set at sample time |
 
-Hover, tap or focus a graph and use the arrow keys to inspect readings. Missing samples leave gaps. Live graphs start with one point and keep up to one hour or 240 checks in memory, whichever comes first. Leaving the view clears the samples and stops polling.
+The node and container tables always show live readings. Their values can differ from the graphs because the two sources use different sampling windows and memory measurements. Hover, tap or use the arrow keys on a focused graph to inspect readings. Missing samples leave gaps. Leaving the view clears its samples and stops polling.
+
+The Rust host reads [GKE system metrics](https://docs.cloud.google.com/monitoring/api/metrics_kubernetes) and converts cumulative CPU time to average cores used. Cluster graphs sum usage across reporting nodes and count nodes reporting Ready. Pod graphs sum usage across reporting containers for the selected namespace and Pod. The host checks the Pod UID before and after each query and skips intervals that began before the current Pod was created.
+
+When Google returns no history or denies access, kubecmdr falls back to available live readings. See [Troubleshoot GKE graphs](docs/guides/google.md#troubleshoot-gke-graphs) for missing data or permission errors.
 
 ## Filter resources by namespace
 
