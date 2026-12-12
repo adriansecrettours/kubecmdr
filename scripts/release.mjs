@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
+import { JSDOM } from "jsdom";
 import { marked } from "marked";
 import semver from "semver";
 import { parse } from "smol-toml";
@@ -11,11 +12,27 @@ function valid(version) {
   );
 }
 function noteText(text = "") {
-  return text
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/^#{1,6} .*$/gm, "")
-    .trim();
+  const fragment = JSDOM.fragment(marked.parse(text));
+  for (const element of fragment.querySelectorAll(
+    "h1,h2,h3,h4,h5,h6,script,style,template,[hidden]",
+  ))
+    element.remove();
+  for (const element of fragment.querySelectorAll("br,div,p,li,td,th"))
+    element.after(" ");
+  return fragment.textContent.replace(/\s+/gu, " ").trim();
 }
+
+function addsContent(before, after) {
+  // Ignore punctuation, order, duplicate bullets and deletions.
+  const words = (text) =>
+    noteText(text)
+      .normalize("NFKC")
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]+/gu) ?? [];
+  const existing = new Set(words(before));
+  return words(after).some((word) => !existing.has(word));
+}
+
 function hasNotes(text) {
   const prose = noteText(text);
   return (
@@ -81,6 +98,10 @@ export function checkRelease(
   if (!current.has("Unreleased")) errors.push("Missing Unreleased section");
   if (bump && (!current.has(version) || previous.has(version)))
     errors.push("Version change needs a new dated entry for " + version);
+  const history = [...previous.keys()].filter((key) => key !== "Unreleased");
+  const retained = [...current.keys()].filter((key) => previous.get(key)?.date);
+  if (retained.some((key, index) => key !== history[index]))
+    errors.push("Keep historical releases in their original order");
   for (const [key, old] of previous) {
     if (!old.date) continue;
     const next = current.get(key);
@@ -105,7 +126,7 @@ export function checkRelease(
     visible &&
     !newlyDated &&
     (!hasNotes(pending) ||
-      noteText(pending) === noteText(previous.get("Unreleased")?.body))
+      !addsContent(previous.get("Unreleased")?.body, pending))
   )
     errors.push("Update Unreleased for visible changes");
   if (tag !== undefined) {

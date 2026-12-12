@@ -128,3 +128,54 @@ test("handles valid SemVer build metadata", () => {
   );
   assert.deepEqual(checkRelease(base, candidate, {}), []);
 });
+test("visible changes require substantive additions or revisions", () => {
+  const previous = {
+    ...base,
+    changelog: pending + "- Added filters.\n" + history,
+  };
+  const check = (notes) =>
+    checkRelease(
+      previous,
+      { ...base, changelog: "## Unreleased\n" + notes + "\n" + history },
+      { visible: true },
+    );
+  for (const notes of [
+    "- Improved logs.",
+    "* **Improved** logs!\n* Added [filters](url).",
+    "- Added filters.\n- Improved logs.",
+    "- Improved logs.\n- Added filters.\n- Improved logs.",
+  ]) {
+    assert.match(check(notes).join("\n"), /Unreleased/, notes);
+  }
+  assert.deepEqual(check("- Improved live logs.\n- Added filters."), []);
+});
+test("formatting changes alone do not count", () => {
+  assert.match(
+    checkRelease(
+      base,
+      { ...base, changelog: base.changelog.replace("logs", "**logs**") },
+      { visible: true },
+    ).join("\n"),
+    /Unreleased/,
+  );
+});
+test("empty markup cannot stand in for dated notes", () => {
+  for (const markup of [
+    "<div></div>",
+    "<span>&nbsp;</span>",
+    "<script>hidden</script>",
+    "<strong>TBD</strong>",
+  ]) {
+    const changelog = head.changelog.replace("Faster Pod logs.", markup);
+    assert.match(
+      checkRelease(base, { ...head, changelog }).join("\n"),
+      /Missing release notes/,
+      markup,
+    );
+  }
+});
+test("historical releases keep their sequence even with reviewed corrections", () => {
+  const reordered = { ...head, changelog: pending + history + "\n" + entry };
+  for (const options of [{}, { correction: "Correct spelling" }])
+    assert.match(checkRelease(head, reordered, options).join("\n"), /order/);
+});
