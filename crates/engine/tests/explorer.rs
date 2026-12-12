@@ -1482,3 +1482,127 @@ async fn routes_ownership() {
     ));
     assert_eq!(trace.lock().unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn restart_access_and_request() {
+    const MALFORMED: &str = r#"{"status":{"allowed":true,"denied":null}}"#;
+    const YES: &str = r#"{"status":{"allowed":true}}"#;
+    use serde_json::json;
+    let mut replies = [
+        (200, CORE),
+        (200, r#"{"groups":[{"name":"apps","preferredVersion":{"version":"v1"}}]}"#),
+        (200, r#"{"resources":[{"name":"deployments","kind":"Deployment","namespaced":true,"verbs":["list","watch","patch"]}]}"#),
+        (200, "{}"), (200, r#"{"status":{"allowed":false}}"#), (200, YES),
+        (200, MALFORMED), (200, MALFORMED),
+        (200, YES), (200, "{}"),
+        (200, YES), (403, "{}"), (200, YES), (409, "{}"),
+        (200, YES), (200, "echo-patch"), (200, YES), (200, "disconnect"),
+    ].into_iter();
+    let fixture = yaml::support::Server::start(move |request| {
+        let (status, body) = replies.next()?;
+        match body {
+            "disconnect" => None,
+            "echo-patch" => {
+                let mut result = request.body.clone();
+                result["metadata"]["name"] = json!("api");
+                result["metadata"]["namespace"] = json!("prod");
+                Some((status, result.to_string()))
+            }
+            _ => Some((status, body.into())),
+        }
+    })
+    .await;
+    let trace = fixture.trace;
+    let p = Fake(
+        fixture.endpoint,
+        fixture.ca,
+        AccountId::new(),
+        Arc::default(),
+        None,
+    );
+    let e = Engine::default();
+    let id = p.register(&e);
+    let mut object = select(&e, &p, id).await;
+    let check = |o: &ObjectRef| Command::CheckDeploymentRestart { object: o.clone() };
+    let Reply::Kinds { kinds, .. } = e
+        .call(
+            id,
+            Command::Kinds {
+                connection: object.view.connection,
+            },
+        )
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    object.view.resource = kinds.iter().find(|k| k.kind == "Pod").unwrap().id;
+    assert!(e.call(id, check(&object)).await.is_err());
+    object.view.resource = kinds.iter().find(|k| k.kind == "Deployment").unwrap().id;
+    assert!(e.call(p.register(&e), check(&object)).await.is_err());
+    let mut wrong = object.clone();
+    wrong.namespace = Some("other".into());
+    assert!(e.call(id, check(&wrong)).await.is_err());
+    assert_eq!(trace.lock().unwrap().len(), 3);
+    assert!(e.call(id, check(&object)).await.is_err());
+    assert!(matches!(
+        e.call(id, check(&object)).await,
+        Ok(Reply::DeploymentRestartAccess { allowed: false })
+    ));
+    assert!(matches!(
+        e.call(id, check(&object)).await,
+        Ok(Reply::DeploymentRestartAccess { allowed: true })
+    ));
+    let restart = || Command::RestartDeployment {
+        object: object.clone(),
+    };
+    assert_eq!(
+        e.call(id, check(&object)).await.unwrap_err().code,
+        "invalidResponse"
+    );
+    assert_eq!(
+        e.call(id, restart()).await.unwrap_err().code,
+        "invalidResponse"
+    );
+    assert_eq!(trace.lock().unwrap().len(), 8);
+    assert_eq!(
+        e.call(id, restart()).await.unwrap_err().code,
+        "invalidResponse"
+    );
+    for success in [false, false, true, false] {
+        assert_eq!(
+            matches!(e.call(id, restart()).await, Ok(Reply::DeploymentRestarted)),
+            success
+        );
+    }
+    let log = trace.lock().unwrap();
+    assert_eq!(log.len(), 18);
+    assert_eq!(log.iter().filter(|r| r.method == "PATCH").count(), 5);
+    for req in &log[3..] {
+        if req.method == "POST" {
+            assert_eq!(
+                req.path,
+                "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews"
+            );
+            assert_eq!(
+                req.body["spec"]["resourceAttributes"],
+                json!({
+                    "verb":"patch", "name":"api", "namespace":"prod", "group":"apps",
+                    "version":"v1", "resource":"deployments"
+                })
+            );
+        } else {
+            assert_eq!(req.method, "PATCH");
+            assert_eq!(req.path, "/apis/apps/v1/namespaces/prod/deployments/api");
+            assert_eq!(req.content_type, "application/merge-patch+json");
+            let stamp = &req.body["spec"]["template"]["metadata"]["annotations"]
+                ["kubectl.kubernetes.io/restartedAt"];
+            assert!(stamp.as_str().unwrap().ends_with('Z'));
+            assert_eq!(
+                req.body,
+                json!({"metadata":{"uid":"old"},
+                "spec":{"template":{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":stamp}}}}})
+            );
+        }
+    }
+}

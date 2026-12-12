@@ -1700,3 +1700,91 @@ button.brand {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.deployment-actions {
+  width: 1%;
+  text-align: center;
+  font-size: 12px;
+}
+.deployment-actions button,
+.restart-notice button {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  padding: 0 6px;
+  min-height: 23px;
+  color: var(--muted);
+  border: 0;
+  background: transparent;
+}
+.deployment-actions button[aria-expanded="true"],
+.deployment-actions button:hover:enabled {
+  background: var(--tint);
+  color: var(--blue);
+}
+.deployment-menu,
+.restart-dialog {
+  color: #192437;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+  box-shadow: 0 10px 32px #14244824, 0 2px 6px #1424480d;
+}
+.deployment-menu {
+  position: fixed;
+  z-index: 20;
+  padding: 4px;
+  width: min(212px, calc(100vw - 12px));
+}
+.deployment-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+}
+.deployment-menu p {
+  padding: 4px 10px 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.restart-dialog {
+  width: min(400px, calc(100vw - 24px));
+  padding: 20px;
+}
+.restart-dialog::backdrop {
+  background: #101f394d;
+}
+.restart-dialog dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+  margin: 16px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.restart-dialog dt,
+.restart-dialog p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.restart-dialog > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+.restart-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.restart-notice[role="status"] {
+  margin: 0 var(--inset) 6px;
+  padding: 6px 10px;
+  color: #12604c;
+  background: #ebfaf5;
+  border-radius: 6px;
+  font-size: 13px;
+}

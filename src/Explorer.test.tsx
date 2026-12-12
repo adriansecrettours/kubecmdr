@@ -1460,3 +1460,112 @@ test("Services shows network columns and updates assigned addresses", async () =
   await user.click(screen.getByRole("button", { name: "Service · example.org/v1" }));
   expect(screen.queryByRole("columnheader", { name: "Cluster IP" })).toBeNull();
 });
+
+async function openDeployments(removeOnRelease = false) {
+  const host = fixtureHost();
+  const user = userEvent.setup();
+  const kind = { kind: "Deployment", plural: "deployments", version: "v1", namespaced: true, watchable: true };
+  host.extraKinds.push(
+    { ...kind, id: "deploy", group: "apps", section: "Workloads" },
+    { ...kind, id: "custom", group: "example.org", section: "generic" },
+  );
+  const subscribe = host.subscribe.getMockImplementation()!;
+  host.subscribe.mockImplementation(async function* (req, signal) {
+    for await (const frame of subscribe(req, signal)) {
+      if ("view" in req && "resource" in req.view && req.view.resource === "deploy" && frame.payload.type === "status") {
+        if (removeOnRelease && frame.sequence === 3) {
+          yield { ...frame, payload: { type: "change", change: {
+            type: "snapshot", generation: frame.generation, resourceVersion: "2", objects: [],
+          } } };
+        } else yield { ...frame, payload: { type: "status" as const, message: "Live" } };
+      } else yield frame;
+    }
+  });
+  await connectUnsaved(user, host);
+  await user.click(screen.getByRole("button", { name: "Deployments" }));
+  const trigger = await screen.findByRole("button", { name: "Actions for api in default" });
+  const calls = (type: string) => host.call.mock.calls.filter(([cmd]) => cmd.type === type);
+  expect(calls("checkDeploymentRestart")).toHaveLength(0);
+  return { host, user, trigger, calls };
+}
+
+test("Deployment actions check each opening, explain denials and ignore custom kinds", async () => {
+  const { host, user, trigger, calls } = await openDeployments();
+  host.call.mockResolvedValueOnce({ type: "deploymentRestartAccess", allowed: false });
+  await user.click(trigger);
+  expect(await screen.findByText(/no permission/i)).toBeVisible();
+  expect(screen.getByRole("menuitem", { name: "Restart" })).toBeDisabled();
+  await user.keyboard("{Escape}");
+  expect(trigger).toHaveFocus();
+  host.call.mockRejectedValueOnce(new Error());
+  await user.click(trigger);
+  expect(await screen.findByText(/could not check/i)).toBeVisible();
+  expect(calls("checkDeploymentRestart")).toHaveLength(2);
+  expect(calls("details")).toHaveLength(0);
+  await user.click(screen.getByRole("button", { name: /Deployment · example.org/ }));
+  expect(screen.queryByText("Actions")).toBeNull();
+});
+
+test.each(["accepted", "forbidden", "network", "invalidResponse"])("Deployment restart confirms once and reports %s", async outcome => {
+  const { host, user, trigger, calls } = await openDeployments();
+  const open = async () => {
+    host.call.mockResolvedValueOnce({ type: "deploymentRestartAccess", allowed: true });
+    await user.click(trigger);
+    await user.click(await screen.findByRole("menuitem", { name: "Restart" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Restart deployment?" }));
+    for (const value of ["context · trusted", "default", "api"]) expect(dialog.getByText(value)).toBeVisible();
+    expect(dialog.getByText("Cancel")).toHaveFocus();
+    return dialog;
+  };
+  await user.click((await open()).getByText("Cancel"));
+  expect(calls("restartDeployment")).toHaveLength(0);
+  const dialog = await open();
+  let finish!: () => void;
+  host.call.mockImplementationOnce(() => new Promise((resolve, reject) => {
+    finish = () => outcome === "accepted" ? resolve({ type: "deploymentRestarted" }) : reject({ code: outcome });
+  }));
+  const submit = dialog.getByRole("button", { name: "Restart" });
+  await user.dblClick(submit);
+  expect(submit).toBeDisabled();
+  finish();
+  expect(calls("restartDeployment")).toHaveLength(1);
+  expect(calls("restartDeployment")[0][0]).toMatchObject({ object: { uid: "uid", namespace: "default", name: "api" } });
+  expect(await screen.findByText(outcome === "accepted" ? /restart requested/i :
+    outcome === "forbidden" ? /access denied/i : /could not confirm/i)).toBeVisible();
+  expect(trigger).toHaveFocus();
+});
+
+test("Deployment confirmation closes on Escape or live removal", async () => {
+  const { host, user, trigger, calls } = await openDeployments(true);
+  for (const escape of [true, false]) {
+    host.call.mockResolvedValueOnce({ type: "deploymentRestartAccess", allowed: true });
+    await user.click(trigger);
+    await user.click(await screen.findByRole("menuitem", { name: "Restart" }));
+    expect(screen.getByText("Restart deployment?")).toBeVisible();
+    if (escape) await user.keyboard("{Escape}");
+    else {
+      host.release();
+      await screen.findByText("No resources in this scope.");
+    }
+    expect(screen.queryByText("Restart deployment?")).toBeNull();
+  }
+  expect(calls("restartDeployment")).toHaveLength(0);
+});
+
+test("Deployment permission results cannot follow a cluster switch", async () => {
+  const { host, user, trigger, calls } = await openDeployments();
+  let resolve!: () => void;
+  host.call.mockImplementationOnce(() => new Promise(done => {
+    resolve = () => done({ type: "deploymentRestartAccess", allowed: true });
+  }));
+  await user.click(trigger);
+  expect(screen.getByRole("menuitem", { name: "Restart" })).toBeDisabled();
+  await user.click(picker());
+  await user.click(await screen.findByText("new-cluster"));
+  await screen.findByRole("button", { name: "Cluster new-cluster" });
+  resolve();
+  await user.click(await screen.findByRole("button", { name: "Deployments" }));
+  await screen.findByRole("button", { name: "Actions for api in default" });
+  expect(screen.queryByRole("menuitem", { name: "Restart" })).toBeNull();
+  expect(calls("restartDeployment")).toHaveLength(0);
+});

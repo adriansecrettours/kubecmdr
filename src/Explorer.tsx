@@ -1,3 +1,4 @@
+import { DeploymentActions } from "./DeploymentActions";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Routes, supportsRoutes } from "./Routes";
 import {
@@ -501,6 +502,9 @@ function Table({
   const uid = applied?.pending ? applied.row.uid : selectedUid;
   // Keep the host result visible until the refresh delivers the next snapshot.
   const row = result ? result.rows.find((r) => r.uid === uid) : applied?.pending ? applied.row : undefined;
+  const deployments = key(kind) === "deployments.apps" && kind.version === "v1" &&
+    kind.kind === "Deployment" && kind.namespaced;
+  const [notice, setNotice] = useState<{ text: string; error: boolean }>();
   const secret = isCoreSecret(kind);
   const stale = !!error || /stale|disconnected|reconnecting/i.test(status);
   const selectedButton = useRef<HTMLButtonElement>(null);
@@ -641,6 +645,10 @@ function Table({
             : "No changes needed"}
         </p>
       )}
+      {notice && <div className="restart-notice" role={notice.error ? "alert" : "status"}>
+        {notice.text}
+        <button aria-label="Dismiss notification" onClick={() => setNotice(undefined)}><X /></button>
+      </div>}
       {key(kind) === "cronjobs.batch" && (
         <div className="cron-mode" role="group" aria-label="CronJobs view">
           <button aria-pressed={!calendar} onClick={() => setCalendar(false)}>List</button>
@@ -682,6 +690,7 @@ function Table({
                     </button>
                   </th>
                 ))}
+                {deployments && <th className="deployment-actions">Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -701,6 +710,13 @@ function Table({
                       : isNodeSort(c) ? nodeCell(r, c) : cell(r, c)}
                     </td>
                   ))}
+                  {deployments && (
+                    <td className="deployment-actions" onClick={event => event.stopPropagation()}>
+                      <DeploymentActions key={view.generation} host={host} cluster={cluster}
+                        object={{ view, name: r.name, namespace: r.namespace, uid: r.uid }}
+                        stale={stale} notify={setNotice} />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

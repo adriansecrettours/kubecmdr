@@ -164,6 +164,12 @@ pub enum Command {
     Kinds {
         connection: ConnectionId,
     },
+    CheckDeploymentRestart {
+        object: ObjectRef,
+    },
+    RestartDeployment {
+        object: ObjectRef,
+    },
     RevealSecret {
         object: ObjectRef,
         resource_version: String,
@@ -255,6 +261,10 @@ pub enum Reply {
         kinds: Vec<Kind>,
         route_discovery_incomplete: bool,
     },
+    DeploymentRestartAccess {
+        allowed: bool,
+    },
+    DeploymentRestarted,
     SecretValue {
         value: Redacted<String>,
         encoding: String,
