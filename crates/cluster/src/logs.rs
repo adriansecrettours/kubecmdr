@@ -15,11 +15,12 @@ impl Cluster {
         object: &ObjectRef,
         container: &str,
         follow: bool,
+        previous: bool,
         cancel: CancellationToken,
     ) -> KResult<Feed> {
         let kind = self.selected(object)?;
         let ns = object.namespace.as_deref().ok_or_else(denied)?;
-        let request = Read::Logs(&kind, ns, &object.name, container, follow);
+        let request = Read::Logs(&kind, ns, &object.name, container, follow, previous);
         request.path()?;
         let pod = self.get(&kind, object).await?;
         if pod["kind"] != "Pod"

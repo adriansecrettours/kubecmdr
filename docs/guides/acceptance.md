@@ -1,5 +1,12 @@
 # kubecmdr acceptance record
 
+## Pod inspector · development checks on 12 December 2026
+
+- The [Pod inspector](../../README.md#pod-details) passed tests for container state matching, failed scheduling, delayed refreshes, replacement UIDs, environment masking, projected volume filtering and keyboard focus.
+- A simulated Kubernetes API verified previous-instance log requests, rejection of follow with previous logs and rejection of a replacement Pod during log setup. Frontend tests covered late log output, missing metrics, YAML actions and the separate Files access prompt.
+- The integrated branch passed 215 frontend tests, TypeScript checks, desktop and web builds and 217 Rust tests. The hosted streaming test requires the image harness and was skipped.
+- The nine diagnostic tabs passed Chrome fixture checks at 390px and 1280px before integrating the existing Files tab. Live cluster and native window verification remain open.
+
 ## Pod list · development checks on 12 December 2026
 
 - The [Pod list](../../README.md#pod-list) passed fixture checks for container states, keyboard and pointer inspection, controller and port display, numeric usage sorting, and selection across refreshes.

@@ -156,6 +156,35 @@ If the Metrics API becomes available after you connect or API discovery failed t
 
 **CPU** and **Memory** show live usage in millicores and MiB. The list reads the Metrics API every 15 seconds and requires `list` on `pods` in the `metrics.k8s.io` API group. All namespaces uses one cluster-wide list. Selecting specific namespaces issues a list per namespace, with additional requests for pagination. Missing, stale or incomplete measurements appear as `—`. A zero is a measured value. Sort by usage to find the busiest Pods first or last. Missing values stay at the bottom.
 
+### Pod details
+
+Select a Pod to open the inspector below the list. Drag the divider or focus it and use the arrow keys to resize. **Expand** fills the explorer and **Restore** returns to the previous split. Press Escape to close the panel.
+
+The header follows the Pod list. The configuration, container states and YAML come from a timestamped snapshot. Choose **Refresh Pod** to read them again. If a refresh fails, the panel labels the previous snapshot as stale. Events, metrics and logs load when you open their tabs.
+
+#### Investigate a restart
+
+1. In **Overview**, check the conditions and failure summary. Choose **Inspect** beside a container to see its current and previous states. If scheduling failed, open **Events** for the scheduler's message.
+2. In **Containers**, compare the last exit reason, code and time with requests, limits and health probes. For example, if the reason is `OOMKilled`, check the memory limit and open **View metrics**. The highlighted row shows the selected container when available. The Pod graph can include other containers.
+3. Choose **Previous logs** for the most recently terminated instance. This requests up to 200 lines once and requires access to `pods/log`. If Kubernetes no longer has those logs, the panel reports the error. Select **Current** to return to the running instance and use **Follow**.
+
+#### Inspect configuration
+
+| Tab | What to check |
+| --- | --- |
+| Overview | Owners, node, IPs, service account, QoS, conditions, labels and annotations |
+| Containers | Application, init and ephemeral containers, image IDs, commands, environment sources, probes, resource settings and security context |
+| Networking | Pod and host addresses, DNS, host aliases, ports and protocols |
+| Storage | Volume sources, claim names, mount paths and devices by container |
+| Scheduling | Priority, selectors, affinity, tolerations, scheduling gates and topology spread |
+| Events | Related events for this Pod UID, newest first |
+| Metrics | [CPU and memory readings and history](#pod-metrics-and-graphs) |
+| Logs | Current or previous output for one container |
+| Files | [Browse files](#pod-files) after separately enabling access |
+| YAML | Copy the manifest or [review and apply changes](docs/guides/yaml-editing.md) when editing is enabled |
+
+Literal environment values are hidden until you reveal them individually. Refresh hides them again. The inspector shows Secret references without retrieving the referenced values. YAML, annotations and logs can still contain sensitive text. Check them before sharing.
+
 ### Pod metrics and graphs
 
 Select a Pod and open **Metrics** in the details panel. The graphs show CPU in millicores (mCPU) and memory in MiB. The table shows the individual containers returned by the [PodMetrics API](https://kubernetes.io/docs/reference/external-api/metrics.v1beta1/). The live view needs `get` on that Pod in the core and `metrics.k8s.io` API groups. It checks the Pod UID before and after each metrics request.

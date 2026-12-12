@@ -60,7 +60,7 @@ pub(crate) fn collection(kind: &Kind, namespace: Option<&str>) -> KResult<String
 pub(crate) enum Read<'a> {
     Object(&'a Kind, Option<&'a str>, &'a str),
     Events(Option<&'a str>, &'a str),
-    Logs(&'a Kind, &'a str, &'a str, &'a str, bool),
+    Logs(&'a Kind, &'a str, &'a str, &'a str, bool, bool),
     Groups,
     Resources(&'a str, &'a str),
     ApiService(&'a str, &'a str),
@@ -96,15 +96,18 @@ impl Read<'_> {
                     None => "/api/v1/events".into(),
                 }
             }
-            Self::Logs(kind, ns, name, container, follow) => {
+            Self::Logs(kind, ns, name, container, follow, previous) => {
                 pod(kind, name)?;
-                if !segment(container) {
+                if (follow && previous) || !segment(container) {
                     return Err(denied());
                 }
                 query
                     .append_pair("container", container)
                     .append_pair("tailLines", "200")
                     .append_pair("follow", if follow { "true" } else { "false" });
+                if previous {
+                    query.append_pair("previous", "true");
+                }
                 format!("{}/log", Self::Object(kind, Some(ns), name).path()?)
             }
             Self::Groups => return Ok("/apis".into()),
