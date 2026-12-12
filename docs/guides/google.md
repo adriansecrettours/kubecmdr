@@ -9,9 +9,11 @@ On the Mac app or in a [local browser](local-web.md), choose **Application Defau
 
 ## Google Sign-In on this Mac
 
-In the Mac app, open **Google Sign-In → Sign in with Google**. Choose your account in the default browser, grant offline access and return to kubecmdr. If you cancel or the five-minute window expires, start again.
+With a configured Mac installer, no client import is required. In the Mac app, open **Google Sign-In → Sign in with Google**. Choose your account in the default browser, grant offline access and return to kubecmdr. If you cancel or the five-minute window expires, start again.
 
 **Advanced** shows which client is active. To override it, choose **Import client** and select a Google Desktop OAuth JSON file. Keep that file in place. Choose **Use built-in client** to reset future sign-ins. Saved accounts continue to use their original client. If a custom file is unavailable, restore it at the original path or sign in again with an available client.
+
+If the app says **No built-in client in this build**, install the [configured Mac build](../../README.md#install-on-an-apple-silicon-mac) or import a custom client. Updating a GitHub Actions secret only affects future builds. It does not update an installed app.
 
 ### Configure a desktop client
 

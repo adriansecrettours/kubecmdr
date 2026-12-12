@@ -20,13 +20,13 @@ The [license](LICENSE) permits non-production use and includes a personal-use gr
 
 ## Install on an Apple Silicon Mac
 
-Use macOS 13 or later. Sign in to GitHub with access to the private repository, download the [0.1.0 installer and checksum](https://github.com/dadasco/kubecmdr/actions/runs/48971616190/artifacts/16615861141) and extract the ZIP. This build includes GKE history. If the artifact has expired, use the [macOS DMG workflow](https://github.com/dadasco/kubecmdr/actions/workflows/macos-dmg.yml) to build a fresh copy.
+Use macOS 13 or later. Sign in to GitHub with access to the private repository and open the [macOS DMG workflow](https://github.com/dadasco/kubecmdr/actions/workflows/macos-dmg.yml). Choose a successful run on `main` that includes the bundled Google client. Download the `kubecmdr-0.2.0-macOS-arm64` artifact and extract the ZIP. Older installers still require a custom Google client.
 
-1. In Terminal, go to the extracted folder and run `shasum -a 256 -c kubecmdr_0.1.0_aarch64.dmg.sha256`. Continue only if it reports `OK`.
+1. In Terminal, go to the extracted folder and run `shasum -a 256 -c kubecmdr_0.2.0_aarch64.dmg.sha256`. Continue only if it reports `OK`.
 2. Open the DMG, drag **kubecmdr** to **Applications**, eject the image and open the app from Applications.
 3. This private build uses an ad hoc signature and lacks Apple notarization. If macOS blocks first launch and you trust this build, follow [Apple’s instructions](https://support.apple.com/en-us/102445) for **System Settings → Privacy & Security → Open Anyway**.
 
-To build a new installer on GitHub, [configure the Desktop OAuth client](docs/guides/google.md#configure-a-desktop-client) and choose **Run workflow** on the workflow page. When the run finishes, download `kubecmdr-0.1.0-macOS-arm64` under **Artifacts** for version 0.1.0. A version tag matching the package version, such as `v0.1.0`, also starts the workflow. It checks the desktop UI and native host, mounts the DMG read-only and verifies the app’s identity, version, architecture and signature. The installer and checksum stay in private Actions artifacts.
+To build a new installer on GitHub, [configure the Desktop OAuth client](docs/guides/google.md#configure-a-desktop-client) and choose **Run workflow** on the workflow page. A version tag matching the package version, such as `v0.2.0`, also starts the workflow. It checks the desktop UI and native host, mounts the DMG read-only and verifies the app’s identity, version, architecture and signature. The installer and checksum stay in private Actions artifacts.
 
 ## Build the Mac app
 
