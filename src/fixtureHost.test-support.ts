@@ -2,6 +2,7 @@ import { vi } from "vitest";
 import protocol from "../fixtures/protocol.json";
 import type {
   Account,
+  Change,
   Command,
   FileEntry,
   FileResult,
@@ -11,6 +12,7 @@ import type {
   ModelInput,
   ModelResult,
   Reply,
+  Resource,
   Row,
   Subscription,
 } from "./host";
@@ -34,7 +36,7 @@ function fileResult({ path, action, container }: Extract<Subscription, { type: "
   return { type: "listing", entries: folders[path], partial: false };
 }
 
-export function fixtureHost(mode: Mode = "desktop", saved = true) {
+export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mode !== "hosted") {
   let filesConnection: string | undefined;
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -46,15 +48,33 @@ export function fixtureHost(mode: Mode = "desktop", saved = true) {
     label: id + "@example.org",
     provider: "google",
   }));
-  const pod = {
+  let pod: Resource = {
     metadata: { uid: "uid", name: "api", namespace: "default" },
     spec: { containers: [{ name: "first" }, { name: "second" }] },
   };
+  const podStatus = { phase: "Running", ready: "1/1", restarts: 0 };
+  const makePod = (name: string, uid: string, phase: string, ready: string) => ({
+    metadata: { name, uid, namespace: "default" },
+    status: { ...podStatus, phase, ready },
+  });
+  const related = [makePod("backend", "other", "Running", "1/1"), makePod("worker", "worker", "Pending", "0/1")];
+  type Delta =
+    | Omit<Extract<Change, { type: "delete" }>, "generation">
+    | Omit<Extract<Change, { type: "upsert" }>, "generation">;
+  const updates: Delta[] = [];
+  const listeners = new Set<() => void>();
+  const change = (delta: Delta) => {
+    updates.push(delta);
+    listeners.forEach((notify) => notify());
+  };
+  let watch = true;
   const kind = { section: "generic", group: "", version: "v1", namespaced: true, watchable: true };
+  const baseline = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: api\n  namespace: default\n";
+  const draft = { type: "yamlDraft", edit: "edit", baseline, yaml: baseline } as const;
   const call = vi.fn(async (cmd: Command): Promise<Reply> => {
     switch (cmd.type) {
       case "capabilities":
-        return { type: "capabilities", mode, providers: ["google", "adc", "kubeconfig"] };
+        return { type: "capabilities", mode, providers: ["google", "adc", "kubeconfig"], yamlEdits };
       case "sources":
         return {
           type: "sources",
@@ -128,6 +148,20 @@ export function fixtureHost(mode: Mode = "desktop", saved = true) {
         };
       case "details":
         return { type: "details", object: pod, yaml: "<img src=x>" };
+      case "beginYaml":
+      case "acceptYamlCurrent":
+        if (!yamlEdits) throw new Error("YAML editing is unavailable in this session.");
+        return draft;
+      case "reviewYaml":
+        if (!yamlEdits) throw new Error("YAML editing is unavailable in this session.");
+        return { type: "yamlReview", review: "review", rows: [] };
+      case "applyYaml":
+        if (!yamlEdits) throw new Error("YAML editing is unavailable in this session.");
+        return { type: "yamlResult", object: pod, yaml: baseline, written: false, adjusted: false };
+      case "cancelYaml":
+      case "backToYaml":
+        if (!yamlEdits) throw new Error("YAML editing is unavailable in this session.");
+        return { type: "yamlCleared" };
       case "events":
         return {
           type: "events",
@@ -147,33 +181,44 @@ export function fixtureHost(mode: Mode = "desktop", saved = true) {
     }
   });
   const evaluate = vi.fn(async ({ state, change, query }: ModelInput): Promise<ModelResult> => {
-    const row: Row = {
-      name: "api",
-      uid: "uid",
-      namespace: "default",
-      status: "Running",
-      ready: "1/1",
-      createdAt: null,
-      ageSeconds: 30,
-      restarts: 0,
-    };
-    const rows = [
-      { ...row, uid: "other", name: "backend" },
-      row,
-      { ...row, uid: "worker", name: "worker", status: "Pending", ready: "0/1" },
-    ].filter((r) =>
-      r.name.includes(query.search) &&
-      (!query.workloadStatus || r.status.toLowerCase() === query.workloadStatus)
-    );
+    function key(object: Resource) {
+      const { name, namespace } = object.metadata as { name: string; namespace?: string };
+      return namespace ? namespace + "/" + name : name;
+    }
+    const objects = { ...state.objects };
+    if (change?.type === "snapshot") {
+      state = {
+        generation: change.generation,
+        resourceVersion: change.resourceVersion,
+        objects: Object.fromEntries(change.objects.map((object) => [key(object), object])),
+      };
+    } else if (change?.type === "upsert") {
+      objects[key(change.object)] = change.object;
+      state = { ...state, resourceVersion: change.resourceVersion, objects };
+    } else if (change?.type === "delete") {
+      const scoped = change.namespace ? change.namespace + "/" + change.name : change.name;
+      if ((objects[scoped]?.metadata as { uid?: string } | undefined)?.uid === change.uid)
+        delete objects[scoped];
+      state = { ...state, resourceVersion: change.resourceVersion, objects };
+    }
+    const rows = Object.values(state.objects).map((object): Row => {
+      const metadata = object.metadata as Pick<Row, "name" | "namespace" | "uid">;
+      const status = (object.status ?? {}) as { phase?: string; ready?: string; restarts?: number };
+      return {
+        ...metadata,
+        status: status.phase ?? podStatus.phase,
+        ready: status.ready ?? podStatus.ready,
+        createdAt: null,
+        ageSeconds: 30,
+        restarts: status.restarts ?? podStatus.restarts,
+      };
+    }).filter((r) => r.name.includes(query.search) && (!query.workloadStatus || r.status.toLowerCase() === query.workloadStatus));
     rows.sort((a, b) => {
       const field = query.sort === "status" ? "status" : "name";
       const primary = a[field].localeCompare(b[field]);
       return (query.descending ? -primary : primary) || a.name.localeCompare(b.name);
     });
-    return {
-      state,
-      rows: change?.type === "snapshot" && !change.objects.length ? [] : rows,
-    };
+    return { state, rows };
   });
   const subscribe = vi.fn(async function* (
     req: Subscription,
@@ -229,6 +274,7 @@ export function fixtureHost(mode: Mode = "desktop", saved = true) {
       yield { ...base, sequence: 2, payload: { type: "log", chunk: "late" } };
     } else {
       if (req.view.resource === "n") throw new Error("Forbidden");
+      let cursor = updates.length;
       yield {
         ...base,
         payload: {
@@ -237,13 +283,34 @@ export function fixtureHost(mode: Mode = "desktop", saved = true) {
             type: "snapshot",
             resourceVersion: "rv",
             generation,
-            objects: req.view.resource === "cr" ? [] : [pod],
+            objects: req.view.resource === "cr" ? [] : [pod, ...related],
           },
         },
       };
+      if (!watch) {
+        yield { ...base, sequence: 2, payload: { type: "end" } };
+        return;
+      }
       yield { ...base, sequence: 2, payload: { type: "status", message: "Data stale. Reconnecting…" } };
-      await gate;
-      yield { ...base, sequence: 3, payload: { type: "status", message: "late" } };
+      let sequence = 2;
+      while (!signal.aborted) {
+        if (cursor < updates.length) {
+          const delta = updates[cursor++];
+          yield { ...base, sequence: ++sequence, payload: { type: "change", change: { ...delta, generation } } };
+          continue;
+        }
+        let notify!: () => void;
+        const update = new Promise<false>((resolve) => { notify = () => resolve(false); });
+        listeners.add(notify);
+        signal.addEventListener("abort", notify, { once: true });
+        const released = await Promise.race([update, gate.then(() => true)]);
+        signal.removeEventListener("abort", notify);
+        listeners.delete(notify);
+        if (released) {
+          yield { ...base, sequence: ++sequence, payload: { type: "status", message: "late" } };
+          return;
+        }
+      }
     }
   });
   return {
@@ -252,6 +319,9 @@ export function fixtureHost(mode: Mode = "desktop", saved = true) {
     subscribe,
     signals,
     release,
+    change,
+    endWatch: () => { watch = false; },
+    setPod: (object: Resource) => { pod = object; },
     pickFile: vi.fn<NonNullable<Host["pickFile"]>>(),
     openSignIn: vi.fn<NonNullable<Host["openSignIn"]>>(),
   };

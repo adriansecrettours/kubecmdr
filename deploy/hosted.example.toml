@@ -11,3 +11,5 @@ emails = ["operator@example.org"]
 projects = ["example-project"]
 # Exact GKE DNS names or IPv4 addresses. No schemes, ports or wildcards.
 endpoints = ["example.gke.goog"]
+# Opt in to reviewing and applying YAML edits with each user's Kubernetes permissions.
+allow_yaml_edits = false

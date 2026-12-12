@@ -4,7 +4,7 @@ import type { Host, ResultOf, Selection } from "./host";
 import { message, request } from "./transport";
 import { Connections } from "./Connections";
 import { ClusterControls } from "./ClusterControls";
-import type { Catalog } from "./clusters";
+import { describe, key, name, type Catalog } from "./clusters";
 import { Explorer } from "./Explorer";
 import { About, Logo } from "./About";
 import { PanelSizes } from "./ResizeHandle";
@@ -49,6 +49,39 @@ function ActiveApp({ host }: { host: Host }) {
   const [error, setError] = useState("");
   const [closing, setClosing] = useState(false);
   const [ended, setEnded] = useState(false);
+  const dismissGuard = useRef<((proceed: () => void) => void) | null>(null);
+  function navigate(proceed: () => void) {
+    if (dismissGuard.current) dismissGuard.current(proceed);
+    else proceed();
+  }
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void host.onCloseRequest?.(() => {
+      if (disposed || !dismissGuard.current) return false;
+      // Tauri needs the decision during the event. Confirmed discards close separately.
+      let deciding = true;
+      let prevent = true;
+      dismissGuard.current(() => {
+        if (deciding) prevent = false;
+        else if (!disposed) void host.closeWindow?.().catch((e) => setError(message(e)));
+      });
+      deciding = false;
+      return prevent;
+    }).then(
+      (stop) => {
+        if (disposed) stop();
+        else unlisten = stop;
+      },
+      (e) => {
+        if (!disposed) setError(message(e));
+      },
+    );
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [host]);
   useEffect(() => {
     request(host, { type: "capabilities" }, "capabilities").then(setCaps, (e) =>
       setError(message(e)),
@@ -91,7 +124,25 @@ function ActiveApp({ host }: { host: Host }) {
       setClosing(false);
     }
   }
-  const clusters = caps && { host, caps, catalog, update, connect };
+  const clusters = caps && {
+    host,
+    caps,
+    catalog,
+    update,
+    connect: (selection: Selection, adding?: boolean) => {
+      if (!dismissGuard.current) return connect(selection, adding);
+      navigate(() => void connect(selection, adding));
+      return Promise.resolve();
+    },
+  };
+  const selection = active?.selection;
+  const saved = selection && catalog.saved.find((entry) => key(entry.selection) === key(selection));
+  const label = selection ? (saved ? saved.label : name(selection)) : "";
+  const cluster = selection
+    ? [label, describe(catalog, selection, label)].filter(Boolean).join(" · ")
+    : "";
+  const guard = caps?.yamlEdits ? "YAML editing available" : "Read-only";
+
   // Both browser adapters supply a session before capabilities resolve.
   const mode = caps?.mode ?? host.session?.mode ?? "desktop";
   const about = useRef<HTMLDialogElement>(null);
@@ -128,19 +179,21 @@ function ActiveApp({ host }: { host: Host }) {
             key={active.connection}
             {...clusters}
             active={active}
-            disconnect={() => close(false)}
+            disconnect={() => navigate(() => void close(false))}
           />
         )}
-        <span className="guard" title="Read-only">
-          <ShieldCheck />
-          Read-only
-        </span>
+        {caps && (
+          <span className="guard" title={guard}>
+            <ShieldCheck />
+            {guard}
+          </span>
+        )}
         {caps?.mode === "hosted" && !host.openSignIn && !ended && !closing && (
           <button
             className="action"
             aria-label="Sign out"
             title="Sign out"
-            onClick={() => close(true)}
+            onClick={() => navigate(() => void close(true))}
           >
             <LogOut />
             <span>Sign out</span>
@@ -165,6 +218,10 @@ function ActiveApp({ host }: { host: Host }) {
             key={active.connection}
             host={host}
             active={active}
+            yamlEdits={clusters.caps.yamlEdits}
+            cluster={cluster}
+            dismissGuard={dismissGuard}
+            navigate={navigate}
             sidebar={sidebar}
             setSidebar={setSidebar}
           />

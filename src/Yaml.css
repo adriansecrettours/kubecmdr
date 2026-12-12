@@ -24,3 +24,13 @@
   color: #637287;
   font-style: italic;
 }
+
+/* The editor's visible text must use the textarea's font metrics. */
+.yaml-editor-paint .yaml-key,
+.yaml-editor-paint .yaml-marker {
+  font-weight: inherit;
+}
+
+.yaml-editor-paint .yaml-comment {
+  font-style: inherit;
+}

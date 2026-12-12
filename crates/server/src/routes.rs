@@ -85,6 +85,10 @@ pub fn router(engine: Arc<Engine>, access: Arc<dyn Access>) -> Router {
         .route("/api/v1/call", post(call))
         .route("/api/v1/subscribe", post(subscribe))
         .layer(DefaultBodyLimit::max(64 * 1024))
+        .route(
+            "/api/v1/yaml/review",
+            post(review_yaml).layer(DefaultBodyLimit::max(8 * 1024 * 1024)),
+        )
         .with_state(Web {
             engine,
             access: access.clone(),
@@ -141,9 +145,9 @@ impl Web {
         Ok((id, life))
     }
 }
-fn malformed() -> Error {
+fn invalid_request(status: StatusCode) -> Error {
     (
-        StatusCode::BAD_REQUEST,
+        status,
         Json(AppError::new(
             "invalidRequest",
             "request",
@@ -153,10 +157,24 @@ fn malformed() -> Error {
     )
 }
 async fn call(State(web): State<Web>, req: Request) -> Result<Response, Error> {
+    dispatch(web, req, false).await
+}
+async fn review_yaml(State(web): State<Web>, req: Request) -> Result<Response, Error> {
+    dispatch(web, req, true).await
+}
+async fn dispatch(web: Web, req: Request, review_route: bool) -> Result<Response, Error> {
     let (id, life) = web.check(req.headers())?;
-    let Json(cmd) = Json::<Command>::from_request(req, &())
-        .await
-        .map_err(|_| malformed())?;
+    let Json(cmd) = Json::<Command>::from_request(req, &()).await.map_err(|e| {
+        let status = if review_route && e.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            StatusCode::PAYLOAD_TOO_LARGE
+        } else {
+            StatusCode::BAD_REQUEST
+        };
+        invalid_request(status)
+    })?;
+    if matches!(cmd, Command::ReviewYaml { .. }) != review_route {
+        return Err(invalid_request(StatusCode::BAD_REQUEST));
+    }
     let reply = tokio::select! {
         biased;
         _ = life.cancelled() => return Err(denied()),
@@ -173,7 +191,7 @@ async fn subscribe(State(web): State<Web>, req: Request) -> Result<Response, Err
     let (id, life) = web.check(req.headers())?;
     let Json(request) = Json::<Subscription>::from_request(req, &())
         .await
-        .map_err(|_| malformed())?;
+        .map_err(|_| invalid_request(StatusCode::BAD_REQUEST))?;
     let feed = tokio::select! {
         biased;
         _ = life.cancelled() => return Err(denied()),

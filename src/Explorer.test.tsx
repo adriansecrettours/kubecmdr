@@ -1,9 +1,10 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { fixtureHost } from "./fixtureHost.test-support";
+import type { Host, Reply } from "./host";
 afterEach(cleanup);
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -26,7 +27,7 @@ async function openSave(user: ReturnType<typeof userEvent.setup>) {
 }
 async function connectUnsaved(
   user: ReturnType<typeof userEvent.setup>,
-  host: ReturnType<typeof fixtureHost>,
+  host: Host,
 ) {
   render(<App host={host} />);
   await user.click(await screen.findByText("Kubeconfig"));
@@ -45,7 +46,7 @@ test("shows only the cluster alias until the selector opens with full connection
   expect(trigger).toHaveAccessibleName("Cluster old-cluster");
   expect(header.queryByTitle(/example.org|prod|DNS/)).toBeNull();
   expect(header.getByText("Local web")).toBeVisible();
-  expect(header.getByText("Read-only")).toBeVisible();
+  expect(header.getByText("YAML editing available")).toBeVisible();
   expect(header.getAllByRole("button")).toEqual([
     header.getByRole("button", { name: "About kubecmdr" }),
     picker(),
@@ -507,7 +508,6 @@ test("unmounting an open sidebar removes its window and document listeners", asy
 });
 
 import { tail } from "./Details";
-import { waitFor } from "@testing-library/react";
 
 test("filters and sorts via the portable model, marks stale, refreshes and supports manual namespaces", async () => {
   const user = userEvent.setup();
@@ -680,7 +680,7 @@ test("saves the current entry from Manage and edits its trusted context without 
   const user = userEvent.setup();
   const host = fixtureHost("desktop", false);
   host.call
-    .mockResolvedValueOnce({ type: "capabilities", mode: "desktop", providers: ["kubeconfig"] })
+    .mockResolvedValueOnce({ type: "capabilities", mode: "desktop", providers: ["kubeconfig"], yamlEdits: true })
     .mockResolvedValueOnce({
       type: "sources",
       accounts: [],
@@ -772,7 +772,7 @@ test.each([true, false])(
     const contexts = [{ name: "prod team", namespace: "dev" }];
     if (listed) contexts.push({ name: "prod  team", namespace: "prod" });
     host.call
-      .mockResolvedValueOnce({ type: "capabilities", mode: "desktop", providers: ["kubeconfig"] })
+      .mockResolvedValueOnce({ type: "capabilities", mode: "desktop", providers: ["kubeconfig"], yamlEdits: true })
       .mockResolvedValueOnce({
         type: "sources",
         accounts: [],
@@ -828,6 +828,211 @@ test.each(["localWeb", "hosted"] as const)(
     expect(host.subscribe).toHaveBeenCalledTimes(calls);
   },
 );
+
+async function openYaml(user: ReturnType<typeof userEvent.setup>, host: Host) {
+  await connectUnsaved(user, host);
+  await user.click(screen.getByRole("button", { name: "api" }));
+  await user.click(screen.getByRole("button", { name: "YAML" }));
+}
+
+async function editYaml(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "Edit YAML" }));
+  return screen.findByRole("textbox", { name: "Pod YAML" });
+}
+
+test("keeps the original draft after a same-name recreation", async () => {
+  const user = userEvent.setup();
+  const host = fixtureHost();
+  await openYaml(user, host);
+  const input = await editYaml(user);
+  const draft = (input as HTMLTextAreaElement).value + "# independent draft\n";
+  fireEvent.change(input, { target: { value: draft } });
+  host.change({
+    type: "delete", uid: "uid", namespace: "default", name: "api", resourceVersion: "2",
+  });
+  host.change({
+    type: "upsert",
+    object: { metadata: { uid: "replacement", namespace: "default", name: "api" } },
+    resourceVersion: "3",
+  });
+
+  expect(await screen.findByText(/You can still copy your draft/)).toBeVisible();
+  expect(screen.getByRole("textbox",{name:"Pod YAML"})).toHaveValue(draft);
+  expect(screen.getByRole("button",{name:"Review changes"})).toBeDisabled();
+  expect(host.call.mock.calls.some(([cmd])=>cmd.type==="applyYaml")).toBe(false);
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await user.click(screen.getByRole("button", { name: "Discard changes" }));
+  expect(screen.getByRole("table", { name: "Pods" })).toHaveFocus();
+  expect(screen.getByRole("button", { name: "api" }).closest("tr")).toHaveAttribute("aria-selected", "false");
+});
+
+test.each([
+  { written: true, adjusted: false, notice: "Changes applied" },
+  { written: true, adjusted: true, notice: "Changes applied. Kubernetes adjusted the result." },
+  { written: false, adjusted: false, notice: "No changes needed" },
+])("refreshes selection without a watch and reports $notice", async ({ written, adjusted, notice }) => {
+  const user = userEvent.setup();
+  const host = fixtureHost();
+  host.endWatch();
+  const call = host.call.getMockImplementation()!;
+  let deliverDetails!: (reply: Reply) => void;
+  host.call.mockImplementation((cmd) => cmd.type === "details"
+    ? new Promise((resolve) => { deliverDetails = resolve; })
+    : call(cmd));
+  await openYaml(user, host);
+  expect(await screen.findByText("Manual refresh")).toBeVisible();
+  await user.type(screen.getByRole("searchbox", { name: "Search by name" }), "api");
+  const input = await editYaml(user);
+  fireEvent.change(input, { target: { value: (input as HTMLTextAreaElement).value + "# draft" } });
+
+  host.call.mockResolvedValueOnce({
+    type: "yamlReview", review: "preview",
+    rows: [{ path: "/spec/containers", before: "old", after: "new", current: null, server: false }],
+  });
+  await user.click(screen.getByRole("button", { name: "Review changes" }));
+  const apply = await screen.findByRole("button", { name: "Apply" });
+  host.setPod({ metadata: { uid: "uid", name: "api", namespace: "default" }, status: { phase: "Succeeded" } });
+  host.call.mockResolvedValueOnce({
+    type: "yamlResult",
+    yaml: "kind: Pod\nstatus: Succeeded\n",
+    object: { spec: { containers: [{ name: "after-apply" }] } },
+    written,
+    adjusted,
+  });
+  await user.click(apply);
+
+  expect(await screen.findByText(notice)).toBeVisible();
+  expect(screen.getByRole("button",{name:"YAML"})).toHaveAttribute("aria-pressed","true");
+  expect(await screen.findByText("Succeeded", { selector: "span.health" })).toBeVisible();
+  await act(async () => deliverDetails({
+    type: "details",
+    yaml: "stale snapshot",
+    object: { spec: { containers: [{ name: "stale-container" }] } },
+  }));
+  expect(screen.queryByText("stale snapshot")).toBeNull();
+  expect(screen.getByText("Succeeded", { selector: "pre.yaml .yaml-string" })).toBeVisible();
+  const views = host.subscribe.mock.calls.flatMap(([req]) => req.type === "view" ? [req.view] : []);
+  expect(views).toHaveLength(2);
+  expect(views[1]).toEqual({ ...views[0], generation: views[0].generation + 1 });
+  expect(screen.getByRole("searchbox", { name: "Search by name" })).toHaveValue("api");
+  expect(screen.getByRole("button", { name: "api" }).closest("tr")).toHaveAttribute("aria-selected", "true");
+  await user.click(screen.getByRole("button", { name: "Overview" }));
+  expect(screen.getByText("after-apply")).toBeVisible();
+});
+
+test("blocks native close and resource navigation until the dirty draft is discarded", async () => {
+  const user = userEvent.setup();
+  const fixture = fixtureHost();
+  let preventClose!: () => boolean;
+  const unlisten = vi.fn();
+  const host: Host = {
+    ...fixture,
+    onCloseRequest: async (prevent) => {
+      preventClose = prevent;
+      return unlisten;
+    },
+    closeWindow: vi.fn(async () => {}),
+  };
+  await openYaml(user, host);
+  const input = await editYaml(user);
+  const dialog = screen.getByRole("dialog", { name: "Edit YAML" });
+  expect(within(dialog).getByText("context · trusted")).toBeVisible();
+  expect(within(dialog).getByText("default", { selector: "b" })).toBeVisible();
+  fireEvent.change(input, { target: { value: "dirty draft" } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Nodes" }));
+  await user.click(await screen.findByRole("button", { name: "Keep editing" }));
+  expect(input).toHaveValue("dirty draft");
+
+  act(() => expect(preventClose()).toBe(true));
+  await user.click(await screen.findByRole("button", { name: "Keep editing" }));
+  expect(host.closeWindow).not.toHaveBeenCalled();
+  expect(input).toHaveValue("dirty draft");
+
+  act(() => expect(preventClose()).toBe(true));
+  await user.click(await screen.findByRole("button", { name: "Discard changes" }));
+  expect(host.closeWindow).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("dialog", { name: "Edit YAML" })).toBeNull();
+  cleanup();
+  expect(unlisten).toHaveBeenCalledTimes(1);
+});
+
+test("clears a pending Begin after navigation and keeps a newer editor intact", async () => {
+  const user = userEvent.setup();
+  const host = fixtureHost();
+  await openYaml(user, host);
+  let deliver!: (reply: Reply) => void;
+  host.call.mockReturnValueOnce(new Promise((resolve) => { deliver = resolve; }));
+  await user.click(await screen.findByRole("button", { name: "Edit YAML" }));
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+  await user.click(screen.getByRole("button", { name: "backend" }));
+  await user.click(screen.getByRole("button", { name: "YAML" }));
+  const input = await editYaml(user);
+  await act(async () => deliver({ type: "yamlDraft", edit: "abandoned", yaml: "stale", baseline: "stale" }));
+  expect(host.call).toHaveBeenCalledWith({ type: "cancelYaml", edit: "abandoned" });
+  expect(input).not.toHaveValue("stale");
+  expect(within(screen.getByRole("dialog", { name: "Edit YAML" })).getByRole("heading", { name: "backend" })).toBeVisible();
+});
+
+test("removes the dirty draft immediately when the browser owner expires", async () => {
+  const user = userEvent.setup();
+  const host = fixtureHost("localWeb");
+  const owner = new AbortController();
+  await openYaml(user, { ...host, session: { signal: owner.signal, mode: "localWeb" } });
+  const input = await editYaml(user);
+  fireEvent.change(input, { target: { value: "uncommitted draft" } });
+  act(() => owner.abort());
+  expect(screen.getByText(/Session ended/)).toBeVisible();
+  expect(input).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("retains a review while filtered out and disables Apply after deletion", async () => {
+  const user = userEvent.setup();
+  const host = fixtureHost();
+  await openYaml(user, host);
+  const input = await editYaml(user);
+  fireEvent.change(input, { target: { value: "draft available for copying" } });
+  host.call.mockResolvedValueOnce({
+    type: "yamlReview", review: "preview",
+    rows: [{ path: "/spec/containers", before: "old", after: "new", current: null, server: false }],
+  });
+  await user.click(screen.getByRole("button", { name: "Review changes" }));
+  const apply = await screen.findByRole("button", { name: "Apply" });
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search by name" }), { target: { value: "worker" } });
+  await waitFor(() => expect(screen.queryByRole("button", { name: "api" })).toBeNull());
+  expect(apply).toBeEnabled();
+
+  host.change({
+    type: "delete", uid: "uid", namespace: "default", name: "api", resourceVersion: "2",
+  });
+  expect(await screen.findByText(/You can still copy your draft/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+  const draft = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Pod YAML" });
+  expect(draft).toHaveValue("draft available for copying");
+  expect(screen.getByRole("button", { name: "Review changes" })).toBeDisabled();
+  draft.select();
+  expect((await user.copy())?.getData("text/plain")).toBe("draft available for copying");
+  expect(host.call.mock.calls.some(([cmd]) => cmd.type === "applyYaml")).toBe(false);
+});
+
+test("keeps the viewer and copy fallback when Begin is denied", async () => {
+  const user = userEvent.setup();
+  const host = fixtureHost();
+  await openYaml(user, host);
+  host.call.mockRejectedValueOnce(new Error("Kubernetes denied YAML editing"));
+  await user.click(screen.getByRole("button", { name: "Edit YAML" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Kubernetes denied YAML editing");
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByRole("button", { name: "Edit YAML" })).toHaveFocus();
+  expect(screen.getByText("<img src=x>")).toBeVisible();
+
+  vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("Unavailable"));
+  await user.click(screen.getByRole("button", { name: "Copy YAML" }));
+  expect(await screen.findByText(/YAML selected/)).toBeVisible();
+  expect(document.getSelection()?.toString()).toBe("<img src=x>");
+});
 
 test("ReplicaSets expose the Ready column", async () => {
   const host = fixtureHost();

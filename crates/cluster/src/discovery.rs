@@ -5,9 +5,16 @@ use crate::{
 };
 use futures_util::{stream, StreamExt};
 use kubecmdr_core::{KResult, Kind, ResourceId, View};
+use std::collections::HashSet;
+
+#[derive(Default)]
+struct Discovered {
+    kinds: Vec<Kind>,
+    edit_candidates: HashSet<ResourceId>,
+}
 
 pub(crate) struct Catalog {
-    kinds: Vec<Kind>,
+    discovered: Discovered,
     pub nodes: KResult<Kind>,
     pub metrics: KResult<Kind>,
     pub pod_metrics: KResult<Kind>,
@@ -18,43 +25,56 @@ impl Cluster {
         self.catalog
             .get_or_try_init(|| self.discover())
             .await
-            .map(|catalog| catalog.kinds.clone())
+            .map(|catalog| catalog.discovered.kinds.clone())
     }
 
     pub(crate) fn resolve(&self, view: &View) -> KResult<Kind> {
         let kind = self
             .catalog
             .get()
-            .and_then(|catalog| catalog.kinds.iter().find(|k| k.id == view.resource))
+            .and_then(|catalog| {
+                catalog
+                    .discovered
+                    .kinds
+                    .iter()
+                    .find(|k| k.id == view.resource)
+            })
             .ok_or_else(denied)?;
         collection(kind, view.namespace.as_deref())?;
         Ok(kind.clone())
     }
 
+    pub(crate) fn supports_edit_verbs(&self, id: ResourceId) -> bool {
+        self.catalog
+            .get()
+            .is_some_and(|catalog| catalog.discovered.edit_candidates.contains(&id))
+    }
+
     async fn discover(&self) -> KResult<Catalog> {
         let core = self.resources("", "v1").await;
         let groups = self.json(Read::Groups).await;
-        let (kinds, nodes) = match core {
-            Ok(kinds) => {
-                let nodes = kinds
+        let (discovered, nodes) = match core {
+            Ok(discovered) => {
+                let nodes = discovered
+                    .kinds
                     .iter()
                     .find(|k| k.kind == "Node" && k.plural == "nodes" && !k.namespaced)
                     .cloned()
                     .ok_or_else(|| failure(404));
-                (kinds, nodes)
+                (discovered, nodes)
             }
             Err(err) if groups.is_err() => return Err(err),
-            Err(err) => (vec![], Err(err)),
+            Err(err) => (Discovered::default(), Err(err)),
         };
         let mut catalog = Catalog {
-            kinds,
+            discovered,
             nodes,
             metrics: Err(failure(404)),
             pod_metrics: Err(failure(404)),
         };
         let groups = match groups {
             Ok(value) => value,
-            Err(err) if !catalog.kinds.is_empty() => {
+            Err(err) if !catalog.discovered.kinds.is_empty() => {
                 catalog.metrics = Err(err.clone());
                 catalog.pod_metrics = Err(err);
                 return Ok(catalog);
@@ -81,8 +101,9 @@ impl Cluster {
         while let Some((group, result)) = results.next().await {
             // Metrics objects lack stable UIDs and resource versions for normal views.
             if group == "metrics.k8s.io" {
-                catalog.pod_metrics = result.as_ref().map_err(Clone::clone).and_then(|kinds| {
-                    kinds
+                catalog.pod_metrics = result.as_ref().map_err(Clone::clone).and_then(|resources| {
+                    resources
+                        .kinds
                         .iter()
                         .find(|k| {
                             k.kind == "PodMetrics"
@@ -93,8 +114,9 @@ impl Cluster {
                         .cloned()
                         .ok_or_else(|| failure(404))
                 });
-                catalog.metrics = result.and_then(|kinds| {
-                    kinds
+                catalog.metrics = result.and_then(|resources| {
+                    resources
+                        .kinds
                         .into_iter()
                         .find(|k| {
                             k.kind == "NodeMetrics"
@@ -105,18 +127,22 @@ impl Cluster {
                         .ok_or_else(|| failure(404))
                 });
             } else if let Ok(mut extra) = result {
-                catalog.kinds.append(&mut extra);
+                catalog.discovered.kinds.append(&mut extra.kinds);
+                catalog
+                    .discovered
+                    .edit_candidates
+                    .extend(extra.edit_candidates);
             }
         }
         Ok(catalog)
     }
 
-    async fn resources(&self, group: &str, version: &str) -> KResult<Vec<Kind>> {
+    async fn resources(&self, group: &str, version: &str) -> KResult<Discovered> {
         let data = self.json(Read::Resources(group, version)).await?;
         let resources = data["resources"].as_array().ok_or_else(invalid)?;
-        Ok(resources
-            .iter()
-            .filter_map(|resource| {
+        let mut discovered = Discovered::default();
+        for resource in resources {
+            let item = (|| {
                 let verbs = resource["verbs"].as_array()?;
                 // Pod samples are fetched by name only, never listed or exposed as views.
                 let required = if group == "metrics.k8s.io" && resource["kind"] == "PodMetrics" {
@@ -138,8 +164,17 @@ impl Cluster {
                     watchable: verbs.iter().any(|v| v == "watch"),
                 };
                 collection(&kind, None).ok()?;
-                Some(kind)
-            })
-            .collect())
+                let editable =
+                    verbs.iter().any(|v| v == "get") && verbs.iter().any(|v| v == "patch");
+                Some((kind, editable))
+            })();
+            if let Some((kind, editable)) = item {
+                if editable {
+                    discovered.edit_candidates.insert(kind.id);
+                }
+                discovered.kinds.push(kind);
+            }
+        }
+        Ok(discovered)
     }
 }

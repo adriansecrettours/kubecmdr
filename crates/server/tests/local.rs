@@ -4,7 +4,7 @@ use axum::{
     http::{Request, StatusCode},
     Router,
 };
-use kubecmdr_core::{AccountId, AccountRef, ProviderKind};
+use kubecmdr_core::{AccountId, AccountRef, Command, ProviderKind, Reply, Selection};
 use kubecmdr_local::{GoogleReference, Profile, References};
 use kubecmdr_server::local::{Local, LocalOptions};
 use serde_json::{json, Value};
@@ -18,6 +18,10 @@ async fn post(app: &Router, auth: &Value, body: Value) -> (StatusCode, Value) {
     } else {
         "/api/v1/call"
     };
+    post_to(app, auth, path, body).await
+}
+
+async fn post_to(app: &Router, auth: &Value, path: &str, body: Value) -> (StatusCode, Value) {
     let res = send(app, path, auth, body).await;
     (
         res.status(),
@@ -124,6 +128,98 @@ async fn link_is_single_use_and_forget_clears_all_tabs() {
     }
     local.shutdown();
     assert_eq!(post(&app, &b, sources).await.0, 401);
+}
+
+#[tokio::test]
+async fn local_yaml_review_uses_launch_authentication() {
+    let home = tempfile::tempdir().unwrap();
+    let local = Local::new(home.path(), ORIGIN, LocalOptions::default()).unwrap();
+    let app = local.router();
+    let (status, auth) = post(&app, &Value::Null, json!({"link":local.issue().unwrap()})).await;
+    assert_eq!(status, 200);
+    let (status, capabilities) = post(&app, &auth, json!({"type":"capabilities"})).await;
+    assert_eq!(status, 200);
+    assert_eq!(capabilities["yamlEdits"], true);
+
+    let review =
+        json!({"type":"reviewYaml","edit":kubecmdr_core::EditId::new(),"yaml":"synthetic"});
+    let path = "/api/v1/yaml/review";
+    let (status, error) = post_to(&app, &auth, path, review.clone()).await;
+    assert_eq!(status, 403);
+    assert_eq!(error["code"], "invalidConnection");
+    assert_eq!(post(&app, &auth, review.clone()).await.0, 400);
+
+    local.shutdown();
+    assert_eq!(post_to(&app, &auth, path, review).await.0, 401);
+}
+
+#[path = "support/yaml.rs"]
+mod yaml;
+
+async fn call_yaml(
+    app: &Router,
+    auth: &Value,
+    command: Command,
+) -> Result<Reply, (StatusCode, Value)> {
+    let path = if matches!(command, Command::ReviewYaml { .. }) {
+        "/api/v1/yaml/review"
+    } else {
+        "/api/v1/call"
+    };
+    let (status, body) = post_to(app, auth, path, serde_json::to_value(command).unwrap()).await;
+    if status.is_success() {
+        Ok(serde_json::from_value(body).unwrap())
+    } else {
+        Err((status, body))
+    }
+}
+
+async fn local_yaml_edit(cluster: &yaml::Server) -> Result<Reply, (StatusCode, Value)> {
+    let home = tempfile::tempdir().unwrap();
+    yaml::kubeconfig(home.path(), cluster);
+    let local = Local::new(home.path(), ORIGIN, LocalOptions::default()).unwrap();
+    let app = local.router();
+    let (status, auth) = post(&app, &Value::Null, json!({"link":local.issue().unwrap()})).await;
+    assert_eq!(status, 200);
+    let Reply::Sources { sources, .. } = call_yaml(&app, &auth, Command::Sources).await.unwrap()
+    else {
+        panic!("Expected kubeconfig sources");
+    };
+    let selection = Selection::Local {
+        source: sources[0].id,
+        context: "synthetic".into(),
+    };
+    let result = yaml::round_trip(
+        |command| call_yaml(&app, &auth, command),
+        selection,
+        cluster,
+    )
+    .await;
+    local.shutdown();
+    result
+}
+
+#[tokio::test]
+async fn local_yaml_round_trip() {
+    let cluster = yaml::deployment(false).await;
+    yaml::assert_applied(local_yaml_edit(&cluster).await.unwrap(), &cluster);
+}
+
+#[tokio::test]
+async fn local_yaml_round_trip_rejects_replaced_uid() {
+    let cluster = yaml::deployment(true).await;
+    let (status, error) = local_yaml_edit(&cluster).await.unwrap_err();
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(error["code"], "notFound");
+    let trace = cluster.trace.lock().unwrap();
+    let patches: Vec<_> = trace
+        .iter()
+        .filter(|request| request.method == "PATCH")
+        .collect();
+    assert_eq!(patches.len(), 1);
+    assert!(patches[0]
+        .path
+        .ends_with("?dryRun=All&fieldValidation=Strict"));
 }
 
 #[path = "../../engine/tests/support/files.rs"]

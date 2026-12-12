@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -15,7 +15,7 @@ import {
   Server,
   X,
 } from "lucide-react";
-import type { Host, Kind, Row, Sort, View, WorkloadStatus } from "./host";
+import type { Host, Kind, ObjectRef, ResultOf, Row, Sort, View, WorkloadStatus } from "./host";
 import type { Active } from "./App";
 import { message, request } from "./transport";
 import { Namespaces } from "./Namespaces";
@@ -24,6 +24,9 @@ import { ClusterInfo } from "./ClusterInfo";
 import { Details } from "./Details";
 import { ResizeHandle } from "./ResizeHandle";
 import { useRows } from "./useRows";
+import { YamlEditor } from "./YamlEditor";
+
+type DismissGuard = RefObject<((proceed: () => void) => void) | null>;
 
 const sections = [
   ["Cluster", Server],
@@ -123,11 +126,19 @@ function useSidebar(sidebar: boolean) {
 export function Explorer({
   host,
   active,
+  yamlEdits,
+  cluster,
+  dismissGuard,
+  navigate,
   sidebar,
   setSidebar,
 }: {
   host: Host;
   active: Active;
+  yamlEdits: boolean;
+  cluster: string;
+  dismissGuard: DismissGuard;
+  navigate: (proceed: () => void) => void;
   sidebar: boolean;
   setSidebar: (open: boolean) => void;
 }) {
@@ -163,11 +174,13 @@ export function Explorer({
   }
   useEffect(discover, [host, connection]);
   function choose(k?: Kind, ns = namespaces, status = k === selected ? workloadStatus : undefined) {
-    setWorkloadStatus(status);
-    setOverlay(false);
-    setSelected(k);
-    setNamespaces(ns);
-    setGeneration((n) => n + 1);
+    navigate(() => {
+      setWorkloadStatus(status);
+      setOverlay(false);
+      setSelected(k);
+      setNamespaces(ns);
+      setGeneration((n) => n + 1);
+    });
   }
   const view = useMemo(
     () =>
@@ -299,9 +312,13 @@ export function Explorer({
                 gke={active.selection.type === "google"}
                 view={view}
                 namespaces={selected.namespaced && namespaces.length > 1 ? namespaces : undefined}
+                yamlEdits={yamlEdits}
+                cluster={cluster}
+                dismissGuard={dismissGuard}
+                navigate={navigate}
+                refresh={() => setGeneration((n) => n + 1)}
                 workloadStatus={workloadStatus}
                 clearStatus={() => setWorkloadStatus(undefined)}
-                refresh={() => choose(selected)}
               >
                 {heading}
                 {selected.namespaced ? (
@@ -363,6 +380,10 @@ function Table({
   host,
   kind,
   view,
+  yamlEdits,
+  cluster,
+  dismissGuard,
+  navigate,
   refresh,
   workloadStatus,
   clearStatus,
@@ -375,6 +396,10 @@ function Table({
   host: Host;
   kind: Kind;
   view: View;
+  yamlEdits: boolean;
+  cluster: string;
+  dismissGuard: DismissGuard;
+  navigate: (proceed: () => void) => void;
   refresh: () => void;
   workloadStatus?: WorkloadStatus;
   clearStatus: () => void;
@@ -383,13 +408,87 @@ function Table({
   const [sort, setSort] = useState<Sort>("name");
   const [descending, setDescending] = useState(false);
   const [selection, select] = useState<{ view: View; uid: string }>();
-  const uid = selection?.view === view ? selection.uid : undefined;
+  const [edit, setEdit] = useState<{
+    object: ObjectRef;
+    cluster: string;
+    kind: Kind;
+    row: Row;
+    unavailable: boolean;
+  }>();
+  const [completed, setCompleted] = useState<{
+    generation: number;
+    row: Row;
+    result: ResultOf<"yamlResult">;
+    pending: boolean;
+  }>();
+  const editorDismiss = useRef<((proceed: () => void) => void) | null>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const table = useRef<HTMLTableElement>(null);
+  const restoreFocus = useRef(false);
   const query = useMemo(
     () => ({ namespace: view.namespace, search, sort, descending, workloadStatus }),
     [view.namespace, search, sort, descending, workloadStatus],
   );
   const { result, status, error } = useRows(host, view, query, namespaces);
-  const row = result?.rows.find((r) => r.uid === uid);
+  const applied = completed?.generation === view.generation ? completed : undefined;
+  const selectedUid = selection?.view === view ? selection.uid : undefined;
+  const uid = applied?.pending ? applied.row.uid : selectedUid;
+  // Keep the host result visible until the refresh delivers the next snapshot.
+  const row = result ? result.rows.find((r) => r.uid === uid) : applied?.pending ? applied.row : undefined;
+  const edited = edit?.object;
+  const scopedName = edited?.namespace ? edited.namespace + "/" + edited.name : edited?.name;
+  const metadata = scopedName ? result?.state.objects[scopedName]?.metadata : undefined;
+  const unavailable = !!edited && (
+    !!edit.unavailable ||
+    (result?.state.generation === edited.view.generation &&
+      (!metadata || typeof metadata !== "object" || !("uid" in metadata) ||
+        metadata.uid !== edited.uid ||
+        ("deletionTimestamp" in metadata && typeof metadata.deletionTimestamp === "string")))
+  );
+  useLayoutEffect(() => {
+    if (unavailable && edit && !edit.unavailable) setEdit({ ...edit, unavailable: true });
+  }, [edit, unavailable]);
+
+  useLayoutEffect(() => {
+    if (!edit) return;
+    dismissGuard.current = (proceed) => editorDismiss.current?.(() => {
+      restoreFocus.current = true;
+      setEdit(undefined);
+      proceed();
+    });
+    return () => {
+      dismissGuard.current = null;
+    };
+  }, [edit, dismissGuard]);
+
+  useLayoutEffect(() => {
+    if (!applied?.pending || result?.state.generation !== view.generation) return;
+    select(row ? { view, uid: row.uid } : undefined);
+    setCompleted({ ...applied, pending: false });
+    if (!row && document.activeElement === document.body) table.current?.focus();
+  }, [applied, result, row, view]);
+
+  useLayoutEffect(() => {
+    if (edit || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    (editButton.current ?? table.current)?.focus();
+  }, [edit, row]);
+
+  function finish(result: ResultOf<"yamlResult">) {
+    if (!edit) return;
+    setCompleted({ generation: view.generation + 1, row: edit.row, result, pending: true });
+    restoreFocus.current = true;
+    setEdit(undefined);
+    refresh();
+  }
+
+  function changeSelection(next?: Row) {
+    navigate(() => {
+      setCompleted(undefined);
+      select(next ? { view, uid: next.uid } : undefined);
+    });
+  }
+
   const columns: Sort[] = ["name"];
   if (kind.namespaced) columns.push("namespace");
   if (
@@ -423,7 +522,7 @@ function Table({
         <span role="status" title={status} className={"watch" + (status === "Live" ? " live" : "")}>
           <span>{status.startsWith("Watch unavailable") ? "Manual refresh" : status}</span>
         </span>
-        <button className="action" onClick={refresh} title="Refresh" aria-label="Refresh">
+        <button className="action" onClick={() => navigate(refresh)} title="Refresh" aria-label="Refresh">
           <RefreshCw />
           <span>Refresh</span>
         </button>
@@ -438,8 +537,15 @@ function Table({
         </button>
       )}
       {error && <p role="alert">{error}</p>}
+      {applied && (
+        <p role="status">
+          {applied.result.written
+            ? applied.result.adjusted ? "Changes applied. Kubernetes adjusted the result." : "Changes applied"
+            : "No changes needed"}
+        </p>
+      )}
       <div className="list">
-        <table>
+        <table ref={table} tabIndex={-1} aria-label={title(kind)}>
           <thead>
             <tr>
               {columns.map((c) => (
@@ -465,7 +571,7 @@ function Table({
               <tr
                 key={r.uid}
                 aria-selected={r.uid === uid}
-                onClick={() => select({ view, uid: r.uid })}
+                onClick={() => changeSelection(r)}
               >
                 {columns.map((c) => (
                   <td key={c}>
@@ -485,12 +591,32 @@ function Table({
       {row && (
         <Details
           gke={gke}
-          key={row.uid}
+          key={view.generation + ":" + row.uid}
           host={host}
           kind={kind}
           row={row}
           view={view}
-          close={() => select(undefined)}
+          close={() => changeSelection()}
+          applied={applied?.row.uid === row.uid ? applied.result : undefined}
+          editButton={editButton}
+          editYaml={yamlEdits
+            ? (object) => setEdit({ object, cluster, kind, row, unavailable: false })
+            : undefined}
+        />
+      )}
+      {edit && (
+        <YamlEditor
+          host={host}
+          object={edit.object}
+          cluster={edit.cluster}
+          kind={edit.kind}
+          unavailable={unavailable}
+          dismissGuard={editorDismiss}
+          close={() => {
+            restoreFocus.current = true;
+            setEdit(undefined);
+          }}
+          finish={finish}
         />
       )}
     </>

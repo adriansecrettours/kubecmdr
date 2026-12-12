@@ -12,3 +12,4 @@ mod workloads;
 pub use client::Cluster;
 mod details;
 mod logs;
+pub mod edit;

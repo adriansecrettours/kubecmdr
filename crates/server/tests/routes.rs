@@ -156,3 +156,115 @@ async fn duplicate_headers_and_untrusted_fields_rejected() {
             .contains("hidden")
     );
 }
+
+#[tokio::test]
+async fn yaml_route_guards() {
+    const PATH: &str = "yaml/review";
+    let review = serde_json::json!({"type":"reviewYaml","edit":EditId::new(),"yaml":"synthetic"});
+    let request = || call(PATH, &review.to_string());
+    assert_eq!(
+        app()
+            .oneshot(call(PATH, r#"{"type":"capabilities"}"#))
+            .await
+            .unwrap()
+            .status(),
+        400
+    );
+    assert_eq!(
+        app()
+            .oneshot(call(PATH, &"x".repeat(8 * 1024 * 1024 + 1)))
+            .await
+            .unwrap()
+            .status(),
+        413
+    );
+    for (name, value, status) in [
+        ("authorization", "Bearer invalid", 401),
+        ("x-kubecmdr-csrf", "invalid", 403),
+        ("origin", "https://other.test", 403),
+    ] {
+        let mut req = call(PATH, "invalid json");
+        req.headers_mut().insert(name, value.parse().unwrap());
+        assert_eq!(app().oneshot(req).await.unwrap().status(), status);
+    }
+    for (name, status) in [
+        ("origin", 403),
+        ("authorization", 401),
+        ("cookie", 401),
+        ("x-kubecmdr-tab", 401),
+        ("x-kubecmdr-csrf", 403),
+    ] {
+        let mut req = request();
+        req.headers_mut().append(name, "duplicate".parse().unwrap());
+        if !matches!(name, "origin" | "authorization" | "x-kubecmdr-csrf") {
+            req.headers_mut().append(name, "duplicate".parse().unwrap());
+        }
+        let res = app().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), status, "{name}");
+        assert_eq!(res.headers()["cache-control"], "no-store");
+    }
+    let mut extra = review.clone();
+    extra["path"] = serde_json::json!("/synthetic");
+    for (path, body) in [("call", review), (PATH, extra)] {
+        assert_eq!(
+            app()
+                .oneshot(call(path, &body.to_string()))
+                .await
+                .unwrap()
+                .status(),
+            400
+        );
+    }
+}
+
+#[tokio::test]
+async fn yaml_review_accepts_encoded_body_above_regular_limit() {
+    let review = serde_json::json!({
+        "type":"reviewYaml","edit":EditId::new(),"yaml":"x".repeat(64 * 1024),
+    })
+    .to_string();
+    let res = app().oneshot(call("yaml/review", &review)).await.unwrap();
+    assert_eq!(res.status(), 403);
+    let response: serde_json::Value =
+        serde_json::from_slice(&to_bytes(res.into_body(), 1024).await.unwrap()).unwrap();
+    assert_eq!(response["code"], "editUnavailable");
+
+    let capabilities = r#"{"type":"capabilities"}"#;
+    let padding = " ".repeat(64 * 1024 - capabilities.len());
+    let body = format!("{capabilities}{padding}");
+    assert_eq!(
+        app().oneshot(call("call", &body)).await.unwrap().status(),
+        200
+    );
+    assert_eq!(
+        app()
+            .oneshot(call("call", &(body + " ")))
+            .await
+            .unwrap()
+            .status(),
+        400
+    );
+
+    let view = serde_json::json!({"type":"view","view":{
+        "connection":ConnectionId::new(),"resource":ResourceId::new(),
+        "namespace":null,"generation":1
+    }})
+    .to_string();
+    let body = format!("{view}{}", " ".repeat(64 * 1024 - view.len()));
+    assert_eq!(
+        app()
+            .oneshot(call("subscribe", &body))
+            .await
+            .unwrap()
+            .status(),
+        403
+    );
+    assert_eq!(
+        app()
+            .oneshot(call("subscribe", &(body + " ")))
+            .await
+            .unwrap()
+            .status(),
+        400
+    );
+}

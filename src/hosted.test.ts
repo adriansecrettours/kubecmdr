@@ -76,8 +76,10 @@ test("signed-out hosted bootstrap exposes only delegated Google sign-in", async 
     type: "capabilities",
     mode: "hosted",
     providers: ["google"],
+    yamlEdits: false,
   });
   await expect(host.call({ type: "localChoices" })).rejects.toThrow();
+  await expect(host.call({ type: "reviewYaml", edit: "edit", yaml: "synthetic" })).rejects.toThrow("Sign in first");
   const reply = await host.call({ type: "signInStart" });
   expect(reply.type).toBe("signInStart");
   expect(fetch.mock.calls.map(([p]) => p)).toEqual([

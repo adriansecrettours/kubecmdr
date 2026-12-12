@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Copy, Pencil, X } from "lucide-react";
 import type { Host, Kind, ObjectRef, Resource, ResultOf, Row, View } from "./host";
 import { message, payloads, request } from "./transport";
 import { Metadata } from "./Metadata";
@@ -29,6 +29,9 @@ export function Details({
   row,
   view,
   close,
+  applied,
+  editButton,
+  editYaml,
 }: {
   gke: boolean;
   host: Host;
@@ -36,17 +39,48 @@ export function Details({
   row: Row;
   view: View;
   close: () => void;
+  applied?: ResultOf<"yamlResult">;
+  editButton: RefObject<HTMLButtonElement | null>;
+  editYaml?: (object: ObjectRef) => void;
 }) {
   const { uid, name, namespace } = row;
   const object = useMemo(() => ({ view, uid, name, namespace }), [view, uid, name, namespace]);
-  const [details, setDetails] = useState<ResultOf<"details">>();
+  const [details, setDetails] = useState<ResultOf<"details"> | ResultOf<"yamlResult"> | undefined>(applied);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState("Overview");
+  const [tab, setTab] = useState(applied ? "YAML" : "Overview");
+  const [copyStatus, setCopyStatus] = useState("");
+  const yaml = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    request(host, { type: "details", object }, "details").then(setDetails, (e) =>
-      setError(message(e)),
+    if (applied) return;
+    let active = true;
+    void request(host, { type: "details", object }, "details").then(
+      (reply) => {
+        if (active) setDetails(reply);
+      },
+      (e) => {
+        if (active) setError(message(e));
+      },
     );
-  }, [host, object]);
+    return () => {
+      active = false;
+    };
+  }, [applied, host, object]);
+
+  async function copyYaml(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyStatus("YAML copied");
+    } catch {
+      const code = yaml.current?.querySelector("pre");
+      const selection = document.getSelection();
+      if (!code || !selection) return;
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      setCopyStatus("YAML selected. Use your keyboard to copy it.");
+    }
+  }
   const tabs = ["Overview", "YAML", "Events"];
   if (!kind.group && kind.plural === "pods") tabs.push("Metrics", "Logs", "Files");
   return (
@@ -75,14 +109,49 @@ export function Details({
           <PodMetrics gke={gke} host={host} object={object} />
         ) : error ? (
           <p role="alert">{error}</p>
+        ) : tab === "YAML" ? (
+          <>
+            <div className="line">
+              {editYaml && (
+                <button
+                  type="button"
+                  className="action"
+                  aria-label="Edit YAML"
+                  title="Edit YAML"
+                  ref={editButton}
+                  onClick={() => editYaml(object)}
+                >
+                  <Pencil aria-hidden="true" />
+                  <span>Edit YAML</span>
+                </button>
+              )}
+              {details && (
+                <button
+                  type="button"
+                  className="action"
+                  aria-label="Copy YAML"
+                  title="Copy YAML"
+                  onClick={() => void copyYaml(details.yaml)}
+                >
+                  <Copy aria-hidden="true" />
+                  <span>Copy YAML</span>
+                </button>
+              )}
+              {copyStatus && <span role="status">{copyStatus}</span>}
+            </div>
+            {!editYaml && <p>YAML editing is unavailable in this session.</p>}
+            {details ? (
+              <div ref={yaml}>
+                <Yaml text={details.yaml} />
+              </div>
+            ) : "Loading…"}
+          </>
         ) : !details ? (
           "Loading…"
         ) : tab === "Files" ? (
           <PodFiles host={host} object={object} names={containers(details.object)} />
         ) : tab === "Logs" ? (
           <Logs host={host} object={object} names={containers(details.object)} />
-        ) : tab === "YAML" ? (
-          <Yaml text={details.yaml} />
         ) : (
           <>
             <dl>

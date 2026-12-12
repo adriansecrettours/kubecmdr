@@ -20,6 +20,7 @@ impl Engine {
             Command::Capabilities => Reply::Capabilities {
                 mode: r.mode(),
                 providers: r.providers(),
+                yaml_edits: owner.yaml_edits,
             },
             Command::Sources => {
                 let mut sources = vec![];
@@ -153,6 +154,12 @@ impl Engine {
                     events: cluster.events(&object).await?,
                 }
             }
+            Command::BeginYaml { .. }
+            | Command::ReviewYaml { .. }
+            | Command::AcceptYamlCurrent { .. }
+            | Command::BackToYaml { .. }
+            | Command::CancelYaml { .. }
+            | Command::ApplyYaml { .. } => return self.yaml(id, owner, cmd).await,
             Command::Logout => unreachable!(),
         })
     }

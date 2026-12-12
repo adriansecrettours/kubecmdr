@@ -247,6 +247,56 @@ async fn closing_one_tab_preserves_sibling_until_nonrenewable_grant_expires() {
     assert_eq!(call(&y).await.status(), 401);
 }
 
+#[tokio::test(start_paused = true)]
+async fn yaml_requires_hosted_opt_in_and_active_tab() {
+    for enabled in [false, true] {
+        let configured = if enabled {
+            format!("{CONFIG}allow_yaml_edits = true\n")
+        } else {
+            CONFIG.into()
+        };
+        let app =
+            Hosted::with_exchange(options(&configured).unwrap(), Arc::new(TestGoogle)).router();
+        let key = cookie(&login(&app, "short").await);
+        let auth = tab(&app, &key).await;
+        let capabilities = data(
+            send(
+                &app,
+                "/api/v1/call",
+                &key,
+                &auth,
+                json!({"type":"capabilities"}),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(capabilities["yamlEdits"], enabled);
+        let review = || {
+            send(
+                &app,
+                "/api/v1/yaml/review",
+                &key,
+                &auth,
+                json!({"type":"reviewYaml","edit":EditId::new(),"yaml":"synthetic"}),
+            )
+        };
+        let res = review().await;
+        assert_eq!(res.status(), 403);
+        let response: Value =
+            serde_json::from_slice(&to_bytes(res.into_body(), 1024).await.unwrap()).unwrap();
+        assert_eq!(
+            response["code"],
+            if enabled {
+                "invalidConnection"
+            } else {
+                "editUnavailable"
+            }
+        );
+        tokio::time::advance(Duration::from_secs(auth["remaining"].as_u64().unwrap() + 1)).await;
+        assert_eq!(review().await.status(), 401);
+    }
+}
+
 #[path = "../../engine/tests/support/files.rs"]
 mod files;
 

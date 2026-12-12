@@ -1,12 +1,15 @@
 use crate::policy::Read;
 use base64::{engine::general_purpose::STANDARD, Engine};
-use http::{header::AUTHORIZATION, HeaderValue, Request};
-use http_body_util::{BodyExt, Limited};
+use http::{
+    header::{AUTHORIZATION, CONTENT_TYPE},
+    HeaderValue, Request,
+};
+use http_body_util::{BodyExt, LengthLimitError, Limited};
 use kube_client::{
     client::{Body, ConfigExt},
     Client, Config,
 };
-use kubecmdr_core::{AppError, Auth, KResult, Target, Trust};
+use kubecmdr_core::{AccessToken, AppError, Auth, KResult, ObjectRef, Target, Trust};
 use rustls::pki_types::{pem::PemObject, CertificateDer};
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
@@ -102,6 +105,18 @@ impl Cluster {
         })
     }
 
+    async fn authenticate(&self, request: &mut Request<Body>) -> KResult<Option<AccessToken>> {
+        let Auth::Credential(credential) = &self.target.auth else {
+            return Ok(None);
+        };
+        let token = credential.token().await?;
+        let mut header = HeaderValue::from_str(&format!("Bearer {}", token.expose()))
+            .map_err(|_| failure(401))?;
+        header.set_sensitive(true);
+        request.headers_mut().insert(AUTHORIZATION, header);
+        Ok(Some(token))
+    }
+
     pub(crate) async fn send(&self, read: Read<'_>) -> KResult<Body> {
         let cancel = self.target.child_token();
         let request = async {
@@ -139,33 +154,10 @@ impl Cluster {
         let mut retried = false;
         loop {
             let mut request = build()?;
-            let auth = if let Auth::Credential(credential) = &self.target.auth {
-                let token = credential.token().await?;
-                let mut header = HeaderValue::from_str(&format!("Bearer {}", token.expose()))
-                    .map_err(|_| failure(401))?;
-                header.set_sensitive(true);
-                request.headers_mut().insert(AUTHORIZATION, header);
-                Some((credential, token))
-            } else {
-                None
-            };
-            let response = self.client.send(request).await.map_err(|err| {
-                let mut source: Option<&dyn std::error::Error> = Some(&err);
-                while let Some(e) = source {
-                    if e.is::<rustls::Error>() {
-                        return tls();
-                    }
-                    // io::Error::source skips the wrapped error itself.
-                    source = e
-                        .downcast_ref::<std::io::Error>()
-                        .and_then(std::io::Error::get_ref)
-                        .map(|inner| inner as &dyn std::error::Error)
-                        .or_else(|| e.source());
-                }
-                failure(0)
-            })?;
+            let auth = self.authenticate(&mut request).await?;
+            let response = self.client.send(request).await.map_err(send_failure)?;
             if !retried && response.status() == 401 {
-                if let Some((credential, token)) = auth {
+                if let (Auth::Credential(credential), Some(token)) = (&self.target.auth, auth) {
                     credential.invalidate(&token).await;
                     retried = true;
                     continue;
@@ -176,15 +168,131 @@ impl Cluster {
     }
 
     pub(crate) async fn json(&self, read: Read<'_>) -> KResult<Value> {
-        let body = self.send(read).await?;
+        self.json_body(self.send(read).await?, 64 * 1024 * 1024)
+            .await
+    }
+
+    pub(crate) async fn edit_json(&self, read: Read<'_>) -> KResult<Value> {
+        self.json_body(self.send(read).await?, MAX_EDIT_RESPONSE_BYTES)
+            .await
+    }
+
+    async fn json_body(&self, body: Body, maximum: usize) -> KResult<Value> {
         let cancel = self.target.child_token();
-        let read_body = Limited::new(body, 64 * 1024 * 1024).collect();
+        let read_body = Limited::new(body, maximum).collect();
         let data = tokio::select! {
             _ = cancel.cancelled() => return Err(failure(0)),
             result = tokio::time::timeout(Duration::from_secs(60), read_body) => {
-                result.map_err(|_| failure(0))?.map_err(|_| invalid())?
+                result.map_err(|_| failure(0))?.map_err(|error| {
+                    if maximum == MAX_EDIT_RESPONSE_BYTES && error.is::<LengthLimitError>() {
+                        AppError::new(
+                            "invalid_yaml",
+                            "edit_yaml",
+                            "The Kubernetes response exceeds the 4 MiB editing limit.",
+                            false,
+                        )
+                    } else {
+                        invalid()
+                    }
+                })?
             },
         };
         serde_json::from_slice(&data.to_bytes()).map_err(|_| invalid())
     }
+
+    pub(crate) async fn patch_edit(
+        &self,
+        object: &ObjectRef,
+        patch: &Value,
+        dry_run: bool,
+    ) -> Result<Value, PatchError> {
+        let kind = self.selected(object).map_err(PatchError::Failed)?;
+        let path = Read::Object(&kind, object.namespace.as_deref(), &object.name)
+            .path()
+            .map_err(PatchError::Failed)?;
+        let query = if dry_run {
+            "dryRun=All&fieldValidation=Strict"
+        } else {
+            "fieldValidation=Strict"
+        };
+        let payload = serde_json::to_vec(patch).map_err(|_| PatchError::Failed(invalid()))?;
+        let mut request = Request::patch(format!("{path}?{query}"))
+            .header(CONTENT_TYPE, "application/json-patch+json")
+            .body(Body::from(payload))
+            .map_err(|_| PatchError::Failed(invalid()))?;
+        let mut dispatched = false;
+        let cancel = self.target.child_token();
+        let send = async {
+            self.authenticate(&mut request).await?;
+            if cancel.is_cancelled() {
+                return Err(failure(0));
+            }
+            dispatched = true;
+            // The raw kube client does not follow redirects or refresh credentials.
+            self.client.send(request).await.map_err(send_failure)
+        };
+        let response = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => Err(failure(0)),
+            result = tokio::time::timeout(Duration::from_secs(45), send) => {
+                result.unwrap_or_else(|_| Err(failure(0)))
+            },
+        }
+        .map_err(|error| {
+            if !dry_run && dispatched {
+                PatchError::Failed(outcome_unknown())
+            } else {
+                PatchError::Failed(error)
+            }
+        })?;
+        let status = response.status();
+        if !status.is_success() {
+            if !dry_run && (status.is_server_error() || status.as_u16() == 408) {
+                return Err(PatchError::Failed(outcome_unknown()));
+            }
+            return Err(PatchError::Rejected(status.as_u16()));
+        }
+        if status != http::StatusCode::OK {
+            return Err(PatchError::Failed(if dry_run {
+                invalid()
+            } else {
+                outcome_unknown()
+            }));
+        }
+        self.json_body(response.into_body(), MAX_EDIT_RESPONSE_BYTES)
+            .await
+            .map_err(|error| PatchError::Failed(if dry_run { error } else { outcome_unknown() }))
+    }
+}
+
+const MAX_EDIT_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+
+pub(crate) enum PatchError {
+    Failed(AppError),
+    Rejected(u16),
+}
+
+pub(crate) fn outcome_unknown() -> AppError {
+    AppError::new(
+        "outcomeUnknown",
+        "edit_yaml",
+        "Kubernetes may have applied the patch. Read the resource again before reviewing another edit.",
+        false,
+    )
+}
+
+fn send_failure(err: kube_client::Error) -> AppError {
+    let mut source: Option<&dyn std::error::Error> = Some(&err);
+    while let Some(error) = source {
+        if error.is::<rustls::Error>() {
+            return tls();
+        }
+        // io::Error::source skips the wrapped error itself.
+        source = error
+            .downcast_ref::<std::io::Error>()
+            .and_then(std::io::Error::get_ref)
+            .map(|inner| inner as &dyn std::error::Error)
+            .or_else(|| error.source());
+    }
+    failure(0)
 }

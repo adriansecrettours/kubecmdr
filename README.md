@@ -2,7 +2,7 @@
 
 Copyright © 2026 Dadasco sp. z o.o. · [Business Source License 1.1](LICENSE)
 
-kubecmdr is a Kubernetes explorer. Resource browsing is read-only. Optional [Pod Files](#pod-files) uses Kubernetes exec. Inspect workloads, events, YAML, Pod logs and metrics in a standalone Mac app, a browser on your Mac or a privately hosted browser session. The Rust host calls Kubernetes and Google APIs directly. You can connect without installing `kubectl` or `gcloud`.
+kubecmdr is a Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and metrics in a standalone Mac app, a browser on your Mac or a privately hosted browser session. Review and apply YAML edits to an existing resource using your Kubernetes permissions. Optional [Pod Files](#pod-files) uses Kubernetes exec. The Rust host calls Kubernetes and Google APIs directly. You can connect without installing `kubectl` or `gcloud`.
 
 | Mode | Where credentials stay | Start here |
 | --- | --- | --- |
@@ -62,6 +62,10 @@ Use **Hide sidebar** at the left of the resource toolbar to make more room for t
 Drag the sidebar’s right edge or the top edge of the details panel to resize it. You can also focus a divider with Tab and use the arrow keys, Home or End. Double-click a divider to reset it. The app remembers the sizes for the current session, with a separate width for the narrow-screen sidebar.
 
 **Discovered** groups resources by API group, such as `apps` or `monitoring.coreos.com`. Search by kind, group or version. Hover over a kind to see its complete name. Select a row to inspect labels and annotations in **Overview**. Expand long values with **Show value**. The **YAML** tab highlights syntax and preserves the original text for copying. Large or densely tokenized documents display as plain text.
+
+### Edit resource YAML
+
+Select an existing resource, open **YAML** and choose **Edit YAML**. **Review changes** previews the patch with Kubernetes. Check the target and proposed field changes, then select **Apply** to send the patch. Mac and local browser sessions support editing by default. Hosted deployments require operator opt-in. See the [YAML editing guide](docs/guides/yaml-editing.md) for permissions, conflicts and limits.
 
 ### Pod Files
 
@@ -152,7 +156,7 @@ npm run typecheck
 
 ## Build the browser UI
 
-The browser runs the shared Rust resource model as WebAssembly. Both browser modes use the Rust server for authentication, cluster reads and streaming. The server embeds the web assets at build time.
+The browser runs the shared Rust resource model as WebAssembly. Both browser modes use the Rust server for authentication, cluster reads, streaming and eligible YAML edits. The server embeds the web assets at build time.
 
 With `npm ci` complete, bootstrap the web tools once from the repository root on Apple Silicon. This installs a separate stable compiler and matching WASM standard library under `target/tools`, leaving Homebrew Rust and your shell profile unchanged. Repeat after `cargo clean`.
 

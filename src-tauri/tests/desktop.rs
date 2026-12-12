@@ -8,6 +8,7 @@ async fn desktop_launch_is_offline() {
         app.call(Command::Capabilities).await.unwrap(),
         Reply::Capabilities {
             mode: Mode::Desktop,
+            yaml_edits: true,
             ..
         }
     ));
@@ -66,4 +67,52 @@ clusters:
         endpoint.accept().unwrap_err().kind(),
         std::io::ErrorKind::WouldBlock
     );
+}
+
+#[tokio::test]
+async fn yaml_commands_use_the_native_owner() {
+    let home = tempfile::tempdir().unwrap();
+    let app = Desktop::new(home.path()).unwrap();
+    for wire in [
+        serde_json::json!({"type":"reviewYaml","edit":EditId::new(),"yaml":"synthetic"}),
+        serde_json::json!({"type":"applyYaml","review":ReviewId::new()}),
+    ] {
+        let command = serde_json::from_value(wire).unwrap();
+        let error = app.call(command).await.unwrap_err();
+        assert_eq!(error.code, "invalidConnection");
+    }
+    app.close();
+    let error = app
+        .call(Command::ApplyYaml {
+            review: ReviewId::new(),
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, "invalidSession");
+}
+
+#[path = "../../crates/server/tests/support/yaml.rs"]
+mod yaml;
+
+#[tokio::test]
+async fn desktop_yaml_round_trip() {
+    let cluster = yaml::deployment(false).await;
+    let home = tempfile::tempdir().unwrap();
+    yaml::kubeconfig(home.path(), &cluster);
+    let app = Desktop::new(home.path()).unwrap();
+    let Reply::Sources { sources, .. } = app.call(Command::Sources).await.unwrap() else {
+        panic!("Expected kubeconfig sources");
+    };
+    let reply = yaml::round_trip(
+        |command| app.call(command),
+        Selection::Local {
+            source: sources[0].id,
+            context: "synthetic".into(),
+        },
+        &cluster,
+    )
+    .await
+    .unwrap();
+    yaml::assert_applied(reply, &cluster);
+    app.close();
 }

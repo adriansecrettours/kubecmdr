@@ -27,6 +27,12 @@ The check then launches a separate Rust test build of the hosted router behind a
 4. Set `trusted_proxy` to the single stable source IP the server actually sees on the proxy connection. Check routing and source NAT. Avoid any shared address through which other clients could impersonate the proxy. Keep the listener on port 8080.
 5. Supply this configuration as key `hosted.toml` in ConfigMap `kubecmdr`. Have your secret manager populate key `client-secret` in Secret `kubecmdr-google` with the raw Web client secret only. The Deployment mounts these read-only at `/etc/kubecmdr/hosted.toml` and `/run/secrets/google/client-secret`. Confirm UID and group 65532 can read them. Keep secrets out of the build context, command line, browser and logs. Leave service account token mounting disabled. Never supply host credentials, ADC or kubeconfig.
 
+## Enable YAML editing
+
+Hosted YAML editing is disabled by default, including after an upgrade. To enable it, set `allow_yaml_edits = true` in the top level of `hosted.toml` and restart the server. Each patch uses the signed-in user’s existing Kubernetes permissions. Grant `get` and `patch` on the intended resources through your cluster’s access controls. Some resource types also require `get` on a specific APIService. See the [YAML editing guide](yaml-editing.md) for details.
+
+Patching a workload can restart or rescale it, change the code it runs and change what mounted data or workload credentials that code can read. The core Secret API remains excluded. Enable editing only for deployments where these consequences are acceptable.
+
 ## Pod Files
 
 Files is disabled by default. To permit it, set `allow_pod_files = true` at the top level of `hosted.toml` and restart the service. Each user must still enable Files for each active connection. Only allow access for trusted workloads. Image utilities execute inside the container and can expose mounted Secrets and service account tokens to the server and browser.
@@ -37,12 +43,16 @@ The server uses the signed-in user’s existing credentials and unchanged OAuth 
 
 Use the [Deployment](../../deploy/deployment.yaml) and [ClusterIP Service](../../deploy/service.yaml) as examples. The local tag and pull policy require a preloaded image on the target node. For a managed environment use an approved image digest and the appropriate pull policy. Restrict inbound traffic with network policy to the dedicated proxy. Route requests to `http://kubecmdr:80` within the same namespace over a protected private network. Use TCP readiness checks since HTTP requests require the trusted proxy.
 
-Preserve Host including any nondefault port, Origin, cookies and application headers. Overwrite any inbound X-Forwarded-Proto with a single `https` value. Forward paths and queries unchanged. Disable logging of query strings, cookies, headers and bodies, including error traces. OAuth callback URLs carry temporary credentials. Disable caching, compression and response buffering on streaming requests. Pass through disconnects promptly. Set idle timeouts above the 20-second heartbeat, for example 90 seconds. An nginx location inside a dedicated TLS virtual host can use
+Preserve Host including any nondefault port, Origin, cookies and application headers. Overwrite any inbound X-Forwarded-Proto with a single `https` value. Forward paths and queries unchanged. Disable logging of query strings, cookies, headers and bodies, including error traces. OAuth callback URLs carry temporary credentials. Disable caching, compression and response buffering on streaming requests. Pass through disconnects promptly. Set idle timeouts above the 20-second heartbeat, for example 90 seconds. If YAML editing is enabled, configure every proxy and ingress layer to accept an 8 MiB request body on `POST /api/v1/yaml/review` and stream it upstream without request buffering or temporary files. Configure request streaming separately from response streaming. The app caps the draft itself at 1 MiB UTF-8 and retains its 64 KiB limit on ordinary calls and subscriptions.
+
+An nginx location inside a dedicated TLS virtual host can use
 
 ```nginx
 location / {
+    client_max_body_size 8m; # Allows the YAML review route to receive its full request body.
     proxy_pass http://kubecmdr:80;
     proxy_http_version 1.1;
+    proxy_request_buffering off;
     proxy_set_header Host $http_host;
     proxy_set_header X-Forwarded-Proto https;
     proxy_set_header Connection "";
@@ -59,7 +69,7 @@ Allow browser access to Google sign-in at `accounts.google.com`. Allow server DN
 - `oauth2.googleapis.com`, `www.googleapis.com` and `openidconnect.googleapis.com` for token exchange, signing keys and identity checks
 - `cloudresourcemanager.googleapis.com` and `container.googleapis.com` for discovery
 - `monitoring.googleapis.com` for one-hour GKE graphs
-- the approved GKE control plane endpoints for Kubernetes reads
+- the approved GKE control plane endpoints for Kubernetes reads and optional YAML edits
 
 For private clusters verify DNS, routes, firewall rules and authorized source ranges from the server network. A route from the user's laptop alone is insufficient. Preserve TLS verification.
 
@@ -71,4 +81,4 @@ If history fails for one user, [check their access](google.md#troubleshoot-gke-g
 
 ## Restarts and rotation
 
-Keep one replica with the Recreate strategy. Configuration and the secret are read at startup. Restart after changes or rotation. Expect downtime and loss of all in-memory sessions, pending sign-ins, watches and log streams. Users must sign in again, select a cluster and reopen streams. Tabs have independent selections within a browser session. Signing out ends the shared session.
+Keep one replica with the Recreate strategy. Configuration and the secret are read at startup. Restart after changes or rotation. Expect downtime and loss of all in-memory sessions, pending sign-ins, YAML drafts, reviews, watches and log streams. Users must sign in again, select a cluster and reopen streams. Tabs have independent selections within a browser session. Signing out ends the shared session.
