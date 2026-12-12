@@ -227,3 +227,70 @@ test("keeps the YAML viewer available when the hosted operator disables editing"
   expect(screen.queryByRole("button", { name: "Edit YAML" })).toBeNull();
   expect(host.call).not.toHaveBeenCalledWith(expect.objectContaining({ type: "beginYaml" }));
 });
+
+test("Mac sign-in opens the browser once and reaches the project picker without import", async () => {
+  const host = fixtureHost("desktop", false);
+  const user = userEvent.setup();
+  render(<App host={{ ...host, oauthStatus: async () => [false, true, true] }} />);
+  await user.click(await screen.findByText("Google Sign-In"));
+  expect(screen.getByText("Advanced")).toBeVisible();
+  expect(screen.getByText("Import client")).not.toBeVisible();
+  host.call
+    .mockResolvedValueOnce({ type: "signInStart", attempt: { id: "issued", url: "" } })
+    .mockResolvedValueOnce({
+      type: "signInStatus",
+      account: { id: "new", label: "new@example.org", provider: "google" },
+    });
+  await user.click(screen.getByText("Sign in with Google"));
+  expect(host.openSignIn).toHaveBeenCalledOnce();
+  expect(await screen.findByText("Project ID")).toBeVisible();
+});
+
+test("Mac import cancellation keeps a broken override until explicitly reset", async () => {
+  const host = fixtureHost("desktop", false);
+  let custom = true;
+  const user = userEvent.setup();
+  render(
+    <App
+      host={{
+        ...host,
+        oauthStatus: async () => [custom, !custom, true],
+        resetOAuthClient: async () => {
+          custom = false;
+        },
+      }}
+    />,
+  );
+  await user.click(await screen.findByText("Google Sign-In"));
+  expect(screen.getByText(/Custom client unavailable/)).toBeVisible();
+  expect(screen.getByText("Sign in with Google")).toBeDisabled();
+  await user.click(screen.getByText("Advanced"));
+  await user.click(screen.getByText("Import client"));
+  expect(host.pickFile).toHaveBeenCalledWith("oauth");
+  expect(screen.getByText(/Custom client unavailable/)).toBeVisible();
+  await user.click(screen.getByText("Use built-in client"));
+  expect(await screen.findByText("Using the built-in client.")).toBeVisible();
+  expect(screen.getByText("Sign in with Google")).toBeEnabled();
+});
+
+test("unconfigured Mac builds explain how to enable sign-in", async () => {
+  const user = userEvent.setup();
+  render(<App host={{ ...fixtureHost(), oauthStatus: async () => [false, false, false] }} />);
+  await user.click(await screen.findByText("Google Sign-In"));
+  expect(screen.getByText(/No built-in client/)).toBeVisible();
+  expect(screen.getByText("Sign in with Google")).toBeDisabled();
+});
+
+test("Mac sign-in refreshes recovery instructions when the custom file disappears", async () => {
+  const host = fixtureHost("desktop", false);
+  let available = true;
+  const user = userEvent.setup();
+  render(<App host={{ ...host, oauthStatus: async () => [true, available, true] }} />);
+  await user.click(await screen.findByText("Google Sign-In"));
+  available = false;
+  host.call.mockRejectedValueOnce(new Error("Missing file"));
+  await user.click(screen.getByText("Sign in with Google"));
+  expect(await screen.findByText(/Custom client unavailable/)).toBeVisible();
+  expect(screen.getByText("Sign in with Google")).toBeDisabled();
+  expect(host.openSignIn).not.toHaveBeenCalled();
+});

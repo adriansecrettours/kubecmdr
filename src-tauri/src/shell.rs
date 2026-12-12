@@ -78,3 +78,13 @@ fn open_browser(url: &str) -> bool {
     };
     result as isize > 32
 }
+
+#[tauri::command]
+pub fn oauth_status(app: State<'_, Desktop>) -> KResult<(bool, bool, bool)> {
+    app.host.oauth_status()
+}
+
+#[tauri::command]
+pub fn reset_oauth_client(app: State<'_, Desktop>) -> KResult<()> {
+    app.host.reset_oauth_client()
+}

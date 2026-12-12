@@ -1,3 +1,4 @@
+use crate::google::resolve_client;
 use crate::*;
 use async_trait::async_trait;
 use kubecmdr_core::*;
@@ -25,6 +26,7 @@ pub struct LocalHost {
     sources: Arc<LocalSources>,
     keychain: Arc<dyn Keychain>,
     api: Arc<dyn GoogleApi>,
+    bundle: Option<&'static str>,
     cloud: Option<Arc<dyn CloudApi>>,
 }
 impl LocalHost {
@@ -39,6 +41,7 @@ impl LocalHost {
             #[cfg(windows)]
             keychain: Arc::new(WindowsKeychain(profile)),
             api: Arc::new(GoogleHttps::new()?),
+            bundle: None,
             cloud: None,
         })
     }
@@ -55,6 +58,7 @@ impl LocalHost {
             sources: Arc::new(LocalSources::for_home(home)),
             keychain,
             api,
+            bundle: None,
             cloud: Some(cloud),
         }
     }
@@ -80,7 +84,30 @@ impl LocalHost {
             Ok(())
         })
     }
+    pub fn with_desktop_client(mut self, json: &'static str) -> Self {
+        if matches!(self.profile, Profile::Desktop) {
+            self.bundle = Some(json);
+        }
+        self
+    }
+    pub fn oauth_status(&self) -> KResult<(bool, bool, bool)> {
+        let path = self.load()?.oauth_client;
+        let bundled = resolve_client(None, self.bundle).is_ok();
+        let valid = path
+            .as_deref()
+            .map_or(bundled, |file| resolve_client(Some(file), None).is_ok());
+        Ok((path.is_some(), valid, bundled))
+    }
+    pub fn reset_oauth_client(&self) -> KResult<()> {
+        self.update(|refs| {
+            refs.oauth_client = None;
+            Ok(())
+        })
+    }
     pub fn set_oauth_client(&self, path: impl AsRef<Path>) -> KResult<()> {
+        if matches!(self.profile, Profile::Desktop) {
+            resolve_client(Some(path.as_ref()), None)?;
+        }
         self.update(|refs| {
             refs.oauth_client = Some(std::path::absolute(path).map_err(|_| unavailable())?);
             Ok(())
@@ -94,14 +121,18 @@ impl LocalHost {
             Profile::Desktop => Mode::Desktop,
             Profile::LocalServer => Mode::LocalWeb,
         });
+        let mut login = GoogleLogin::new(
+            self.profile,
+            &self.home,
+            self.keychain.clone(),
+            self.api.clone(),
+        );
+        if let Some(json) = self.bundle {
+            login = login.with_desktop_client(json);
+        }
         let session = Arc::new(LocalSession {
             host: self.clone(),
-            login: GoogleLogin::new(
-                self.profile,
-                &self.home,
-                self.keychain.clone(),
-                self.api.clone(),
-            ),
+            login,
             displayed: Mutex::default(),
             cache: Mutex::default(),
         });
@@ -128,10 +159,10 @@ impl LocalHost {
             .into_iter()
             .find(|r| r.account.id == id)
             .ok_or_else(unavailable)?;
-        let path = r.path.ok_or_else(unavailable)?;
         let mut source = None;
         let binding = match r.account.provider {
             ProviderKind::Adc => {
+                let path = r.path.ok_or_else(unavailable)?;
                 let mut adc = AdcSource::new(&self.home, Some(path), self.api.clone())
                     .verified(Some(r.subject))
                     .await?;
@@ -141,7 +172,7 @@ impl LocalHost {
             }
             ProviderKind::Google => {
                 let client =
-                    OAuthClient::desktop(&std::fs::read(path).map_err(|_| unavailable())?)?;
+                    resolve_client(r.path.as_deref(), self.bundle).map_err(|_| unavailable())?;
                 if r.client_id.as_ref() != Some(&client.client_id) {
                     return Err(unavailable());
                 }

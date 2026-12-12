@@ -15,7 +15,20 @@ async fn desktop_launch_is_offline() {
     assert!(
         matches!(app.call(Command::Sources).await.unwrap(),Reply::Sources{accounts,sources} if accounts.is_empty() && sources.is_empty())
     );
-    assert!(app.call(Command::SignInStart).await.is_err());
+    let start = app.call(Command::SignInStart).await;
+    if option_env!("KUBECMDR_DESKTOP_OAUTH_JSON").is_some() {
+        let Reply::SignInStart { attempt } = start.unwrap() else {
+            panic!("expected desktop sign-in");
+        };
+        assert!(attempt.url.is_empty());
+        app.call(Command::SignInCancel {
+            attempt: attempt.id,
+        })
+        .await
+        .unwrap();
+    } else {
+        assert!(start.is_err());
+    }
     app.close();
     assert!(app.call(Command::Capabilities).await.is_err());
 }

@@ -7,6 +7,7 @@ if [[ $(uname -sm) != "Darwin arm64" ]]; then
   exit 1
 fi
 
+node scripts/check-desktop-oauth.mjs
 version=$(node -p "require('./package.json').version")
 [[ $(node -p "require('./src-tauri/tauri.conf.json').version") == "$version" ]] || {
   echo "The Tauri and npm versions must match." >&2

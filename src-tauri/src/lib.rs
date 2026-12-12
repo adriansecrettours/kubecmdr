@@ -21,7 +21,10 @@ pub struct Desktop {
 
 impl Desktop {
     pub fn new(home: &Path) -> KResult<Self> {
-        let host = LocalHost::new(Profile::Desktop, home)?;
+        let mut host = LocalHost::new(Profile::Desktop, home)?;
+        if let Some(json) = option_env!("KUBECMDR_DESKTOP_OAUTH_JSON") {
+            host = host.with_desktop_client(json);
+        }
         let engine = Arc::new(Engine::default());
         let owner = engine.register(host.registry()?);
         Ok(Self {
@@ -111,6 +114,8 @@ pub fn run() {
             commands::advance,
             commands::cancel,
             shell::open_sign_in,
+            shell::oauth_status,
+            shell::reset_oauth_client,
             shell::pick_file
         ])
         .run(tauri::generate_context!())
