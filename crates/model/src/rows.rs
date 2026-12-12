@@ -87,7 +87,23 @@ pub struct Row {
     pub age_seconds: Option<u64>,
     pub ready: Option<String>,
     pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub list_status: Option<ListStatus>,
     pub restarts: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListStatus {
+    pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub condition_status: Option<String>,
+}
+
+impl Row {
+    fn status_label(&self) -> &str {
+        self.list_status.as_ref().map_or(&self.status, |s| &s.label)
+    }
 }
 
 pub fn rows(state: &State, query: &Query) -> Vec<Row> {
@@ -124,7 +140,7 @@ pub fn rows(state: &State, query: &Query) -> Vec<Row> {
             Sort::Namespace => left.namespace.cmp(&right.namespace),
             Sort::Age => left.age_seconds.cmp(&right.age_seconds),
             Sort::Ready => left_ready.cmp(right_ready),
-            Sort::Status => left.status.cmp(&right.status),
+            Sort::Status => left.status_label().cmp(right.status_label()),
             Sort::Restarts => left.restarts.cmp(&right.restarts),
         };
         let primary = if query.descending {
@@ -171,6 +187,7 @@ fn project_row(object: &Resource, now: Option<DateTime<FixedOffset>>) -> (Row, O
                 .ready
                 .map(|(ready, desired)| format!("{ready}/{desired}")),
             status: health.status,
+            list_status: health.list_status,
             restarts: health.restarts,
         },
         health.ready,
@@ -179,6 +196,7 @@ fn project_row(object: &Resource, now: Option<DateTime<FixedOffset>>) -> (Row, O
 
 #[derive(Default)]
 struct Health {
+    list_status: Option<ListStatus>,
     status: String,
     ready: Option<(u64, u64)>,
     restarts: Option<u64>,
@@ -202,6 +220,7 @@ impl Health {
             }
             .into(),
             ready: Some((ready, desired)),
+            list_status: None,
             restarts: None,
         }
     }
@@ -251,6 +270,31 @@ struct Reason<'a> {
     reason: Option<&'a str>,
 }
 
+fn generic_list_status(status: &Resource) -> ListStatus {
+    // max_by_key keeps the last tie, so reverse to prefer the first API entry.
+    let latest = items(&status["conditions"])
+        .iter()
+        .rev()
+        .filter_map(|entry| {
+            let label = text(&entry["type"]).filter(|s| !s.trim().is_empty())?;
+            Some((label, entry))
+        })
+        .max_by_key(|(_, entry)| parse_timestamp(text(&entry["lastTransitionTime"])));
+    match latest {
+        Some((label, entry)) => ListStatus {
+            label: label.to_owned(),
+            condition_status: Some(text(&entry["status"]).unwrap_or_default().to_owned()),
+        },
+        None => ListStatus {
+            label: text(&status["phase"])
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_default()
+                .to_owned(),
+            condition_status: None,
+        },
+    }
+}
+
 fn health(object: &Resource) -> Health {
     if let Some(state) = flux_state(object) {
         return Health::status(state.as_str());
@@ -293,9 +337,13 @@ fn health(object: &Resource) -> Health {
                 None => kind.to_owned(),
             })
         }
-        _ => Health::status(text(&status["phase"]).unwrap_or("Unknown")),
+        _ => Health {
+            list_status: Some(generic_list_status(status)),
+            ..Health::status(text(&status["phase"]).unwrap_or("Unknown"))
+        },
     };
     if text(&object["metadata"]["deletionTimestamp"]).is_some() {
+        health.list_status = None;
         health.status = if kind == "Pod" && group.is_empty() && status["reason"] == "NodeLost" {
             "Unknown"
         } else {
@@ -350,6 +398,7 @@ fn pod_health(spec: &Value, status: &Value) -> Health {
     Health {
         status,
         ready: Some((ready, desired)),
+        list_status: None,
         restarts: Some(restarts),
     }
 }
@@ -386,6 +435,7 @@ fn job_health(spec: &Value, status: &Value) -> Health {
             status["succeeded"].as_u64().unwrap_or_default(),
             spec["completions"].as_u64().unwrap_or(1),
         )),
+        list_status: None,
         restarts: None,
     }
 }

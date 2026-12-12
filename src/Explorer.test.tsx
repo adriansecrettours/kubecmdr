@@ -1460,3 +1460,49 @@ test("Services shows network columns and updates assigned addresses", async () =
   await user.click(screen.getByRole("button", { name: "Service · example.org/v1" }));
   expect(screen.queryByRole("columnheader", { name: "Cluster IP" })).toBeNull();
 });
+
+test("resource status follows live results, semantic conditions and search", async () => {
+  const user = userEvent.setup();
+  const host = fixtureHost("desktop", false, true, true);
+  const evaluate = host.evaluate.getMockImplementation()!;
+  const cases = [
+    ["Ready", "True", "good"], ["Ready", "False", "bad"],
+    ["Custom", "True", "good"], ["Custom", "False", "bad"],
+    ...["Degraded", "Failed", "Stalled"].flatMap(label => [
+      [label, "True", "bad"], [label, "False", "good"],
+    ]),
+    ["Failed", "Unknown", ""], ["Failed", "", ""], ["Failed", "invalid", ""],
+  ];
+  host.evaluate.mockImplementation(async input => {
+    const result = await evaluate(input);
+    const seed = result.rows.find(r => r.name === "heartbeat");
+    if (!seed) return result;
+    // The fixture sends three jobs, then replaces them with one on release.
+    const rows: typeof result.rows = [{ ...seed, listStatus: { label: "" } }];
+    if (result.rows.length === 1 && !input.query.search) {
+      cases.forEach(([label, conditionStatus], i) => {
+        const name = "case-" + i;
+        rows.push({ ...seed, name, uid: name, listStatus: { label, conditionStatus } });
+      });
+    }
+    return { ...result, rows };
+  });
+  await connectUnsaved(user, host);
+  await user.click(screen.getByRole("button", { name: "CronJobs" }));
+  await screen.findByText("heartbeat");
+  const header = () => screen.queryByRole("columnheader", { name: /Status/i });
+  expect(header()).toBeNull();
+  host.release();
+  await screen.findByText("case-0");
+  expect(header()).toBeVisible();
+  expect(within(screen.getByText("heartbeat").closest("tr")!).getAllByText("—").length).toBeGreaterThan(0);
+  cases.forEach(([label, value, tone], i) => {
+    const cell = within(screen.getByText("case-" + i).closest("tr")!).getByText(label);
+    expect(cell).toHaveAttribute("title", label + ": " + (value || "Unknown"));
+    expect(cell).toHaveAccessibleName(label + ": " + (value || "Unknown"));
+    expect(cell.classList.contains("good")).toBe(tone === "good");
+    expect(cell.classList.contains("bad")).toBe(tone === "bad");
+  });
+  fireEvent.change(screen.getByLabelText("Search by name"), { target: { value: "heartbeat" } });
+  await vi.waitFor(() => expect(header()).toBeNull());
+});
