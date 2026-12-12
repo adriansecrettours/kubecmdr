@@ -280,3 +280,17 @@ test("unconfigured Mac builds explain how to enable sign-in", async () => {
   expect(screen.getByText(/No built-in client/)).toBeVisible();
   expect(screen.getByText("Sign in with Google")).toBeDisabled();
 });
+
+test("Mac sign-in refreshes recovery instructions when the custom file disappears", async () => {
+  const host = fixtureHost("desktop", false);
+  let available = true;
+  const user = userEvent.setup();
+  render(<App host={{ ...host, oauthStatus: async () => [true, available, true] }} />);
+  await user.click(await screen.findByText("Google Sign-In"));
+  available = false;
+  host.call.mockRejectedValueOnce(new Error("Missing file"));
+  await user.click(screen.getByText("Sign in with Google"));
+  expect(await screen.findByText(/Custom client unavailable/)).toBeVisible();
+  expect(screen.getByText("Sign in with Google")).toBeDisabled();
+  expect(host.openSignIn).not.toHaveBeenCalled();
+});

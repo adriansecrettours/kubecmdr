@@ -14,6 +14,7 @@ use std::{
 struct Fake {
     expect_quota: bool,
     refresh: AtomicUsize,
+    clients: std::sync::Mutex<Vec<String>>,
     requests: AtomicUsize,
     deleted: AtomicBool,
     fail_save: std::sync::Mutex<Option<std::path::PathBuf>>,
@@ -41,6 +42,9 @@ impl Keychain for Fake {
 impl GoogleApi for Fake {
     async fn token(&self, form: &[(&str, &str)]) -> KResult<Tokens> {
         self.refresh.fetch_add(1, SeqCst);
+        if let Some((_, id)) = form.iter().find(|(key, _)| *key == "client_id") {
+            self.clients.lock().unwrap().push((*id).to_owned());
+        }
         Ok(Tokens {
             access_token: form
                 .iter()
@@ -353,6 +357,7 @@ async fn restore_uses_saved_origin_after_default_changes() -> KResult<()> {
         .projects(second)
         .await?;
     assert_eq!(api.refresh.load(SeqCst), 2);
+    assert_eq!(*api.clients.lock().unwrap(), ["bundled", "custom"]);
     host.set_oauth_client(&file)?;
     fs::remove_file(&file).unwrap();
     assert_eq!(host.oauth_status()?, (true, false, true));

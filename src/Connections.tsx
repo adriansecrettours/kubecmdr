@@ -95,7 +95,18 @@ export function Connections({
   function signIn() {
     cancel.current = false;
     void run("Waiting for Google…", async () => {
-      const { attempt } = await request(host, { type: "signInStart" }, "signInStart");
+      let start: ResultOf<"signInStart">;
+      try {
+        start = await request(host, { type: "signInStart" }, "signInStart");
+      } catch (error) {
+        const status = await host.oauthStatus?.().catch(() => undefined);
+        if (status && !status[1] && mounted.current) {
+          setOAuth(status);
+          return;
+        }
+        throw error;
+      }
+      const { attempt } = start;
       if (cancel.current) {
         await host.call({ type: "signInCancel", attempt: attempt.id });
         return;
