@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { posix } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -90,6 +91,29 @@ for (const [filename, workflow] of workflows) {
     );
   }
 }
+
+test("DMG validates case-sensitive refs before checkout", () => {
+  const [guard, checkout] = workflows.find(
+    ([name]) => name === "macos-dmg.yml",
+  )[1].jobs.dmg.steps;
+  assert.equal(guard.shell, "bash");
+  assert.equal(guard.if, undefined);
+  assert.equal(guard["continue-on-error"], undefined);
+  assert.match(checkout.uses, /^actions\/checkout@/);
+  for (const [event, ref, expected] of [
+    ["workflow_dispatch", "refs/heads/main", 0],
+    ["workflow_dispatch", "refs/heads/Main", 1],
+    ["workflow_dispatch", "refs/tags/v0.2.0", 1],
+    ["push", "refs/heads/main", 1],
+    ["push", "refs/tags/v0.2.0", 0],
+    ["push", "refs/tags/V0.2.0", 1],
+  ]) {
+    const result = spawnSync("bash", ["-ec", guard.run], {
+      env: { GITHUB_EVENT_NAME: event, GITHUB_REF: ref },
+    });
+    assert.equal(result.status, expected, event + " " + ref);
+  }
+});
 
 test("all required checks run", () => {
   const required = [

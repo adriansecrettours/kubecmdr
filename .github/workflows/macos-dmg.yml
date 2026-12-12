@@ -15,6 +15,13 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 90
     steps:
+      - name: Check exact release ref
+        shell: bash
+        run: |
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
+            workflow_dispatch:refs/heads/main|push:refs/tags/v*) ;;
+            *) echo "::error::Unexpected release ref" >&2; exit 1 ;;
+          esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
