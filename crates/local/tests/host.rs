@@ -207,7 +207,7 @@ async fn oauth_grant_stays_with_original_client() -> KResult<()> {
             ..Default::default()
         },
     )?;
-    host.set_oauth_client(home.join("missing.json"))?;
+    host.reset_oauth_client()?;
     let registry = host.registry()?;
     let p = registry.account(id).await?;
     let saved = Selection::Google {
@@ -286,4 +286,76 @@ fn concurrent_profile_edits_preserve_all_sources() {
             .len(),
         10
     );
+}
+
+#[tokio::test]
+async fn restore_uses_saved_origin_after_default_changes() -> KResult<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let api = Arc::new(Fake::default());
+    let restart = |json| {
+        LocalHost::with_api(
+            Profile::Desktop,
+            home,
+            api.clone(),
+            api.clone(),
+            api.clone(),
+        )
+        .with_desktop_client(json)
+    };
+    const BUNDLE: &str = r#"{"installed":{"client_id":"bundled","client_secret":"test"}}"#;
+    const CUSTOM: &str = r#"{"installed":{"client_id":"custom","client_secret":"test"}}"#;
+    let file = home.join("custom.json");
+    fs::write(&file, CUSTOM).unwrap();
+    let reference = |client: &str, path| GoogleReference {
+        account: AccountRef {
+            id: AccountId::new(),
+            label: "Example".into(),
+            provider: ProviderKind::Google,
+        },
+        subject: "one".into(),
+        client_id: Some(client.into()),
+        path,
+    };
+    let a = reference("bundled", None);
+    let b = reference("custom", Some(file.clone()));
+    let (first, second) = (a.account.id, b.account.id);
+    Profile::Desktop.save(
+        home,
+        &References {
+            accounts: vec![a, b],
+            ..Default::default()
+        },
+    )?;
+    let host = restart(BUNDLE);
+    assert_eq!(host.oauth_status()?, (false, true, true));
+    host.set_oauth_client(&file)?;
+    assert_eq!(host.oauth_status()?, (true, true, true));
+    assert!(restart(CUSTOM)
+        .registry()?
+        .account(first)
+        .await?
+        .projects(first)
+        .await
+        .is_err());
+    assert_eq!(api.refresh.load(SeqCst), 0);
+    restart(BUNDLE)
+        .registry()?
+        .account(first)
+        .await?
+        .projects(first)
+        .await?;
+    host.reset_oauth_client()?;
+    restart(BUNDLE)
+        .registry()?
+        .account(second)
+        .await?
+        .projects(second)
+        .await?;
+    assert_eq!(api.refresh.load(SeqCst), 2);
+    host.set_oauth_client(&file)?;
+    fs::remove_file(&file).unwrap();
+    assert_eq!(host.oauth_status()?, (true, false, true));
+    assert!(host.set_oauth_client(&file).is_err());
+    Ok(())
 }

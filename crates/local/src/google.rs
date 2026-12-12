@@ -17,7 +17,7 @@ use tokio::{
 struct Verified {
     identity: Identity,
     refresh: String,
-    path: PathBuf,
+    path: Option<PathBuf>,
     client_id: String,
 }
 struct Pending {
@@ -37,6 +37,7 @@ pub struct GoogleLogin {
     home: PathBuf,
     keychain: Arc<dyn Keychain>,
     api: Arc<dyn GoogleApi>,
+    bundle: Option<&'static str>,
     pending: Mutex<Option<Pending>>,
 }
 impl GoogleLogin {
@@ -51,17 +52,19 @@ impl GoogleLogin {
             home: home.into(),
             keychain,
             api,
+            bundle: None,
             pending: Mutex::new(None),
         }
     }
+    pub fn with_desktop_client(mut self, json: &'static str) -> Self {
+        if matches!(self.profile, Profile::Desktop) {
+            self.bundle = Some(json);
+        }
+        self
+    }
     pub async fn begin(&self) -> KResult<LoginAttempt> {
-        let client_path = self
-            .profile
-            .load(&self.home)?
-            .oauth_client
-            .ok_or_else(missing_client)?;
-        let client =
-            OAuthClient::desktop(&std::fs::read(&client_path).map_err(|_| missing_client())?)?;
+        let client_path = self.profile.load(&self.home)?.oauth_client;
+        let client = resolve_client(client_path.as_deref(), self.bundle)?;
         let listener = TcpListener::bind(("127.0.0.1", 0))
             .await
             .map_err(|_| invalid())?;
@@ -158,7 +161,7 @@ impl GoogleLogin {
         if let Some(existing) = refs.accounts.iter().find(|r| {
             r.subject == subject
                 && r.account.provider == ProviderKind::Google
-                && r.path.as_ref() == Some(&verified.path)
+                && r.path == verified.path
                 && r.client_id.as_ref() == Some(&verified.client_id)
         }) {
             self.keychain
@@ -177,7 +180,7 @@ impl GoogleLogin {
         self.keychain.put(account.id, verified.refresh.as_bytes())?;
         refs.accounts.push(GoogleReference {
             subject,
-            path: Some(verified.path),
+            path: verified.path,
             client_id: Some(verified.client_id),
             account: account.clone(),
         });
@@ -276,5 +279,13 @@ async fn read_code(socket: &mut TcpStream, host: &str, state: &str) -> KResult<S
             }
         }
         return code.filter(|_| seen).ok_or_else(invalid);
+    }
+}
+
+// A saved path always wins, even if it is no longer readable.
+pub(crate) fn resolve_client(path: Option<&Path>, bundle: Option<&str>) -> KResult<OAuthClient> {
+    match path {
+        Some(file) => OAuthClient::desktop(&std::fs::read(file).map_err(|_| missing_client())?),
+        None => OAuthClient::desktop(bundle.ok_or_else(missing_client)?.as_bytes()),
     }
 }
