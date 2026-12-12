@@ -49,6 +49,12 @@ export function verify(execute = run) {
   return { checks, automated, liveGke: "blocked", releaseVerified: false };
 }
 
+if (typeof import.meta.main !== "boolean") {
+  throw new Error(
+    "Verification requires import.meta.main. Use Node 24.2 or newer.",
+  );
+}
+
 if (import.meta.main) {
   const summary = verify();
   console.log(JSON.stringify(summary, null, 2));

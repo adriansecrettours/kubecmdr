@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { verify } from "./verify.mjs";
+
+test("refuses to skip verification on Node without import.meta.main", () => {
+  const script = readFileSync(new URL("./verify.mjs", import.meta.url), "utf8");
+  const result = spawnSync(process.execPath, ["--input-type=module"], {
+    input: "delete import.meta.main;\n" + script,
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Node 24\.2 or newer/);
+});
 
 test("never promotes a missing live GKE result to pass", () => {
   const summary = verify(() => true);

@@ -4,7 +4,7 @@
 
 **Release verification is blocked.** No authorized Google clients, test accounts, ADC files or reachable test GKE cluster were supplied. The following fixture checks use isolated temporary profiles and synthetic credentials. No service was published.
 
-Automated runs started at 10:36 and 10:39 CET on application revision `791b29f` with the verification script and npm commands in this change. Earlier interactive checks took place on the same date. Exact times for those sessions were unavailable.
+All 13 automated checks passed on revision `9e2f103`. The rerun at 10:45 CET used the same application revision with the additional Node runtime check. Earlier interactive checks without exact times took place on the same date.
 
 | Environment | Versions |
 | --- | --- |
@@ -28,7 +28,7 @@ The verifier prints each result. A failed prerequisite blocks dependent steps so
 | Install locked dependencies and build both frontends before workspace tests | **Pass**. Vite produced `dist/desktop` and `dist/web`. Only the browser bundle needs WASM. |
 | Validate both implementations of the shared resource model | **Pass**. Rust formatting and 69 workspace tests passed. TypeScript and all 25 Vitest tests passed. Native and WASM tests used the same fixture for sorting, filtering, updates and delayed deletion of an old UID. |
 | Build standalone arm64 releases | **Pass**. Strict deep signature verification passed for the ad hoc signed `target/release/bundle/macos/kubecmdr.app`. The local server is `target/release/kubecmdr-server`. The app is unnotarized. |
-| Validate packaging, build the local image and test HTTPS | **Pass**. All five Node tests passed. Docker built `kubecmdr:test` (`4413a8b0c272`). The image checks ran the hosted stream harness separately, the only test skipped by the workspace command. All 13 automated steps passed. |
+| Validate packaging, build the local image and test HTTPS | **Pass**. All six Node tests passed, including rejection of a runtime without `import.meta.main`. Docker built `kubecmdr:test` (`4413a8b0c272`). The image checks ran the hosted stream harness separately, the only test skipped by the workspace command. |
 
 ## Fixture evidence by mode
 
@@ -39,6 +39,9 @@ The verifier prints each result. A failed prerequisite blocks dependent steps so
 | `81b69a8`, empty home | Launch with no development server, Kubernetes CLI or Google setup | **Pass**. Launch Services opened Connections without selecting a cluster. Missing ADC was reported. This exercised the Finder launch path via `open -n`. |
 | `81b69a8`, synthetic kubeconfig | Diagnose a failing Pod against a verified HTTPS fixture | **Pass**. Native file selection worked. The restart count rose from 3 to 4. The UI showed CrashLoopBackOff, YAML, an event, two containers, streaming logs, Stop, a Widget and a Node. The trace contained only GET requests, a 200-line log tail and no Secret reads. |
 | `622515f`, synthetic default context | Open the renamed app and connect by explicit selection | **Pass**. Launch Services opened kubecmdr in an isolated home. The Pod restart count updated from 3 to 4. |
+| `9e2f103`, mixed token and exec, 10:43 CET | Reject executable credentials even with a static token | **Pass**. Launch Services opened the Mac app with an isolated home. Selecting the mixed context in the GUI displayed Google Cloud guidance. The execution marker was absent. |
+| `9e2f103`, wrong CA, 10:43 CET | Reject the untrusted endpoint before HTTP | **Pass**. The GUI reported a generic network error. No HTTP request reached the fixture. |
+| `9e2f103`, client certificate, 10:43 CET | Connect over mutual TLS and preserve the configuration | **Pass**. The Mac app displayed the Pod list. The fixture saw only discovery and Pod GET requests. The kubeconfig bytes matched the original after all three selections. |
 
 ### Local browser
 
@@ -48,6 +51,10 @@ The verifier prints each result. A failed prerequisite blocks dependent steps so
 | `791b29f`, synthetic Desktop client, 10:37 CET | Accept one link, reject replay, issue another on Enter and stop cleanly | **Pass**. The release executable used a temporary home and empty tool path. It bound to loopback, rejected replay, issued a distinct link, started and cancelled a sign-in attempt locally and exited on Ctrl-C. |
 | `791b29f`, synthetic client certificate and mixed token plus exec, 10:37 CET | Require verified TLS and preserve input files | **Pass**. Mutual TLS succeeded. Discovery issued only GET requests and filtered Secrets. A wrong CA failed before HTTP, though the server reported a generic network error. The mixed context was rejected without execution. File bytes were unchanged. |
 | `791b29f`, synthetic tab sessions | Isolate tabs and reject unauthenticated or cross-origin requests | **Pass**. Router and client tests covered launch expiry, missing credentials, reload, cancellation and logout. One disconnect preserved the other tab. Forget cleared both tabs for the same account. |
+| `9e2f103`, Safari with client certificate, 10:44 CET | Disconnect, reject replay, renew access and log out on reload | **Pass**. Safari displayed the Pod list. Switch cluster returned to Connections and disconnect succeeded (200). Replay failed (401). A fresh link issued with Enter restored access (200). Reload sent logout (200) and required a new link. |
+| `9e2f103`, Chrome with client certificate, 10:44 CET | Disconnect, reject replay, renew access and log out on reload | **Pass**. Chrome displayed the Pod list. Switch cluster returned to Connections and disconnect succeeded (200). Replay failed (401). A fresh link issued with Enter restored access (200). Reload sent logout (200) and required a new link. |
+
+Both 10:44 sessions used a temporary loopback tracing proxy to the release server with an isolated home and a mutual TLS fixture. During navigation to the replayed link, Chrome sent a best-effort `pagehide` logout. Safari's first observed logout was on reload. These checks renewed local launch links. Google credential renewal remains blocked.
 
 ### Hosted browser
 
@@ -63,7 +70,7 @@ The verifier prints each result. A failed prerequisite blocks dependent steps so
 | --- | --- |
 | Handle failures without mixing users or resources | **Pass**. Tests covered denied reads, manual namespace entry, interrupted watches, expired versions, late frames after switching, stale UIDs, UID-linked events and log cancellation. Untrusted YAML rendered as text. Mock traces checked permitted reads and absence of Secret requests. |
 | Keep credentials in the host | **Pass** for synthetic checks. Changed ADC identity and unavailable identity verification stopped access. Mock refresh and private-route denials passed. Tests checked redaction in host replies, saved profiles and errors. A scan found no test token, refresh token, client secret or private key markers in either Vite output. |
-| Repeat the complete walkthrough on each packaged client | **Blocked**. The Mac GUI certificate and invalid-CA cases remain untested. Host and adapter tests covered link replay, renewal and logout separately from the Safari and Chrome sessions. Hosted Pod details, events, Node, custom resources, log controls and restart during a live stream still require a usable hosted session. |
+| Repeat the complete walkthrough on the hosted release | **Blocked**. Hosted Pod details, events, Node, custom resources, log controls and restart during a live stream require an authenticated hosted session. The release rejects synthetic identities. |
 
 ## Authorized live checks
 
