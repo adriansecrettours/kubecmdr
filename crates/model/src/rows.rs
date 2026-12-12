@@ -73,6 +73,8 @@ fn node_fields(object: &Resource) -> Option<NodeFields> {
 #[serde(rename_all = "camelCase")]
 pub struct Row {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub service: Option<crate::ServiceFields>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub configuration: Option<crate::Configuration>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub node: Option<NodeFields>,
@@ -156,6 +158,7 @@ fn project_row(object: &Resource, now: Option<DateTime<FixedOffset>>) -> (Row, O
     let health = health(object);
     (
         Row {
+            service: crate::service::service_fields(object),
             configuration: crate::configuration(object),
             node: node_fields(object),
             pod: crate::pod::pod_fields(object),
@@ -279,8 +282,7 @@ fn health(object: &Resource) -> Health {
         }
         ("batch", "CronJob") if !items(&status["active"]).is_empty() => Health::status("Active"),
         ("batch", "CronJob") => Health::status("Scheduled"),
-        ("", "Service") if spec["type"] == "LoadBalancer" => load_balancer_health(status),
-        ("", "Service") => Health::status(text(&spec["type"]).unwrap_or("ClusterIP")),
+        ("", "Service") => return Health::status(text(&spec["type"]).unwrap_or("ClusterIP")),
         ("networking.k8s.io", "Ingress") => load_balancer_health(status),
         ("", "ConfigMap") => Health::status("Available"),
         ("", "Node") => Health::status(node_readiness(status)),

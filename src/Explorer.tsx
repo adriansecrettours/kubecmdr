@@ -559,7 +559,7 @@ function Table({
     return rows;
   }, [result, samples, pods, sort, descending]);
   const headers = kind.section === "Configuration" ? configurationHeaders[kind.kind] : undefined;
-  const columns: (Sort | NodeSort | PodSort | { label: string; index: number })[] = ["name"];
+  const columns: (Sort | NodeSort | PodSort | { label: string; value: (row: Row) => string | undefined })[] = ["name"];
   if (kind.namespaced) columns.push("namespace");
   if (
     [
@@ -572,11 +572,20 @@ function Table({
     ].includes(key(kind))
   )
     columns.push("ready");
-  if (headers) headers.forEach((label, index) => columns.push({ label, index }));
+  if (headers) headers.forEach((label, index) => columns.push({
+    label, value: (row) => row.configuration?.cells[index]?.value,
+  }));
   else if (key(kind) === "nodes")
     columns.push("ipAddress", "kubeVersion", "schedulable", "conditions");
   else columns.push("status");
   if (pods) columns.push("restarts", "cpu", "memory", "ports", "controlledBy");
+  if (key(kind) === "services") {
+    columns.push(
+      { label: "Cluster IP", value: (row) => row.service?.clusterIp },
+      { label: "External IP", value: (row) => row.service?.externalIp },
+      { label: "Ports", value: (row) => row.service?.ports },
+    );
+  }
   columns.push("age");
   return (
     <>
@@ -668,7 +677,7 @@ function Table({
                   onClick={() => changeSelection(r)}
                 >
                   {columns.map((c) => typeof c === "object" ? (
-                    <td className="configuration-cell" key={c.label}>{r.configuration?.cells[c.index]?.value ?? "—"}</td>
+                    <td className="configuration-cell" key={c.label}>{c.value(r) ?? "—"}</td>
                   ) : (
                     <td key={c}>
                       {c === "name" ? <button className="plain" ref={r.uid === uid ? selectedButton : undefined}>{r.name}</button>

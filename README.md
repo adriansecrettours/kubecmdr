@@ -63,6 +63,18 @@ Drag the sidebar’s right edge or the top edge of the details panel to resize i
 
 **Discovered** groups resources by API group, such as `apps` or `monitoring.coreos.com`. Search by kind, group or version. Hover over a kind to see its complete name. Select a row to inspect labels and annotations in **Overview**. Expand long values with **Show value**. The **YAML** tab highlights syntax and preserves the original text for copying. Large or densely tokenized documents display as plain text.
 
+### Services
+
+Open **Network → Services** to compare addresses and ports. Select **Status** to sort by Service type. A load balancer keeps the **LoadBalancer** label while it waits for an address.
+
+| Column | How to read it |
+| --- | --- |
+| Cluster IP | Lists internal addresses, including both IPv4 and IPv6 on dual-stack Services. A headless Service shows `None`. |
+| External IP | Shows configured external IPs and assigned load balancer addresses or hostnames. `Pending` means the load balancer is awaiting an address. An ExternalName Service shows its DNS target. |
+| Ports | `80, 443/TCP` groups two TCP ports. In `6379:30679/TCP`, the Service port is 6379 and the node port is 30679. |
+
+A dash (—) means the field has no value. When a watch is active, assigned addresses appear automatically.
+
 ### Configuration
 
 Choose **Configuration** to compare ConfigMaps, Secrets, resource quotas, limit ranges, horizontal and vertical Pod autoscalers, Pod disruption budgets, priority classes, runtime classes and leases. You can also inspect mutating and validating webhook configurations, admission policies and their bindings. Only resources advertised by the cluster appear. Storage classes are under **Storage** and ingress classes under **Network**.

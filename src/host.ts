@@ -242,6 +242,7 @@ export type Cell = { label: string; value: string };
 export type SecretSummary = { resourceVersion: string; keys: string[] };
 export type Configuration = { cells: Cell[]; secret?: SecretSummary };
 export type Row = Omit<ObjectRef, "view"> & {
+  service?: { clusterIp: string; externalIp: string; ports: string };
   configuration?: Configuration;
   node?: {
     ipAddress: string | null;
