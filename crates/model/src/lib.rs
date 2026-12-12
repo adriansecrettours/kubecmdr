@@ -3,8 +3,9 @@
 mod configuration;
 mod flux;
 mod pod;
-mod rows;
 pub mod routes;
+mod rows;
+mod service;
 mod workload;
 
 use std::collections::BTreeMap;
@@ -15,6 +16,7 @@ pub use configuration::{configuration, Cell, Configuration, SecretSummary};
 pub use flux::{flux_state, FluxState};
 pub use pod::{ContainerIndicator, PodFields};
 pub use rows::{resource_row, rows, NodeFields, Query, Row, Sort};
+pub use service::ServiceFields;
 pub use workload::{workload_status, WorkloadStatus};
 
 /// A Kubernetes API object, including its type metadata and object metadata.
