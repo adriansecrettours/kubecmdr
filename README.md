@@ -63,6 +63,14 @@ Drag the sidebar’s right edge or the top edge of the details panel to resize i
 
 **Discovered** groups resources by API group, such as `apps` or `monitoring.coreos.com`. Search by kind, group or version. Hover over a kind to see its complete name. Select a row to inspect labels and annotations in **Overview**. Expand long values with **Show value**. The **YAML** tab highlights syntax and preserves the original text for copying. Large or densely tokenized documents display as plain text.
 
+### Read resource status
+
+For resources without a dedicated status summary, **Status** shows the condition type with the most recent `lastTransitionTime`. If timestamps tie or none are valid, the first matching condition in API order wins. When no condition has a usable type, the table shows `status.phase`.
+
+Hover over a condition to see its reported value. Green means `True` and red means `False`, except for **Degraded**, **Failed** and **Stalled**, where the colors reverse. For example, a green **Failed** means the controller reported `Failed: False`. Gray indicates an unknown, missing or unrecognized condition value.
+
+A dash means the resource has no status to display. If every row in the current results lacks a status, the column disappears. An explicit `Unknown` remains visible. Searching or receiving a live update can bring the column back.
+
 ### Services
 
 Open **Network → Services** to compare addresses and ports. Select **Status** to sort by Service type. A load balancer keeps the **LoadBalancer** label while it waits for an address.
