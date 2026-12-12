@@ -246,6 +246,10 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
       if (!signal.aborted) yield { ...base, sequence: 2, payload: { type: "end" } };
       return;
     }
+    if (req.type === "podUsage") {
+      yield { ...base, sequence: 1, payload: { type: "podUsage", samples: [] } };
+      return;
+    }
     if (req.type === "podMetrics") {
       yield { ...base, payload: { type: "podMetrics", partial:false, timestamp: null, containers: [] } };
       return;

@@ -141,7 +141,29 @@
       "ageSeconds": 60,
       "ready": "1/2",
       "status": "CrashLoopBackOff",
-      "restarts": 5
+      "restarts": 5,
+      "pod": {
+        "ports": [],
+        "controlledBy": null,
+        "containers": [
+          {
+            "name": "api",
+            "role": "app",
+            "state": "failed",
+            "reason": "CrashLoopBackOff",
+            "restarts": 4,
+            "running": false
+          },
+          {
+            "name": "sidecar",
+            "role": "app",
+            "state": "ready",
+            "reason": null,
+            "restarts": 1,
+            "running": true
+          }
+        ]
+      }
     },
     {
       "uid": "other",
@@ -151,7 +173,21 @@
       "ageSeconds": 110,
       "ready": "1/1",
       "status": "Running",
-      "restarts": 0
+      "restarts": 0,
+      "pod": {
+        "ports": [],
+        "controlledBy": null,
+        "containers": [
+          {
+            "name": "api",
+            "role": "app",
+            "state": "ready",
+            "reason": null,
+            "restarts": 0,
+            "running": true
+          }
+        ]
+      }
     }
   ]
 }

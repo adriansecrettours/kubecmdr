@@ -96,6 +96,7 @@ export async function* subscribe(
       : request.type === "clusterInfo" ||
           request.type === "flux" ||
           request.type === "workloads" ||
+          request.type === "podUsage" ||
           request.type === "podMetrics" ||
           request.type === "podFiles"
         ? request.type

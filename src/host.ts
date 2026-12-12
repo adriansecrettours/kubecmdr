@@ -156,6 +156,7 @@ export type Subscription =
   | { type: "workloads"; view: Pick<View, "connection" | "generation"> }
   | { type: "clusterHistory"; view: Pick<View, "connection" | "generation"> }
   | { type: "podHistory"; object: ObjectRef }
+  | { type: "podUsage"; view: View }
   | { type: "podMetrics"; object: ObjectRef }
   | { type: "clusterInfo"; view: Pick<View, "connection" | "generation"> }
   | { type: "view"; view: View }
@@ -181,6 +182,13 @@ export type ClusterSnapshot = {
   nodesError: string | null;
   metricsError: string | null;
 };
+export type PodUsageSample = {
+  namespace: string;
+  name: string;
+  uid: string | null;
+  timestamp: string;
+  containers: PodSnapshot["containers"];
+};
 export type PodSnapshot = {
   type: "podMetrics";
   partial: boolean;
@@ -201,6 +209,7 @@ export type Frame = {
     | { type: "podFiles"; result: FileResult }
     | { type: "flux"; snapshot: FluxSnapshot }
     | MetricHistory
+    | { type: "podUsage"; samples: PodUsageSample[] }
     | PodSnapshot
     | ClusterSnapshot
     | WorkloadSnapshot
@@ -210,6 +219,19 @@ export type Frame = {
     | { type: "end" };
 };
 export type Sort = "name" | "namespace" | "age" | "ready" | "status" | "restarts";
+export type ContainerIndicator = {
+  name: string;
+  role: "app" | "init" | "ephemeral";
+  state: "ready" | "unready" | "waiting" | "failed" | "completed" | "unknown";
+  reason: string | null;
+  restarts: number | null;
+  running: boolean;
+};
+export type PodFields = {
+  ports: string[];
+  controlledBy: string | null;
+  containers: ContainerIndicator[];
+};
 export type Row = Omit<ObjectRef, "view"> & {
   node?: {
     ipAddress: string | null;
@@ -218,6 +240,7 @@ export type Row = Omit<ObjectRef, "view"> & {
     readiness: string;
     warnings: string[];
   };
+  pod?: PodFields;
   createdAt: string | null;
   ageSeconds: number | null;
   ready: string | null;

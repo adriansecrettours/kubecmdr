@@ -289,7 +289,7 @@ test("resizing and collapsing keep filters, ordering and the running pod and log
   await user.click(screen.getByText("Follow"));
   const count = host.signals.length;
   const streams = host.signals.filter((s) => !s.aborted);
-  expect(streams).toHaveLength(2);
+  expect(streams).toHaveLength(3); // Pod watch, usage polling and logs.
   sidebarHandle().focus();
   await user.keyboard("{ArrowRight}");
   expect(nav).toHaveStyle({ width: "204px" });
@@ -1214,4 +1214,60 @@ test("Nodes shows sortable live conditions and cordon state", async () => {
   await waitFor(() => expect(row("alpha")).not.toHaveTextContent("DiskPressure"));
   await user.click(screen.getByText("alpha"));
   expect(await screen.findByLabelText("Close details")).toBeVisible();
+});
+
+test("pod health inspection preserves selection and usage sorts numerically with unknown last", async () => {
+  const user = userEvent.setup();
+  const host = fixtureHost();
+  const evaluate = host.evaluate.getMockImplementation()!;
+  const subscribe = host.subscribe.getMockImplementation()!;
+  host.evaluate.mockImplementation(async (input) => {
+    const model = await evaluate(input);
+    for (const row of model.rows) {
+      row.pod = {
+        ports: ["8080/TCP"],
+        controlledBy: "ReplicaSet/" + row.name,
+        containers: [
+          { name: "app", role: "app", running: true, reason: null, restarts: 0, state: "ready" },
+        ],
+      };
+      if (row.name === "backend")
+        row.pod.containers.push({
+          name: "worker", role: "app", running: false, state: "failed",
+          reason: "CrashLoopBackOff", restarts: 3,
+        });
+    }
+    return model;
+  });
+  host.subscribe.mockImplementation(async function* (req, signal): AsyncGenerator<import("./host").Frame> {
+    if (req.type !== "podUsage") return yield* subscribe(req, signal);
+    const samples = ["api", "backend"].map((name, i) => ({
+      name, namespace: "default", uid: i ? "other" : "uid", timestamp: new Date().toISOString(),
+      containers: [{ name: "app", cpu: i ? 0.1 : 0.009, memory: 0.125 }],
+    }));
+    yield { generation: req.view.generation, sequence: 1, subscription: "s", payload: { type: "podUsage", samples } };
+  });
+  render(<App host={host} />);
+  await user.click(await screen.findByText("old-cluster"));
+  await screen.findByText("api");
+  const table = within(screen.getByRole("table"));
+  expect(table.getAllByRole("columnheader").map(h=>h.textContent)).toEqual([
+    "Name", "Namespace", "Containers", "Status", "Restarts", "CPU", "Memory", "Ports", "Controlled by", "Age",
+  ]);
+  expect(table.getByText("ReplicaSet/api")).toBeVisible();
+  expect(table.getAllByText("8080/TCP")).toHaveLength(3);
+  expect(await table.findAllByText("128 Mi")).toHaveLength(2);
+  const cpu = () => table.getAllByRole("row").slice(1).map(r=>r.children[5].textContent);
+  await user.click(table.getByText("CPU"));
+  expect(cpu()).toEqual(["9m","100m","—"]);
+  await user.click(table.getByText("CPU"));
+  expect(cpu()).toEqual(["100m","9m","—"]);
+  await user.click(table.getByText("api"));
+  const failed = table.getByLabelText(/worker.*failed.*CrashLoopBackOff/i);
+  await user.hover(failed);
+  expect(screen.getByRole("tooltip")).toHaveTextContent(/3 restarts/i);
+  await user.unhover(failed);
+  fireEvent.focus(failed);
+  expect(screen.getByRole("tooltip")).toHaveTextContent(/3 restarts/i);
+  expect(table.getByText("api").closest("tr")).toHaveAttribute("aria-selected","true");
 });

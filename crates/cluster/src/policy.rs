@@ -13,12 +13,16 @@ pub(crate) fn denied() -> AppError {
 pub(crate) use kubecmdr_core::valid_resource_name as segment;
 
 pub(crate) fn pod(kind: &Kind, name: &str) -> KResult<()> {
+    pod_kind(kind)?;
+    segment(name).then_some(()).ok_or_else(denied)
+}
+
+pub(crate) fn pod_kind(kind: &Kind) -> KResult<()> {
     if kind.group.is_empty()
         && kind.version == "v1"
         && kind.kind == "Pod"
         && kind.plural == "pods"
         && kind.namespaced
-        && segment(name)
     {
         Ok(())
     } else {

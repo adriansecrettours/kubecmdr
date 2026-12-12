@@ -1,5 +1,12 @@
 # kubecmdr acceptance record
 
+## Pod list · development checks on 12 December 2026
+
+- The [Pod list](../../README.md#pod-list) passed fixture checks for container states, keyboard and pointer inspection, controller and port display, numeric usage sorting, and selection across refreshes.
+- A simulated Kubernetes API exercised paginated PodMetrics lists, namespace isolation, denied requests and cancellation. The UI tests also covered unavailable readings and Pod replacement when metrics omit a UID.
+- The web and desktop UI builds, TypeScript checks, 195 frontend tests and 153 Rust tests across the model, core, cluster and engine crates passed on the isolated branch.
+- Live cluster verification remains open. Compare CPU and memory with a recent Metrics API sample, switch namespaces and verify that a missing metrics permission leaves the Pod watch running.
+
 ## Live YAML editing · development checks on 12 December 2026
 
 - The Mac app and local browser changed a Deployment against a simulated Kubernetes API. Each Apply produced one persistent patch. Hosted router tests checked that editing requires explicit operator opt-in, independent of Pod Files.

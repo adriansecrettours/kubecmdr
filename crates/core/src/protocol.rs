@@ -326,6 +326,9 @@ pub enum Subscription {
         container: String,
         follow: bool,
     },
+    PodUsage {
+        view: View,
+    },
     PodMetrics {
         object: ObjectRef,
     },
@@ -345,6 +348,9 @@ pub enum Payload {
         end: i64,
         points: Vec<HistoryPoint>,
         partial: bool,
+    },
+    PodUsage {
+        samples: Vec<PodUsageSample>,
     },
     PodMetrics {
         timestamp: Option<String>,
@@ -467,6 +473,16 @@ impl Default for Allocation {
             invalid_limit: false,
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PodUsageSample {
+    pub namespace: String,
+    pub name: String,
+    pub uid: Option<String>,
+    pub timestamp: String,
+    pub containers: Vec<ContainerUsage>,
 }
 
 /// CPU in cores and memory in GiB. Unknown quantities stay absent.

@@ -139,6 +139,23 @@ If access to one kind is denied, the other charts remain available. Without clus
 
 If the Metrics API becomes available after you connect or API discovery failed temporarily, reconnect to the cluster to run discovery again.
 
+### Pod list
+
+**Containers** shows each app container in declaration order, followed by separate groups for init and ephemeral containers. Hover over an icon or focus it with the keyboard for the container name, role, state, reason and restart count.
+
+| Indicator | State |
+| --- | --- |
+| Green check | Ready |
+| Amber circle | Running, not ready |
+| Amber clock | Waiting |
+| Red cross | Failed or backing off |
+| Blue double check | Completed successfully |
+| Gray question mark | Status unknown |
+
+**Ports** lists unique declared container ports and protocols. **Controlled by** shows the immediate controller, so a Deployment-managed Pod typically shows its ReplicaSet.
+
+**CPU** and **Memory** show live usage in millicores and MiB. The list reads the Metrics API every 15 seconds and requires `list` on `pods` in the `metrics.k8s.io` API group. All namespaces uses one cluster-wide list. Selecting specific namespaces issues a list per namespace, with additional requests for pagination. Missing, stale or incomplete measurements appear as `—`. A zero is a measured value. Sort by usage to find the busiest Pods first or last. Missing values stay at the bottom.
+
 ### Pod metrics and graphs
 
 Select a Pod and open **Metrics** in the details panel. The graphs show CPU in millicores (mCPU) and memory in MiB. The table shows the individual containers returned by the [PodMetrics API](https://kubernetes.io/docs/reference/external-api/metrics.v1beta1/). The live view needs `get` on that Pod in the core and `metrics.k8s.io` API groups. It checks the Pod UID before and after each metrics request.

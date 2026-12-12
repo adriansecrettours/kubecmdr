@@ -26,6 +26,10 @@ import { ClusterInfo } from "./ClusterInfo";
 import { Details } from "./Details";
 import { ResizeHandle } from "./ResizeHandle";
 import { compareNodes, isNodeSort, nodeCell, nodeHeaders, type NodeSort } from "./NodeCells";
+import { usePodUsage } from "./usePodUsage";
+import {
+  ContainerIndicators, comparePodValues, isPodSort, podCell, podHeaders, podValues, type PodSort,
+} from "./PodCells";
 import { useRows } from "./useRows";
 import { YamlEditor } from "./YamlEditor";
 
@@ -423,7 +427,8 @@ function Table({
 }) {
   const [search, setSearch] = useState("");
   const [calendar, setCalendar] = useState(false);
-  const [sort, setSort] = useState<Sort | NodeSort>("name");
+  const pods = key(kind) === "pods";
+  const [sort, setSort] = useState<Sort | NodeSort | PodSort>("name");
   const [descending, setDescending] = useState(false);
   const [selection, select] = useState<{ view: View; uid: string }>();
   const [edit, setEdit] = useState<{
@@ -443,8 +448,9 @@ function Table({
   const editButton = useRef<HTMLButtonElement>(null);
   const table = useRef<HTMLTableElement>(null);
   const restoreFocus = useRef(false);
-  const modelSort = isNodeSort(sort) ? "name" : sort;
-  const modelDescending = !isNodeSort(sort) && descending;
+  const localSort = isNodeSort(sort) || isPodSort(sort);
+  const modelSort = localSort ? "name" : sort;
+  const modelDescending = !localSort && descending;
   const query = useMemo(
     () => ({ namespace: view.namespace, search, sort: modelSort, descending: modelDescending, workloadStatus }),
     [view.namespace, search, modelSort, modelDescending, workloadStatus],
@@ -509,11 +515,19 @@ function Table({
     });
   }
 
+  const samples = usePodUsage(host, pods ? view : undefined, namespaces);
   const visible = useMemo(() => {
-    if (!result || !isNodeSort(sort)) return result?.rows;
-    return [...result.rows].sort((a, b) => compareNodes(a, b, sort) * (descending ? -1 : 1));
-  }, [result, sort, descending]);
-  const columns: (Sort | NodeSort)[] = ["name"];
+    const now = Date.now();
+    const rows = result?.rows.map(r => ({
+      row: r, values: pods ? podValues(r, samples, now) : undefined,
+    }));
+    if (pods && isPodSort(sort))
+      rows?.sort((a, b) => comparePodValues(a.values![sort], b.values![sort], descending));
+    else if (isNodeSort(sort))
+      rows?.sort((a, b) => compareNodes(a.row, b.row, sort) * (descending ? -1 : 1));
+    return rows;
+  }, [result, samples, pods, sort, descending]);
+  const columns: (Sort | NodeSort | PodSort)[] = ["name"];
   if (kind.namespaced) columns.push("namespace");
   if (
     [
@@ -529,7 +543,7 @@ function Table({
   if (key(kind) === "nodes")
     columns.push("ipAddress", "kubeVersion", "schedulable", "conditions");
   else columns.push("status");
-  if (key(kind) === "pods") columns.push("restarts");
+  if (pods) columns.push("restarts", "cpu", "memory", "ports", "controlledBy");
   columns.push("age");
   return (
     <>
@@ -604,7 +618,7 @@ function Table({
                         setSort(c);
                       }}
                     >
-                      {isNodeSort(c) ? nodeHeaders[c] : c[0].toUpperCase() + c.slice(1)}
+                      {pods && c === "ready" ? "Containers" : isNodeSort(c) ? nodeHeaders[c] : isPodSort(c) ? podHeaders[c] : c[0].toUpperCase() + c.slice(1)}
                       {c === sort && (descending ? <ArrowDown /> : <ArrowUp />)}
                     </button>
                   </th>
@@ -612,7 +626,7 @@ function Table({
               </tr>
             </thead>
             <tbody>
-              {visible?.map((r) => (
+              {visible?.map(({ row: r, values }) => (
                 <tr
                   key={r.uid}
                   aria-selected={r.uid === uid}
@@ -621,7 +635,9 @@ function Table({
                   {columns.map((c) => (
                     <td key={c}>
                       {c === "name" ? <button className="plain">{r.name}</button>
-                        : isNodeSort(c) ? nodeCell(r, c) : cell(r, c)}
+                      : pods && c === "ready" ? <ContainerIndicators containers={r.pod?.containers ?? []} />
+                      : isPodSort(c) ? podCell(values!, c)
+                      : isNodeSort(c) ? nodeCell(r, c) : cell(r, c)}
                     </td>
                   ))}
                 </tr>

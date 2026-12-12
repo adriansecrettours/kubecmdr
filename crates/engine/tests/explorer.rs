@@ -1125,3 +1125,76 @@ async fn flux_summary_checks_ownership_and_skips_unsupported_kinds() {
     ));
     assert_eq!(trace.lock().unwrap().len(), 2);
 }
+
+const LIST_PODS: &str =
+    r#"{"resources":[{"name":"pods","kind":"PodMetrics","namespaced":true,"verbs":["list"]}]}"#;
+
+#[tokio::test]
+async fn scoped_usage_lists_once_per_page() {
+    let a = format!(r#"{{"metadata":{{"continue":"next"}},"items":[{SAMPLE}]}}"#);
+    let b = format!(r#"{{"items":[{}]}}"#, SAMPLE.replace("\"api\"", "\"web\""));
+    let (p, trace) = server(vec![
+        (200, CORE),
+        (200, METRICS_GROUP),
+        (200, LIST_PODS),
+        (200, a.leak()),
+        (200, b.leak()),
+        (403, "{}"),
+        (200, r#"{"metadata":{"continue":12},"items":[]}"#),
+        (200, "follow"),
+    ])
+    .await;
+    let e = Engine::default();
+    let id = p.register(&e);
+    let view = select(&e, &p, id).await.view;
+    let req = || Subscription::PodUsage { view: view.clone() };
+    assert!(e.subscribe(p.register(&e), req()).await.is_err());
+    let Reply::Kinds { kinds } = e
+        .call(
+            id,
+            Command::Kinds {
+                connection: view.connection,
+            },
+        )
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    let mut wrong = view.clone();
+    wrong.resource = kinds.iter().find(|k| k.kind == "Node").unwrap().id;
+    assert!(e
+        .subscribe(id, Subscription::PodUsage { view: wrong })
+        .await
+        .is_err());
+    let mut feed = e.subscribe(id, req()).await.unwrap();
+    let Payload::PodUsage { samples } = feed.recv().await.unwrap().unwrap().payload else {
+        panic!()
+    };
+    assert_eq!(samples.len(), 2);
+    assert_eq!(samples[0].containers[0].cpu, Some(0.125));
+    {
+        let paths = trace.lock().unwrap();
+        assert_eq!(paths.len(), 5);
+        assert!(paths[3..]
+            .iter()
+            .all(|p| p.starts_with("GET /apis/metrics.k8s.io/v1beta1/namespaces/prod/pods?")));
+        assert!(paths[4].contains("continue=next"));
+    }
+    for _ in 0..2 {
+        let mut feed = e.subscribe(id, req()).await.unwrap();
+        assert!(feed.recv().await.unwrap().is_err());
+    }
+    let pending = e.subscribe(id, req()).await.unwrap();
+    timeout(Duration::from_secs(2), async {
+        while trace.lock().unwrap().len() < 8 {
+            tokio::task::yield_now().await;
+        }
+        drop(pending);
+        while !trace.lock().unwrap().iter().any(|r| r == "closed") {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+}

@@ -8,7 +8,9 @@ impl Engine {
             | Subscription::Workloads { view }
             | Subscription::ClusterInfo { view }
             | Subscription::ClusterHistory { view } => view.connection,
-            Subscription::View { view } | Subscription::Namespaces { view, .. } => view.connection,
+            Subscription::PodUsage { view }
+            | Subscription::View { view }
+            | Subscription::Namespaces { view, .. } => view.connection,
             Subscription::PodLogs { object, .. }
             | Subscription::PodFiles { object, .. }
             | Subscription::PodMetrics { object }
@@ -72,6 +74,7 @@ impl Engine {
             }
             Subscription::Workloads { view } => Ok(cluster.workloads(view.generation, cancel)),
             Subscription::ClusterInfo { view } => Ok(cluster.cluster_info(view.generation, cancel)),
+            Subscription::PodUsage { view } => cluster.pod_usage(view, cancel),
             Subscription::PodMetrics { object } => cluster.pod_metrics(object, cancel),
             Subscription::View { view } => cluster.watch(view, cancel).await,
             Subscription::Namespaces { view, namespaces } => {

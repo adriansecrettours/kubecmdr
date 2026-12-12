@@ -1623,3 +1623,39 @@ button.brand {
   background: #ffebe8;
   color: #a22d1e;
 }
+
+.pod-containers {
+  display: inline-flex;
+  vertical-align: middle;
+  gap: 3px;
+}
+.container-indicator {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 4px;
+  color: #53647b;
+  background: #e8edf3;
+  cursor: help;
+}
+.container-indicator.group-start { margin-left: 5px; }
+.container-indicator:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.container-indicator svg { width: 13px; height: 13px; stroke-width: 2.6; }
+.container-indicator.ready { color: #086441; background: #d3f4e3; }
+.container-indicator.waiting,
+.container-indicator.unready { color: #8a4c02; background: #ffedc3; }
+.container-indicator.failed { color: #b31b32; background: #ffdde1; }
+.container-indicator.completed { color: #174caf; background: #dceaff; }
+.container-tooltip {
+  position: fixed;
+  z-index: 100;
+  pointer-events: none;
+  background: #192437;
+  color: white;
+  padding: 6px 9px;
+  border-radius: 5px;
+  font-size: 12px;
+  max-width: min(390px, 100vw - 12px);
+  overflow-wrap: anywhere;
+}

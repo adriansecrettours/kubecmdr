@@ -382,3 +382,16 @@ it("flux lifecycle checks generation, snapshot type and terminal frame", async (
   await duplicate.next();
   await expect(duplicate.next()).rejects.toThrow("resync");
 });
+
+it("validates pod usage snapshots against the active generation", async () => {
+  const view = { generation: 7, connection: "a", resource: "pods", namespace: null };
+  const read = (generation: number, type = "podUsage") => subscribe(
+    { type: "podUsage", view }, new AbortController().signal,
+    async () => body(encode(JSON.stringify({
+      generation, sequence: 1, subscription: "s", payload: { type, samples: [] }
+    }) + "\n" + frame(2, "end"))),
+  );
+  await expect(read(6).next()).rejects.toThrow("resync");
+  await expect(read(7, "podMetrics").next()).rejects.toThrow("resync");
+  expect((await read(7).next()).value?.payload.type).toBe("podUsage");
+});

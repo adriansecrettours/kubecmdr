@@ -14,7 +14,7 @@ export type Point = {
   memory: number | null;
 };
 
-function sample(timestamp: string | null, checked: number) {
+export function sample(timestamp: string | null, checked: number) {
   const time = Date.parse(timestamp ?? "");
   if (!Number.isFinite(time) || time > checked + 60000) return null;
   return { time, stale: checked - time > 120000 };

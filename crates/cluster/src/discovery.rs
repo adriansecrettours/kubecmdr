@@ -10,6 +10,7 @@ use std::collections::HashSet;
 #[derive(Default)]
 struct Discovered {
     kinds: Vec<Kind>,
+    pod_get: Option<Kind>,
     edit_candidates: HashSet<ResourceId>,
 }
 
@@ -18,6 +19,7 @@ pub(crate) struct Catalog {
     pub group_errors: Vec<(String, String)>,
     pub nodes: KResult<Kind>,
     pub metrics: KResult<Kind>,
+    pub pod_usage: KResult<Kind>,
     pub pod_metrics: KResult<Kind>,
 }
 
@@ -78,6 +80,7 @@ impl Cluster {
             group_errors: Vec::new(),
             nodes,
             metrics: Err(failure(404)),
+            pod_usage: Err(failure(404)),
             pod_metrics: Err(failure(404)),
         };
         let groups = match groups {
@@ -87,6 +90,7 @@ impl Cluster {
                     .group_errors
                     .push(("API groups".into(), err.code.clone()));
                 catalog.metrics = Err(err.clone());
+                catalog.pod_usage = Err(err.clone());
                 catalog.pod_metrics = Err(err);
                 return Ok(catalog);
             }
@@ -112,7 +116,11 @@ impl Cluster {
         while let Some((group, result)) = results.next().await {
             // Metrics objects lack stable UIDs and resource versions for normal views.
             if group == "metrics.k8s.io" {
-                catalog.pod_metrics = result.as_ref().map_err(Clone::clone).and_then(|resources| {
+                catalog.pod_metrics = result
+                    .as_ref()
+                    .map_err(Clone::clone)
+                    .and_then(|resources| resources.pod_get.clone().ok_or_else(|| failure(404)));
+                catalog.pod_usage = result.as_ref().map_err(Clone::clone).and_then(|resources| {
                     resources
                         .kinds
                         .iter()
@@ -157,15 +165,6 @@ impl Cluster {
         for resource in resources {
             let item = (|| {
                 let verbs = resource["verbs"].as_array()?;
-                // Pod samples are fetched by name only, never listed or exposed as views.
-                let required = if group == "metrics.k8s.io" && resource["kind"] == "PodMetrics" {
-                    "get"
-                } else {
-                    "list"
-                };
-                if !verbs.iter().any(|v| v == required) {
-                    return None;
-                }
                 let kind = Kind {
                     id: ResourceId::new(),
                     group: group.into(),
@@ -177,6 +176,18 @@ impl Cluster {
                     watchable: verbs.iter().any(|v| v == "watch"),
                 };
                 collection(&kind, None).ok()?;
+                if group == "metrics.k8s.io"
+                    && kind.kind == "PodMetrics"
+                    && kind.namespaced
+                    && kind.plural == "pods"
+                    && matches!(version, "v1" | "v1beta1")
+                    && verbs.iter().any(|v| v == "get")
+                {
+                    discovered.pod_get = Some(kind.clone());
+                }
+                if !verbs.iter().any(|v| v == "list") {
+                    return None;
+                }
                 let editable =
                     verbs.iter().any(|v| v == "get") && verbs.iter().any(|v| v == "patch");
                 Some((kind, editable))

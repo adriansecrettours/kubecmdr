@@ -74,6 +74,8 @@ fn node_fields(object: &Resource) -> Option<NodeFields> {
 pub struct Row {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub node: Option<NodeFields>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pod: Option<crate::PodFields>,
     pub uid: String,
     pub namespace: Option<String>,
     pub name: String,
@@ -153,6 +155,7 @@ fn project_row(object: &Resource, now: Option<DateTime<FixedOffset>>) -> (Row, O
     (
         Row {
             node: node_fields(object),
+            pod: crate::pod::pod_fields(object),
             uid: text(&metadata["uid"]).unwrap_or_default().to_owned(),
             namespace: text(&metadata["namespace"]).map(str::to_owned),
             name: text(&metadata["name"]).unwrap_or_default().to_owned(),
