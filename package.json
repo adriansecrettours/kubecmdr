@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "dev": "vite --mode desktop",
     "build:desktop": "vite build --mode desktop",
+    "build:dmg": "bash scripts/build-dmg.sh",
     "build:web": "node scripts/build-wasm.mjs && vite build --mode web",
     "tauri": "tauri"
   },

@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { LogOut, ShieldCheck, X } from "lucide-react";
+import { LogOut, ShieldCheck } from "lucide-react";
 import type { Host, ResultOf, Selection } from "./host";
 import { message, request } from "./transport";
 import { Connections } from "./Connections";
 import { ClusterControls } from "./ClusterControls";
 import type { Catalog } from "./clusters";
 import { Explorer } from "./Explorer";
-import license from "../LICENSE?raw";
-import { version } from "../package.json";
+import { About, Logo } from "./About";
 import { PanelSizes } from "./ResizeHandle";
 
 export type Active = ResultOf<"connected"> & { selection: Selection; promptSave: boolean };
@@ -98,12 +97,7 @@ function ActiveApp({ host }: { host: Host }) {
   const about = useRef<HTMLDialogElement>(null);
   const brand = (
     <>
-      <svg viewBox="0 0 32 34" aria-hidden="true">
-        <path fill="#568bff" d="M16 1 30 9 16 17 2 9Z" />
-        <path fill="#285de5" d="M2 11 15 18.5V33L2 25.5Z" />
-        <path fill="#1038ac" d="M30 11 17 18.5V33L30 25.5Z" />
-        <path fill="white" d="m16 6 5 3-5 3-5-3Z" />
-      </svg>
+      <Logo />
       <span>kubecmdr</span>
       {mode !== "desktop" && (
         <span className="mode">{mode === "localWeb" ? "Local web" : "Hosted"}</span>
@@ -154,15 +148,8 @@ function ActiveApp({ host }: { host: Host }) {
         )}
       </header>
       {mode !== "desktop" && (
-        <dialog ref={about} className="about" aria-labelledby="about-title">
-          <div className="line manager-heading">
-            <h1 id="about-title">About kubecmdr</h1>
-            <button className="plain" aria-label="Close" onClick={() => about.current?.close()}>
-              <X />
-            </button>
-          </div>
-          <p>Version {version} · © 2026 Dadasco sp. z o.o.</p>
-          <pre tabIndex={0}>{license}</pre>
+        <dialog ref={about} className="about-dialog" aria-labelledby="about-title">
+          <About close={() => about.current?.close()} />
         </dialog>
       )}
       {error && <p role="alert">{error}</p>}

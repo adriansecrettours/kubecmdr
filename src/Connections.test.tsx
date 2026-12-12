@@ -6,17 +6,25 @@ import { App } from "./App";
 import { fixtureHost } from "./fixtureHost.test-support";
 afterEach(cleanup);
 
-test("includes the kubecmdr license on the Connections screen", async () => {
-  const user = userEvent.setup();
-  render(<App host={fixtureHost()} />);
-  const notice = await screen.findByText(/Business Source License 1.1/, { selector: "summary" });
-  await user.click(notice);
-  const terms = screen.getByText(/Covenants of Licensor/, { selector: "pre" });
-  expect(terms).toBeVisible();
-  expect(terms).toHaveTextContent("Licensor: Dadasco sp. z o.o.");
-  expect(terms).toHaveTextContent("Licensed Work: kubecmdr");
-  expect(terms).toHaveTextContent("2029-12-10");
-});
+test.each(["desktop", "localWeb", "hosted"] as const)(
+  "opens the kubecmdr license from the %s Connections footer",
+  async (mode) => {
+    const user = userEvent.setup();
+    render(<App host={fixtureHost(mode)} />);
+    await screen.findByRole("heading", { name: "Connections" });
+    const home = within(screen.getByRole("main"));
+    const notice = home.getByText(/Business Source License 1.1/, { selector: "summary" });
+    expect(notice.closest("footer")).toHaveTextContent("© 2026 Dadasco sp. z o.o.");
+    notice.focus();
+    expect(notice).toHaveFocus();
+    await user.click(notice);
+    const terms = home.getByText(/Covenants of Licensor/, { selector: "pre" });
+    expect(terms).toBeVisible();
+    expect(terms).toHaveTextContent("Licensor: Dadasco sp. z o.o.");
+    expect(terms).toHaveTextContent("Licensed Work: kubecmdr");
+    expect(terms).toHaveTextContent("2029-12-10");
+  },
+);
 
 test.each(["desktop", "localWeb", "hosted"] as const)(
   "uses the correct title bar in %s while opening and after a startup error",

@@ -392,10 +392,12 @@ export function Connections({
       )}
       {error && <p role="alert">{error}</p>}
       {!adding && (
-        <details className="license">
-          <summary>Business Source License 1.1 · © 2026 Dadasco sp. z o.o.</summary>
-          <pre>{license}</pre>
-        </details>
+        <footer className="license">
+          <details>
+            <summary>Business Source License 1.1 · © 2026 Dadasco sp. z o.o.</summary>
+            <pre>{license}</pre>
+          </details>
+        </footer>
       )}
     </Container>
   );

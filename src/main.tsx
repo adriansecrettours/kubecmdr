@@ -1,11 +1,18 @@
 import { createRoot } from "react-dom/client";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createHost } from "#adapter";
 import { App } from "./App";
+import { About } from "./About";
 import "./app.css";
 
 const root = createRoot(document.getElementById("root")!);
 async function start() {
   try {
+    if (import.meta.env.MODE === "desktop" && isTauri() && getCurrentWindow().label === "about") {
+      root.render(<About />);
+      return;
+    }
     root.render(<App host={await createHost()} />);
   } catch {
     root.render(

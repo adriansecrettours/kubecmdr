@@ -18,16 +18,26 @@ Open **kubecmdr → About kubecmdr** on Mac or click the kubecmdr icon in the br
 
 The [license](LICENSE) permits non-production use and includes a personal-use grant and a 14-day evaluation for organizations. Other production use requires a commercial license from Dadasco sp. z o.o. The change license is AGPL v3 or later, effective December 10, 2029 or the fourth anniversary of the version’s first public distribution, whichever comes first.
 
+## Install on an Apple Silicon Mac
+
+Use macOS 13 or later. Open the private [macOS DMG workflow](https://github.com/dadasco/kubecmdr/actions/workflows/macos-dmg.yml) and select the successful build for the version you want. Download the `kubecmdr-0.1.0-macOS-arm64` artifact for version 0.1.0 and extract the ZIP.
+
+1. In Terminal, go to the extracted folder and run `shasum -a 256 -c kubecmdr_0.1.0_aarch64.dmg.sha256`. Continue only if it reports `OK`.
+2. Open the DMG, drag **kubecmdr** to **Applications**, eject the image and open the app from Applications.
+3. This private build uses an ad hoc signature and lacks Apple notarization. If macOS blocks first launch and you trust this build, follow [Apple’s instructions](https://support.apple.com/en-us/102445) for **System Settings → Privacy & Security → Open Anyway**.
+
+To build a new installer on GitHub, choose **Run workflow** on the workflow page. A version tag matching the package version, such as `v0.1.0`, also starts the workflow. It checks the desktop UI and native host, mounts the DMG read-only and verifies the app’s identity, version, architecture and signature. The installer and checksum stay in private Actions artifacts.
+
 ## Build the Mac app
 
 Use macOS 13 or later with Apple Command Line Tools, stable Rust and Cargo, Node.js LTS and npm. From the repository root, install the locked JavaScript dependencies and build the bundle.
 
 ```sh
 npm ci
-npm run tauri build -- --bundles app
+npm run build:dmg
 ```
 
-Open `target/release/bundle/macos/kubecmdr.app` in Finder. This is an ad hoc signed local build without notarization. The app embeds the desktop UI and runs independently of the web server, WASM, Node, kubectl and gcloud.
+Find the installer and checksum in `target/release/bundle/dmg/`. To build only `target/release/bundle/macos/kubecmdr.app`, run `npm run tauri build -- --bundles app`. The app embeds the desktop UI and runs independently of the web server, WASM, Node, kubectl and gcloud.
 
 ## Connect
 

@@ -52,34 +52,56 @@ impl Desktop {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn show_about(app: &tauri::AppHandle) -> tauri::Result<()> {
+    if let Some(window) = app.get_webview_window("about") {
+        window.unminimize()?;
+        window.show()?;
+        return window.set_focus();
+    }
+
+    tauri::WebviewWindowBuilder::new(app, "about", tauri::WebviewUrl::default())
+        .title("About kubecmdr")
+        .inner_size(490., 490.)
+        .min_inner_size(340., 300.)
+        .center()
+        .build()?;
+    Ok(())
+}
+
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder
         .menu(|app| {
-            use tauri::menu::{AboutMetadata, Menu, PredefinedMenuItem};
+            use tauri::menu::{Menu, MenuItem};
             let menu = Menu::default(app)?;
             // Tauri puts About first under the application menu on macOS.
-            // AppKit displays the credits field in a scrollable text area.
             if let Some(submenu) = menu.items()?.first().and_then(|item| item.as_submenu()) {
-                let metadata = AboutMetadata {
-                    name: Some(app.package_info().name.clone()),
-                    version: Some(app.package_info().version.to_string()),
-                    copyright: app.config().bundle.copyright.clone(),
-                    credits: Some(include_str!("../../LICENSE").to_owned()),
-                    ..Default::default()
-                };
-                let about = PredefinedMenuItem::about(app, None, Some(metadata))?;
+                let about = MenuItem::with_id(app, "about", "About kubecmdr", true, None::<&str>)?;
                 submenu.remove_at(0)?;
                 submenu.insert(&about, 0)?;
             }
             Ok(menu)
         })
+        .on_menu_event(|app, event| {
+            if event.id() == "about" {
+                if let Err(error) = show_about(app) {
+                    eprintln!("Could not open About kubecmdr: {error}");
+                }
+            }
+        });
+    builder
         .setup(|app| {
             app.manage(Desktop::new(&app.path().home_dir()?)?);
             Ok(())
         })
         .on_window_event(|window, event| {
-            if matches!(event, tauri::WindowEvent::Destroyed) {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 window.state::<Desktop>().close();
+                if let Some(about) = window.get_webview_window("about") {
+                    let _ = about.destroy();
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
