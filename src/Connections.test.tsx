@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, test } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { fixtureHost } from "./fixtureHost.test-support";
@@ -91,7 +91,7 @@ test("opens only an explicitly selected kubeconfig context", async () => {
   expect(header.textContent?.match(/context/g)).toHaveLength(1);
 });
 
-test("keeps sign out and switching available without saving on hosted clusters", async () => {
+test("keeps hosted clusters in the tab and clears them on sign out", async () => {
   const user = userEvent.setup();
   const host = { ...fixtureHost("hosted"), openSignIn: undefined };
   render(<App host={host} />);
@@ -104,8 +104,34 @@ test("keeps sign out and switching available without saving on hosted clusters",
   expect(await header.findByTitle("finance")).toBeVisible();
   expect(header.getByTitle("old@example.org · prod / us / DNS")).toBeVisible();
   expect(header.getByRole("button", { name: "Sign out" })).toBeVisible();
-  expect(header.getByRole("button", { name: "Switch cluster" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: /Save/ })).toBeNull();
+  await user.click(header.getByRole("button", { name: /^Cluster / }));
+  expect(screen.queryByText("context")).toBeNull();
+  await user.click(screen.getByRole("menuitem", { name: /Save current cluster/ }));
+  await user.click(screen.getByRole("button", { name: "Save connection" }));
+  await user.click(header.getByRole("button", { name: /^Cluster / }));
+  await user.click(screen.getByRole("menuitem", { name: "Disconnect" }));
+  await user.click(await screen.findByText("finance"));
+  await screen.findByText("api");
+  expect(host.call).not.toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: expect.stringMatching(/localChoices|saveConnection|editConnection|removeConnection/),
+    }),
+  );
+  await user.click(header.getByRole("button", { name: /^Cluster / }));
+  await user.click(screen.getByRole("menuitem", { name: "Disconnect" }));
+  await screen.findByText("finance");
+  let complete!: () => void;
+  host.call.mockReturnValueOnce(
+    new Promise((resolve) => {
+      complete = () => resolve({ type: "connected", connection: "late", namespace: "default" });
+    }),
+  );
+  await user.click(screen.getByText("finance"));
+  host.call.mockResolvedValueOnce({ type: "loggedOut" });
+  await user.click(screen.getByLabelText("Sign out"));
+  expect(await screen.findByText(/signed out/)).toBeVisible();
+  await act(async () => complete());
+  expect(screen.queryByText("finance")).toBeNull();
 });
 
 test("activates only the displayed ADC and accepts a known GKE target", async () => {

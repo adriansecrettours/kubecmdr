@@ -1,61 +1,59 @@
-import { type SubmitEvent, useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, Bookmark, BookmarkCheck, Boxes, TriangleAlert } from "lucide-react";
+import { type KeyboardEvent, type SubmitEvent, useEffect, useRef, useState } from "react";
+import {
+  Bookmark,
+  Boxes,
+  Check,
+  ChevronDown,
+  FileKey2,
+  Plus,
+  SlidersHorizontal,
+  TriangleAlert,
+  Unplug,
+} from "lucide-react";
 import type { Active } from "./App";
-import type { Host } from "./host";
+import { describe, key, name, Target, type ClusterProps, type Saved } from "./clusters";
+import { ClusterManager } from "./ClusterManager";
 import { message, request } from "./transport";
 
-export function ClusterControls({
-  host,
-  active,
-  local,
-  disconnect,
-}: {
-  host: Host;
-  active: Active;
-  local: boolean;
-  disconnect: () => void;
-}) {
-  const { identity, label, selection } = active;
-  const name = selection.type === "local" ? selection.context : selection.cluster;
-  const extra = name === label ? "" : name;
-  const target =
-    selection.type === "local"
-      ? extra
-      : [selection.project, selection.location, extra, selection.endpoint.toUpperCase()]
-          .filter(Boolean)
-          .join(" / ");
-  const details = [identity, target].filter(Boolean).join(" · ");
-  return (
-    <div className="cluster">
-      <Boxes />
-      <div className="target">
-        <strong title={label}>{label}</strong>
-        <small title={details}>{details}</small>
-      </div>
-      {local && <SaveConnection host={host} active={active} />}
-      <button className="action" aria-label="Switch cluster" title="Switch cluster" onClick={disconnect}>
-        <ArrowLeftRight />
-        <span>Switch cluster</span>
-      </button>
-    </div>
-  );
-}
+type Panel = "menu" | "save" | "manage" | "add";
 
-function SaveConnection({ host, active }: { host: Host; active: Active }) {
-  const [open, setOpen] = useState(false);
+export function ClusterControls({
+  active,
+  disconnect,
+  ...props
+}: ClusterProps & { active: Active; disconnect: () => void }) {
+  const { host, caps, catalog, update, connect } = props;
+  const { selection } = active;
+  const currentKey = key(selection);
+  const saved = catalog.saved.find((s) => key(s.selection) === currentKey);
+  const current = saved ?? { selection, label: name(selection) };
+  const [panel, setPanel] = useState<Panel | undefined>(
+    active.promptSave && !saved ? "save" : undefined,
+  );
   const [submitted, setSubmitted] = useState<string>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const saved = submitted !== undefined && !pending && !error;
-  const label = error ? "Save failed" : pending ? "Saving…" : saved ? "Saved" : "Save";
-  const Icon = error ? TriangleAlert : saved ? BookmarkCheck : Bookmark;
+  const hosted = caps.mode === "hosted";
+  const managing = panel === "manage" || panel === "add";
+  const others = catalog.saved.filter((s) => key(s.selection) !== currentKey);
+  const known = new Set([currentKey, ...others.map((s) => key(s.selection))]);
+  const contexts = hosted
+    ? []
+    : catalog.sources
+        .flatMap((source) =>
+          source.contexts.map((c) => ({
+            label: c.name,
+            selection: { type: "local" as const, source: source.id, context: c.name },
+          })),
+        )
+        .filter((c) => !known.has(key(c.selection)));
 
   useEffect(() => {
-    if (!open) return;
+    if (!panel || managing) return;
     function outside(e: Event) {
-      if (!container.current?.contains(e.target as Node)) setOpen(false);
+      if (!container.current?.contains(e.target as Node)) setPanel(undefined);
     }
     document.addEventListener("pointerdown", outside);
     document.addEventListener("focusin", outside);
@@ -63,22 +61,56 @@ function SaveConnection({ host, active }: { host: Host; active: Active }) {
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("focusin", outside);
     };
-  }, [open]);
+  }, [panel, managing]);
+
+  function close() {
+    setPanel(undefined);
+    trigger.current?.focus();
+  }
+
+  function navigate(e: KeyboardEvent) {
+    if (managing) return;
+    if (e.key === "Escape" && panel) {
+      e.preventDefault();
+      close();
+      return;
+    }
+    if (panel === "save" || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+    if (!panel && !e.key.startsWith("Arrow")) return;
+    e.preventDefault();
+    if (!panel) {
+      setPanel("menu");
+      return;
+    }
+    const items = Array.from(
+      container.current!.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:enabled'),
+    );
+    const index = items.indexOf(e.target as HTMLButtonElement);
+    const next =
+      e.key === "Home"
+        ? 0
+        : e.key === "End"
+          ? items.length - 1
+          : index + (e.key === "ArrowUp" ? -1 : 1);
+    items[(next + items.length) % items.length].focus();
+  }
 
   async function submit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (pending) return;
     const form = e.currentTarget;
-    const name = String(new FormData(form).get("name"));
-    setSubmitted(name);
+    const draft = String(new FormData(form).get("name"));
+    const label = draft.trim() || null;
+    setSubmitted(draft);
     setError("");
     setPending(true);
     try {
-      await request(
-        host,
-        { type: "saveConnection", selection: active.selection, label: name.trim() || null },
-        "saved",
-      );
+      if (!hosted) await request(host, { type: "saveConnection", selection, label }, "saved");
+      if (!container.current) return;
+      update({
+        ...catalog,
+        saved: [...catalog.saved, { selection, label: label ?? current.label }],
+      });
       if (form.isConnected) close();
     } catch (e) {
       setError(message(e) || "Could not save this connection.");
@@ -87,44 +119,153 @@ function SaveConnection({ host, active }: { host: Host; active: Active }) {
     }
   }
 
-  function close() {
-    setOpen(false);
-    trigger.current?.focus();
-  }
-
-  return (
-    <div
-      className="save"
-      ref={container}
-      onKeyDown={(e) => {
-        if (open && e.key === "Escape") close();
-      }}
-    >
+  function option(entry: Saved, active = false) {
+    const Icon = entry.selection.type === "local" ? FileKey2 : Boxes;
+    return (
       <button
-        ref={trigger}
-        className={error ? "action danger" : "action"}
-        title={error || label}
-        aria-label={label}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        onClick={() => setOpen(!open)}
+        key={key(entry.selection)}
+        className="plain"
+        role="menuitemradio"
+        aria-checked={active}
+        autoFocus={active}
+        tabIndex={-1}
+        onClick={() => (active ? close() : connect(entry.selection))}
       >
         <Icon />
-        <span aria-live="polite">{label}</span>
+        <Target entry={entry} catalog={catalog} />
+        {active && <Check />}
       </button>
-      {open && (
-        <div role="dialog" aria-label="Save connection">
+    );
+  }
+  const feedback = pending
+    ? "Saving…"
+    : error
+      ? "Save failed"
+      : saved && submitted !== undefined
+        ? "Saved"
+        : "";
+  return (
+    <div className="cluster" ref={container} onKeyDown={navigate}>
+      <button
+        className="cluster-trigger"
+        ref={trigger}
+        aria-haspopup="menu"
+        aria-expanded={panel === "menu"}
+        aria-label={[
+          "Cluster " + current.label,
+          describe(catalog, selection, current.label),
+          feedback,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+        onClick={() => setPanel(panel ? undefined : "menu")}
+      >
+        <Boxes />
+        <Target entry={current} catalog={catalog} />
+        <span
+          className={error ? "feedback danger" : "feedback"}
+          aria-live="polite"
+          title={error || feedback}
+        >
+          {feedback && (
+            <>
+              {error ? <TriangleAlert /> : saved ? <Check /> : null}
+              <span title={error || feedback}>{feedback}</span>
+            </>
+          )}
+        </span>
+        <ChevronDown />
+      </button>
+      {panel === "menu" && (
+        <div role="menu" aria-label="Clusters" className="cluster-popover">
+          <div className="cluster-list">
+            {option(current, true)}
+            {others.length > 0 && (
+              <>
+                <h2>{hosted ? "Saved in this tab" : "Saved clusters"}</h2>
+                {others.map((s) => option(s))}
+              </>
+            )}
+            {contexts.length > 0 && (
+              <>
+                <h2>Kubeconfig contexts</h2>
+                {contexts.map((s) => option(s))}
+              </>
+            )}
+          </div>
+          <div className="cluster-actions">
+            {!saved && (
+              <button
+                className="plain"
+                role="menuitem"
+                tabIndex={-1}
+                disabled={pending}
+                onClick={() => setPanel("save")}
+              >
+                <Bookmark />
+                Save current cluster…
+              </button>
+            )}
+            <button
+              className="plain"
+              role="menuitem"
+              tabIndex={-1}
+              disabled={pending}
+              onClick={() => setPanel("manage")}
+            >
+              <SlidersHorizontal />
+              Manage clusters…
+            </button>
+            <button
+              className="plain"
+              role="menuitem"
+              tabIndex={-1}
+              disabled={pending}
+              onClick={() => setPanel("add")}
+            >
+              <Plus />
+              Add cluster…
+            </button>
+            <button className="plain" role="menuitem" tabIndex={-1} onClick={disconnect}>
+              <Unplug />
+              Disconnect
+            </button>
+          </div>
+        </div>
+      )}
+      {panel === "save" && (
+        <div className="cluster-popover save" role="dialog" aria-label="Save connection">
           <form onSubmit={submit}>
             <label>
               Display name
-              <input name="name" autoFocus defaultValue={submitted ?? active.label} readOnly={pending} />
+              <input
+                name="name"
+                autoFocus
+                defaultValue={error ? submitted : current.label}
+                readOnly={pending}
+              />
             </label>
+            {hosted && <small>Saved only in this tab until reload or sign out.</small>}
             {error && <p role="alert">{error}</p>}
-            <button className="primary" aria-disabled={pending}>
-              Save connection
-            </button>
+            <div className="line">
+              <button type="button" onClick={close}>
+                Cancel
+              </button>
+              <button className="primary" aria-disabled={pending}>
+                Save connection
+              </button>
+            </div>
           </form>
         </div>
+      )}
+      {managing && (
+        <ClusterManager
+          {...props}
+          current={current}
+          adding={panel === "add"}
+          close={close}
+          save={() => setPanel("save")}
+        />
       )}
     </div>
   );

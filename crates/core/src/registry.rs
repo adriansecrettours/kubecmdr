@@ -113,6 +113,17 @@ pub trait Provider: Send + Sync {
     fn save_connection(&self, _selection: &Selection, _label: Option<String>) -> KResult<()> {
         Err(unavailable())
     }
+    fn edit_connection(
+        &self,
+        _selection: &Selection,
+        _label: String,
+        _context: Option<String>,
+    ) -> KResult<()> {
+        Err(unavailable())
+    }
+    fn remove_connection(&self, _selection: &Selection) -> KResult<()> {
+        Err(unavailable())
+    }
     async fn activate_adc(&self, _source: SourceId) -> KResult<AccountRef> {
         Err(unavailable())
     }

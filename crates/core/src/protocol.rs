@@ -91,6 +91,14 @@ pub enum Command {
         selection: Selection,
         label: Option<String>,
     },
+    EditConnection {
+        selection: Selection,
+        label: String,
+        context: Option<String>,
+    },
+    RemoveConnection {
+        selection: Selection,
+    },
     SignInCancel {
         attempt: AttemptId,
     },
@@ -149,6 +157,7 @@ pub enum Reply {
         account: AccountRef,
     },
     Saved,
+    Removed,
     SignInCancelled,
     SignInStart {
         attempt: LoginAttempt,

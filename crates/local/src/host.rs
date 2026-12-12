@@ -199,7 +199,56 @@ struct LocalSession {
     displayed: Mutex<Option<(SourceId, PathBuf)>>,
     cache: Mutex<HashMap<AccountId, Slot>>,
 }
+fn display_name(label: Option<String>) -> KResult<Option<String>> {
+    let label = label.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+    if label
+        .as_ref()
+        .is_some_and(|s| s.len() > 256 || s.chars().any(char::is_control))
+    {
+        return Err(AppError::new(
+            "invalid_label",
+            "settings",
+            "Use a display name up to 256 bytes without control characters.",
+            false,
+        ));
+    }
+    Ok(label)
+}
+
 impl LocalSession {
+    fn saved_target(&self, refs: &References, selection: &Selection) -> KResult<SavedTarget> {
+        match selection {
+            Selection::Local { source, context } => Ok(SavedTarget::Local {
+                path: self.host.sources.path(*source)?,
+                context: context.clone(),
+            }),
+            Selection::Google {
+                account,
+                project,
+                location,
+                cluster,
+                endpoint,
+            } => {
+                if !refs.accounts.iter().any(|r| r.account.id == *account) {
+                    return Err(unavailable());
+                }
+                Ok(SavedTarget::Google {
+                    account: *account,
+                    project: project.clone(),
+                    location: location.clone(),
+                    cluster: cluster.clone(),
+                    endpoint: *endpoint,
+                })
+            }
+        }
+    }
+    fn saved_index(&self, refs: &References, selection: &Selection) -> KResult<usize> {
+        let target = self.saved_target(refs, selection)?;
+        refs.saved
+            .iter()
+            .position(|r| r.target == target)
+            .ok_or_else(unavailable)
+    }
     async fn google(&self, id: AccountId) -> KResult<Arc<GoogleProvider>> {
         let slot = self.cache.lock().unwrap().entry(id).or_default().clone();
         let mut cached = slot.lock().await;
@@ -260,43 +309,12 @@ impl Provider for LocalSession {
         Ok((adc, saved))
     }
     fn save_connection(&self, selection: &Selection, label: Option<String>) -> KResult<()> {
-        let label = label.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
-        if label
-            .as_ref()
-            .is_some_and(|s| s.len() > 256 || s.chars().any(char::is_control))
-        {
-            return Err(unavailable());
-        }
+        let label = display_name(label)?;
         self.host.update(|refs| {
-            let (target, default) = match selection {
-                Selection::Local { source, context } => (
-                    SavedTarget::Local {
-                        path: self.host.sources.path(*source)?,
-                        context: context.clone(),
-                    },
-                    context,
-                ),
-                Selection::Google {
-                    account,
-                    project,
-                    location,
-                    cluster,
-                    endpoint,
-                } => {
-                    if !refs.accounts.iter().any(|r| r.account.id == *account) {
-                        return Err(unavailable());
-                    }
-                    (
-                        SavedTarget::Google {
-                            account: *account,
-                            project: project.clone(),
-                            location: location.clone(),
-                            cluster: cluster.clone(),
-                            endpoint: *endpoint,
-                        },
-                        cluster,
-                    )
-                }
+            let target = self.saved_target(refs, selection)?;
+            let default = match selection {
+                Selection::Local { context, .. } => context,
+                Selection::Google { cluster, .. } => cluster,
             };
             if let Some(r) = refs.saved.iter_mut().find(|r| r.target == target) {
                 if let Some(label) = label {
@@ -308,6 +326,53 @@ impl Provider for LocalSession {
                     target,
                 });
             }
+            Ok(())
+        })
+    }
+    fn edit_connection(
+        &self,
+        selection: &Selection,
+        label: String,
+        context: Option<String>,
+    ) -> KResult<()> {
+        let label = display_name(Some(label))?.ok_or_else(unavailable)?;
+        self.host.update(|refs| {
+            let index = self.saved_index(refs, selection)?;
+            if let Some(context) = context {
+                let Selection::Local { source, .. } = selection else {
+                    return Err(unavailable());
+                };
+                let contexts = self.host.sources.contexts(*source)?;
+                if contexts.iter().filter(|c| c.name == context).count() != 1 {
+                    return Err(unavailable());
+                }
+                let target = SavedTarget::Local {
+                    path: self.host.sources.path(*source)?,
+                    context,
+                };
+                if refs
+                    .saved
+                    .iter()
+                    .enumerate()
+                    .any(|(i, r)| i != index && r.target == target)
+                {
+                    return Err(AppError::new(
+                        "duplicate",
+                        "settings",
+                        "This context is already saved.",
+                        false,
+                    ));
+                }
+                refs.saved[index].target = target;
+            }
+            refs.saved[index].label = label;
+            Ok(())
+        })
+    }
+    fn remove_connection(&self, selection: &Selection) -> KResult<()> {
+        self.host.update(|refs| {
+            let index = self.saved_index(refs, selection)?;
+            refs.saved.remove(index);
             Ok(())
         })
     }

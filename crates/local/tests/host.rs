@@ -210,6 +210,28 @@ async fn oauth_grant_stays_with_original_client() -> KResult<()> {
     host.set_oauth_client(home.join("missing.json"))?;
     let registry = host.registry()?;
     let p = registry.account(id).await?;
+    let saved = Selection::Google {
+        account: id,
+        project: "prod".into(),
+        location: "zone".into(),
+        cluster: "demo".into(),
+        endpoint: Endpoint::Dns,
+    };
+    p.save_connection(&saved, None)?;
+    let mut other = saved.clone();
+    if let Selection::Google { account, .. } = &mut other {
+        *account = AccountId::new();
+    }
+    assert!(p.edit_connection(&other, "New".into(), None).is_err());
+    assert!(p.remove_connection(&other).is_err());
+    assert!(p
+        .edit_connection(&saved, "New".into(), Some("change".into()))
+        .is_err());
+    p.edit_connection(&saved, "New".into(), None)?;
+    assert_eq!(p.local_choices()?.1[0].label, "New");
+    p.remove_connection(&saved)?;
+    assert!(p.local_choices()?.1.is_empty());
+    assert!(!api.deleted.load(SeqCst));
     let (a, b) = tokio::join!(p.projects(id), p.projects(id));
     a?;
     b?;

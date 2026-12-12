@@ -27,6 +27,14 @@ Choose **Add cluster**. Pick a trusted kubeconfig or select a context from `~/.k
 
 For GKE, choose a local authorized-user ADC file or import a Google Desktop OAuth client JSON file and sign in through your default browser. Follow the [Google setup guide](docs/guides/google.md). Keep credential files outside this repository. Missing Google configuration leaves kubeconfig available.
 
+## Switch and manage clusters
+
+Open the cluster name in the top bar to switch to a saved cluster or trusted kubeconfig context. **Save current cluster** gives this connection a display name. **Add cluster** opens the connection choices and offers to save a new entry after you connect. **Disconnect** returns to Connections.
+
+Use **Manage clusters** to rename or remove saved entries without interrupting the current view. You can also change the saved context within the same trusted kubeconfig. Select the updated entry to switch to it. To change a GKE target or endpoint, add the new connection and remove the old entry. Removing a saved entry keeps credentials and external files intact.
+
+The Mac app and local browser each keep a separate profile. Hosted GKE entries last only in the current tab until reload, sign-out or session expiry.
+
 ## Develop
 
 After `npm ci`, run `npm run tauri dev`. This starts Vite on loopback port 1420 and opens the native development window. The release build runs `npm run build:desktop` automatically to produce `dist/desktop`. No browser assets or WASM tools are required for native Rust tests.

@@ -525,3 +525,93 @@ async fn forget_save_failure_cancels_active_bindings_and_allows_retry() {
     assert!(e.call(b, Command::Kinds { connection }).await.is_err());
     assert!(matches!(e.call(a, forget).await, Ok(Reply::Forgotten)));
 }
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn managing_trusted_contexts_requires_existing_references() -> KResult<()> {
+    use kubecmdr_local::{LocalHost, Profile};
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let host = LocalHost::new(Profile::Desktop, home)?;
+    let file = home.join("config");
+    let config = "contexts:
+- {name: one, context: {cluster: c, user: u}}
+- {name: two, context: {cluster: c, user: u}}
+- {name: three, context: {cluster: c, user: u}}
+clusters:
+- {name: c, cluster: {server: https://fixture.invalid}}
+users:
+- {name: u, user: {token: synthetic}}";
+    std::fs::write(&file, config).unwrap();
+    let source = host.add_kubeconfig(&file)?;
+    let engine = Engine::default();
+    let id = engine.register(host.registry()?);
+    let select = |name: &str| Selection::Local {
+        source,
+        context: name.into(),
+    };
+    let edit = |name: &str, label: &str, context: Option<&str>| Command::EditConnection {
+        selection: select(name),
+        label: label.into(),
+        context: context.map(str::to_string),
+    };
+    let remove = |name: &str| Command::RemoveConnection {
+        selection: select(name),
+    };
+    for name in ["one", "two"] {
+        let selection = select(name);
+        engine
+            .call(
+                id,
+                Command::Connect {
+                    selection: selection.clone(),
+                },
+            )
+            .await?;
+        engine
+            .call(
+                id,
+                Command::SaveConnection {
+                    selection,
+                    label: None,
+                },
+            )
+            .await?;
+    }
+    for cmd in [
+        edit("three", "Missing", None),
+        remove("three"),
+        edit("one", " ", None),
+        edit("one", "a\nb", None),
+        edit("one", &"x".repeat(257), None),
+        edit("one", "Duplicate", Some("two")),
+        edit("one", "Invalid", Some("unknown")),
+    ] {
+        assert!(engine.call(id, cmd).await.is_err());
+    }
+    engine
+        .call(id, edit("one", " Stage ", Some("three")))
+        .await?;
+    assert!(engine.call(id, remove("one")).await.is_err());
+    engine.call(id, remove("two")).await?;
+    assert!(engine.call(id, remove("two")).await.is_err());
+    let other = engine.register(host.registry()?);
+    let Reply::LocalChoices { saved, .. } = engine.call(other, Command::LocalChoices).await? else {
+        panic!()
+    };
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].label, "Stage");
+    assert_eq!(saved[0].selection, select("three"));
+    assert_eq!(std::fs::read_to_string(file).unwrap(), config);
+    // Removing the reference leaves the original active selection intact.
+    engine
+        .call(
+            id,
+            Command::SaveConnection {
+                selection: select("two"),
+                label: None,
+            },
+        )
+        .await?;
+    Ok(())
+}

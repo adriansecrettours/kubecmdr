@@ -43,6 +43,8 @@ export type Command =
   | { type: "capabilities" | "sources" | "localChoices" | "signInStart" | "logout" }
   | { type: "activateAdc"; source: string }
   | { type: "saveConnection"; selection: Selection; label: string | null }
+  | { type: "editConnection"; selection: Selection; label: string; context?: string }
+  | { type: "removeConnection"; selection: Selection }
   | { type: "signInCancel" | "signInStatus"; attempt: string }
   | { type: "projects" | "forget"; account: string }
   | { type: "clusters"; account: string; project: string }
@@ -70,7 +72,7 @@ export type Reply =
   | { type: "kinds"; kinds: Kind[] }
   | { type: "details"; yaml: string; object: Resource }
   | { type: "events"; events: Resource[] }
-  | { type: "saved" | "signInCancelled" | "disconnected" | "forgotten" | "loggedOut" };
+  | { type: "saved" | "removed" | "signInCancelled" | "disconnected" | "forgotten" | "loggedOut" };
 export type ResultOf<T extends Reply["type"]> = Extract<Reply, { type: T }>;
 export type Subscription =
   | { type: "view"; view: View }

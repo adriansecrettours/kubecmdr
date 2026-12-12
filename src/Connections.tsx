@@ -10,9 +10,9 @@ import {
   Trash2,
   UserRound,
 } from "lucide-react";
-import type { Account, Host, LocalFile, Provider, ResultOf, Selection } from "./host";
+import type { Account, LocalFile, Provider, ResultOf, Selection } from "./host";
 import { message, request } from "./transport";
-import type { Active } from "./App";
+import { describe, type ClusterProps } from "./clusters";
 import { GoogleClusters } from "./GoogleClusters";
 
 const choices = [
@@ -29,16 +29,15 @@ const choices = [
 export function Connections({
   host,
   caps,
-  connected,
-}: {
-  host: Host;
-  caps: ResultOf<"capabilities">;
-  connected: (active: Active) => void;
-}) {
+  connect: choose,
+  catalog,
+  update,
+  adding = false,
+}: ClusterProps & { adding?: boolean }) {
   const hosted = caps.mode === "hosted";
   const signedIn = hosted && !host.openSignIn;
   const pick = caps.mode === "desktop" && host.pickFile;
-  const [sources, setSources] = useState<ResultOf<"sources">>();
+  const { sources, accounts } = catalog;
   const [local, setLocal] = useState<ResultOf<"localChoices">>();
   const [panel, setPanel] = useState<Provider | undefined>(hosted ? "google" : undefined);
   const [account, setAccount] = useState<Account>();
@@ -60,8 +59,17 @@ export function Connections({
     }
   }
   async function load() {
-    setSources(await request(host, { type: "sources" }, "sources"));
-    if (!hosted) setLocal(await request(host, { type: "localChoices" }, "localChoices"));
+    const result = await request(host, { type: "sources" }, "sources");
+    const choices = hosted
+      ? undefined
+      : await request(host, { type: "localChoices" }, "localChoices");
+    if (!mounted.current) return;
+    setLocal(choices);
+    update({
+      sources: hosted ? [] : result.sources,
+      accounts: result.accounts.filter((a) => !hosted || a.provider === "google"),
+      saved: choices?.saved ?? catalog.saved,
+    });
   }
   function cancelLogin() {
     cancel.current = true;
@@ -70,9 +78,14 @@ export function Connections({
       pending.current = "";
     }
   }
+  const mounted = useRef(false);
   useEffect(() => {
+    mounted.current = true;
     void run("Loading connections…", load);
-    return cancelLogin;
+    return () => {
+      mounted.current = false;
+      cancelLogin();
+    };
   }, []);
   function signIn() {
     cancel.current = false;
@@ -114,19 +127,8 @@ export function Connections({
       }
     });
   }
-  function connect(
-    selection: Selection,
-    identity: string,
-    label = selection.type === "local" ? selection.context : selection.cluster,
-  ) {
-    void run("Connecting…", async () =>
-      connected({
-        ...(await request(host, { type: "connect", selection }, "connected")),
-        selection,
-        identity,
-        label,
-      }),
-    );
+  function connect(selection: Selection) {
+    void run("Connecting…", () => choose(selection, adding));
   }
   function file(file: LocalFile, label: string) {
     return (
@@ -145,14 +147,10 @@ export function Connections({
       )
     );
   }
-  const saved = local?.saved ?? [];
-  const accounts = sources?.accounts.filter((a) => !hosted || a.provider === "google") ?? [];
-  const identity = (s: Selection) =>
-    s.type === "local"
-      ? sources?.sources.find((x) => x.id === s.source)?.label
-      : accounts.find((x) => x.id === s.account)?.label;
+  const saved = adding ? [] : catalog.saved;
+  const Container = adding ? "div" : "main";
   return (
-    <main className="connections">
+    <Container className="connections">
       <fieldset disabled={!!busy}>
         {account ? (
           <GoogleClusters
@@ -163,37 +161,30 @@ export function Connections({
               setAccount(undefined);
               setError("");
             }}
-            connect={(s) => connect(s, account.label)}
+            connect={connect}
           />
         ) : (
           <>
-            <h1>Connections</h1>
+            {!adding && <h1>Connections</h1>}
             <p>
-              {signedIn
-                ? "Choose your Google account to browse allowed GKE clusters."
-                : saved.length
-                  ? "Choose a saved cluster or add another connection."
-                  : "Add a cluster to start exploring Kubernetes resources."}
+              {adding
+                ? "Choose a cluster to connect, then give it a display name."
+                : signedIn
+                  ? "Choose your Google account to browse allowed GKE clusters."
+                  : saved.length
+                    ? "Choose a saved cluster or add another connection."
+                    : "Add a cluster to start exploring Kubernetes resources."}
             </p>
             {saved.length > 0 && (
               <>
                 <h2>Saved clusters</h2>
                 <section className="group">
                   {saved.map(({ selection: s, label }, i) => (
-                    <button
-                      className="choice"
-                      key={i}
-                      onClick={() => connect(s, identity(s) ?? "", label)}
-                    >
+                    <button className="choice" key={i} onClick={() => connect(s)}>
                       <Bookmark />
                       <span>
                         <strong>{label}</strong>
-                        <small>
-                          {identity(s)} ·{" "}
-                          {s.type === "local"
-                            ? s.context
-                            : [s.project, s.location, s.cluster, s.endpoint.toUpperCase()].join(" / ")}
-                        </small>
+                        <small>{describe(catalog, s, label)}</small>
                       </span>
                       <ArrowRight />
                     </button>
@@ -221,7 +212,7 @@ export function Connections({
                         </span>
                         <ArrowRight />
                       </button>
-                      {!hosted && (
+                      {!hosted && !adding && (
                         <button
                           className="plain"
                           aria-label={"Forget " + a.label}
@@ -235,8 +226,8 @@ export function Connections({
                   {forget && (
                     <div className="panel">
                       <p>
-                        Forget {forget.label}? This removes its saved connections and disconnects all
-                        sessions in this profile. External files are unchanged.
+                        Forget {forget.label}? This removes its saved connections and disconnects
+                        all sessions in this profile. External files are unchanged.
                       </p>
                       <div className="line">
                         <button onClick={() => setForget(undefined)}>Cancel</button>
@@ -244,7 +235,11 @@ export function Connections({
                           className="danger"
                           onClick={() =>
                             run("Removing account…", async () => {
-                              await request(host, { type: "forget", account: forget.id }, "forgotten");
+                              await request(
+                                host,
+                                { type: "forget", account: forget.id },
+                                "forgotten",
+                              );
                               setForget(undefined);
                               await load();
                             })
@@ -258,7 +253,11 @@ export function Connections({
                 </section>
               </>
             )}
-            {signedIn ? <p>Sign out to switch Google accounts.</p> : <h2>Add cluster</h2>}
+            {signedIn ? (
+              <p>Sign out to switch Google accounts.</p>
+            ) : (
+              <h2>{adding ? "Sources" : "Add cluster"}</h2>
+            )}
             <section className="group" hidden={signedIn}>
               {choices
                 .filter(([id]) => caps.providers.includes(id) && (!hosted || id === "google"))
@@ -300,8 +299,8 @@ export function Connections({
                         ) : id === "adc" ? (
                           <>
                             <p>
-                              Use an authorized_user JSON file. For other credential types, use Google
-                              Sign-In.
+                              Use an authorized_user JSON file. For other credential types, use
+                              Google Sign-In.
                             </p>
                             <code>{local?.adc.label}</code>
                             <div className="line">
@@ -330,10 +329,12 @@ export function Connections({
                           <>
                             <p>
                               Use ~/.kube/config
-                              {pick ? " or select a file" : " or configure a file at server startup"}.
-                              For GKE contexts that require an executable, use Google Sign-In.
+                              {pick
+                                ? " or select a file"
+                                : " or configure a file at server startup"}
+                              . For GKE contexts that require an executable, use Google Sign-In.
                             </p>
-                            {sources?.sources.map((s) => (
+                            {sources.map((s) => (
                               <div key={s.id}>
                                 <code>{s.label}</code>
                                 {s.contexts.length ? (
@@ -342,10 +343,7 @@ export function Connections({
                                       key={c.name}
                                       className="choice"
                                       onClick={() =>
-                                        connect(
-                                          { type: "local", source: s.id, context: c.name },
-                                          s.label,
-                                        )
+                                        connect({ type: "local", source: s.id, context: c.name })
                                       }
                                     >
                                       <span>
@@ -368,7 +366,7 @@ export function Connections({
                   </div>
                 ))}
             </section>
-            {caps.mode === "localWeb" && (
+            {caps.mode === "localWeb" && !adding && (
               <p className="hint">
                 Keep your launch link private. It grants access to this local profile.
               </p>
@@ -392,6 +390,6 @@ export function Connections({
         </div>
       )}
       {error && <p role="alert">{error}</p>}
-    </main>
+    </Container>
   );
 }

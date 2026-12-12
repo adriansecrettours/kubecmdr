@@ -160,6 +160,8 @@ async fn expired_and_foreign_streams_are_denied() {
     assert_eq!(call(&a, &bad, sources.clone()).await.status(), 403);
     for cmd in [
         json!({"type":"localChoices"}),
+        json!({"type":"editConnection","label":"Test","selection":{"type":"google","account":account,"project":"prod","location":"zone","cluster":"demo","endpoint":"dns"}}),
+        json!({"type":"removeConnection","selection":{"type":"google","account":account,"project":"prod","location":"zone","cluster":"demo","endpoint":"dns"}}),
         json!({"type":"connect","selection":{"type":"local","source":SourceId::new(),"context":"demo"}}),
         json!({"type":"clusters","account":account,"project":"blocked"}),
         json!({"type":"connect","selection":{"type":"google","account":account,"project":"blocked","location":"zone","cluster":"demo","endpoint":"dns"}}),

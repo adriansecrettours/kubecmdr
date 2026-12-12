@@ -328,23 +328,41 @@ main {
   margin-bottom: 5px;
 }
 .cluster {
-  display: flex;
-  align-items: center;
-  gap: 9px;
+  position: relative;
   min-width: 0;
-  border-left: 1px solid var(--line);
-  padding-left: 20px;
+  max-width: min(45vw, 520px);
 }
-.cluster > svg {
-  width: 20px;
-  height: 20px;
+.cluster-trigger {
+  width: 100%;
+  min-width: 0;
+  padding: 4px 10px;
+  min-height: 44px;
+  gap: 10px;
+  border-color: var(--line);
+  background: #f9fbfe;
+}
+.cluster-trigger:hover:enabled,
+.cluster-trigger[aria-expanded="true"] {
+  border-color: #b6caf4;
+  background: var(--tint);
+}
+.cluster-trigger > svg:first-child {
+  width: 19px;
+  height: 19px;
   color: var(--blue);
 }
+.cluster-trigger > svg:last-child {
+  color: var(--muted);
+}
+.cluster-trigger[aria-expanded="true"] > svg:last-child {
+  transform: rotate(180deg);
+}
 .target {
+  display: block;
   min-width: 0;
-  max-width: 40vw;
-  margin-right: 7px;
-  line-height: 1.35;
+  flex: 1;
+  text-align: left;
+  line-height: 1.4;
 }
 .target > * {
   display: block;
@@ -352,27 +370,78 @@ main {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.target small {
+  font-weight: 400;
+}
+.feedback {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.feedback:not(.danger) {
+  color: #147259;
+}
+.feedback:empty {
+  display: none;
+}
 .action {
   flex: none;
   gap: 6px;
 }
-.save {
-  display: flex;
-  position: relative;
-  flex: none;
-}
-.save [role="dialog"] {
+.cluster-popover {
   position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  width: min(272px, 100vw - 24px);
+  top: calc(100% + 5px);
+  left: 0;
+  width: min(346px, 100vw - 24px);
+  max-height: min(540px, 100dvh - 70px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
   background: white;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: 0 4px 20px #172a4521;
-  padding: 14px;
+  border-radius: 12px;
+  box-shadow:
+    0 4px 9px #172a450d,
+    0 12px 36px #172a4521;
   font-size: 13px;
   white-space: normal;
+}
+.cluster-list {
+  padding: 6px;
+  min-height: 68px;
+  overflow: auto;
+}
+.cluster-list h2 {
+  margin: 14px 10px 5px;
+  font-size: 10px;
+}
+.cluster-popover button.plain {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+}
+.cluster-popover .plain > svg {
+  color: var(--muted);
+}
+.cluster-list button {
+  padding: 8px 10px;
+}
+.cluster-list button[aria-checked="true"] {
+  background: var(--tint);
+  color: var(--blue);
+}
+.cluster-list [aria-checked="true"] > svg {
+  color: inherit;
+}
+.cluster-actions {
+  flex: none;
+  padding: 5px 6px;
+  border-top: 1px solid var(--line);
+}
+.save {
+  width: min(300px, 100vw - 24px);
+  padding: 14px;
 }
 .save form {
   display: grid;
@@ -386,8 +455,83 @@ main {
 .save [role="alert"] {
   margin: 0;
 }
-.save button.primary {
-  justify-self: end;
+.save .line,
+.manager-footer {
+  justify-content: flex-end;
+}
+.cluster-manager {
+  padding: 0;
+  border: 1px solid var(--line);
+  width: min(528px, 100vw - 24px);
+  max-width: none;
+  max-height: min(780px, 100dvh - 32px);
+  color: inherit;
+  white-space: normal;
+  border-radius: 16px;
+  box-shadow: 0 20px 70px #12203a38;
+}
+.cluster-manager::backdrop {
+  background: #13244055;
+}
+.cluster-manager > div {
+  padding: 0 clamp(14px, 4vw, 24px) 22px;
+}
+.manager-heading {
+  position: sticky;
+  top: 0;
+  background: white;
+  padding: 18px 0 12px;
+  justify-content: space-between;
+}
+.cluster-manager h1 {
+  font-size: 20px;
+}
+.cluster-manager h2 {
+  margin: 18px 0 8px;
+}
+.manager-heading + h2,
+.cluster-manager form h2:first-child {
+  margin-top: 4px;
+}
+.manager-row {
+  display: flex;
+  align-items: center;
+  padding: 11px 8px 11px 15px;
+  gap: 4px;
+}
+.manager-row > svg {
+  color: var(--blue);
+  margin-right: 8px;
+}
+.manager-row button,
+.manager-heading button {
+  padding: 7px;
+}
+.manager-row .danger:hover:enabled {
+  background: #fff0ef;
+}
+.manager-footer {
+  margin-top: 22px;
+}
+.manager-footer small {
+  margin-right: auto;
+  flex: 1 1 190px;
+}
+.cluster-manager form > .target {
+  margin-bottom: 16px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f6f8fb;
+}
+.cluster-manager form > label + label {
+  margin-top: 14px;
+}
+.cluster-manager .choice {
+  padding: 12px;
+  gap: 10px;
+}
+.cluster-manager .choice small {
+  font-size: 12px;
 }
 .workspace {
   display: flex;
@@ -640,15 +784,8 @@ dd,
   .brand {
     flex-basis: auto;
   }
-  .cluster {
-    padding-left: 12px;
-  }
-  .cluster,
   .brand {
     gap: 7px;
-  }
-  .target {
-    margin-right: 3px;
   }
   .action {
     padding: 6px 8px;
@@ -679,14 +816,23 @@ dd,
     font-size: 16px;
   }
   .cluster {
-    padding-left: 8px;
-  }
-  .save {
     position: static;
+    max-width: none;
   }
-  .save [role="dialog"] {
-    right: 12px;
-    top: calc(100% - 5px);
+  .cluster-trigger {
+    gap: 6px;
+    padding: 4px 7px;
+  }
+  .cluster-popover {
+    left: 12px;
+    top: calc(100% - 3px);
+  }
+  .feedback span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
   }
 }
 @media (max-width: 500px) {
@@ -704,13 +850,11 @@ dd,
   .mode {
     font-size: 11px;
   }
-  .cluster {
-    gap: 5px;
-  }
 }
 @media (max-width: 380px) {
-  .cluster > svg {
-    display: none;
+  .guard {
+    font-size: 0;
+    gap: 0;
   }
 }
 @media (max-width: 640px) {

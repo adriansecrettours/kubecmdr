@@ -55,6 +55,20 @@ impl Engine {
                     .save_connection(&selection, label)?;
                 Reply::Saved
             }
+            Command::EditConnection {
+                selection,
+                label,
+                context,
+            } => {
+                r.provider(ProviderKind::Adc)?
+                    .edit_connection(&selection, label, context)?;
+                Reply::Saved
+            }
+            Command::RemoveConnection { selection } => {
+                r.provider(ProviderKind::Adc)?
+                    .remove_connection(&selection)?;
+                Reply::Removed
+            }
             Command::ActivateAdc { source } => Reply::AdcActivated {
                 account: r.provider(ProviderKind::Adc)?.activate_adc(source).await?,
             },
