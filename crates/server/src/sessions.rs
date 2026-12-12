@@ -117,8 +117,14 @@ pub(crate) async fn tab(
     }
     let tab = random()?;
     let mut registry = Registry::new(Mode::Hosted);
+    let provider: Arc<dyn Provider> = s.provider.clone();
+    #[cfg(test)]
+    let provider = match &host.test_cluster {
+        Some(cluster) => cluster(provider),
+        None => provider,
+    };
     registry
-        .register(ProviderKind::Google, s.provider.clone())
+        .register(ProviderKind::Google, provider)
         .map_err(|_| StatusCode::FORBIDDEN)?;
     let id = host.engine.register(registry);
     s.tabs.insert(

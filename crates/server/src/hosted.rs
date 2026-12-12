@@ -116,6 +116,8 @@ impl HostedOptions {
 }
 
 pub struct Hosted {
+    #[cfg(test)]
+    pub(crate) test_cluster: Option<crate::image::ClusterFactory>,
     pub(crate) options: HostedOptions,
     pub(crate) exchange: Arc<dyn Exchange>,
     pub(crate) engine: Arc<Engine>,
@@ -125,6 +127,8 @@ pub struct Hosted {
 impl Hosted {
     pub fn with_exchange(options: HostedOptions, exchange: Arc<dyn Exchange>) -> Arc<Self> {
         Arc::new(Self {
+            #[cfg(test)]
+            test_cluster: None,
             options,
             exchange,
             engine: Arc::default(),

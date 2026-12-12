@@ -4,18 +4,20 @@ Run one Linux replica behind a private HTTPS reverse proxy. Each person signs in
 
 ## Build and verify locally
 
-Use Docker with a running Linux engine, Node 24 and OpenSSL 3 or newer on the build host. From the repository root run
+Use Docker with a running Linux engine, Node 24 and OpenSSL 3 or newer. The separate Rust integration harness also needs the [local Rust and WASM build tools](../../README.md) and a built dist/web directory. From the repository root run
 
 ```sh
 docker version
+npm ci
+npm run build:web
 node --test scripts/image.test.mjs
 docker build -t kubecmdr:test .
 node scripts/check-image.mjs kubecmdr:test
 ```
 
-The build produces the web bundle and embeds it in the Linux server. The check creates disposable containers with no published ports or external network access. It copies in synthetic settings, checks rejection of an alternate issuer and loads the release assets over a local verified TLS connection. It checks the Google authorization URL without following it. A separate fixture service behind the same proxy issues a test cookie and streams Pod changes. The release service must reject that cookie. This verifies proxy streaming without adding an authentication override to the image.
+The build produces the web bundle and embeds it in the Linux server. The check creates disposable containers with no published ports or external network access. It copies in synthetic settings, checks rejection of an alternate issuer and loads the release assets over a local verified TLS connection. It checks the Google authorization URL without following it. The release service must reject synthetic session cookies.
 
-For signed synthetic OIDC responses, user isolation and session expiry, run `npm run build:web` as described in the README and then `cargo test --locked -p kubecmdr-server --test hosted`. These checks do not log in to Google or connect to a real cluster.
+The check then launches a separate Rust test build of the hosted router behind a loopback HTTPS proxy. A test-only signed OIDC exchange authenticates two users. A synthetic Kubernetes HTTPS server supplies discovery, list and watch responses. The harness verifies a real authenticated subscription, denial of the same handles to the other user and logout during streaming. Run `cargo test --locked -p kubecmdr-server --test hosted` for additional claim validation and expiry tests. These checks do not log in to Google or connect to a real cluster.
 
 ## Configure access
 

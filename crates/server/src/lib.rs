@@ -11,3 +11,7 @@ mod launch;
 pub mod local;
 mod oauth;
 mod sessions;
+
+#[cfg(test)]
+#[path = "../tests/support/image.rs"]
+mod image;
