@@ -70,3 +70,14 @@ test("preserves literal markup and avoids a large DOM for oversized or dense YAM
     expect(container.querySelector("span")).toBeNull();
   }
 });
+
+
+test("the highlight overlay can preserve the final empty editor line", () => {
+  const { container } = render(
+    <Yaml text={"value: <img src=x>\n"} trailingLine />,
+  );
+  expect(container.querySelector("pre")?.textContent).toBe(
+    "value: <img src=x>\n\u200b",
+  );
+  expect(container.querySelector("img")).toBeNull();
+});

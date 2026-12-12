@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { Frame, Host, Subscription } from "./host";
 
 type Packet = { frame: Frame } | { error: unknown } | null;
@@ -35,6 +36,17 @@ export function desktopHost(): Host {
     openSignIn: ({ id }) => invoke("open_sign_in", { attempt: id }),
     pickFile: (file) => invoke("pick_file", { file }),
     subscribe,
+    async onCloseRequest(prevent) {
+      const current = getCurrentWindow();
+      if (current.label !== "main") return () => {};
+      return current.onCloseRequested((event) => {
+        if (prevent()) event.preventDefault();
+      });
+    },
+    async closeWindow() {
+      const current = getCurrentWindow();
+      if (current.label === "main") await current.destroy();
+    },
   };
 }
 export { desktopHost as createHost };

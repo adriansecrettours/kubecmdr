@@ -27,7 +27,9 @@ kubecmdr checks the Google subject through UserInfo and stores the refresh token
 | Use a DNS endpoint | `container.clusters.connect` |
 | Read one hour of GKE history | `monitoring.timeSeries.list` |
 
-If discovery is denied, try a known project ID or cluster location and name. Private endpoints require a network route. Kubernetes workload and log reads also depend on effective IAM and RBAC permissions. OAuth scopes alone do not ensure read-only access. A successful cluster connection can still have limited access to metrics.
+If discovery is denied, try a known project ID or cluster location and name. Private endpoints require a network route. Kubernetes workload and log reads also depend on effective IAM and RBAC permissions. A successful cluster connection can still have limited access to metrics.
+
+YAML editing uses the current Google identity and existing OAuth grant. The Kubernetes API must authorize the identity to `get` and `patch` the selected object. For custom resources and other types that need APIService verification, the identity also needs `get` on that APIService. Hosted instances require operator opt-in. See the [YAML editing guide](yaml-editing.md).
 
 ## Cloud Monitoring history
 

@@ -1,5 +1,6 @@
 mod commands;
 mod streams;
+mod yaml;
 
 use kubecmdr_cluster::Cluster;
 use kubecmdr_core::*;
@@ -17,6 +18,7 @@ pub struct Engine {
 }
 struct Owner {
     registry: Registry,
+    yaml_edits: bool,
     files_allowed: bool,
     file_slots: Arc<tokio::sync::Semaphore>,
     life: CancellationToken,
@@ -30,6 +32,7 @@ struct State {
     files_enabled: Option<ConnectionId>,
     connected: Option<Selection>,
     accounts: HashMap<AccountId, CancellationToken>,
+    edit: Option<yaml::Slot>,
 }
 fn expired() -> AppError {
     AppError::new("invalidSession", "session", "Session unavailable.", false)
@@ -44,16 +47,23 @@ fn obsolete() -> AppError {
 }
 impl Engine {
     pub fn register(&self, registry: Registry) -> SessionId {
-        let allowed = registry.mode() != Mode::Hosted;
-        self.register_with_files(registry, allowed)
+        let enabled = registry.mode() != Mode::Hosted;
+        self.register_with_options(registry, enabled, enabled)
     }
-    pub fn register_with_files(&self, registry: Registry, allowed: bool) -> SessionId {
+
+    pub fn register_with_options(
+        &self,
+        registry: Registry,
+        yaml_edits: bool,
+        files_allowed: bool,
+    ) -> SessionId {
         let id = SessionId::new();
         self.owners.lock().unwrap().insert(
             id,
             Arc::new(Owner {
                 registry,
-                files_allowed: allowed,
+                yaml_edits,
+                files_allowed,
                 file_slots: Arc::new(tokio::sync::Semaphore::new(2)),
                 life: CancellationToken::new(),
                 state: Mutex::default(),
@@ -78,6 +88,7 @@ impl Engine {
     }
     fn clear(&self, id: SessionId, state: &mut State) {
         state.selection.cancel();
+        state.edit = None;
         state.active = None;
         state.files_enabled = None;
         state.connected = None;

@@ -11,7 +11,7 @@ target/release/kubecmdr-server local
 
 The release executable includes the web client. You can move it to another folder and run it without Node or Tauri. Local mode is the default on macOS and requires an interactive terminal. Only the random port on 127.0.0.1 accepts connections.
 
-**Keep every launch link private. Anyone who opens it gains access to your entire local server profile.** Open the full link in a trusted browser within 60 seconds. The browser removes the fragment and exchanges it once for an in-memory tab credential. Press Enter in the terminal for each new tab or reload. Leave the terminal open. Ctrl-C ends all sessions.
+**Keep every launch link private. Anyone who opens it gains access to your entire local server profile, including eligible YAML edits under its active credentials.** Open the full link in a trusted browser within 60 seconds. The browser removes the fragment and exchanges it once for an in-memory tab credential. Press Enter in the terminal for each new tab or reload. Leave the terminal open. Ctrl-C ends all sessions.
 
 ## Choose a connection
 
@@ -33,6 +33,10 @@ For [GKE history](google.md#cloud-monitoring-history), choose ADC or Google Sign
 The server remembers file paths and saved connections in its own local server profile under `~/Library/Application Support/kubecmdr/app.kubecmdr.local-server`. Google grants use a separate Keychain service from the desktop app. No cluster connects automatically.
 
 Disconnect applies to one tab. Forget account removes that account and its saved connections across this server and stops its streams. External files stay intact. Other affected tabs clear on their next session check. A suspended tab may need a fresh launch link after ten minutes without requests.
+
+## Edit resource YAML
+
+Local browser sessions support [YAML editing](yaml-editing.md) with the selected connection’s Kubernetes permissions. The draft stays in the current tab’s memory. Copy any edits you want to keep before reloading or stopping the server. A new launch link starts a new session.
 
 ## Pod Files
 

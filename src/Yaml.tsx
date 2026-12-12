@@ -99,6 +99,17 @@ function highlight(text: string) {
   return parts;
 }
 
-export const Yaml = memo(function Yaml({ text }: { text: string }) {
-  return <pre className="yaml">{highlight(text)}</pre>;
+export const Yaml = memo(function Yaml({
+  text,
+  trailingLine = false,
+}: {
+  text: string;
+  trailingLine?: boolean;
+}) {
+  return (
+    <pre className="yaml">
+      {highlight(text)}
+      {trailingLine && text.endsWith("\n") ? "\u200b" : null}
+    </pre>
+  );
 });

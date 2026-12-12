@@ -39,7 +39,27 @@ export type View = {
 };
 export type ObjectRef = { view: View; name: string; namespace: string | null; uid: string };
 export type Resource = Record<string, unknown>;
+export type EditCommand =
+  | { type: "beginYaml"; object: ObjectRef }
+  | { type: "reviewYaml"; edit: string; yaml: string }
+  | { type: "acceptYamlCurrent"; edit: string; conflictSet: string; index: number }
+  | { type: "backToYaml" | "cancelYaml"; edit: string }
+  | { type: "applyYaml"; review: string };
+export type FieldDiff = {
+  path: string;
+  before: string | null;
+  after: string | null;
+  current: string | null;
+  server: boolean;
+};
+export type EditReply =
+  | { type: "yamlDraft"; edit: string; baseline: string; yaml: string }
+  | { type: "yamlReview"; review: string; rows: FieldDiff[] }
+  | { type: "yamlConflict"; conflictSet: string; rows: FieldDiff[] }
+  | { type: "yamlResult"; object: Resource; yaml: string; written: boolean; adjusted: boolean }
+  | { type: "yamlCleared" };
 export type Command =
+  | EditCommand
   | { type: "capabilities" | "sources" | "localChoices" | "signInStart" | "logout" }
   | { type: "activateAdc"; source: string }
   | { type: "saveConnection"; selection: Selection; label: string | null }
@@ -53,7 +73,8 @@ export type Command =
   | { type: "disconnect" | "kinds"; connection: string }
   | { type: "details" | "events"; object: ObjectRef };
 export type Reply =
-  | { type: "capabilities"; mode: Mode; providers: Provider[] }
+  | EditReply
+  | { type: "capabilities"; mode: Mode; providers: Provider[]; yamlEdits: boolean }
   | {
       type: "sources";
       sources: { id: string; label: string; contexts: { name: string; namespace: string }[] }[];
@@ -208,4 +229,6 @@ export interface Host {
   /** Only open an authorization request issued by this host. */
   openSignIn?(attempt: LoginAttempt): Promise<void>;
   pickFile?(file: LocalFile): Promise<void>;
+  onCloseRequest?(prevent: () => boolean): Promise<() => void>;
+  closeWindow?(): Promise<void>;
 }

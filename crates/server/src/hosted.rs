@@ -37,6 +37,8 @@ pub(crate) struct Config {
     pub projects: Vec<String>,
     pub endpoints: Vec<String>,
     #[serde(default)]
+    allow_yaml_edits: bool,
+    #[serde(default)]
     allow_pod_files: bool,
 }
 pub struct HostedOptions {
@@ -67,7 +69,11 @@ fn endpoint(s: &str) -> bool {
 }
 impl HostedOptions {
     pub fn register(&self, engine: &Engine, registry: Registry) -> SessionId {
-        engine.register_with_files(registry, self.config.allow_pod_files)
+        engine.register_with_options(
+            registry,
+            self.config.allow_yaml_edits,
+            self.config.allow_pod_files,
+        )
     }
 
     pub fn load(path: &Path) -> KResult<Self> {

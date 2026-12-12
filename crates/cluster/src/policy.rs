@@ -59,6 +59,7 @@ pub(crate) enum Read<'a> {
     Logs(&'a Kind, &'a str, &'a str, &'a str, bool),
     Groups,
     Resources(&'a str, &'a str),
+    ApiService(&'a str, &'a str),
     List(&'a Kind, Option<&'a str>, &'a str),
     Watch(&'a Kind, Option<&'a str>, &'a str),
 }
@@ -104,6 +105,15 @@ impl Read<'_> {
             }
             Self::Groups => return Ok("/apis".into()),
             Self::Resources(group, version) => return prefix(group, version),
+            Self::ApiService(group, version) => {
+                let name = format!("{version}.{group}");
+                if !segment(group) || !segment(version) || !segment(&name) {
+                    return Err(denied());
+                }
+                return Ok(format!(
+                    "/apis/apiregistration.k8s.io/v1/apiservices/{name}"
+                ));
+            }
             Self::List(kind, ns, cursor) => {
                 query.append_pair("limit", "500");
                 if !cursor.is_empty() {

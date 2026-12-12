@@ -31,8 +31,52 @@ ids!(
     ResourceId,
     SourceId,
     AttemptId,
-    AccountId
+    AccountId,
+    EditId,
+    ReviewId
 );
+
+/// Wire-compatible data that must not appear in debug output.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Redacted<T>(T);
+
+impl<T> From<T> for Redacted<T> {
+    fn from(value: T) -> Self {
+        Self(value)
+    }
+}
+
+impl<T> AsRef<T> for Redacted<T> {
+    fn as_ref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl Redacted<String> {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl<T> std::fmt::Debug for Redacted<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("[redacted]")
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FieldDiff {
+    pub path: Redacted<String>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub before: Option<Redacted<String>>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub after: Option<Redacted<String>>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub current: Option<Redacted<String>>,
+    pub server: bool,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, Copy, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase")]
@@ -136,6 +180,27 @@ pub enum Command {
     Forget {
         account: AccountId,
     },
+    BeginYaml {
+        object: ObjectRef,
+    },
+    ReviewYaml {
+        edit: EditId,
+        yaml: Redacted<String>,
+    },
+    AcceptYamlCurrent {
+        edit: EditId,
+        conflict_set: ReviewId,
+        index: usize,
+    },
+    BackToYaml {
+        edit: EditId,
+    },
+    CancelYaml {
+        edit: EditId,
+    },
+    ApplyYaml {
+        review: ReviewId,
+    },
     Logout,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -149,6 +214,7 @@ pub enum Reply {
     Capabilities {
         mode: Mode,
         providers: Vec<ProviderKind>,
+        yaml_edits: bool,
     },
     Sources {
         sources: Vec<Source>,
@@ -196,6 +262,26 @@ pub enum Reply {
     },
     Disconnected,
     Forgotten,
+    YamlDraft {
+        edit: EditId,
+        baseline: Redacted<String>,
+        yaml: Redacted<String>,
+    },
+    YamlReview {
+        review: ReviewId,
+        rows: Vec<FieldDiff>,
+    },
+    YamlConflict {
+        conflict_set: ReviewId,
+        rows: Vec<FieldDiff>,
+    },
+    YamlResult {
+        object: Redacted<Resource>,
+        yaml: Redacted<String>,
+        written: bool,
+        adjusted: bool,
+    },
+    YamlCleared {},
     LoggedOut,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]

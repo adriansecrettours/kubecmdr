@@ -37,7 +37,7 @@ test.each(["desktop", "localWeb", "hosted"] as const)(
     expect(header.getAttribute("data-tauri-drag-region")).toBe(mode === "desktop" ? "" : null);
     expect(await screen.findByRole("alert")).toHaveTextContent("Cannot open profile");
     expect(header).toBeVisible();
-    expect(header).toHaveTextContent("Read-only");
+    expect(header.querySelector(".guard")).toBeNull();
   },
 );
 
@@ -208,4 +208,22 @@ test("activates only the displayed ADC and accepts a known GKE target", async ()
       endpoint: "dns",
     },
   });
+});
+
+test("keeps the YAML viewer available when the hosted operator disables editing", async () => {
+  const user = userEvent.setup();
+  const host = fixtureHost("hosted");
+  render(<App host={host} />);
+  await user.click(await screen.findByText("old@example.org"));
+  await user.type(await screen.findByLabelText("Project ID"), "custom");
+  await user.click(screen.getByText("Find clusters"));
+  await user.click(await screen.findByText("found"));
+  await user.click(screen.getByText("Connect"));
+  await user.click(await screen.findByRole("button", { name: "api" }));
+  await user.click(screen.getByRole("button", { name: "YAML" }));
+  expect(await screen.findByText("YAML editing is unavailable in this session.")).toBeVisible();
+  expect(screen.getByRole("banner")).toHaveTextContent("Read-only");
+  expect(screen.getByRole("button", { name: "Copy YAML" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Edit YAML" })).toBeNull();
+  expect(host.call).not.toHaveBeenCalledWith(expect.objectContaining({ type: "beginYaml" }));
 });

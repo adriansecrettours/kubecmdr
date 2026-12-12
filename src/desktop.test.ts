@@ -1,10 +1,12 @@
 import { expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { desktopHost } from "./desktop";
 import { app } from "../src-tauri/tauri.conf.json";
 import capability from "../src-tauri/capabilities/default.json";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: class {} }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: vi.fn() }));
 it("keeps the native window controls and limits title bar actions to main", () => {
   const [window] = app.windows;
   expect(window).toMatchObject({
@@ -19,6 +21,9 @@ it("keeps the native window controls and limits title bar actions to main", () =
   expect(
     capability.permissions.filter((p) => p.startsWith("core:")).sort(),
   ).toEqual([
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-destroy",
     "core:window:allow-internal-toggle-maximize",
     "core:window:allow-start-dragging",
   ]);
@@ -66,6 +71,47 @@ it("aborts pending reads and ignores late frames", async () => {
   });
   expect((await next).done).toBe(true);
   expect(invoke).toHaveBeenCalledWith("cancel", { id: "ticket" });
+});
+
+
+it("uses the same native call for YAML review and apply", async () => {
+  const host = desktopHost();
+  const reviewCommand = { type: "reviewYaml", edit: "edit", yaml: "synthetic" } as const;
+  const applyCommand = { type: "applyYaml", review: "review" } as const;
+  const preview = { type: "yamlReview", review: "review", rows: [] };
+  const applied = { type: "yamlResult", object: {}, yaml: "result", written: true, adjusted: false };
+  vi.mocked(invoke).mockResolvedValueOnce(preview).mockResolvedValueOnce(applied);
+  await expect(host.call(reviewCommand)).resolves.toEqual(preview);
+  await expect(host.call(applyCommand)).resolves.toEqual(applied);
+  expect(invoke).toHaveBeenCalledWith("call", { command: reviewCommand });
+  expect(invoke).toHaveBeenCalledWith("call", { command: applyCommand });
+});
+
+it("intercepts close requests synchronously and only on the main window", async () => {
+  const preventDefault = vi.fn();
+  const unlisten = vi.fn();
+  const destroy = vi.fn();
+  const onCloseRequested = vi.fn(async (_handler: (event: { preventDefault: () => void }) => void) => unlisten);
+  const current = { label: "main", onCloseRequested, destroy };
+  vi.mocked(getCurrentWindow).mockReturnValue(current as unknown as ReturnType<typeof getCurrentWindow>);
+  const host = desktopHost();
+  const prevent = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+  const stop = await host.onCloseRequest!(prevent);
+  const [handler] = onCloseRequested.mock.calls[0];
+  handler({ preventDefault });
+  expect(preventDefault).not.toHaveBeenCalled();
+  handler({ preventDefault });
+  expect(preventDefault).toHaveBeenCalledTimes(1);
+  stop();
+  expect(unlisten).toHaveBeenCalledTimes(1);
+  await host.closeWindow!();
+  expect(destroy).toHaveBeenCalledTimes(1);
+
+  current.label = "signin";
+  await host.onCloseRequest!(prevent);
+  await host.closeWindow!();
+  expect(onCloseRequested).toHaveBeenCalledTimes(1);
+  expect(destroy).toHaveBeenCalledTimes(1);
 });
 
 it("forwards the workloads view and aggregate snapshot through IPC", async () => {

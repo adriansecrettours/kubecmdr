@@ -1,8 +1,14 @@
 import type { Command, Host, Reply, ResultOf, Subscription } from "./host";
 
-export async function request<T extends Reply["type"]>(host: Host, command: Command, type: T) {
+export async function request<T extends Reply["type"]>(
+  host: Host,
+  command: Command,
+  type: T,
+  ...otherTypes: T[]
+) {
   const reply = await host.call(command);
-  if (reply.type !== type) throw new Error("Unexpected host response.");
+  if (reply.type !== type && !otherTypes.some((other) => reply.type === other))
+    throw new Error("Unexpected host response.");
   return reply as ResultOf<T>;
 }
 

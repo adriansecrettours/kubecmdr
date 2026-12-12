@@ -20,7 +20,7 @@ export async function webHost(session?: WebSession): Promise<Host> {
   session?.signal?.addEventListener("abort", expire, { once: true });
   if (session?.signal?.aborted) expire();
   async function post(
-    path: "call" | "subscribe",
+    path: "call" | "subscribe" | "yaml/review",
     body: Command | Subscription,
     signal?: AbortSignal,
   ) {
@@ -52,7 +52,8 @@ export async function webHost(session?: WebSession): Promise<Host> {
   return {
     evaluate: await loadModel(),
     async call(command) {
-      const reply = await (await post("call", command)).json();
+      const path = command.type === "reviewYaml" ? "yaml/review" : "call";
+      const reply = await (await post(path, command)).json();
       if (reply.type === "loggedOut") expire();
       return reply;
     },
@@ -232,6 +233,7 @@ async function signedOutHost(): Promise<Host> {
             type: "capabilities",
             mode: "hosted",
             providers: ["google"],
+            yamlEdits: false,
           };
         case "sources":
           return { type: "sources", accounts: [], sources: [] };

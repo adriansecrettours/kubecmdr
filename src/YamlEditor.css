@@ -1,0 +1,500 @@
+.yaml-editor-dialog {
+  --yaml-line: #dae1ec;
+  --yaml-muted: #58697f;
+  --yaml-code: 14px/23px ui-monospace, SFMono-Regular, Menlo, monospace;
+  --yaml-line-height: 23px;
+  --yaml-gutter: 55px;
+  --yaml-indent: 18px;
+  --yaml-inset: 14px;
+  width: min(1190px, calc(100vw - 42px));
+  height: calc(100dvh - 74px);
+  max-width: none;
+  max-height: none;
+  box-sizing: border-box;
+  color: #192437;
+  background: #f4f7fb;
+  border: 1px solid #d5deeb;
+  border-radius: 12px;
+  padding: 21px 20px 11px;
+  box-shadow: 0 22px 80px #12274c33;
+  overflow: hidden;
+}
+
+.yaml-editor-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.yaml-editor-dialog::backdrop,
+.yaml-editor-discard::backdrop {
+  background: #20355038;
+}
+
+.yaml-editor-target,
+.yaml-editor-target > div,
+.yaml-editor-location,
+.yaml-editor-tools,
+.yaml-editor-steps,
+.yaml-editor-steps > span,
+.yaml-editor-state,
+.yaml-editor-footer,
+.yaml-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.yaml-editor-target {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  max-height: 25%;
+  overflow: auto;
+  align-content: start;
+  flex: 0 0 auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--yaml-muted);
+  font-size: 13px;
+}
+
+.yaml-editor-target > div {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.yaml-editor-target h1 {
+  color: #192437;
+  font-size: 22px;
+  letter-spacing: -0.6px;
+  overflow-wrap: anywhere;
+}
+
+.yaml-editor-location {
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.yaml-editor-location + .yaml-editor-location {
+  border-inline-start: 1px solid var(--yaml-line);
+  padding-inline-start: 10px;
+}
+
+.yaml-editor-location b {
+  color: #2c3c53;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.yaml-editor-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: white;
+  border: 1px solid #ced8e7;
+  border-radius: 10px;
+  box-shadow: 0 3px 14px #182f5008;
+  overflow: hidden;
+}
+
+.yaml-editor-tools {
+  justify-content: space-between;
+  min-height: 49px;
+  padding-inline: 18px;
+  border-bottom: 1px solid var(--yaml-line);
+}
+
+.yaml-editor-steps {
+  gap: 22px;
+}
+
+.yaml-editor-steps > span {
+  gap: 7px;
+  color: var(--yaml-muted);
+  font-size: 13px;
+  font-weight: 600;
+  padding-block: 14px 12px;
+  border-bottom: 2px solid transparent;
+}
+
+.yaml-editor-steps [aria-current="step"] {
+  color: var(--blue);
+  border-color: var(--blue);
+}
+
+.yaml-editor-state {
+  color: #067451;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.yaml-editor-state.dirty {
+  color: #865116;
+}
+
+.yaml-editor-state::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: #067451;
+}
+
+.yaml-editor-state.dirty::before {
+  background: #df901f;
+}
+
+.yaml-editor-stage {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+}
+
+.yaml-editor-field,
+.yaml-editor-field textarea,
+.yaml-editor-paint,
+.yaml-editor-gutter {
+  position: absolute;
+  inset: 0;
+}
+
+.yaml-editor-field {
+  background: linear-gradient(
+    90deg,
+    #f8fafd calc(var(--yaml-gutter) - 1px),
+    var(--yaml-line) calc(var(--yaml-gutter) - 1px),
+    var(--yaml-line) var(--yaml-gutter),
+    white var(--yaml-gutter)
+  );
+}
+
+.yaml-editor-field textarea,
+.yaml-editor-paint .yaml {
+  box-sizing: border-box;
+  font: var(--yaml-code);
+  font-variant-ligatures: none;
+  font-kerning: none;
+  letter-spacing: 0;
+  white-space: pre;
+  tab-size: 2;
+  margin: 0;
+  border: 0;
+}
+
+.yaml-editor-paint {
+  inset-inline-start: var(--yaml-gutter);
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.yaml-editor-paint .yaml {
+  width: max-content;
+  min-width: 100%;
+  padding: var(--yaml-inset) 20px var(--yaml-inset) var(--yaml-indent);
+}
+
+.yaml-editor-field textarea {
+  width: 100%;
+  height: 100%;
+  padding: var(--yaml-inset) 20px var(--yaml-inset)
+    calc(var(--yaml-gutter) + var(--yaml-indent));
+  background: transparent;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: #192437;
+  resize: none;
+  overflow: auto;
+}
+
+.yaml-editor-field textarea:focus-visible {
+  outline: 2px solid #467efc;
+  outline-offset: -2px;
+}
+
+.yaml-editor-field textarea::selection {
+  background: #437ff546;
+  color: transparent;
+}
+
+.yaml-editor-gutter {
+  padding-top: var(--yaml-inset);
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.yaml-editor-line {
+  color: var(--yaml-muted);
+  height: var(--yaml-line-height);
+  font: var(--yaml-code);
+  font-size: 12px;
+}
+
+.yaml-editor-line span {
+  display: inline-block;
+  box-sizing: border-box;
+  width: var(--yaml-gutter);
+  text-align: right;
+  padding-right: 13px;
+  border-left: 3px solid transparent;
+}
+
+.yaml-editor-line.dirty {
+  color: #107155;
+  background: #edf9f3;
+}
+
+.yaml-editor-line.dirty span {
+  border-left-color: #2eab76;
+}
+
+.yaml-editor-line.invalid {
+  color: #97252c;
+  background: #fff0ef;
+}
+
+.yaml-editor-line.invalid span {
+  border-left-color: #c94855;
+}
+
+.yaml-editor-footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  min-height: 59px;
+  padding: 11px 18px;
+  background: #fcfdff;
+  border-top: 1px solid var(--yaml-line);
+}
+
+.yaml-editor-messages {
+  flex: 1 1 260px;
+  color: var(--yaml-muted);
+  font-size: 13px;
+}
+
+.yaml-editor-messages [role="alert"] {
+  margin: 0 0 3px;
+  color: #a72935;
+}
+
+.yaml-editor-actions {
+  justify-content: flex-end;
+  gap: 9px;
+  margin-inline-start: auto;
+}
+
+.yaml-editor-dialog button,
+.yaml-editor-discard button {
+  min-height: 32px;
+  padding: 6px 12px;
+}
+
+.yaml-editor-hint {
+  margin: 8px 0 0;
+  color: var(--yaml-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.yaml-editor-review {
+  max-width: 980px;
+  margin: auto;
+  padding: 24px;
+}
+
+.yaml-editor-review h2,
+.yaml-editor-discard h2 {
+  font-size: 16px;
+  letter-spacing: -0.25px;
+}
+
+.yaml-editor-review > p {
+  margin: 5px 0 20px;
+  color: var(--yaml-muted);
+  font-size: 13px;
+}
+
+.yaml-diff {
+  overflow: auto;
+  border: 1px solid var(--yaml-line);
+  border-radius: 8px;
+  margin: 12px 0 18px;
+}
+
+.yaml-diff h3,
+.yaml-review-server > h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.yaml-diff h3 {
+  color: #435670;
+  background: #f6f8fc;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--yaml-line);
+  font: var(--yaml-code);
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.yaml-diff-value {
+  display: flex;
+  gap: 9px;
+  min-width: 100%;
+  width: max-content;
+  padding: 6px 14px 8px;
+  font: var(--yaml-code);
+}
+
+.yaml-diff-label {
+  font:
+    600 11px/1.35 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  margin-bottom: 2px;
+}
+
+.yaml-diff-value pre {
+  font: inherit;
+  white-space: pre;
+}
+
+.yaml-diff-sign {
+  width: 18px;
+  font-weight: 600;
+}
+
+.yaml-diff-value.before {
+  color: #97252c;
+  background: #fff0ef;
+}
+
+.yaml-diff-value.after {
+  color: #06643e;
+  background: #e5f8ee;
+}
+
+.yaml-diff-value.current {
+  color: #4a5e79;
+  background: #f3f6fb;
+}
+
+.yaml-diff-actions {
+  padding: 8px 14px;
+  border-top: 1px solid var(--yaml-line);
+}
+
+.yaml-review-warning {
+  border: 1px solid #ecd7ba;
+  border-radius: 8px;
+  padding: 14px 16px;
+  color: #794610;
+  background: #fff8ed;
+}
+
+.yaml-review-warning p {
+  margin-top: 5px;
+  font-size: 13px;
+}
+
+.yaml-review-server {
+  margin-top: 22px;
+  color: #435670;
+}
+
+.yaml-editor-discard {
+  width: min(390px, calc(100vw - 26px));
+  border: 1px solid #dae1ec;
+  border-radius: 12px;
+  box-shadow: 0 22px 80px #12274c33;
+  color: #192437;
+  background: white;
+  padding: 24px;
+}
+
+.yaml-editor-discard p {
+  margin: 8px 0 20px;
+}
+
+@media (max-width: 760px) {
+  .yaml-editor-dialog {
+    --yaml-code: 13px/22px ui-monospace, SFMono-Regular, Menlo, monospace;
+    --yaml-line-height: 22px;
+    --yaml-gutter: 47px;
+    --yaml-indent: 12px;
+    width: calc(100vw - 14px);
+    height: calc(100dvh - 22px);
+    padding: 11px 9px 7px;
+  }
+
+  .yaml-editor-target {
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+
+  .yaml-editor-target > div {
+    width: 100%;
+    gap: 4px 10px;
+  }
+
+  .yaml-editor-location + .yaml-editor-location {
+    border-inline-start: 0;
+    padding-inline-start: 0;
+  }
+
+  .yaml-editor-target h1 {
+    font-size: 19px;
+  }
+
+  .yaml-editor-tools,
+  .yaml-editor-footer {
+    padding-inline: 10px;
+  }
+
+  .yaml-editor-steps {
+    gap: 12px;
+  }
+
+  .yaml-editor-steps > span,
+  .yaml-editor-messages {
+    font-size: 12px;
+  }
+
+  .yaml-editor-state {
+    font-size: 11px;
+  }
+
+  .yaml-editor-steps svg {
+    display: none;
+  }
+
+  .yaml-editor-review {
+    padding: 14px;
+  }
+}
+
+@media (forced-colors: active) {
+  .yaml-editor-paint {
+    display: none;
+  }
+
+  .yaml-editor-field textarea {
+    color: CanvasText;
+    -webkit-text-fill-color: CanvasText;
+    caret-color: CanvasText;
+  }
+
+  .yaml-editor-field textarea::selection {
+    color: HighlightText;
+    background: Highlight;
+  }
+
+  .yaml-editor-line.dirty span {
+    border-left-color: Highlight;
+  }
+}

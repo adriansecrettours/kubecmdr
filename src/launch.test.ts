@@ -115,3 +115,35 @@ test.each(["localWeb", "hosted"])(
     );
   },
 );
+
+
+test("posts only YAML reviews on the dedicated authenticated route", async () => {
+  vi.useFakeTimers();
+  history.replaceState(null, "", "/#" + "c".repeat(64));
+  const review = { type: "reviewYaml", edit: "edit", yaml: "x".repeat(64 * 1024) } as const;
+  const apply = { type: "applyYaml", review: "review" } as const;
+  const preview = { type: "yamlReview", review: "review", rows: [] };
+  const applied = { type: "yamlResult", object: {}, yaml: "result", written: true, adjusted: false };
+  const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path.endsWith("mode")) return Response.json("localWeb");
+    if (path.endsWith("launch")) return Response.json({ token: "t", csrf: "c" });
+    return Response.json(JSON.parse(String(init?.body)).type === "reviewYaml" ? preview : applied);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const host = await createHost();
+  await expect(host.call(review)).resolves.toEqual(preview);
+  await expect(host.call(apply)).resolves.toEqual(applied);
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/v1/yaml/review",
+    expect.objectContaining({ method: "POST", redirect: "error" }),
+  );
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/v1/call",
+    expect.objectContaining({ method: "POST", redirect: "error", body: JSON.stringify(apply) }),
+  );
+  const request = fetchMock.mock.calls.find(([path]) => path === "/api/v1/yaml/review")?.[1];
+  expect(JSON.parse(String(request?.body))).toEqual(review);
+  const headers = new Headers(request?.headers);
+  expect(headers.get("authorization")).toBe("Bearer t");
+  expect(headers.get("x-kubecmdr-csrf")).toBe("c");
+});

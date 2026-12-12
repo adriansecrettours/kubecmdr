@@ -1,4 +1,5 @@
 mod history;
+mod yaml;
 
 use kubecmdr_core::*;
 use kubecmdr_engine::Engine;

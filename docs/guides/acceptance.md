@@ -1,5 +1,11 @@
 # kubecmdr acceptance record
 
+## Live YAML editing · development checks on 12 December 2026
+
+- The Mac app and local browser changed a Deployment against a simulated Kubernetes API. Each Apply produced one persistent patch. Hosted router tests checked that editing requires explicit operator opt-in, independent of Pod Files.
+- The integrated workspace passed 201 Rust tests and 158 frontend tests. The hosted streaming test requires a separate image harness and was skipped. TypeScript, desktop UI and web builds passed.
+- See [Edit resource YAML](yaml-editing.md) for permissions, recovery after a lost reply and the scenarios that still need live verification. These checks did not change a live cluster.
+
 ## Pod Files · development checks on 12 December 2026
 
 - The 21 Pod Files React tests passed with fixtures, including escaped text, paged YAML, binary metadata, scoped errors and discarded late totals.
