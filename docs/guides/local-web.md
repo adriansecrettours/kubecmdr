@@ -33,3 +33,7 @@ For [GKE history](google.md#cloud-monitoring-history), choose ADC or Google Sign
 The server remembers file paths and saved connections in its own local server profile under `~/Library/Application Support/kubecmdr/app.kubecmdr.local-server`. Google grants use a separate Keychain service from the desktop app. No cluster connects automatically.
 
 Disconnect applies to one tab. Forget account removes that account and its saved connections across this server and stops its streams. External files stay intact. Other affected tabs clear on their next session check. A suspended tab may need a fresh launch link after ten minutes without requests.
+
+## Pod Files
+
+Open **Files** on a Pod and enable it separately for each tab’s connection. Disconnect to end consent. The local server opens a WebSocket to Kubernetes with the connected user’s credentials. Review the [permissions, Linux tools and limits](../../README.md#pod-files) first. OAuth scopes stay unchanged. Fixed utilities can execute untrusted image code and expose mounted credentials in the browser. Cancelling a read closes the stream but the process may continue inside the container.

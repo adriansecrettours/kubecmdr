@@ -2,7 +2,10 @@ use crate::policy::Read;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use http::{header::AUTHORIZATION, HeaderValue, Request};
 use http_body_util::{BodyExt, Limited};
-use kube_client::{client::Body, Client, Config};
+use kube_client::{
+    client::{Body, ConfigExt},
+    Client, Config,
+};
 use kubecmdr_core::{AppError, Auth, KResult, Target, Trust};
 use rustls::pki_types::{pem::PemObject, CertificateDer};
 use serde_json::Value;
@@ -77,7 +80,21 @@ impl Cluster {
             config.auth_info.client_certificate_data = Some(STANDARD.encode(certificate_pem));
             config.auth_info.client_key_data = Some(STANDARD.encode(key_pem).into());
         }
-        let client = Client::try_from(config).map_err(|_| tls())?;
+        // The default kube-client TraceLayer records request URIs including exec arguments.
+        // Keep the same verified TLS connector and timeouts without that layer.
+        let mut connector = hyper_timeout::TimeoutConnector::new(
+            config.rustls_https_connector().map_err(|_| tls())?,
+        );
+        connector.set_connect_timeout(config.connect_timeout);
+        connector.set_read_timeout(config.read_timeout);
+        connector.set_write_timeout(config.write_timeout);
+        let service = tower::ServiceBuilder::new()
+            .layer(config.base_uri_layer())
+            .service(
+                hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new())
+                    .build(connector),
+            );
+        let client = Client::new(service, config.default_namespace);
         Ok(Self {
             target,
             client,
@@ -88,53 +105,73 @@ impl Cluster {
     pub(crate) async fn send(&self, read: Read<'_>) -> KResult<Body> {
         let cancel = self.target.child_token();
         let request = async {
-            let mut retried = false;
-            loop {
-                let mut request = Request::get(read.path()?)
-                    .body(Body::empty())
-                    .map_err(|_| invalid())?;
-                let auth = if let Auth::Credential(credential) = &self.target.auth {
-                    let token = credential.token().await?;
-                    let mut header = HeaderValue::from_str(&format!("Bearer {}", token.expose()))
-                        .map_err(|_| failure(401))?;
-                    header.set_sensitive(true);
-                    request.headers_mut().insert(AUTHORIZATION, header);
-                    Some((credential, token))
-                } else {
-                    None
-                };
-                let response = self.client.send(request).await.map_err(|err| {
-                    let mut source: Option<&dyn std::error::Error> = Some(&err);
-                    while let Some(e) = source {
-                        if e.is::<rustls::Error>() {
-                            return tls();
-                        }
-                        // io::Error::source skips the wrapped error itself.
-                        source = e
-                            .downcast_ref::<std::io::Error>()
-                            .and_then(std::io::Error::get_ref)
-                            .map(|inner| inner as &dyn std::error::Error)
-                            .or_else(|| e.source());
-                    }
-                    failure(0)
-                })?;
-                if response.status().is_success() {
-                    return Ok(response.into_body());
-                }
-                if !retried && response.status() == 401 {
-                    if let Some((credential, token)) = auth {
-                        credential.invalidate(&token).await;
-                        retried = true;
-                        continue;
-                    }
-                }
-                return Err(failure(response.status().as_u16()));
+            let response = self
+                .authenticated(|| {
+                    Request::get(read.path()?)
+                        .body(Body::empty())
+                        .map_err(|_| invalid())
+                })
+                .await?;
+            if response.status().is_success() {
+                Ok(response.into_body())
+            } else {
+                Err(failure(response.status().as_u16()))
             }
         };
         tokio::select! {
             biased;
             _ = cancel.cancelled() => Err(failure(0)),
             result = tokio::time::timeout(Duration::from_secs(45), request) => result.map_err(|_| failure(0))?,
+        }
+    }
+
+    pub(crate) async fn upgrade_files(
+        &self,
+        exec: &crate::files::ExecRequest,
+    ) -> KResult<http::Response<Body>> {
+        self.authenticated(|| exec.request()).await
+    }
+
+    async fn authenticated(
+        &self,
+        build: impl Fn() -> KResult<Request<Body>>,
+    ) -> KResult<http::Response<Body>> {
+        let mut retried = false;
+        loop {
+            let mut request = build()?;
+            let auth = if let Auth::Credential(credential) = &self.target.auth {
+                let token = credential.token().await?;
+                let mut header = HeaderValue::from_str(&format!("Bearer {}", token.expose()))
+                    .map_err(|_| failure(401))?;
+                header.set_sensitive(true);
+                request.headers_mut().insert(AUTHORIZATION, header);
+                Some((credential, token))
+            } else {
+                None
+            };
+            let response = self.client.send(request).await.map_err(|err| {
+                let mut source: Option<&dyn std::error::Error> = Some(&err);
+                while let Some(e) = source {
+                    if e.is::<rustls::Error>() {
+                        return tls();
+                    }
+                    // io::Error::source skips the wrapped error itself.
+                    source = e
+                        .downcast_ref::<std::io::Error>()
+                        .and_then(std::io::Error::get_ref)
+                        .map(|inner| inner as &dyn std::error::Error)
+                        .or_else(|| e.source());
+                }
+                failure(0)
+            })?;
+            if !retried && response.status() == 401 {
+                if let Some((credential, token)) = auth {
+                    credential.invalidate(&token).await;
+                    retried = true;
+                    continue;
+                }
+            }
+            return Ok(response);
         }
     }
 

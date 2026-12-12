@@ -126,6 +126,10 @@ pub enum Command {
     Events {
         object: ObjectRef,
     },
+    FileAccess {
+        connection: ConnectionId,
+        enable: bool,
+    },
     Disconnect {
         connection: ConnectionId,
     },
@@ -186,6 +190,10 @@ pub enum Reply {
     Events {
         events: Vec<Resource>,
     },
+    FileAccess {
+        allowed: bool,
+        enabled: bool,
+    },
     Disconnected,
     Forgotten,
     LoggedOut,
@@ -217,6 +225,12 @@ pub enum Subscription {
         view: View,
         namespaces: Vec<String>,
     },
+    PodFiles {
+        object: ObjectRef,
+        container: String,
+        path: String,
+        action: FileAction,
+    },
     PodLogs {
         object: ObjectRef,
         container: String,
@@ -234,6 +248,9 @@ pub enum Subscription {
     deny_unknown_fields
 )]
 pub enum Payload {
+    PodFiles {
+        result: FileResult,
+    },
     MetricHistory {
         end: i64,
         points: Vec<HistoryPoint>,
@@ -482,4 +499,47 @@ impl Drop for Feed {
     fn drop(&mut self) {
         self.cancel.cancel()
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FileAction {
+    List,
+    Preview,
+    Usage,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FileKind {
+    Directory,
+    Regular,
+    Link,
+    Special,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileEntry {
+    pub name: String,
+    pub kind: FileKind,
+    pub bytes: u64,
+    /// Seconds since the Unix epoch.
+    pub modified: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "type")]
+pub enum FileResult {
+    Listing {
+        entries: Vec<FileEntry>,
+        partial: bool,
+    },
+    Text {
+        text: String,
+        truncated: bool,
+    },
+    Binary,
+    Usage {
+        kib: u64,
+    },
 }

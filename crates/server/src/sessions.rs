@@ -126,7 +126,7 @@ pub(crate) async fn tab(
     registry
         .register(ProviderKind::Google, provider)
         .map_err(|_| StatusCode::FORBIDDEN)?;
-    let id = host.engine.register(registry);
+    let id = host.options.register(&host.engine, registry);
     s.tabs.insert(
         tab.clone(),
         Tab {

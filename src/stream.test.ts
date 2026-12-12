@@ -306,6 +306,32 @@ it("validates the history snapshot and generation for GKE cluster and Pod feeds"
   }
 });
 
+it("rejects stale file generations", async () => {
+  const files = {
+    type: "podFiles",
+    object: { view: request.view, uid: "u", name: "p", namespace: "default" },
+    container: "worker",
+    path: "/",
+    action: "list",
+  } as const;
+  const results: unknown[] = [];
+  for (const [generation, type] of [[6, "podFiles"], [7, "podMetrics"]] as const) {
+    const packet = {
+      generation,
+      sequence: 1,
+      subscription: "s",
+      payload: { type, result: { type: "listing", entries: [], partial: false } },
+    };
+    const read = async () => {
+      for await (const f of subscribe(files, new AbortController().signal, async () =>
+        body(encode(JSON.stringify(packet) + "\n")),
+      )) results.push(f.payload);
+    };
+    await expect(read()).rejects.toThrow("resync");
+  }
+  expect(results).toEqual([]);
+});
+
 it("accepts one workloads snapshot for the requested generation followed by end", async () => {
   const view = { generation: 7, connection: "a" };
   const read = (type: string, generation = 7, second = frame(2, "end")) =>

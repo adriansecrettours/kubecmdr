@@ -2,7 +2,7 @@
 
 Copyright © 2026 Dadasco sp. z o.o. · [Business Source License 1.1](LICENSE)
 
-kubecmdr is a read-only Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and metrics in a standalone Mac app, a browser on your Mac or a privately hosted browser session. The Rust host calls Kubernetes and Google APIs directly. You can connect without installing `kubectl` or `gcloud`.
+kubecmdr is a Kubernetes explorer. Resource browsing is read-only. Optional [Pod Files](#pod-files) uses Kubernetes exec. Inspect workloads, events, YAML, Pod logs and metrics in a standalone Mac app, a browser on your Mac or a privately hosted browser session. The Rust host calls Kubernetes and Google APIs directly. You can connect without installing `kubectl` or `gcloud`.
 
 | Mode | Where credentials stay | Start here |
 | --- | --- | --- |
@@ -62,6 +62,20 @@ Use **Hide sidebar** at the left of the resource toolbar to make more room for t
 Drag the sidebar’s right edge or the top edge of the details panel to resize it. You can also focus a divider with Tab and use the arrow keys, Home or End. Double-click a divider to reset it. The app remembers the sizes for the current session, with a separate width for the narrow-screen sidebar.
 
 **Discovered** groups resources by API group, such as `apps` or `monitoring.coreos.com`. Search by kind, group or version. Hover over a kind to see its complete name. Select a row to inspect labels and annotations in **Overview**. Expand long values with **Show value**. The **YAML** tab highlights syntax and preserves the original text for copying. Large or densely tokenized documents display as plain text.
+
+### Pod Files
+
+In Pod details, open **Files** and review the warning before choosing **Enable Files**. Consent covers all accessible Pods and containers on this connection until disconnect. Reconnecting requires fresh consent. Hosted deployments also require [operator opt-in](docs/guides/hosted.md#pod-files).
+
+**Enable only for trusted workloads.** Exec grants command execution. Even a fixed utility can run untrusted image code and reveal mounted Secrets or service account tokens. The Secret API stays blocked. Paths and file types can change during a read. Previews stay in memory.
+
+The current user needs Pod read access and `get` on `pods/exec` for the WebSocket GET upgrade. Clusters enforcing [WebSocket creation authorization](https://v1-35.docs.kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/#feature-gates) also require `create` on `pods/exec` (the default in Kubernetes 1.35). The API endpoint and intermediaries must support WebSocket upgrades. kubecmdr uses existing credentials and OAuth scopes and grants no permissions.
+
+Choose a running Linux container. Files tries `stat`, `find`, `head` and `du` directly for metadata, listing, preview and usage. Images missing a capability may need `sh` and compatible tools such as BusyBox `stat` or `dd`. Shell-free images work where the direct tools suffice.
+
+- Expand folders on demand. Counts and bytes cover visible immediate entries, with logical sizes for regular files. Listings stop at 5,000 entries or 2 MiB.
+- Select a regular file to preview up to 1 MiB of UTF-8 text. One additional byte checks for truncation. Links and special files show metadata only.
+- **Calculate total size** requests recursive disk usage once, including hidden entries and nested mounts, without following symlinks. **Cancel** stops waiting. Browsing times out after 10 seconds and disk usage after 30 seconds. Closing the transport cannot guarantee the remote process stops.
 
 ### Cluster metrics
 

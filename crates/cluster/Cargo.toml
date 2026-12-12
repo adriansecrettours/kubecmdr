@@ -7,10 +7,17 @@ license.workspace = true
 [dependencies]
 kubecmdr-core = { path = "../core" }
 kubecmdr-model = { path = "../model" }
-kube-client = { version = "1.1", default-features = false, features = ["client","rustls-tls","ring"] }
+kube-client = { version = "1.1", default-features = false, features = ["client","rustls-tls","ring","ws"] }
 k8s-openapi = { version = "0.25", features = ["v1_32"] }
 base64 = "0.22"
 http = "1"
+# Tungstenite logs payloads at trace and peer-supplied close reasons at debug.
+log = { version = "0.4", features = ["max_level_info"] }
+hyper = "1"
+hyper-util = { version = "0.1", features = ["client-legacy", "tokio"] }
+hyper-timeout = "0.5"
+tower = "0.5"
+tokio-tungstenite = "0.26"
 http-body-util = "0.1"
 futures-util = "0.3"
 rustls = { version = "0.23", default-features = false, features = ["std","ring"] }

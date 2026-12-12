@@ -1,5 +1,12 @@
 # kubecmdr acceptance record
 
+## Pod Files · development checks on 12 December 2026
+
+- The 21 Pod Files React tests passed with fixtures, including escaped text, paged YAML, binary metadata, scoped errors and discarded late totals.
+- Targeted Rust tests passed for the desktop owner and error packet, local HTTP routes, hosted defaults and an opted-in synthetic hosted tab. They checked consent, cancellation and sanitized failures. The engine fixture also confirmed Logs issued no exec after Files consent.
+- Directory commands produced valid records in isolated read-only Docker containers with Debian bookworm-slim GNU tools and with the BusyBox 1.37.0 fallback.
+- Live Kubernetes exec remains unverified, including RBAC denial and shell-free or tool-free workloads. The Docker checks exercised utilities directly. The hosted route used synthetic access.
+
 ## Version 0.1.0 · 12 December 2026
 
 [Build revision `d0ea0f2`](https://github.com/dadasco/kubecmdr/commit/d0ea0f2da736c2833aa39488582b52fd833c97ab) includes GKE history. The [private GitHub Actions run](https://github.com/dadasco/kubecmdr/actions/runs/48971616190) passed and uploaded the [Apple Silicon DMG and SHA-256 checksum](https://github.com/dadasco/kubecmdr/actions/runs/48971616190/artifacts/16615861141). See [Mac installation](../../README.md#install-on-an-apple-silicon-mac) for verification and first launch.

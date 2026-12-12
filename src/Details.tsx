@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, X } from "lucide-react";
+import { X } from "lucide-react";
 import type { Host, Kind, ObjectRef, Resource, ResultOf, Row, View } from "./host";
 import { message, payloads, request } from "./transport";
 import { Metadata } from "./Metadata";
 import { Yaml } from "./Yaml";
+import { ContainerSelect, PodFiles } from "./PodFiles";
 import { PodMetrics } from "./PodMetrics";
 import { ResizeHandle } from "./ResizeHandle";
 
@@ -47,7 +48,7 @@ export function Details({
     );
   }, [host, object]);
   const tabs = ["Overview", "YAML", "Events"];
-  if (!kind.group && kind.plural === "pods") tabs.push("Metrics", "Logs");
+  if (!kind.group && kind.plural === "pods") tabs.push("Metrics", "Logs", "Files");
   return (
     <aside
       id="resource-details"
@@ -76,6 +77,8 @@ export function Details({
           <p role="alert">{error}</p>
         ) : !details ? (
           "Loading…"
+        ) : tab === "Files" ? (
+          <PodFiles host={host} object={object} names={containers(details.object)} />
         ) : tab === "Logs" ? (
           <Logs host={host} object={object} names={containers(details.object)} />
         ) : tab === "YAML" ? (
@@ -211,19 +214,7 @@ function LogStream({
   return (
     <div className="log">
       <div className="line">
-        <label className="container-select">
-          <select
-            aria-label="Container"
-            title={container}
-            value={container}
-            onChange={(e) => setContainer(e.target.value)}
-          >
-            {names.map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-          <ChevronDown />
-        </label>
+        <ContainerSelect {...{ names, container, setContainer }} />
         <button onClick={() => setFollow(follow ? null : true)}>
           {follow ? "Stop" : "Follow"}
         </button>

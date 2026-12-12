@@ -1,6 +1,7 @@
 mod allocation;
 mod client;
 mod discovery;
+mod files;
 mod history;
 mod info;
 mod pod_metrics;
