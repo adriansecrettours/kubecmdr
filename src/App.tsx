@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { ShieldCheck } from "lucide-react";
+import { LogOut, ShieldCheck } from "lucide-react";
 import type { Host, ResultOf, Selection } from "./host";
 import { message, request } from "./transport";
 import { Connections } from "./Connections";
+import { ClusterControls } from "./ClusterControls";
 import { Explorer } from "./Explorer";
 
 export type Active = ResultOf<"connected"> & { selection: Selection; label: string; identity: string };
@@ -58,26 +59,37 @@ function ActiveApp({ host }: { host: Host }) {
   return (
     <div className="shell">
       <header>
-        <div className="brand">
+        <div className="brand" title="kubecmdr">
           <svg viewBox="0 0 32 34" aria-hidden="true">
             <path fill="#568bff" d="M16 1 30 9 16 17 2 9Z" />
             <path fill="#285de5" d="M2 11 15 18.5V33L2 25.5Z" />
             <path fill="#1038ac" d="M30 11 17 18.5V33L30 25.5Z" />
             <path fill="white" d="m16 6 5 3-5 3-5-3Z" />
           </svg>
-          kubecmdr
+          <span>kubecmdr</span>
+          {caps && (
+            <span className="mode">
+              {{ desktop: "Desktop", localWeb: "Local web", hosted: "Hosted" }[caps.mode]}
+            </span>
+          )}
         </div>
-        {caps && (
-          <span className="mode">
-            {{ desktop: "Desktop", localWeb: "Local web", hosted: "Hosted" }[caps.mode]}
-          </span>
+        {active && caps && (
+          <ClusterControls
+            host={host}
+            active={active}
+            local={caps.mode !== "hosted"}
+            disconnect={() => close(false)}
+          />
         )}
-        <span className="guard">
+        <span className="guard" title="Read-only">
           <ShieldCheck />
           Read-only
         </span>
         {caps?.mode === "hosted" && !host.openSignIn && !ended && !closing && (
-          <button onClick={() => close(true)}>Sign out</button>
+          <button className="action" aria-label="Sign out" title="Sign out" onClick={() => close(true)}>
+            <LogOut />
+            <span>Sign out</span>
+          </button>
         )}
       </header>
       {error && <p role="alert">{error}</p>}
@@ -87,12 +99,7 @@ function ActiveApp({ host }: { host: Host }) {
         <main>Closing session…</main>
       ) : caps ? (
         active ? (
-          <Explorer
-            host={host}
-            active={active}
-            local={caps.mode !== "hosted"}
-            disconnect={() => close(false)}
-          />
+          <Explorer host={host} active={active} />
         ) : (
           <Connections host={host} caps={caps} connected={setActive} />
         )

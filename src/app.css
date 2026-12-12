@@ -173,6 +173,7 @@ code {
   justify-content: space-between;
 }
 .shell {
+  --nav-width: 212px;
   height: 100vh;
   height: 100dvh;
   display: flex;
@@ -180,13 +181,17 @@ code {
   overflow: auto;
 }
 header {
+  position: relative;
+  z-index: 1;
   background: #ffffffeb;
   border-bottom: 1px solid var(--line);
-  padding: 0 24px;
+  padding: 0 16px;
   min-height: 58px;
-  gap: 14px;
+  gap: 16px;
+  white-space: nowrap;
 }
 .brand {
+  flex: 0 0 calc(var(--nav-width) - 32px);
   font-size: 17px;
   font-weight: 670;
   letter-spacing: -0.45px;
@@ -202,8 +207,7 @@ header {
   font-weight: 500;
 }
 .mode {
-  border-left: 1px solid var(--line);
-  padding-left: 14px;
+  letter-spacing: normal;
 }
 .guard {
   margin-left: auto;
@@ -323,21 +327,24 @@ main {
   min-height: 36px;
   margin-bottom: 5px;
 }
-.cluster,
-.save {
-  padding: 12px 22px;
-  background: white;
-  border-bottom: 1px solid var(--line);
+.cluster {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  border-left: 1px solid var(--line);
+  padding-left: 20px;
 }
 .cluster > svg {
-  width: 23px;
-  height: 23px;
+  width: 20px;
+  height: 20px;
   color: var(--blue);
 }
 .target {
-  flex: 1;
-  min-width: 100px;
-  margin-left: 4px;
+  min-width: 0;
+  max-width: 40vw;
+  margin-right: 7px;
+  line-height: 1.35;
 }
 .target > * {
   display: block;
@@ -345,13 +352,50 @@ main {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.action {
+  flex: none;
+  gap: 6px;
+}
+.save {
+  display: flex;
+  position: relative;
+  flex: none;
+}
+.save [role="dialog"] {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(272px, 100vw - 24px);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 4px 20px #172a4521;
+  padding: 14px;
+  font-size: 13px;
+  white-space: normal;
+}
+.save form {
+  display: grid;
+  gap: 12px;
+}
+.save input {
+  display: block;
+  margin-top: 5px;
+  width: 100%;
+}
+.save [role="alert"] {
+  margin: 0;
+}
+.save button.primary {
+  justify-self: end;
+}
 .workspace {
   display: flex;
   flex: 1;
   min-height: 380px;
 }
 nav {
-  flex: 0 0 212px;
+  flex: 0 0 var(--nav-width);
   overflow: auto;
   padding: 16px 12px;
   border-right: 1px solid var(--line);
@@ -589,6 +633,26 @@ dd,
   overflow-wrap: anywhere;
 }
 @media (max-width: 910px) {
+  header {
+    padding: 0 12px;
+    gap: 12px;
+  }
+  .brand {
+    flex-basis: auto;
+  }
+  .cluster {
+    padding-left: 12px;
+  }
+  .cluster,
+  .brand {
+    gap: 7px;
+  }
+  .target {
+    margin-right: 3px;
+  }
+  .action {
+    padding: 6px 8px;
+  }
   nav,
   .scope h1 {
     display: none;
@@ -600,20 +664,58 @@ dd,
     min-height: 530px;
   }
 }
-@media (max-width: 640px) {
+@media (max-width: 680px) {
   header {
-    padding: 0 14px;
-    min-height: 51px;
     gap: 8px;
   }
-  .mode,
-  .target + button svg,
-  .cluster button svg,
-  .tabs strong {
-    display: none;
+  .action span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .brand {
     font-size: 16px;
+  }
+  .cluster {
+    padding-left: 8px;
+  }
+  .save {
+    position: static;
+  }
+  .save [role="dialog"] {
+    right: 12px;
+    top: calc(100% - 5px);
+  }
+}
+@media (max-width: 500px) {
+  .brand {
+    flex-direction: column;
+    gap: 0;
+  }
+  .brand > span:first-of-type {
+    display: none;
+  }
+  .brand svg {
+    width: 23px;
+    height: 25px;
+  }
+  .mode {
+    font-size: 11px;
+  }
+  .cluster {
+    gap: 5px;
+  }
+}
+@media (max-width: 380px) {
+  .cluster > svg {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .tabs strong {
+    display: none;
   }
   .choice {
     padding: 14px 12px;
@@ -625,14 +727,10 @@ dd,
   main {
     padding: 0 15px 24px;
   }
-  .cluster,
   .scope,
   .toolbar,
   .data {
     padding: 9px 12px;
-  }
-  .cluster .target {
-    flex-basis: 80%;
   }
   .scope form {
     width: 100%;

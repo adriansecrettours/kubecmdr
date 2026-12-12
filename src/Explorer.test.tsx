@@ -1,10 +1,78 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, test } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { fixtureHost } from "./fixtureHost.test-support";
 afterEach(cleanup);
+
+test("keeps the active target and local actions in the app header", async () => {
+  const user = userEvent.setup();
+  render(<App host={fixtureHost("localWeb")} />);
+  await user.click(await screen.findByText("old-cluster"));
+  const header = within(screen.getByRole("banner"));
+  expect(await header.findByTitle("old-cluster")).toBeVisible();
+  expect(header.getByTitle("old@example.org · prod / us / old / DNS")).toBeVisible();
+  expect(header.getByText("Local web")).toBeVisible();
+  expect(header.getByText("Read-only")).toBeVisible();
+  expect(header.getByRole("button", { name: "Switch cluster" })).toBeVisible();
+  expect(header.getByRole("button", { name: "Save" })).toBeVisible();
+});
+
+test("cancels the focused save popover on Escape or outside interaction", async () => {
+  const user = userEvent.setup();
+  const host = fixtureHost();
+  render(<App host={host} />);
+  await user.click(await screen.findByText("old-cluster"));
+  const save = await screen.findByRole("button", { name: "Save" });
+  await user.click(save);
+  const field = screen.getByLabelText("Display name");
+  expect(field).toHaveFocus();
+  await user.keyboard(" draft{Escape}");
+  expect(save).toHaveFocus();
+  expect(save).toHaveAttribute("aria-expanded", "false");
+  await user.keyboard("{Enter}");
+  expect(screen.getByLabelText("Display name")).toHaveValue("old-cluster");
+  await user.click(screen.getByLabelText("Search by name"));
+  expect(screen.queryByLabelText("Display name")).toBeNull();
+  expect(screen.getByLabelText("Search by name")).toHaveFocus();
+  expect(host.call).not.toHaveBeenCalledWith(expect.objectContaining({ type: "saveConnection" }));
+});
+
+test("reports save errors in place and retries without restarting the current view", async () => {
+  const user = userEvent.setup();
+  const host = fixtureHost();
+  render(<App host={host} />);
+  await user.click(await screen.findByText("old-cluster"));
+  await screen.findByText("api");
+  const signal = host.signals[0];
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Save connection" }));
+  const field = dialog.getByLabelText("Display name");
+  await user.clear(field);
+  host.call.mockRejectedValueOnce(new Error("Cannot write profile"));
+  await user.type(field, "  Finance {Enter}");
+  expect(await dialog.findByRole("alert")).toHaveTextContent("Cannot write profile");
+  host.call.mockResolvedValueOnce({ type: "saved" });
+  await user.click(dialog.getByRole("button", { name: "Save connection" }));
+  expect(host.call).toHaveBeenLastCalledWith({
+    type: "saveConnection",
+    label: "Finance",
+    selection: {
+      type: "google",
+      account: "old",
+      project: "prod",
+      location: "us",
+      cluster: "old",
+      endpoint: "dns",
+    },
+  });
+  expect(await screen.findByRole("button", { name: "Saved" })).toHaveFocus();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(signal.aborted).toBe(false);
+  expect(screen.getByText("api")).toBeVisible();
+});
+
 test("drops late frames and clears logs on account switch", async () => {
   const user = userEvent.setup();
   const host = fixtureHost();

@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, test } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { fixtureHost } from "./fixtureHost.test-support";
@@ -85,6 +85,27 @@ test("opens only an explicitly selected kubeconfig context", async () => {
     type: "connect",
     selection: { type: "local", source: "file", context: "context" },
   });
+  const header = screen.getByRole("banner");
+  expect(await within(header).findByTitle("context")).toBeVisible();
+  expect(header).toHaveTextContent("trusted");
+  expect(header.textContent?.match(/context/g)).toHaveLength(1);
+});
+
+test("keeps sign out and switching available without saving on hosted clusters", async () => {
+  const user = userEvent.setup();
+  const host = { ...fixtureHost("hosted"), openSignIn: undefined };
+  render(<App host={host} />);
+  await user.click(await screen.findByText("old@example.org"));
+  await user.type(await screen.findByLabelText("Project ID"), "prod");
+  await user.type(screen.getByLabelText("Location"), "us");
+  await user.type(screen.getByLabelText("Cluster name"), "finance");
+  await user.click(screen.getByText("Connect"));
+  const header = within(screen.getByRole("banner"));
+  expect(await header.findByTitle("finance")).toBeVisible();
+  expect(header.getByTitle("old@example.org · prod / us / DNS")).toBeVisible();
+  expect(header.getByRole("button", { name: "Sign out" })).toBeVisible();
+  expect(header.getByRole("button", { name: "Switch cluster" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Save/ })).toBeNull();
 });
 
 test("activates only the displayed ADC and accepts a known GKE target", async () => {

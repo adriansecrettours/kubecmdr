@@ -2,10 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
-  ArrowLeftRight,
-  Bookmark,
   Box,
-  Boxes,
   Cable,
   Database,
   FileSliders,
@@ -38,26 +35,13 @@ function title(k: Kind) {
   return k.kind + (k.kind === "Ingress" ? "es" : "s");
 }
 
-export function Explorer({
-  host,
-  active,
-  local,
-  disconnect,
-}: {
-  host: Host;
-  active: Active;
-  local: boolean;
-  disconnect: () => void;
-}) {
-  const { connection, selection, label } = active;
+export function Explorer({ host, active }: { host: Host; active: Active }) {
+  const { connection } = active;
   const [kinds, setKinds] = useState<Kind[]>();
   const [selected, setSelected] = useState<Kind>();
   const [namespace, setNamespace] = useState<string | null>(active.namespace);
   const [generation, setGeneration] = useState(1);
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [name, setName] = useState(label);
   const [filter, setFilter] = useState("");
   function discover() {
     setError("");
@@ -90,56 +74,6 @@ export function Explorer({
   );
   return (
     <>
-      <div className="cluster line">
-        <Boxes />
-        <div className="target">
-          <strong title={label}>{label}</strong>
-          <small>
-            {active.identity} ·{" "}
-            {selection.type === "local"
-              ? selection.context
-              : [
-                  selection.project,
-                  selection.location,
-                  selection.cluster,
-                  selection.endpoint.toUpperCase(),
-                ].join(" / ")}
-          </small>
-        </div>
-        {local && (
-          <button onClick={() => setSaving(!saving)}>
-            <Bookmark />
-            {saved ? "Saved" : "Save"}
-          </button>
-        )}
-        <button onClick={disconnect}>
-          <ArrowLeftRight />
-          Switch cluster
-        </button>
-      </div>
-      {saving && (
-        <form
-          className="line save"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setError("");
-            try {
-              await request(
-                host,
-                { type: "saveConnection", selection, label: name.trim() || null },
-                "saved",
-              );
-              setSaved(true);
-              setSaving(false);
-            } catch (e) {
-              setError(message(e));
-            }
-          }}
-        >
-          <input aria-label="Display name" value={name} onChange={(e) => setName(e.target.value)} />
-          <button>Save connection</button>
-        </form>
-      )}
       {error && (
         <p role="alert">
           {error} {!kinds && <button onClick={discover}>Retry</button>}
