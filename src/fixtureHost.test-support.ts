@@ -36,7 +36,13 @@ function fileResult({ path, action, container }: Extract<Subscription, { type: "
   return { type: "listing", entries: folders[path], partial: false };
 }
 
-export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mode !== "hosted") {
+export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mode !== "hosted", calendar = false) {
+  const jobs = ["heartbeat", "queue", "paused"].map((name, i) => ({
+    kind: "CronJob",
+    status: { phase: i === 2 ? "Suspended" : "Scheduled" },
+    metadata: { name, uid: name, namespace: i ? "workers" : "infra" },
+    spec: { schedule: i ? "*/5 * * * *" : "* * * * *", timeZone: "UTC", suspend: i === 2 },
+  }));
   let filesConnection: string | undefined;
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -141,6 +147,7 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
           type: "kinds",
           kinds: [
             { ...kind, section: "Workloads", id: "p", kind: "Pod", plural: "pods" },
+            ...(calendar ? [{ ...kind, section: "Workloads", group: "batch", id: "cj", kind: "CronJob", plural: "cronjobs" }] : []),
             { ...kind, id: "s", kind: "Secret", plural: "secrets" },
             { ...kind, section: "Cluster", id: "n", namespaced: false, kind: "Node", plural: "nodes" },
             { ...kind, id: "cr", group: "example.org", kind: "Thing", plural: "things" },
@@ -251,7 +258,9 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
           type: "workloads",
           charts: [
             { kind: "Pod", resource: "p", counts: { running: 2, pending: 1 }, error: null },
-            ...unavailable.map((kind) => ({ kind, resource: null, counts: {}, error: "notFound" })),
+            ...unavailable.map((kind) => calendar && kind === "CronJob"
+              ? { kind, resource: "cj", counts: { scheduled: 2, suspended: 1 }, error: null }
+              : { kind, resource: null, counts: {}, error: "notFound" }),
           ],
           allocations: {},
         },
@@ -274,6 +283,18 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
       yield { ...base, sequence: 2, payload: { type: "log", chunk: "late" } };
     } else {
       if (req.view.resource === "n") throw new Error("Forbidden");
+      if (calendar && req.view.resource === "cj") {
+        const snapshot = (sequence: number, objects: typeof jobs): Frame => ({
+          ...base, sequence, payload: { type: "change", change: {
+            type: "snapshot", generation, resourceVersion: String(sequence), objects,
+          } },
+        });
+        const scoped = jobs.filter(j => !req.view.namespace || j.metadata.namespace === req.view.namespace);
+        yield snapshot(1, scoped);
+        await gate;
+        yield snapshot(2, scoped.slice(0, 1));
+        return;
+      }
       let cursor = updates.length;
       yield {
         ...base,

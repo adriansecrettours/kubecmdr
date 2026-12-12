@@ -1,0 +1,177 @@
+.cron {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.cron-controls,
+.cron-key,
+.cron-frequent,
+.cron-mode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cron-mode {
+  margin: 0 12px 8px;
+}
+.cron-mode [aria-pressed="true"] {
+  color: var(--blue);
+  background: var(--tint);
+  border-color: #9bb8f8;
+}
+.cron-controls span {
+  margin-left: auto;
+}
+.cron p,
+.cron small,
+.cron-controls span,
+.cron-key {
+  color: var(--muted);
+  margin: 5px 0;
+}
+.cron [role="alert"],
+.cron-frequent {
+  padding: 8px 10px;
+  margin: 8px 0;
+  background: #fff3dc;
+  color: #784108;
+  border-radius: 6px;
+  max-height: 105px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.cron [role="alert"] p {
+  color: inherit;
+}
+.cron-frequent {
+  background: var(--tint);
+  color: #254577;
+  gap: 5px 16px;
+}
+.cron-key {
+  font-size: 12px;
+  margin: 10px 0;
+}
+.cron-key span {
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+.cron-body {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.cron-grid {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+.cron-grid > div {
+  display: grid;
+  grid-template-columns: 42px repeat(7, minmax(54px, 1fr));
+  gap: 2px;
+  text-align: center;
+  align-items: stretch;
+  margin-bottom: 2px;
+  font-size: 12px;
+}
+.cron-grid span,
+.cron-grid b {
+  align-self: center;
+  padding: 2px 0;
+}
+.cron-grid span {
+  color: var(--muted);
+}
+.cron-grid button {
+  border: 0;
+  box-shadow: none;
+  border-radius: 3px;
+  min-height: clamp(20px, 2.7vh, 32px);
+  font-size: 12px;
+  padding: 1px;
+  background: #edf0f5;
+}
+.cron-grid .cron-quiet,
+.cron-key span:first-child:nth-last-child(4) {
+  background: #d7f4e9;
+  color: #125a49;
+}
+.cron-grid .cron-level1,
+.cron-key span:nth-last-child(3) {
+  background: #e3edff;
+  color: #26457c;
+}
+.cron-grid .cron-level2,
+.cron-key span:nth-last-child(2) {
+  background: #a7c7ff;
+  color: #172e58;
+}
+.cron-grid .cron-level3,
+.cron-key span:last-child {
+  background: #3562bc;
+  color: white;
+}
+.cron-grid button:is(:hover, :active):enabled {
+  background: #c9dcff;
+  color: #15347a;
+}
+.cron-grid button[aria-pressed="true"] {
+  box-shadow:
+    inset 0 0 0 2px #122c65,
+    inset 0 0 0 3px white;
+}
+.cron-panel {
+  width: 265px;
+  position: sticky;
+  top: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  max-height: 65vh;
+  overflow: auto;
+  background: white;
+}
+.cron-panel button,
+.cron-panel time {
+  float: right;
+  color: var(--blue);
+}
+.cron-panel ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.cron-panel li {
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.cron-panel small {
+  display: block;
+  font-size: 12px;
+  margin: 0;
+}
+.cron-panel h3 {
+  margin: 14px 0 5px;
+  font-size: 13px;
+}
+@container (max-width:750px) {
+  .cron-body {
+    flex-direction: column;
+  }
+  .cron-grid,
+  .cron-panel {
+    width: 100%;
+  }
+  .cron-panel {
+    bottom: 0;
+    max-height: 35vh;
+  }
+}

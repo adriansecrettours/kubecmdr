@@ -1055,3 +1055,50 @@ test("ReplicaSets expose the Ready column", async () => {
   await user.click(await screen.findByRole("button", { name: "ReplicaSets" }));
   expect(screen.getByRole("columnheader", { name: "Ready" })).toBeVisible();
 });
+
+test("CronJobs calendar follows filters, replacement snapshots and disconnects", async () => {
+  const user = userEvent.setup();
+  const host = fixtureHost("desktop", false, true, true);
+  await connectUnsaved(user, host);
+  expect(screen.queryByRole("button", { name: "Calendar" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "CronJobs" }));
+  await screen.findByText("heartbeat");
+  await user.click(screen.getByRole("button", { name: "Calendar" }));
+  await user.click(screen.getByRole("button", { name: /Mon.*00:00/ }));
+  expect(screen.getByText("72 starts across 2 CronJobs")).toBeVisible();
+  const search = screen.getByLabelText("Search by name");
+  fireEvent.change(search, { target: { value: "queue" } });
+  await screen.findByText("12 starts across 1 CronJob");
+  expect(screen.queryByText(/heartbeat/)).toBeNull();
+  fireEvent.change(search, { target: { value: "" } });
+  await screen.findByText("72 starts across 2 CronJobs");
+  await user.click(screen.getByText("All namespaces"));
+  await user.type(screen.getByLabelText("Find namespace"), "infra{Enter}{Escape}");
+  await screen.findByText(/infra\/heartbeat/);
+  expect(screen.queryByText(/workers\/queue/)).toBeNull();
+  await user.click(screen.getByText("infra"));
+  await user.click(screen.getByLabelText("All namespaces"));
+  await user.keyboard("{Escape}");
+  await screen.findByText(/workers\/queue/);
+  await user.click(screen.getByRole("button", { name: /Mon.*00:00/ }));
+  host.release();
+  await screen.findByText("60 known starts across 1 CronJob");
+  expect(screen.getByText(/Schedule data may be stale/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "List" }));
+  expect(screen.getByRole("table")).toBeVisible();
+});
+
+test("CronJob calendar respects a suspended workload filter until cleared", async () => {
+  const user = userEvent.setup();
+  await connectUnsaved(user, fixtureHost("desktop", false, true, true));
+  await user.click(screen.getByRole("button", {name:"Info"}));
+  await user.click(await screen.findByRole("button", {name:"CronJobs, Suspended, 1"}));
+  await screen.findByText("paused");
+  await user.click(screen.getByRole("button", {name:"Calendar"}));
+  await user.click(screen.getByRole("button", {name:/Mon.*00:00/}));
+  expect(screen.getByText("0 starts across 0 CronJobs")).toBeVisible();
+  expect(screen.queryByText(/heartbeat/)).toBeNull();
+  await user.click(screen.getByRole("button", {name:"Clear Suspended filter"}));
+  await screen.findByText(/infra\/heartbeat/);
+  expect(screen.queryByText(/paused/)).toBeNull();
+});
