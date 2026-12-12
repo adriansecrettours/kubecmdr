@@ -156,6 +156,148 @@ async fn next(feed: &mut Feed) -> KResult<Payload> {
         })
 }
 
+const SECRET_CORE: &str = r#"{"resources":[
+    {"name":"secrets","kind":"Secret","namespaced":true,"verbs":["list","watch"]},
+    {"name":"secrets","kind":"Pod","namespaced":true,"verbs":["list"]},
+    {"name":"secrets","kind":"Secret","namespaced":false,"verbs":["list"]},
+    {"name":"pods","kind":"Secret","namespaced":true,"verbs":["list"]},
+    {"name":"secrets/status","kind":"Secret","namespaced":true,"verbs":["list"]}
+]}"#;
+
+#[tokio::test]
+async fn secret_stream_projects_pages_changes_and_expired_relist() {
+    let (cluster, trace) = server(vec![
+        (200, SECRET_CORE),
+        (200, "{}"),
+        (200, r#"{"metadata":{"resourceVersion":"1","continue":"next"},"items":[
+            {"metadata":{"name":"api","namespace":"ns1","uid":"a","resourceVersion":"1","annotations":{"last":"SENTINEL"},"managedFields":["SENTINEL"]},"data":{"username":"U0VOVElORUw=","password":"U0VOVElORUw="},"type":"Opaque"},
+            {"metadata":{"name":"other","namespace":"outside","uid":"b","resourceVersion":"1"},"data":{"hidden":"U0VOVElORUw="}}
+        ]}"#),
+        (200, r#"{"metadata":{"resourceVersion":"1"},"items":[
+            {"metadata":{"name":"db","namespace":"ns2","uid":"c","resourceVersion":"1"},"stringData":{"hidden":"SENTINEL"},"data":{"username":"U0VOVElORUw=","password":"U0VOVElORUw="}}
+        ]}"#),
+        (200, r#"{"type":"ADDED","object":{"metadata":{"name":"new","namespace":"ns3","uid":"d","resourceVersion":"2"},"data":{"username":"U0VOVElORUw=","password":"U0VOVElORUw="}}}
+{"type":"MODIFIED","object":{"metadata":{"name":"new","namespace":"ns3","uid":"d","resourceVersion":"3","annotations":{"last":"SENTINEL"}},"data":{"password":"U0VOVElORUw=","username":"U0VOVElORUw="}}}
+{"type":"DELETED","object":{"metadata":{"name":"new","namespace":"ns3","uid":"d","resourceVersion":"4"},"data":{"password":"U0VOVElORUw="}}}
+{"type":"BOOKMARK","object":{"metadata":{"resourceVersion":"5","annotations":{"last":"SENTINEL"}}}}"#),
+        (410, "SENTINEL"),
+        (200, r#"{"metadata":{"resourceVersion":"6"},"items":[
+            {"metadata":{"name":"api","namespace":"ns1","uid":"e","resourceVersion":"6","creationTimestamp":"today","annotations":{"last":"SENTINEL"}},"type":"Opaque","data":{"password":"U0VOVElORUw=","username":"U0VOVElORUw="},"extra":"SENTINEL"}
+        ]}"#),
+        (403, "SENTINEL"),
+    ]).await;
+    let kinds = cluster.kinds().await.unwrap();
+    assert_eq!(kinds.len(), 1);
+    let selected = view(kinds[0].id);
+    assert!(cluster
+        .watch_namespaces(
+            selected.clone(),
+            vec!["ok".into(), "bad.ns".into()],
+            CancellationToken::new()
+        )
+        .await
+        .is_err());
+    let mut feed = cluster
+        .watch_namespaces(
+            selected,
+            (1..=9).map(|i| format!("ns{i}")).collect(),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    let mut versions = vec![];
+    loop {
+        let payload = next(&mut feed).await.unwrap();
+        let serialized = serde_json::to_string(&payload).unwrap();
+        assert!(!serialized.contains("SENTINEL") && !serialized.contains("U0VOVElORUw="));
+        let check = |object: &Value| {
+            assert_eq!(object["kind"], "Secret");
+            assert_eq!(object["apiVersion"], "v1");
+            assert_eq!(object["keys"], json!(["password", "username"]));
+            assert!(object.get("data").is_none());
+            assert!(object["metadata"].get("annotations").is_none());
+        };
+        match payload {
+            Payload::Change {
+                change:
+                    Change::Snapshot {
+                        resource_version,
+                        objects,
+                        ..
+                    },
+            } => {
+                objects.iter().for_each(check);
+                if resource_version == "1" {
+                    assert_eq!(objects.len(), 2);
+                } else {
+                    assert_eq!(
+                        objects,
+                        vec![
+                            json!({"apiVersion":"v1","kind":"Secret","metadata":{"name":"api","namespace":"ns1","uid":"e","resourceVersion":"6","creationTimestamp":"today"},"keys":["password","username"],"type":"Opaque"})
+                        ]
+                    );
+                }
+                versions.push(resource_version);
+            }
+            Payload::Change {
+                change:
+                    Change::Upsert {
+                        resource_version,
+                        object,
+                        ..
+                    },
+            } => {
+                check(&object);
+                versions.push(resource_version);
+            }
+            Payload::Change {
+                change:
+                    Change::Delete {
+                        resource_version,
+                        uid,
+                        ..
+                    },
+            } => {
+                assert_eq!(uid, "d");
+                versions.push(resource_version);
+            }
+            Payload::Status { .. } => (),
+            Payload::End => break,
+            _ => panic!(),
+        }
+    }
+    assert_eq!(versions, ["1", "2", "3", "4", "6"]);
+    let requests = trace.lock().unwrap();
+    assert!(requests[3].path.contains("continue=next"));
+    assert!(requests[5].path.contains("resourceVersion=5"));
+    assert!(requests[7].path.contains("resourceVersion=6"));
+}
+
+#[tokio::test]
+async fn secret_stream_rejects_malformed_fields_and_denials_safely() {
+    let (cluster,trace) = server(vec![
+        (200, SECRET_CORE),
+        (200, "{}"),
+        (200,r#"{"metadata":{"resourceVersion":"1"},"items":[{"metadata":{"name":"api","uid":"a","namespace":"prod","resourceVersion":"1","creationTimestamp":{"value":"SENTINEL"}}}]}"#),
+        (200,r#"{"metadata":{"resourceVersion":"1"},"items":[{"metadata":{"name":"api","uid":"a","namespace":"prod","resourceVersion":"1"},"type":{"value":"SENTINEL"}}]}"#),
+        (403,"SENTINEL"),
+    ]).await;
+    let mut selected = view(cluster.kinds().await.unwrap()[0].id);
+    selected.namespace = Some("prod".into());
+    for code in ["invalidResponse", "invalidResponse", "forbidden"] {
+        let mut feed = cluster
+            .watch(selected.clone(), CancellationToken::new())
+            .await
+            .unwrap();
+        let err = next(&mut feed).await.err().unwrap();
+        assert_eq!(err.code, code);
+        assert!(!err.message.contains("SENTINEL"));
+    }
+    assert!(trace.lock().unwrap()[2]
+        .path
+        .starts_with("/api/v1/namespaces/prod/secrets?"));
+}
+
 #[tokio::test]
 async fn expired_watch_relists_without_stale_rows() {
     let (cluster, requests) = server(vec![
@@ -169,7 +311,7 @@ async fn expired_watch_relists_without_stale_rows() {
     ])
     .await;
     let kinds = cluster.kinds().await.unwrap();
-    assert_eq!(kinds.len(), 2);
+    assert_eq!(kinds.len(), 3);
     let mut selected = view(kinds.iter().find(|k| k.kind == "Pod").unwrap().id);
     selected.namespace = Some("test".into());
     let mut feed = cluster

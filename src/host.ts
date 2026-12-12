@@ -31,6 +31,10 @@ export type Kind = {
   watchable: boolean;
   section: string;
 };
+export function isCoreSecret(kind: Kind): boolean {
+  return kind.group === "" && kind.version === "v1" && kind.kind === "Secret" &&
+    kind.plural === "secrets" && kind.namespaced;
+}
 export type View = {
   connection: string;
   resource: string;
@@ -71,6 +75,7 @@ export type Command =
   | { type: "connect"; selection: Selection }
   | { type: "fileAccess"; connection: string; enable: boolean }
   | { type: "disconnect" | "kinds"; connection: string }
+  | { type: "revealSecret"; object: ObjectRef; resourceVersion: string; key: string }
   | { type: "details" | "events"; object: ObjectRef };
 export type Reply =
   | EditReply
@@ -93,6 +98,7 @@ export type Reply =
   | { type: "connected"; connection: string; namespace: string }
   | { type: "fileAccess"; allowed: boolean; enabled: boolean }
   | { type: "kinds"; kinds: Kind[] }
+  | { type: "secretValue"; value: string; encoding: "utf8" | "base64" }
   | { type: "details"; yaml: string; object: Resource }
   | { type: "events"; events: Resource[] }
   | { type: "saved" | "removed" | "signInCancelled" | "disconnected" | "forgotten" | "loggedOut" };
@@ -232,7 +238,11 @@ export type PodFields = {
   controlledBy: string | null;
   containers: ContainerIndicator[];
 };
+export type Cell = { label: string; value: string };
+export type SecretSummary = { resourceVersion: string; keys: string[] };
+export type Configuration = { cells: Cell[]; secret?: SecretSummary };
 export type Row = Omit<ObjectRef, "view"> & {
+  configuration?: Configuration;
   node?: {
     ipAddress: string | null;
     kubeVersion: string | null;

@@ -459,3 +459,16 @@ async fn files_hosted_route() {
     files::wait_for_marker(&cluster.trace, "closed").await;
     assert_eq!(subscribe().await.status(), 401);
 }
+
+#[tokio::test]
+async fn secret_reveal_requires_owned_connection_and_never_caches() {
+    let app = server().router();
+    let c = cookie(&login(&app, "alice").await);
+    let auth = tab(&app, &c).await;
+    let command = json!({"type":"revealSecret","key":"token","resourceVersion":"7",
+        "object":{"name":"api","namespace":"prod","uid":"old","view":{
+            "connection":ConnectionId::new(),"resource":ResourceId::new(),"namespace":"prod","generation":1}}});
+    let denied = send(&app, "/api/v1/call", &c, &auth, command).await;
+    assert_eq!(denied.status(), 403);
+    assert_eq!(denied.headers()["cache-control"], "no-store");
+}

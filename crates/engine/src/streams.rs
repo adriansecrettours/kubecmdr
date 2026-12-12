@@ -85,7 +85,11 @@ impl Engine {
                 container,
                 follow,
                 previous,
-            } => cluster.logs(&object, &container, follow, previous, cancel).await,
+            } => {
+                cluster
+                    .logs(&object, &container, follow, previous, cancel)
+                    .await
+            }
         }
     }
 }

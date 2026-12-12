@@ -8,6 +8,7 @@ import type {
   FileResult,
   Frame,
   Host,
+  Kind,
   Mode,
   ModelInput,
   ModelResult,
@@ -49,6 +50,7 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
     release = resolve;
   });
   const signals: AbortSignal[] = [];
+  const extraKinds: Kind[] = [];
   const accounts: Account[] = ["old", "new"].map((id) => ({
     id,
     label: id + "@example.org",
@@ -146,6 +148,7 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
         return {
           type: "kinds",
           kinds: [
+            ...extraKinds,
             { ...kind, section: "Workloads", id: "p", kind: "Pod", plural: "pods" },
             ...(calendar ? [{ ...kind, section: "Workloads", group: "batch", id: "cj", kind: "CronJob", plural: "cronjobs" }] : []),
             { ...kind, id: "s", kind: "Secret", plural: "secrets" },
@@ -213,6 +216,7 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
       const status = (object.status ?? {}) as { phase?: string; ready?: string; restarts?: number };
       return {
         ...metadata,
+        configuration: object.configuration as Row["configuration"],
         status: status.phase ?? podStatus.phase,
         ready: status.ready ?? podStatus.ready,
         createdAt: null,
@@ -293,6 +297,24 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
       yield { ...base, sequence: 2, payload: { type: "log", chunk: "late" } };
     } else {
       if (req.view.resource === "n") throw new Error("Forbidden");
+      if (req.view.resource === "pdb" || req.view.resource === "priority") {
+        const budget = req.view.resource === "pdb";
+        const fixture = (allowed: number) => ({
+          metadata: { name: "budget", uid: "u", namespace: budget ? "default" : null },
+          configuration: { cells: (budget ? ["2", "2", String(allowed)] : ["500", "false"]).map(value => ({ value })) },
+        });
+        const object = fixture(1);
+        yield { ...base, payload: { type: "change", change: {
+          type: "snapshot", generation, resourceVersion: "1", objects: [object],
+        } } };
+        if (budget) {
+          await gate;
+          yield { ...base, sequence: 2, payload: { type: "change", change: {
+            type: "upsert", generation, resourceVersion: "2", object: fixture(0),
+          } } };
+        }
+        return;
+      }
       if (calendar && req.view.resource === "cj") {
         const snapshot = (sequence: number, objects: typeof jobs): Frame => ({
           ...base, sequence, payload: { type: "change", change: {
@@ -314,7 +336,7 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
             type: "snapshot",
             resourceVersion: "rv",
             generation,
-            objects: req.view.resource === "cr" ? [] : [pod, ...related],
+            objects: ["cr", "policy"].includes(req.view.resource) ? [] : [pod, ...related],
           },
         },
       };
@@ -349,6 +371,7 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
     evaluate,
     subscribe,
     signals,
+    extraKinds,
     release,
     change,
     endWatch: () => { watch = false; },

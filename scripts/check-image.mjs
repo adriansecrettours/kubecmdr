@@ -222,7 +222,7 @@ async function checkHostedStream(dir) {
   const cert = read(join(dir, "cert.pem"));
   const { changes } = JSON.parse(read("fixtures/parity.json"));
   const [snapshot, upsert, deleted] = changes;
-  // Kubernetes list and watch only. Every browser request goes to Axum.
+  // Synthetic Kubernetes discovery, reads and watch. Every browser request goes to Axum.
   const cluster = https.createServer(
     { key: read(join(dir, "key.pem")), cert },
     (req, res) => {
@@ -233,6 +233,21 @@ async function checkHostedStream(dir) {
       if (pathname === "/api/v1")
         return res.end(read("fixtures/cluster/core.json"));
       if (pathname === "/apis") return res.end('{"groups":[]}');
+      if (pathname === "/api/v1/namespaces/prod/secrets/api") {
+        return res.end(
+          JSON.stringify({
+            apiVersion: "v1",
+            kind: "Secret",
+            metadata: {
+              namespace: "prod",
+              name: "api",
+              uid: "old",
+              resourceVersion: "7",
+            },
+            data: { binary: "/w==", token: "U0VOVElORUw=" },
+          }),
+        );
+      }
       assert.equal(pathname, "/api/v1/pods");
       if (!searchParams.has("watch")) {
         return res.end(
@@ -304,7 +319,7 @@ async function checkHostedStream(dir) {
     assert.equal(code, 0);
   }
   console.log(
-    "Authenticated hosted HTTPS subscription, cross-user denial, Pod changes and logout passed.",
+    "Authenticated hosted HTTPS subscription, Secret reveal, cross-user denial, Pod changes and logout passed.",
   );
 }
 
@@ -353,6 +368,43 @@ async function verifySubscription(request, bytes, changes) {
     },
   });
   const { kinds } = await alice.call({ type: "kinds", connection });
+  const reveal = {
+    type: "revealSecret",
+    key: "binary",
+    resourceVersion: "7",
+    object: {
+      name: "api",
+      namespace: "prod",
+      uid: "old",
+      view: {
+        connection,
+        resource: kinds.find((k) => k.kind === "Secret").id,
+        namespace: "prod",
+        generation: 1,
+      },
+    },
+  };
+  const denied = await request(
+    "/api/v1/call",
+    403,
+    "POST",
+    bob.headers,
+    reveal,
+  );
+  assert.equal(denied.headers["cache-control"], "no-store");
+  const reply = await request(
+    "/api/v1/call",
+    200,
+    "POST",
+    alice.headers,
+    reveal,
+  );
+  assert.equal(reply.headers["cache-control"], "no-store");
+  assert.deepEqual(await json(reply), {
+    type: "secretValue",
+    value: "/w==",
+    encoding: "base64",
+  });
   const resource = kinds.find((k) => k.kind === "Pod").id;
   const body = {
     type: "view",

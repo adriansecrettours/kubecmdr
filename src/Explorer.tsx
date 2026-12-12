@@ -24,6 +24,8 @@ import { FluxTree, supportsFlux } from "./FluxTree";
 import { CronCalendar } from "./CronCalendar";
 import { ClusterInfo } from "./ClusterInfo";
 import { Details } from "./Details";
+import { isCoreSecret } from "./host";
+import { SecretDetails } from "./SecretDetails";
 import { ResizeHandle } from "./ResizeHandle";
 import { compareNodes, isNodeSort, nodeCell, nodeHeaders, type NodeSort } from "./NodeCells";
 import { usePodUsage } from "./usePodUsage";
@@ -34,6 +36,26 @@ import { useRows } from "./useRows";
 import { YamlEditor } from "./YamlEditor";
 
 type DismissGuard = RefObject<((proceed: () => void) => void) | null>;
+
+
+// Keep the full schema visible even when the first snapshot is empty.
+export const configurationHeaders: Partial<Record<string, string[]>> = {
+  Secret: ["Type", "Keys"],
+  ResourceQuota: ["Used / hard"],
+  LimitRange: ["Item type", "Min", "Max", "Default limit", "Default request"],
+  HorizontalPodAutoscaler: ["Target", "Metrics", "Min", "Max", "Current", "Desired"],
+  VerticalPodAutoscaler: ["Target", "Update mode", "Recommended CPU", "Recommended memory"],
+  PodDisruptionBudget: ["Current healthy", "Desired healthy", "Disruptions allowed"],
+  PriorityClass: ["Value", "Global default"],
+  RuntimeClass: ["Handler"],
+  Lease: ["Holder", "Duration", "Last renewal"],
+  MutatingWebhookConfiguration: ["Webhooks", "Failure policies"],
+  ValidatingWebhookConfiguration: ["Webhooks", "Failure policies"],
+  MutatingAdmissionPolicy: ["Mutations", "Failure policy"],
+  ValidatingAdmissionPolicy: ["Validations", "Failure policy"],
+  MutatingAdmissionPolicyBinding: ["Policy name", "Match resources"],
+  ValidatingAdmissionPolicyBinding: ["Policy name", "Match resources"],
+};
 
 const sections = [
   ["Cluster", Server],
@@ -51,7 +73,8 @@ function group(k: Kind) {
 function title(k?: Kind) {
   if (!k) return "Info";
   if (group(k) === sections[5]) return k.kind + " · " + prefix(k) + "/" + k.version;
-  return k.kind + (k.kind === "Ingress" ? "es" : "s");
+  if (k.kind.endsWith("Policy")) return k.kind.slice(0, -1) + "ies";
+  return k.kind + (k.kind.endsWith("Class") || k.kind === "Ingress" ? "es" : "s");
 }
 
 function menuSections(kinds: Kind[]) {
@@ -169,7 +192,9 @@ export function Explorer({
       ({ kinds }) => {
         const hasModernEvents = kinds.some((k) => key(k) === "events.events.k8s.io");
         const safe = kinds
-          .filter((k) => !k.plural.includes("/") && key(k) !== "secrets")
+          .filter((k) => !k.plural.includes("/"))
+          .filter((k) => k.group !== "" || (k.plural !== "secrets" && k.kind !== "Secret") || isCoreSecret(k))
+          .map((k) => isCoreSecret(k) ? { ...k, section: "Configuration" } : k)
           .filter((k) => !hasModernEvents || key(k) !== "events")
           .sort(
             (a, b) =>
@@ -178,7 +203,7 @@ export function Explorer({
               title(a).localeCompare(title(b)),
           );
         setKinds(safe);
-        setSelected(safe.find((k) => key(k) === "pods") ?? safe[0]);
+        setSelected(safe.find((k) => key(k) === "pods") ?? safe.find((k) => !isCoreSecret(k)));
       },
       (e) => setError(message(e)),
     );
@@ -461,6 +486,12 @@ function Table({
   const uid = applied?.pending ? applied.row.uid : selectedUid;
   // Keep the host result visible until the refresh delivers the next snapshot.
   const row = result ? result.rows.find((r) => r.uid === uid) : applied?.pending ? applied.row : undefined;
+  const secret = isCoreSecret(kind);
+  const stale = !!error || /stale|disconnected|reconnecting/i.test(status);
+  const selectedButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (secret && uid && (!row || stale)) select(undefined);
+  }, [secret, uid, row, stale]);
   const edited = edit?.object;
   const scopedName = edited?.namespace ? edited.namespace + "/" + edited.name : edited?.name;
   const metadata = scopedName ? result?.state.objects[scopedName]?.metadata : undefined;
@@ -527,7 +558,8 @@ function Table({
       rows?.sort((a, b) => compareNodes(a.row, b.row, sort) * (descending ? -1 : 1));
     return rows;
   }, [result, samples, pods, sort, descending]);
-  const columns: (Sort | NodeSort | PodSort)[] = ["name"];
+  const headers = kind.section === "Configuration" ? configurationHeaders[kind.kind] : undefined;
+  const columns: (Sort | NodeSort | PodSort | { label: string; index: number })[] = ["name"];
   if (kind.namespaced) columns.push("namespace");
   if (
     [
@@ -540,7 +572,8 @@ function Table({
     ].includes(key(kind))
   )
     columns.push("ready");
-  if (key(kind) === "nodes")
+  if (headers) headers.forEach((label, index) => columns.push({ label, index }));
+  else if (key(kind) === "nodes")
     columns.push("ipAddress", "kubeVersion", "schedulable", "conditions");
   else columns.push("status");
   if (pods) columns.push("restarts", "cpu", "memory", "ports", "controlledBy");
@@ -600,14 +633,16 @@ function Table({
         result && <CronCalendar
           key={view.generation}
           model={result}
-          stale={!!error || /stale|disconnected|reconnecting/i.test(status)}
+          stale={stale}
         />
       ) : (
         <div className="list">
           <table ref={table} tabIndex={-1} aria-label={title(kind)}>
             <thead>
               <tr>
-                {columns.map((c) => (
+                {columns.map((c) => typeof c === "object" ? (
+                  <th className="configuration-header" key={c.label}>{c.label}</th>
+                ) : (
                   <th
                     key={c}
                     aria-sort={sort !== c ? "none" : descending ? "descending" : "ascending"}
@@ -632,9 +667,11 @@ function Table({
                   aria-selected={r.uid === uid}
                   onClick={() => changeSelection(r)}
                 >
-                  {columns.map((c) => (
+                  {columns.map((c) => typeof c === "object" ? (
+                    <td className="configuration-cell" key={c.label}>{r.configuration?.cells[c.index]?.value ?? "—"}</td>
+                  ) : (
                     <td key={c}>
-                      {c === "name" ? <button className="plain">{r.name}</button>
+                      {c === "name" ? <button className="plain" ref={r.uid === uid ? selectedButton : undefined}>{r.name}</button>
                       : pods && c === "ready" ? <ContainerIndicators containers={r.pod?.containers ?? []} />
                       : isPodSort(c) ? podCell(values!, c)
                       : isNodeSort(c) ? nodeCell(r, c) : cell(r, c)}
@@ -651,7 +688,12 @@ function Table({
           )}
         </div>
       )}
-      {row && (
+      {row && (secret ? (
+        !stale && <SecretDetails host={host} view={view} row={row} close={() => {
+          selectedButton.current?.focus();
+          changeSelection();
+        }} />
+      ) : (
         <Details
           gke={gke}
           key={view.generation + ":" + row.uid}
@@ -666,7 +708,7 @@ function Table({
             ? (object) => setEdit({ object, cluster, kind, row, unavailable: false })
             : undefined}
         />
-      )}
+      ))}
       {edit && (
         <YamlEditor
           host={host}

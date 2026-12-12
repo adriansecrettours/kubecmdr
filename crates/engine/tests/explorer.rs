@@ -1233,3 +1233,226 @@ async fn previous_logs_are_scoped() {
         |line| line.contains("/log?container=worker&tailLines=200&follow=false&previous=true ")
     ));
 }
+
+#[tokio::test]
+async fn secret_stream_discovery_never_fetches_values_or_enables_generic_reads() {
+    let (p, trace) = server(vec![
+        (200, r#"{"resources":[{"name":"pods","kind":"Pod","namespaced":true,"verbs":["list"]},{"name":"secrets","kind":"Secret","namespaced":true,"verbs":["list","get","patch"]}]}"#),
+        (200, r#"{"groups":[{"name":"example.org","preferredVersion":{"version":"v1"}}]}"#),
+        (200, r#"{"resources":[{"name":"secrets","kind":"Secret","namespaced":true,"verbs":["list"]}]}"#),
+        (200, r#"{"metadata":{"name":"api","namespace":"prod","uid":"old"},"spec":{"custom":true}}"#),
+    ]).await;
+    let e = Engine::default();
+    let id = p.register(&e);
+    let mut object = select(&e, &p, id).await;
+    let Reply::Kinds { kinds } = e
+        .call(
+            id,
+            Command::Kinds {
+                connection: object.view.connection,
+            },
+        )
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    let secret = kinds
+        .iter()
+        .find(|k| k.group.is_empty() && k.kind == "Secret")
+        .unwrap();
+    assert_eq!(secret.section, "Configuration");
+    object.view.resource = secret.id;
+    assert!(e
+        .call(
+            id,
+            Command::Details {
+                object: object.clone()
+            }
+        )
+        .await
+        .is_err());
+    assert!(e
+        .call(
+            id,
+            Command::Events {
+                object: object.clone()
+            }
+        )
+        .await
+        .is_err());
+    assert!(e.subscribe(id, logs(&object, "worker")).await.is_err());
+    assert!(e
+        .call(
+            id,
+            Command::BeginYaml {
+                object: object.clone()
+            }
+        )
+        .await
+        .is_err());
+    assert_eq!(trace.lock().unwrap().len(), 3);
+    let custom = kinds.iter().find(|k| k.group == "example.org").unwrap();
+    assert_eq!(custom.section, "generic");
+    object.view.resource = custom.id;
+    assert!(e.call(id, Command::Details { object }).await.is_ok());
+    assert!(trace.lock().unwrap()[3]
+        .starts_with("GET /apis/example.org/v1/namespaces/prod/secrets/api "));
+}
+
+#[tokio::test]
+async fn configuration_navigation() {
+    let registry = Registry::new(Mode::LocalWeb);
+    let admission = "admissionregistration.k8s.io";
+    for (group, kind) in [
+        ("", "ConfigMap"),
+        ("", "Secret"),
+        ("", "ResourceQuota"),
+        ("", "LimitRange"),
+        ("autoscaling", "HorizontalPodAutoscaler"),
+        ("autoscaling.k8s.io", "VerticalPodAutoscaler"),
+        ("policy", "PodDisruptionBudget"),
+        ("scheduling.k8s.io", "PriorityClass"),
+        ("node.k8s.io", "RuntimeClass"),
+        ("coordination.k8s.io", "Lease"),
+        (admission, "MutatingWebhookConfiguration"),
+        (admission, "ValidatingWebhookConfiguration"),
+        (admission, "MutatingAdmissionPolicy"),
+        (admission, "ValidatingAdmissionPolicy"),
+        (admission, "MutatingAdmissionPolicyBinding"),
+        (admission, "ValidatingAdmissionPolicyBinding"),
+    ] {
+        assert_eq!(
+            registry.view(group, kind),
+            "Configuration",
+            "{group}/{kind}"
+        );
+        assert_eq!(registry.view("example.org", kind), "generic", "{kind}");
+    }
+    assert_eq!(registry.view("storage.k8s.io", "StorageClass"), "Storage");
+    assert_eq!(
+        registry.view("networking.k8s.io", "IngressClass"),
+        "Network"
+    );
+
+    let (p, _) = server(vec![
+        (200, CORE),
+        (200, r#"{"groups":[{"name":"policy","preferredVersion":{"version":"v1"}}]}"#),
+        (200, r#"{"resources":[{"name":"poddisruptionbudgets","kind":"PodDisruptionBudget","namespaced":true,"verbs":["list"]}]}"#),
+    ]).await;
+    let e = Engine::default();
+    let id = p.register(&e);
+    let Reply::Connected { connection, .. } = e.call(id, p.connect()).await.unwrap() else {
+        panic!()
+    };
+    let Reply::Kinds { kinds } = e.call(id, Command::Kinds { connection }).await.unwrap() else {
+        panic!()
+    };
+    assert!(!kinds.iter().any(|k| k.kind == "VerticalPodAutoscaler"));
+    let budgets: Vec<_> = kinds
+        .iter()
+        .filter(|k| k.kind == "PodDisruptionBudget")
+        .collect();
+    assert_eq!(budgets.len(), 1);
+    assert_eq!(budgets[0].section, "Configuration");
+}
+
+#[tokio::test]
+async fn secret_reveal_authorizes_and_checks_each_fresh_get() {
+    const SECRET: &str = r#"{"apiVersion":"v1","kind":"Secret","metadata":{"name":"api","namespace":"prod","uid":"old","resourceVersion":"7"},"data":{"token":"U0VOVElORUw=","binary":"/w==","bad":"SENTINEL!","empty":""}}"#;
+    let mut script = vec![(200, CORE), (200, r#"{"groups":[]}"#), (403, "SENTINEL")];
+    script.extend([(200, SECRET); 8]);
+    let (p, trace) = server(script).await;
+    let engine = Engine::default();
+    let id = p.register(&engine);
+    let mut object = select(&engine, &p, id).await;
+    let reveal = |object: &ObjectRef, version: &str, key: &str| Command::RevealSecret {
+        object: object.clone(),
+        resource_version: version.into(),
+        key: key.into(),
+    };
+    assert!(engine
+        .call(id, reveal(&object, "7", "token"))
+        .await
+        .is_err());
+    let Reply::Kinds { kinds } = engine
+        .call(
+            id,
+            Command::Kinds {
+                connection: object.view.connection,
+            },
+        )
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    object.view.resource = kinds.iter().find(|k| k.kind == "Secret").unwrap().id;
+    assert!(engine
+        .call(p.register(&engine), reveal(&object, "7", "token"))
+        .await
+        .is_err());
+    for bad in [
+        ObjectRef {
+            namespace: None,
+            ..object.clone()
+        },
+        ObjectRef {
+            namespace: Some("dev".into()),
+            ..object.clone()
+        },
+        ObjectRef {
+            name: "../api".into(),
+            ..object.clone()
+        },
+        ObjectRef {
+            uid: String::new(),
+            ..object.clone()
+        },
+    ] {
+        assert!(engine.call(id, reveal(&bad, "7", "token")).await.is_err());
+    }
+    assert_eq!(trace.lock().unwrap().len(), 2);
+    let replaced = ObjectRef {
+        uid: "new".into(),
+        ..object.clone()
+    };
+    let renamed = ObjectRef {
+        name: "other".into(),
+        ..object.clone()
+    };
+    for (cmd, code) in [
+        (reveal(&object, "7", "token"), "forbidden"),
+        (reveal(&replaced, "7", "token"), "notFound"),
+        (reveal(&renamed, "7", "token"), "notFound"),
+        (reveal(&object, "8", "token"), "notFound"),
+        (reveal(&object, "7", "Token"), "notFound"),
+        (reveal(&object, "7", "bad"), "invalidResponse"),
+    ] {
+        let err = engine.call(id, cmd).await.unwrap_err();
+        assert_eq!(err.code, code);
+        assert!(!format!("{err:?}").contains("SENTINEL"));
+    }
+    object.view.namespace = None;
+    for (key, value, encoding) in [
+        ("token", "SENTINEL", "utf8"),
+        ("binary", "/w==", "base64"),
+        ("empty", "", "utf8"),
+    ] {
+        let reply = engine.call(id, reveal(&object, "7", key)).await.unwrap();
+        assert!(!format!("{reply:?}").contains("SENTINEL"));
+        let Reply::SecretValue {
+            value: actual,
+            encoding: label,
+        } = reply
+        else {
+            panic!()
+        };
+        assert_eq!((actual.as_str(), label.as_str()), (value, encoding));
+    }
+    let trace = trace.lock().unwrap();
+    assert_eq!(trace.len(), 11);
+    assert!(trace[2..]
+        .iter()
+        .all(|line| line.starts_with("GET /api/v1/namespaces/prod/secrets/")));
+}

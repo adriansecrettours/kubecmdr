@@ -1185,6 +1185,17 @@ tr:hover {
 tr[aria-selected="true"] {
   background: var(--tint);
 }
+.configuration-header {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+.configuration-cell {
+  max-width: 32rem;
+  padding-block: 4px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 th button,
 td button.plain {
   border: 0;
@@ -1658,4 +1669,34 @@ button.brand {
   font-size: 12px;
   max-width: min(390px, 100vw - 12px);
   overflow-wrap: anywhere;
+}
+
+.secret-identity {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 600;
+}
+.secret-summary,
+.secret-key {
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+.secret-key {
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  align-items: baseline;
+  gap: 8px;
+}
+.secret-key code {
+  display: block;
+  white-space: pre-wrap;
+  user-select: text;
+}
+@media (max-width: 600px) {
+  .secret-key {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

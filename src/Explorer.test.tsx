@@ -3,6 +3,8 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
+import { configurationHeaders } from "./Explorer";
+import configurationCases from "../fixtures/configuration.json";
 import { fixtureHost } from "./fixtureHost.test-support";
 import type { Host, Reply } from "./host";
 afterEach(cleanup);
@@ -220,6 +222,7 @@ test("groups discovered kinds by full API prefix and keeps versions distinct whi
     "Info",
     "Nodes",
     "Pods",
+    "Secrets",
     "Binding",
     "Thing",
     "Alert",
@@ -565,7 +568,7 @@ test("filters and sorts via the portable model, marks stale, refreshes and suppo
   expect(host.subscribe.mock.calls.at(-1)?.[0]).toMatchObject({ view: { namespace: "finance" } });
   await user.click(screen.getByRole("checkbox", { name: "All namespaces" }));
   expect(host.subscribe.mock.calls.at(-1)?.[0]).toMatchObject({ view: { namespace: null } });
-  expect(screen.queryByText("Secrets")).toBeNull();
+  expect(screen.getByText("Secrets")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Nodes" }));
   expect(await screen.findByText("Forbidden")).toBeVisible();
   await user.click(screen.getByRole("button", { name: /Thing/ }));
@@ -1270,4 +1273,115 @@ test("pod health inspection preserves selection and usage sorts numerically with
   fireEvent.focus(failed);
   expect(screen.getByRole("tooltip")).toHaveTextContent(/3 restarts/i);
   expect(table.getByText("api").closest("tr")).toHaveAttribute("aria-selected","true");
+});
+
+test("matches Configuration headers to the shared model fixtures", () => {
+  for (const { object, cells } of configurationCases) {
+    expect(configurationHeaders[object.kind]).toEqual(cells.map(([label]) => label));
+  }
+});
+
+test("updates Configuration summaries live and keeps generic views and cluster scope distinct", async () => {
+  const host = fixtureHost();
+  const user = userEvent.setup();
+  const base = { version: "v1", watchable: true, section: "Configuration", namespaced: false };
+  host.extraKinds.push(
+    { ...base, id: "pdb", group: "policy", kind: "PodDisruptionBudget", plural: "poddisruptionbudgets", namespaced: true },
+    { ...base, id: "priority", group: "scheduling.k8s.io", kind: "PriorityClass", plural: "priorityclasses" },
+    { ...base, id: "policy", group: "admissionregistration.k8s.io", kind: "ValidatingAdmissionPolicy", plural: "validatingadmissionpolicies" },
+    { ...base, id: "custom", group: "example.org", kind: "Secret", plural: "secrets", section: "generic" },
+  );
+  await connectUnsaved(user, host);
+  const nav = within(screen.getByRole("navigation"));
+  expect(nav.getAllByText("PodDisruptionBudgets")).toHaveLength(1);
+  expect(nav.queryByText("VerticalPodAutoscalers")).toBeNull();
+  expect(nav.getByText("ValidatingAdmissionPolicies")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Status" }));
+  await user.click(nav.getByText("PodDisruptionBudgets"));
+  const headers = () => screen.getAllByRole("columnheader").map(h => h.textContent);
+  expect(await screen.findByText("Disruptions allowed")).toBeVisible();
+  expect(headers()).toEqual(["Name", "Namespace", "Current healthy", "Desired healthy", "Disruptions allowed", "Age"]);
+  expect(screen.getByRole("columnheader", { name: "Name" })).toHaveAttribute("aria-sort", "ascending");
+  expect(screen.getByText("1")).toBeVisible();
+  host.release();
+  expect(await screen.findByText("0")).toBeVisible();
+  await user.type(screen.getByLabelText("Search by name"), "missing");
+  expect(await screen.findByText("No matching resources.")).toBeVisible();
+  expect(screen.getByText("Disruptions allowed")).toBeVisible();
+  await user.click(nav.getByText("PriorityClasses"));
+  expect(await screen.findByText("500")).toBeVisible();
+  expect(headers()).toEqual(["Name", "Value", "Global default", "Age"]);
+  await user.click(nav.getByText("ValidatingAdmissionPolicies"));
+  expect(await screen.findByText("No resources in this scope.")).toBeVisible();
+  expect(headers()).toEqual(["Name", "Validations", "Failure policy", "Age"]);
+  await user.click(nav.getByText("Secret"));
+  expect(await screen.findByText("backend")).toBeVisible();
+  expect(headers()).toEqual(["Name", "Status", "Age"]);
+  await user.click(screen.getByText("backend"));
+  expect(await screen.findByText("YAML")).toBeVisible();
+});
+
+test("only lists canonical Secrets after selection, even with no other valid kinds", async () => {
+  const host = fixtureHost();
+  const user = userEvent.setup();
+  const secret = {
+    section: "Configuration", group: "", version: "v1", kind: "Secret", plural: "secrets",
+    namespaced: true, watchable: true, id: "s",
+  };
+  const call = host.call.getMockImplementation()!;
+  host.call.mockImplementation(async command => command.type === "kinds" ? {
+    type: "kinds", kinds: [
+      secret, { ...secret, id: "v2", version: "v2" }, { ...secret, id: "global", namespaced: false },
+      { ...secret, id: "alias", kind: "Other" }, { ...secret, id: "wrong", plural: "other" },
+      { ...secret, id: "sub", plural: "secrets/status" },
+    ],
+  } : call(command));
+  render(<App host={host} />);
+  await user.click(await screen.findByText("Kubeconfig"));
+  await user.click(await screen.findByText("context"));
+  const button = await screen.findByRole("button", { name: "Secrets" });
+  expect(screen.queryByText("Others")).toBeNull();
+  expect(host.subscribe.mock.calls.some(([req]) => req.type === "view")).toBe(false);
+  await user.click(button);
+  expect(await screen.findByText("Keys")).toBeVisible();
+  expect(host.subscribe.mock.calls.at(-1)?.[0]).toMatchObject({ type: "view", view: { resource: "s" } });
+});
+
+test("uses masked details without a generic request and closes them on stream loss", async () => {
+  const host = fixtureHost();
+  const user = userEvent.setup();
+  await connectUnsaved(user, host);
+  host.evaluate.mockImplementation(async ({ state }) => ({
+    state, rows: [{
+      name: "payment", namespace: "default", uid: "u", createdAt: null, ageSeconds: 30,
+      ready: null, status: "", restarts: null,
+      configuration: { cells: [], secret: { keys: ["token"], resourceVersion: "1" } },
+    }],
+  }));
+  let disconnect!: () => void;
+  const gate = new Promise<void>(resolve => { disconnect = resolve; });
+  host.subscribe.mockImplementation(async function* (req) {
+    const generation = ("object" in req ? req.object.view : req.view).generation;
+    yield { generation, sequence: 1, subscription: "s", payload: {
+      type: "change", change: { type: "snapshot", generation, resourceVersion: "1", objects: [] },
+    } };
+    await gate;
+  });
+  await user.click(screen.getByText("Secrets"));
+  const button = await screen.findByRole("button", { name: "payment" });
+  host.call.mockClear();
+  await user.click(button);
+  expect(screen.getByText("••••••")).toBeVisible();
+  expect(detailsHandle()).toBeVisible();
+  expect(host.call).not.toHaveBeenCalled();
+  await user.keyboard("{Escape}");
+  expect(button).toHaveFocus();
+  await user.click(button);
+  host.call.mockResolvedValueOnce({ type: "secretValue", encoding: "utf8", value: "temporary" });
+  await user.click(screen.getByText("Reveal"));
+  expect(await screen.findByText("temporary")).toBeVisible();
+  disconnect();
+  await screen.findByText(/Disconnected · stale/);
+  expect(screen.queryByText("temporary")).toBeNull();
+  expect(screen.queryByLabelText("Secret details")).toBeNull();
 });
