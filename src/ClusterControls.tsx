@@ -127,6 +127,7 @@ export function ClusterControls({
         className="plain"
         role="menuitemradio"
         aria-checked={active}
+        disabled={pending && !active}
         autoFocus={active}
         tabIndex={-1}
         onClick={() => (active ? close() : connect(entry.selection))}
@@ -226,7 +227,13 @@ export function ClusterControls({
               <Plus />
               Add cluster…
             </button>
-            <button className="plain" role="menuitem" tabIndex={-1} onClick={disconnect}>
+            <button
+              className="plain"
+              role="menuitem"
+              tabIndex={-1}
+              disabled={pending}
+              onClick={disconnect}
+            >
               <Unplug />
               Disconnect
             </button>

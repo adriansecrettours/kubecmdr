@@ -369,3 +369,74 @@ test("saves the current entry from Manage and edits its trusted context without 
     selection: { type: "local", source: "file", context: "stage" },
   });
 });
+
+test("waits for a pending save before switching or disconnecting", async () => {
+  const user = userEvent.setup();
+  const host = fixtureHost();
+  await connectUnsaved(user, host);
+  const signal = host.signals[0];
+  await openSave(user);
+  let finish!: () => void;
+  host.call.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = () => resolve({ type: "saved" });
+    }),
+  );
+  const field = screen.getByLabelText("Display name");
+  await user.clear(field);
+  await user.type(field, "Finance{Enter}{Escape}");
+  await user.click(picker());
+  const other = screen.getByRole("menuitemradio", { name: /new-cluster/ });
+  const disconnect = screen.getByRole("menuitem", { name: "Disconnect" });
+  await user.click(other);
+  await user.click(disconnect);
+  expect(signal.aborted).toBe(false);
+  expect(other).toBeDisabled();
+  expect(disconnect).toBeDisabled();
+  finish();
+  expect(await screen.findByText("Saved")).toBeVisible();
+  expect(picker()).toHaveTextContent("Finance");
+  expect(disconnect).toBeEnabled();
+  await user.click(other);
+  expect(picker()).toHaveTextContent("new-cluster");
+  expect(signal.aborted).toBe(true);
+});
+
+test.each([true, false])(
+  "renaming preserves repeated spaces in the context (listed: %s)",
+  async (listed) => {
+    const user = userEvent.setup();
+    const host = fixtureHost();
+    const selection = { type: "local", source: "file", context: "prod  team" } as const;
+    const contexts = [{ name: "prod team", namespace: "dev" }];
+    if (listed) contexts.push({ name: "prod  team", namespace: "prod" });
+    host.call
+      .mockResolvedValueOnce({ type: "capabilities", mode: "desktop", providers: ["kubeconfig"] })
+      .mockResolvedValueOnce({
+        type: "sources",
+        accounts: [],
+        sources: [{ id: "file", label: "trusted", contexts }],
+      })
+      .mockResolvedValueOnce({
+        type: "localChoices",
+        adc: { id: "adc", label: "sample" },
+        saved: [{ label: "Billing", selection }],
+      });
+    render(<App host={host} />);
+    await user.click(await screen.findByText("Billing"));
+    await screen.findByText("api");
+    await user.click(picker());
+    await user.click(screen.getByRole("menuitem", { name: /Manage clusters/ }));
+    await user.click(screen.getByLabelText("Edit Billing"));
+    const field = screen.getByLabelText("Display name");
+    await user.clear(field);
+    host.call.mockResolvedValueOnce({ type: "saved" });
+    await user.type(field, "Finance{Enter}");
+    expect(host.call).toHaveBeenLastCalledWith({
+      type: "editConnection",
+      selection,
+      label: "Finance",
+    });
+    expect(picker()).toHaveTextContent("Finance");
+  },
+);

@@ -194,10 +194,12 @@ export function ClusterManager({ current, adding, close, save, ...props }: Props
                     Context
                     <select name="context" defaultValue={selection.context} disabled={pending}>
                       {!contexts.some((c) => c.name === selection.context) && (
-                        <option>{selection.context}</option>
+                        <option value={selection.context}>{selection.context}</option>
                       )}
                       {contexts.map((c) => (
-                        <option key={c.name}>{c.name}</option>
+                        <option key={c.name} value={c.name}>
+                          {c.name}
+                        </option>
                       ))}
                     </select>
                     <small>Changing the saved context leaves the current connection open.</small>
