@@ -6,7 +6,7 @@ use std::{
     fs,
     net::Ipv4Addr,
     sync::{
-        atomic::{AtomicUsize, Ordering::SeqCst},
+        atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
         Arc,
     },
 };
@@ -15,15 +15,25 @@ struct Fake {
     expect_quota: bool,
     refresh: AtomicUsize,
     requests: AtomicUsize,
+    deleted: AtomicBool,
+    fail_save: std::sync::Mutex<Option<std::path::PathBuf>>,
 }
 impl Keychain for Fake {
     fn put(&self, _: AccountId, _: &[u8]) -> KResult<()> {
         unreachable!()
     }
     fn get(&self, _: AccountId) -> KResult<Vec<u8>> {
+        if self.deleted.load(SeqCst) {
+            return Err(AppError::new("keychain", "get", "gone", false));
+        }
         Ok(b"private-grant".to_vec())
     }
     fn delete(&self, _: AccountId) -> KResult<()> {
+        self.deleted.store(true, SeqCst);
+        if let Some(path) = self.fail_save.lock().unwrap().take() {
+            fs::rename(&path, path.with_extension("bak")).unwrap();
+            fs::create_dir(path).unwrap();
+        }
         Ok(())
     }
 }
@@ -124,6 +134,25 @@ async fn explicit_activation_and_verified_reopen() -> KResult<()> {
     assert_eq!(saved[0].selection, selection);
     assert_eq!(saved[0].label, "Live");
     assert_eq!(api.refresh.load(SeqCst), 1);
+    let before = api.requests.load(SeqCst);
+    assert_eq!(
+        registry
+            .resolve(&saved[0].selection)
+            .await
+            .err()
+            .unwrap()
+            .code,
+        "identity_changed"
+    );
+    assert_eq!(
+        p.projects(account).await.unwrap_err().code,
+        "identity_changed"
+    );
+    assert_eq!(
+        p.clusters(account, "prod").await.unwrap_err().code,
+        "identity_changed"
+    );
+    assert_eq!(api.requests.load(SeqCst), before);
     assert_eq!(
         q.projects(account).await.unwrap_err().code,
         "identity_changed"
@@ -133,6 +162,12 @@ async fn explicit_activation_and_verified_reopen() -> KResult<()> {
         "identity_changed"
     );
     assert_eq!(api.requests.load(SeqCst), 2);
+    fs::write(&file, format!("{input} ")).unwrap();
+    let refreshes = api.refresh.load(SeqCst);
+    let (a, b) = tokio::join!(p.projects(account), p.projects(account));
+    a?;
+    b?;
+    assert_eq!(api.refresh.load(SeqCst), refreshes + 1);
     q.forget(account).await?;
     assert!(registry.account(account).await.is_err());
     assert!(p.local_choices()?.1.is_empty());
@@ -179,7 +214,7 @@ async fn oauth_grant_stays_with_original_client() -> KResult<()> {
     a?;
     b?;
     assert_eq!(api.refresh.load(SeqCst), 1);
-    fs::write(path, input.replace("first", "second")).unwrap();
+    fs::write(&path, input.replace("first", "second")).unwrap();
     assert!(host
         .registry()?
         .account(id)
@@ -189,6 +224,17 @@ async fn oauth_grant_stays_with_original_client() -> KResult<()> {
         .is_err());
     assert_eq!(api.refresh.load(SeqCst), 1);
     assert_eq!(api.requests.load(SeqCst), 2);
+
+    fs::write(&path, input).unwrap();
+    let profile = Profile::Desktop.path(home);
+    *api.fail_save.lock().unwrap() = Some(profile.clone());
+    assert!(p.forget(id).await.is_err());
+    fs::remove_dir(&profile).unwrap();
+    fs::rename(profile.with_extension("bak"), profile).unwrap();
+    assert_eq!(p.projects(id).await.unwrap_err().code, "keychain");
+    assert_eq!(api.requests.load(SeqCst), 2);
+    p.forget(id).await?;
+    assert!(registry.account(id).await.is_err());
     Ok(())
 }
 

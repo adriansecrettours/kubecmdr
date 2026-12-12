@@ -50,10 +50,15 @@ clusters:
         Command::Sources,
         Command::LocalChoices,
     ] {
-        let reply = serde_json::to_string(&app.call(command).await.unwrap()).unwrap();
-        if reply.contains("\"type\":\"sources\"") {
-            assert!(reply.contains("synthetic"));
+        let listing = matches!(command, Command::Sources);
+        let result = app.call(command).await.unwrap();
+        if listing {
+            let Reply::Sources { sources, .. } = &result else {
+                panic!("Expected source list");
+            };
+            assert_eq!(sources[0].contexts[0].name, "synthetic");
         }
+        let reply = serde_json::to_string(&result).unwrap();
         assert!(!reply.contains("refresh_token"));
         assert!(!reply.contains("private-"));
     }

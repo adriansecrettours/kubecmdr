@@ -27,10 +27,15 @@ struct State {
 impl State {
     fn new(tokens: Tokens, now: Instant) -> Self {
         let lifetime = tokens.expires_in.min(86400);
+        let margin = if tokens.refresh_token.as_ref().is_some_and(|s| !s.is_empty()) {
+            (lifetime / 2).min(60)
+        } else {
+            0
+        };
         Self {
             access: AccessToken::new(tokens.access_token),
             refresh: tokens.refresh_token,
-            expires: now + Duration::from_secs(lifetime - (lifetime / 2).min(60)),
+            expires: now + Duration::from_secs(lifetime - margin),
             failure: None,
         }
     }

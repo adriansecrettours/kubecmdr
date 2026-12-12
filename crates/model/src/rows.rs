@@ -124,8 +124,8 @@ impl Health {
         }
     }
 
-    fn replicas(status: &Value, ready_field: &str, desired: u64) -> Self {
-        let ready = status[ready_field].as_u64().unwrap_or_default();
+    fn replicas(ready: Option<u64>, desired: u64) -> Self {
+        let ready = ready.unwrap_or_default();
         Self {
             status: if ready >= desired {
                 "Ready"
@@ -139,6 +139,50 @@ impl Health {
     }
 }
 
+// Project only fields used by the shared rows. Retain the original object in
+// State so unfamiliar fields and other Kubernetes API versions survive updates.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReplicaStatus {
+    available_replicas: Option<u64>,
+    ready_replicas: Option<u64>,
+    desired_number_scheduled: Option<u64>,
+    number_ready: Option<u64>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PodStatus<'a> {
+    phase: Option<&'a str>,
+    reason: Option<&'a str>,
+    #[serde(borrow)]
+    container_statuses: Option<Vec<ContainerStatus<'a>>>,
+    #[serde(borrow)]
+    init_container_statuses: Option<Vec<ContainerStatus<'a>>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ContainerStatus<'a> {
+    ready: Option<bool>,
+    restart_count: Option<u64>,
+    #[serde(borrow)]
+    state: Option<ContainerState<'a>>,
+}
+
+#[derive(Deserialize)]
+struct ContainerState<'a> {
+    #[serde(borrow)]
+    waiting: Option<Reason<'a>>,
+    #[serde(borrow)]
+    terminated: Option<Reason<'a>>,
+}
+
+#[derive(Deserialize)]
+struct Reason<'a> {
+    reason: Option<&'a str>,
+}
+
 fn health(object: &Resource) -> Health {
     let spec = &object["spec"];
     let status = &object["status"];
@@ -148,20 +192,18 @@ fn health(object: &Resource) -> Health {
 
     let mut health = match (group, kind) {
         ("", "Pod") => pod_health(spec, status),
-        ("apps", "Deployment") => Health::replicas(
-            status,
-            "availableReplicas",
-            spec["replicas"].as_u64().unwrap_or(1),
-        ),
-        ("apps", "StatefulSet") => Health::replicas(
-            status,
-            "readyReplicas",
-            spec["replicas"].as_u64().unwrap_or(1),
-        ),
-        ("apps", "DaemonSet") => match status["desiredNumberScheduled"].as_u64() {
-            Some(desired) => Health::replicas(status, "numberReady", desired),
-            None => Health::status("Unknown"),
-        },
+        ("apps", "Deployment" | "StatefulSet" | "DaemonSet") => {
+            let status = ReplicaStatus::deserialize(status).unwrap_or_default();
+            let desired = spec["replicas"].as_u64().unwrap_or(1);
+            match kind {
+                "Deployment" => Health::replicas(status.available_replicas, desired),
+                "StatefulSet" => Health::replicas(status.ready_replicas, desired),
+                _ => match status.desired_number_scheduled {
+                    Some(desired) => Health::replicas(status.number_ready, desired),
+                    None => Health::status("Unknown"),
+                },
+            }
+        }
         ("batch", "Job") => job_health(spec, status),
         ("batch", "CronJob") if spec["suspend"].as_bool() == Some(true) => {
             Health::status("Suspended")
@@ -198,11 +240,18 @@ fn health(object: &Resource) -> Health {
 }
 
 fn pod_health(spec: &Value, status: &Value) -> Health {
-    let containers = items(&status["containerStatuses"]);
-    let init = items(&status["initContainerStatuses"]);
+    let Ok(status) = Option::<PodStatus>::deserialize(status) else {
+        return Health::status("Unknown");
+    };
+    let status = status.unwrap_or_default();
+    let containers = status.container_statuses.as_deref().unwrap_or_default();
+    let init = status
+        .init_container_statuses
+        .as_deref()
+        .unwrap_or_default();
     let ready = containers
         .iter()
-        .filter(|container| container["ready"].as_bool() == Some(true))
+        .filter(|container| container.ready == Some(true))
         .count() as u64;
     let desired = spec["containers"]
         .as_array()
@@ -211,10 +260,10 @@ fn pod_health(spec: &Value, status: &Value) -> Health {
         .iter()
         .chain(containers)
         .fold(0_u64, |total, container| {
-            total.saturating_add(container["restartCount"].as_u64().unwrap_or_default())
+            total.saturating_add(container.restart_count.unwrap_or_default())
         });
-    let phase = text(&status["phase"]).unwrap_or("Unknown");
-    let reason = text(&status["reason"]);
+    let phase = status.phase.filter(|s| !s.is_empty()).unwrap_or("Unknown");
+    let reason = status.reason.filter(|s| !s.is_empty());
     let issue = |container| container_issue(container, phase == "Failed");
     let terminal_reason = match phase {
         "Succeeded" => Some(reason.unwrap_or(phase)),
@@ -238,11 +287,21 @@ fn pod_health(spec: &Value, status: &Value) -> Health {
     }
 }
 
-fn container_issue(container: &Value, failed_pod: bool) -> Option<&str> {
-    let state = &container["state"];
-    text(&state["waiting"]["reason"])
+fn container_issue<'a>(container: &ContainerStatus<'a>, failed_pod: bool) -> Option<&'a str> {
+    let state = container.state.as_ref()?;
+    state
+        .waiting
+        .as_ref()
+        .and_then(|s| s.reason)
+        .filter(|s| !s.is_empty())
         .filter(|reason| !failed_pod || !matches!(*reason, "PodInitializing" | "ContainerCreating"))
-        .or_else(|| text(&state["terminated"]["reason"]))
+        .or_else(|| {
+            state
+                .terminated
+                .as_ref()
+                .and_then(|s| s.reason)
+                .filter(|s| !s.is_empty())
+        })
         .filter(|reason| *reason != "Completed")
 }
 

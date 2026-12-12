@@ -144,11 +144,31 @@ pub struct Registry {
 }
 impl Registry {
     pub fn new(mode: Mode) -> Self {
-        Self {
+        let mut registry = Self {
             mode,
             providers: HashMap::new(),
             views: HashMap::new(),
+        };
+        for (group, kind, section) in [
+            ("", "Pod", "Workloads"),
+            ("apps", "Deployment", "Workloads"),
+            ("apps", "StatefulSet", "Workloads"),
+            ("apps", "DaemonSet", "Workloads"),
+            ("batch", "Job", "Workloads"),
+            ("batch", "CronJob", "Workloads"),
+            ("", "Service", "Network"),
+            ("networking.k8s.io", "Ingress", "Network"),
+            ("", "ConfigMap", "Configuration"),
+            ("", "PersistentVolume", "Storage"),
+            ("", "PersistentVolumeClaim", "Storage"),
+            ("", "Node", "Cluster"),
+            ("", "Namespace", "Cluster"),
+            ("", "Event", "Cluster"),
+            ("events.k8s.io", "Event", "Cluster"),
+        ] {
+            registry.register_view(group, kind, section);
         }
+        registry
     }
     pub fn register(&mut self, kind: ProviderKind, provider: Arc<dyn Provider>) -> KResult<()> {
         if self.mode == Mode::Hosted && kind != ProviderKind::Google {

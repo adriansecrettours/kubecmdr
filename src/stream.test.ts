@@ -183,3 +183,23 @@ it("sends tab credentials in same-origin headers and closes on 401", async () =>
     vi.unstubAllGlobals();
   }
 });
+
+it("reports an oversized snapshot without retrying the same view", async () => {
+  const error = {
+    code: "snapshotTooLarge",
+    message: "Select a narrower namespace.",
+    retryable: false,
+  };
+  const open = vi.fn(async () =>
+    body(encode(JSON.stringify({ error }) + "\n")),
+  );
+  const iterator = subscribe(request, new AbortController().signal, open, 0);
+  await expect(iterator.next()).rejects.toEqual(error);
+  expect(open).toHaveBeenCalledTimes(1);
+
+  for (const packet of ["oversize", "oversize\n"]) {
+    await expect(decode(body(encode(packet)), 60000, 5).next()).rejects.toThrow(
+      "namespace",
+    );
+  }
+});

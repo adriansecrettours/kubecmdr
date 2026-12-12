@@ -6,6 +6,14 @@ export class Interrupted extends Error {
   }
 }
 
+class Oversized extends Error {
+  constructor() {
+    super(
+      "Resource data too large. Select a narrower namespace or a different resource.",
+    );
+  }
+}
+
 type Packet =
   | { heartbeat: true }
   | Frame
@@ -17,6 +25,7 @@ type Packet =
 export async function* decode(
   body: ReadableStream<Uint8Array>,
   timeout = 60000,
+  maxLength = 64 * 1024 * 1024,
 ): AsyncGenerator<Packet> {
   const reader = body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -42,14 +51,15 @@ export async function* decode(
         i >= 0;
         i = pending.indexOf("\n", start)
       ) {
-        if (i - start > 64 * 1024 * 1024) throw new Interrupted();
+        if (i - start > maxLength) throw new Oversized();
         yield JSON.parse(pending.slice(start, i));
         start = i + 1;
       }
       pending = pending.slice(start);
-      if (pending.length > 64 * 1024 * 1024) throw new Interrupted();
+      if (pending.length > maxLength) throw new Oversized();
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof Oversized) throw error;
     throw new Interrupted();
   } finally {
     await reader.cancel().catch(() => {});

@@ -45,11 +45,15 @@ test("reserves Google tab on click and clears disconnected data after forget", a
     id: "login",
     url: "https://accounts.google.com/o/oauth2/v2/auth",
   };
+  const logout = vi.fn();
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     if (path.endsWith("mode")) return Response.json("localWeb");
     if (path.endsWith("launch"))
       return Response.json({ token: "t", csrf: "c" });
     switch (JSON.parse(String(init?.body)).type) {
+      case "logout":
+        logout(init?.keepalive);
+        return Response.json({ type: "loggedOut" });
       case "signInStart":
         return Response.json({ type: "signInStart", attempt });
       case "connect":
@@ -76,9 +80,38 @@ test("reserves Google tab on click and clears disconnected data after forget", a
       endpoint: "dns",
     },
   });
-  document.body.textContent = "private data";
+
   await vi.advanceTimersByTimeAsync(5000);
-  expect(document.body.textContent).toContain("Session ended");
-  expect(document.body.textContent).not.toContain("private data");
+  expect(logout.mock.calls).toEqual([[true]]);
+  expect(host.session?.signal.aborted).toBe(true);
   await expect(host.call({ type: "sources" })).rejects.toThrow("Session ended");
 });
+
+test.each(["localWeb", "hosted"])(
+  "cleans up %s server state after a failed idle check",
+  async (mode) => {
+    vi.useFakeTimers();
+    history.replaceState(null, "", "/#" + "f".repeat(64));
+    const close = vi.fn();
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (path.endsWith("mode")) return Response.json(mode);
+      if (path.endsWith("launch"))
+        return Response.json({ token: "t", csrf: "c" });
+      if (path.endsWith("session"))
+        return Response.json({ tab: "id", csrf: "c", remaining: 3600 });
+      if (init?.keepalive) {
+        close(path, init.body);
+        return new Response(null, { status: 204 });
+      }
+      throw new Error("Offline");
+    });
+    const host = await createHost();
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(host.session?.signal.aborted).toBe(true);
+    expect(close.mock.calls).toEqual(
+      mode === "hosted"
+        ? [["/api/v1/close", undefined]]
+        : [["/api/v1/call", JSON.stringify({ type: "logout" })]],
+    );
+  },
+);

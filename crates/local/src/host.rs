@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
-use tokio::sync::OnceCell;
+use tokio::sync::Mutex as AsyncMutex;
 
 fn unavailable() -> AppError {
     AppError::new(
@@ -118,7 +118,7 @@ impl LocalHost {
             None => GoogleProvider::new(binding, GooglePolicy::Local),
         }
     }
-    async fn restore(&self, id: AccountId) -> KResult<Arc<GoogleProvider>> {
+    async fn restore(&self, id: AccountId) -> KResult<Cached> {
         let r = self
             .load()?
             .accounts
@@ -126,11 +126,13 @@ impl LocalHost {
             .find(|r| r.account.id == id)
             .ok_or_else(unavailable)?;
         let path = r.path.ok_or_else(unavailable)?;
+        let mut source = None;
         let binding = match r.account.provider {
             ProviderKind::Adc => {
                 let mut adc = AdcSource::new(&self.home, Some(path), self.api.clone())
                     .verified(Some(r.subject))
                     .await?;
+                source = Some((adc.path.clone(), adc.fingerprint));
                 adc.account = r.account;
                 adc.into()
             }
@@ -157,7 +159,10 @@ impl LocalHost {
             }
             _ => return Err(unavailable()),
         };
-        Ok(Arc::new(self.provider(binding)?))
+        Ok(Cached {
+            provider: Arc::new(self.provider(binding)?),
+            source,
+        })
     }
 }
 
@@ -173,7 +178,21 @@ impl From<VerifiedAdc> for GoogleBinding {
         }
     }
 }
-type Slot = Arc<OnceCell<Arc<GoogleProvider>>>;
+struct Cached {
+    provider: Arc<GoogleProvider>,
+    // Fingerprint the exact bytes used for identity verification, including
+    // grant and quota settings. File timestamps can survive a replacement.
+    source: Option<(PathBuf, ring::digest::Digest)>,
+}
+impl Cached {
+    fn current(&self) -> bool {
+        self.source.as_ref().is_none_or(|(path, digest)| {
+            std::fs::read(path)
+                .is_ok_and(|bytes| adc::fingerprint(&bytes).as_ref() == digest.as_ref())
+        })
+    }
+}
+type Slot = Arc<AsyncMutex<Option<Cached>>>;
 struct LocalSession {
     host: LocalHost,
     login: GoogleLogin,
@@ -183,9 +202,19 @@ struct LocalSession {
 impl LocalSession {
     async fn google(&self, id: AccountId) -> KResult<Arc<GoogleProvider>> {
         let slot = self.cache.lock().unwrap().entry(id).or_default().clone();
-        slot.get_or_try_init(|| self.host.restore(id))
-            .await
-            .cloned()
+        let mut cached = slot.lock().await;
+        if let Some(binding) = cached.as_ref().filter(|b| b.current()) {
+            return Ok(binding.provider.clone());
+        }
+        *cached = None;
+        let binding = self.host.restore(id).await?;
+        // Do not use a grant replaced while UserInfo was in flight.
+        if !binding.current() {
+            return Err(unavailable());
+        }
+        let provider = binding.provider.clone();
+        *cached = Some(binding);
+        Ok(provider)
     }
 }
 #[async_trait]
@@ -294,6 +323,7 @@ impl Provider for LocalSession {
         let mut adc = AdcSource::new(&self.host.home, Some(path), self.host.api.clone())
             .verified(None)
             .await?;
+        let source = Some((adc.path.clone(), adc.fingerprint));
         let (account, provider) = self.host.update(|refs| {
             if let Some(existing) = refs.accounts.iter().find(|r| {
                 r.account.provider == ProviderKind::Adc
@@ -313,7 +343,10 @@ impl Provider for LocalSession {
         })?;
         self.cache.lock().unwrap().insert(
             account.id,
-            Arc::new(OnceCell::new_with(Some(Arc::new(provider)))),
+            Arc::new(AsyncMutex::new(Some(Cached {
+                provider: Arc::new(provider),
+                source,
+            }))),
         );
         Ok(account)
     }
@@ -356,7 +389,7 @@ impl Provider for LocalSession {
         self.cache.lock().unwrap().remove(&id);
     }
     async fn forget(&self, id: AccountId) -> KResult<()> {
-        self.host.update(|refs| {
+        let result = self.host.update(|refs| {
             let index = refs
                 .accounts
                 .iter()
@@ -368,8 +401,9 @@ impl Provider for LocalSession {
             refs.saved
                 .retain(|r| !matches!(r.target,SavedTarget::Google{account,..} if account==id));
             Ok(())
-        })?;
+        });
+        // The Keychain deletion may have succeeded even if the profile save failed.
         self.evict(id);
-        Ok(())
+        result
     }
 }

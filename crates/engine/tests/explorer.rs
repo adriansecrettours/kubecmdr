@@ -15,7 +15,12 @@ const POD: &str = r#"{"kind":"Pod","metadata":{"name":"api","namespace":"prod","
 const EVENTS: &str =
     r#"{"items":[{"involvedObject":{"uid":"old"}},{"involvedObject":{"uid":"new"}}]}"#;
 #[derive(Clone)]
-struct Fake(String, Vec<u8>, AccountId);
+struct Fake(
+    String,
+    Vec<u8>,
+    AccountId,
+    Arc<std::sync::atomic::AtomicBool>,
+);
 #[async_trait::async_trait]
 impl Provider for Fake {
     async fn resolve(&self, _: &Selection) -> KResult<Target> {
@@ -33,6 +38,9 @@ impl Provider for Fake {
         }])
     }
     async fn forget(&self, _: AccountId) -> KResult<()> {
+        if self.3.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            return Err(AppError::new("profile", "settings", "Try again.", true));
+        }
         Ok(())
     }
 }
@@ -73,6 +81,7 @@ async fn server(script: Vec<(u16, &'static str)>) -> (Fake, Arc<Mutex<Vec<String
         format!("https://{}", listener.local_addr().unwrap()),
         cert.cert.pem().into_bytes(),
         AccountId::new(),
+        Arc::default(),
     );
     let trace = Arc::new(Mutex::new(Vec::new()));
     let requests = trace.clone();
@@ -116,6 +125,7 @@ async fn select(e: &Engine, p: &Fake, id: SessionId) -> ObjectRef {
     let Reply::Kinds { kinds } = e.call(id, Command::Kinds { connection }).await.unwrap() else {
         panic!()
     };
+    assert_eq!(kinds[0].section, "Workloads");
     ObjectRef {
         view: View {
             connection,
@@ -186,13 +196,22 @@ async fn logs_and_events_follow_selected_uid() {
         .iter()
         .all(|v| v["involvedObject"]["uid"] == object.uid));
     let mut feed = e.subscribe(id, logs(&object, "worker")).await.unwrap();
-    let frame = timeout(Duration::from_secs(2), feed.recv())
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
-    assert_eq!(frame.generation, 9);
-    assert!(matches!(frame.payload,Payload::Log{chunk} if chunk=="hello 🌱"));
+    let output = timeout(Duration::from_secs(2), async {
+        let mut output = String::new();
+        loop {
+            let frame = feed.recv().await.unwrap().unwrap();
+            assert_eq!(frame.generation, 9);
+            match frame.payload {
+                Payload::Log { chunk } => output.push_str(&chunk),
+                Payload::End => break,
+                other => panic!("Unexpected log frame: {other:?}"),
+            }
+        }
+        output
+    })
+    .await
+    .unwrap();
+    assert_eq!(output, "hello 🌱");
     e.call(id, p.connect()).await.unwrap();
     stopped(&mut feed).await;
     let t = trace.lock().unwrap();
@@ -491,4 +510,18 @@ users:
     };
     assert_eq!(namespace, "app");
     Ok(())
+}
+
+#[tokio::test]
+async fn forget_save_failure_cancels_active_bindings_and_allows_retry() {
+    let (p, _) = server(vec![(200, CORE), (200, "{}")]).await;
+    let e = Engine::default();
+    let a = p.register(&e);
+    let b = p.register(&e);
+    let connection = select(&e, &p, b).await.view.connection;
+    p.3.store(true, std::sync::atomic::Ordering::SeqCst);
+    let forget = Command::Forget { account: p.2 };
+    assert!(e.call(a, forget.clone()).await.is_err());
+    assert!(e.call(b, Command::Kinds { connection }).await.is_err());
+    assert!(matches!(e.call(a, forget).await, Ok(Reply::Forgotten)));
 }

@@ -176,3 +176,20 @@ async fn unverified_subject_prevents_keychain_write() {
     );
     assert_eq!(fake.writes.load(Ordering::SeqCst), 0);
 }
+
+#[tokio::test]
+async fn idle_preconnection_does_not_claim_callback() {
+    let (_dir, login, fake) = setup(false);
+    let a = login.begin().await.unwrap();
+    let _idle = TcpStream::connect(address(&a)).await.unwrap();
+    tokio::task::yield_now().await;
+    tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        callback(&a, &param(&a, "state")),
+    )
+    .await
+    .unwrap();
+    login.finish(a.id).await.unwrap();
+    assert_eq!(fake.exchanges.load(Ordering::SeqCst), 1);
+    assert!(TcpStream::connect(address(&a)).await.is_err());
+}

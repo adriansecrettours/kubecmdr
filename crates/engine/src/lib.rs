@@ -74,7 +74,7 @@ impl Engine {
         state.account = None;
         self.sessions.close_owner(id);
     }
-    fn revoke(&self, id: SessionId, mode: Mode, account: AccountId) {
+    fn revoke(&self, id: SessionId, mode: Mode, account: AccountId, forgotten: bool) {
         for (&other, owner) in self.owners.lock().unwrap().iter() {
             if other == id || (mode != Mode::Hosted && owner.registry.mode() == mode) {
                 for kind in owner.registry.providers() {
@@ -82,6 +82,11 @@ impl Engine {
                 }
                 let mut state = owner.state.lock().unwrap();
                 state.accounts.entry(account).or_default().cancel();
+                // Stop in-flight reads even on a partial failure, but let the
+                // user retry Forget against the remaining profile reference.
+                if !forgotten {
+                    state.accounts.remove(&account);
+                }
                 if state.account == Some(account) {
                     self.clear(other, &mut state)
                 }

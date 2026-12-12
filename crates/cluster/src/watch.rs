@@ -5,9 +5,10 @@ use crate::{
 };
 use futures_util::TryStreamExt;
 use http_body_util::BodyExt;
-use kubecmdr_core::{Feed, Frame, KResult, Kind, Payload, SubscriptionId, View};
+use kubecmdr_core::{AppError, Feed, Frame, KResult, Kind, Payload, SubscriptionId, View};
 use kubecmdr_model::Change;
 use serde_json::Value;
+use std::{collections::HashSet, io};
 use tokio::{
     sync::mpsc::Sender,
     time::{sleep, Duration},
@@ -53,6 +54,51 @@ fn field(value: &Value, key: &str) -> KResult<String> {
         .ok_or_else(invalid)
 }
 
+// Leave room for the frame envelope under the browser's 64 MiB limit.
+// Count normalized UTF-8 JSON bytes without allocating a second snapshot.
+const SNAPSHOT_BUDGET: usize = 60 * 1024 * 1024;
+fn too_large() -> AppError {
+    AppError::new(
+        "snapshotTooLarge",
+        "list",
+        "Resource list too large. Select a narrower namespace or a different resource.",
+        false,
+    )
+}
+fn charge(remaining: &mut usize, value: &Value) -> KResult<()> {
+    struct Budget<'a>(&'a mut usize);
+    impl io::Write for Budget<'_> {
+        fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+            *self.0 = self
+                .0
+                .checked_sub(data.len())
+                .ok_or(io::ErrorKind::FileTooLarge)?;
+            Ok(data.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    serde_json::to_writer(Budget(remaining), value).map_err(|_| too_large())
+}
+
+fn with_type(mut object: Value, kind: &Kind) -> KResult<Value> {
+    if !object.is_object() {
+        return Err(invalid());
+    }
+    if object["kind"].as_str().is_none_or(str::is_empty) {
+        object["kind"] = kind.kind.clone().into();
+    }
+    if object["apiVersion"].as_str().is_none_or(str::is_empty) {
+        object["apiVersion"] = if kind.group.is_empty() {
+            kind.version.clone().into()
+        } else {
+            format!("{}/{}", kind.group, kind.version).into()
+        };
+    }
+    Ok(object)
+}
+
 impl Cluster {
     pub async fn watch(&self, view: View, cancel: CancellationToken) -> KResult<Feed> {
         let kind = self.resolve(&view)?;
@@ -83,6 +129,8 @@ impl Cluster {
     async fn snapshot(&self, kind: &Kind, ns: Option<&str>, out: &mut Output) -> KResult<String> {
         let mut objects = Vec::new();
         let mut cursor = String::new();
+        let mut seen = HashSet::new();
+        let mut remaining = SNAPSHOT_BUDGET;
         let mut version = String::new();
         loop {
             let mut page = self.json(Read::List(kind, ns, &cursor)).await?;
@@ -91,13 +139,21 @@ impl Cluster {
                 return Err(invalid());
             }
             version = rv;
+            for object in page["items"].as_array_mut().ok_or_else(invalid)? {
+                *object = with_type(object.take(), kind)?;
+            }
+            // Include metadata so even empty pages and cursor storage are bounded.
+            charge(&mut remaining, &page)?;
             objects.append(page["items"].as_array_mut().ok_or_else(invalid)?);
             let next = page["metadata"]["continue"].as_str().unwrap_or_default();
             if next.is_empty() {
                 break;
             }
-            if next == cursor {
+            if !seen.insert(next.to_owned()) {
                 return Err(invalid());
+            }
+            if seen.len() >= 4096 {
+                return Err(too_large());
             }
             cursor = next.into();
         }
@@ -187,7 +243,7 @@ impl Cluster {
                 Some("ADDED" | "MODIFIED") => Some(Change::Upsert {
                     generation,
                     resource_version: resource_version.clone(),
-                    object,
+                    object: with_type(object, kind)?,
                 }),
                 Some("DELETED") => Some(Change::Delete {
                     generation,
@@ -205,5 +261,23 @@ impl Cluster {
             *delay = 200;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn valid_pages_can_exceed_combined_snapshot_budget() {
+        let first = serde_json::json!({"metadata":{"resourceVersion":"v","continue":"a"},"items":[{"kind":"Pod","apiVersion":"v1","metadata":{"name":"first","uid":"1"}}]});
+        let second = serde_json::json!({"metadata":{"resourceVersion":"v"},"items":[{"kind":"Pod","apiVersion":"v1","metadata":{"name":"second","uid":"2"}}]});
+        let limit = serde_json::to_vec(&first).unwrap().len() + 1;
+        charge(&mut { limit }, &second).unwrap();
+        let mut remaining = limit;
+        charge(&mut remaining, &first).unwrap();
+        let error = charge(&mut remaining, &second).unwrap_err();
+        assert_eq!(error.code, "snapshotTooLarge");
+        assert!(!error.retryable);
+        assert!(error.message.contains("namespace"));
     }
 }

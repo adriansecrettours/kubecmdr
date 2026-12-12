@@ -79,6 +79,7 @@ impl Cluster {
                     kind: resource["kind"].as_str()?.to_owned(),
                     plural: resource["name"].as_str()?.to_owned(),
                     namespaced: resource["namespaced"].as_bool()?,
+                    section: "generic".into(),
                     watchable: verbs.iter().any(|v| v == "watch"),
                 };
                 collection(&kind, None).ok()?;

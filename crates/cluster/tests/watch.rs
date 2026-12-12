@@ -44,6 +44,9 @@ const FIRST: &str =
 const SECOND: &str = r#"{"metadata":{"resourceVersion":"rv-b"},"items":[]}"#;
 
 async fn server(script: Vec<(u16, &'static str)>) -> (Cluster, Trace) {
+    fixture_server(script, false).await
+}
+async fn fixture_server(script: Vec<(u16, &'static str)>, wrong_ca: bool) -> (Cluster, Trace) {
     let cert = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
     #[allow(deprecated)] // Test server uses the same ring provider as kube-rs.
     let tls =
@@ -59,7 +62,17 @@ async fn server(script: Vec<(u16, &'static str)>) -> (Cluster, Trace) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let target = Target::new(
         &format!("https://{}", listener.local_addr().unwrap()),
-        Trust::CaPem(cert.cert.pem().into_bytes()),
+        Trust::CaPem(
+            if wrong_ca {
+                rcgen::generate_simple_self_signed(vec!["other.test".into()])
+                    .unwrap()
+                    .cert
+                    .pem()
+            } else {
+                cert.cert.pem()
+            }
+            .into_bytes(),
+        ),
         Auth::Credential(Arc::new(Tokens::default())),
     )
     .unwrap();
@@ -69,7 +82,10 @@ async fn server(script: Vec<(u16, &'static str)>) -> (Cluster, Trace) {
         let tls = TlsAcceptor::from(Arc::new(tls));
         let mut replies = script.into_iter();
         while let Ok((socket, _)) = listener.accept().await {
-            let mut stream = BufReader::new(tls.accept(socket).await.unwrap());
+            let Ok(stream) = tls.accept(socket).await else {
+                continue;
+            };
+            let mut stream = BufReader::new(stream);
             let mut line = String::new();
             stream.read_line(&mut line).await.unwrap();
             let mut parts = line.split_whitespace();
@@ -93,7 +109,12 @@ async fn server(script: Vec<(u16, &'static str)>) -> (Cluster, Trace) {
             let Some((status, body)) = replies.next() else {
                 break;
             };
-            stream.write_all(format!("HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await.unwrap();
+            let location = if status == 302 {
+                "Location: /forbidden\r\n"
+            } else {
+                ""
+            };
+            stream.write_all(format!("HTTP/1.1 {status} Test\r\n{location}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await.unwrap();
             stream.shutdown().await.unwrap();
         }
     });
@@ -273,4 +294,105 @@ async fn interrupted_watch_resumes_from_bookmark_and_cancels_in_backoff() {
     let trace = trace.lock().unwrap();
     assert_eq!(trace.len(), 5);
     assert!(trace[4].path.contains("resourceVersion=opaque%26rv"));
+}
+
+#[tokio::test]
+async fn verifies_tls_and_refuses_redirects() {
+    let (cluster, trace) = fixture_server(vec![], true).await;
+    assert_eq!(cluster.kinds().await.unwrap_err().code, "tls");
+    assert!(trace.lock().unwrap().is_empty());
+    let endpoint = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let target = Target::new(
+        &format!("https://{endpoint}"),
+        Trust::System,
+        Auth::Credential(Arc::new(Tokens::default())),
+    )
+    .unwrap();
+    let cluster = Cluster::new(Arc::new(target)).unwrap();
+    assert_eq!(cluster.kinds().await.unwrap_err().code, "network");
+    let (cluster, trace) = server(vec![(302, ""), (403, "")]).await;
+    assert_eq!(cluster.kinds().await.unwrap_err().code, "rejected");
+    assert_eq!(
+        trace
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|r| r.path.as_str())
+            .collect::<Vec<_>>(),
+        ["/api/v1", "/apis"]
+    );
+}
+
+#[tokio::test]
+async fn list_and_watch_use_discovered_type_for_health() {
+    use kubecmdr_model::{reduce, rows, Query, State};
+    let (cluster,_) = server(vec![
+        (200,CORE),
+        (200,r#"{"groups":[{"name":"apps","preferredVersion":{"version":"v1"}}]}"#),
+        (200,r#"{"resources":[{"name":"deployments","kind":"Deployment","namespaced":true,"verbs":["list"]}]}"#),
+        (200,r#"{"kind":"DeploymentList","metadata":{"resourceVersion":"x"},"items":[{"metadata":{"name":"api","uid":"d"},"spec":{"replicas":3},"status":{"availableReplicas":1}}]}"#),
+        (200,r#"{"kind":"PodList","metadata":{"resourceVersion":"y"},"items":[{"metadata":{"name":"pod","uid":"p"},"status":{"phase":"Running","containerStatuses":[{"restartCount":4,"state":{"waiting":{"reason":"CrashLoopBackOff"}}}]}}]}"#),
+        (200,r#"{"type":"MODIFIED","object":{"metadata":{"name":"pod","uid":"p","resourceVersion":"z"},"status":{"containerStatuses":[{"ready":true,"restartCount":5}]}}}"#)
+    ]).await;
+    let kinds = cluster.kinds().await.unwrap();
+    for (name, expected, ready, restarts) in [
+        ("Deployment", "Progressing", "1/3", None),
+        ("Pod", "CrashLoopBackOff", "0/1", Some(4)),
+    ] {
+        let mut feed = cluster
+            .watch(
+                view(kinds.iter().find(|k| k.kind == name).unwrap().id),
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+        let Payload::Change { change } = next(&mut feed).await.unwrap() else {
+            panic!()
+        };
+        let mut state = State::default();
+        reduce(&mut state, change);
+        let row = rows(&state, &Query::default()).remove(0);
+        assert_eq!(row.status, expected);
+        assert_eq!(row.ready.as_deref(), Some(ready));
+        assert_eq!(row.restarts, restarts);
+        if name == "Pod" {
+            assert!(matches!(
+                next(&mut feed).await.unwrap(),
+                Payload::Status { .. }
+            ));
+            let Payload::Change { change } = next(&mut feed).await.unwrap() else {
+                panic!()
+            };
+            reduce(&mut state, change);
+            assert_eq!(rows(&state, &Query::default())[0].restarts, Some(5));
+        }
+    }
+}
+
+#[tokio::test]
+async fn cyclic_pagination_fails_without_emitting_partial_data() {
+    let a = r#"{"metadata":{"resourceVersion":"v","continue":"a"},"items":[]}"#;
+    let b = r#"{"metadata":{"resourceVersion":"v","continue":"b"},"items":[]}"#;
+    let (cluster, trace) = server(vec![
+        (200, CORE),
+        (403, ""),
+        (200, a),
+        (200, b),
+        (200, a),
+        (200, SECOND),
+    ])
+    .await;
+    let kind = cluster.kinds().await.unwrap().remove(0);
+    let mut feed = cluster
+        .watch(view(kind.id), CancellationToken::new())
+        .await
+        .unwrap();
+    let error = next(&mut feed).await.unwrap_err();
+    assert_eq!(error.code, "invalidResponse");
+    assert!(!error.retryable);
+    assert_eq!(trace.lock().unwrap().len(), 5);
 }

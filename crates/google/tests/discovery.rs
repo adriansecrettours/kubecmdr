@@ -296,3 +296,38 @@ async fn credentials_are_shared_with_targets_but_isolated_between_bindings() {
     let p = GoogleProvider::with_api(changed, GooglePolicy::Local, f.clone(), f.clone()).unwrap();
     assert_eq!(p.projects().await.unwrap_err().code, "identity_changed");
 }
+
+#[tokio::test(start_paused = true)]
+async fn unrefreshable_grant_remains_usable_until_expiry() {
+    let mut b = binding();
+    b.tokens.refresh_token = None;
+    let f = Arc::new(Fake::default());
+    let p = GoogleProvider::with_api(b, GooglePolicy::Local, f.clone(), f.clone()).unwrap();
+    f.responses.lock().unwrap().push((200, json!({})));
+    tokio::time::advance(Duration::from_secs(3599)).await;
+    p.projects().await.unwrap();
+    tokio::time::advance(Duration::from_secs(1)).await;
+    assert_eq!(p.projects().await.unwrap_err().code, "reauthenticate");
+    assert_eq!(f.refresh.load(SeqCst), 0);
+}
+
+#[tokio::test]
+async fn disabled_api_guidance_is_operation_specific() {
+    let f = Arc::new(Fake::default());
+    let p = provider(&f);
+    f.responses.lock().unwrap().extend(vec![
+        (
+            403,
+            json!({"error":{"details":[{"reason":"SERVICE_DISABLED"}]}})
+        );
+        2
+    ]);
+    for (error, api) in [
+        (p.projects().await.unwrap_err(), "Cloud Resource Manager"),
+        (p.clusters("sample").await.unwrap_err(), "Kubernetes Engine"),
+    ] {
+        assert_eq!(error.code, "api_disabled");
+        assert!(error.message.contains(api));
+        assert!(!error.retryable);
+    }
+}

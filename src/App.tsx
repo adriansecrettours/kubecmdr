@@ -8,6 +8,29 @@ import { Explorer } from "./Explorer";
 export type Active = ResultOf<"connected"> & { selection: Selection; label: string; identity: string };
 
 export function App({ host }: { host: Host }) {
+  const session = host.session;
+  const [expired, setExpired] = useState(session?.signal.aborted);
+  useEffect(() => {
+    if (!session) return;
+    const end = () => setExpired(true);
+    if (session.signal.aborted) end();
+    else session.signal.addEventListener("abort", end, { once: true });
+    return () => session.signal.removeEventListener("abort", end);
+  }, [session]);
+  if (!expired) return <ActiveApp host={host} />;
+  return (
+    <main>
+      Session ended.{" "}
+      {session?.mode === "hosted" ? (
+        <a href="/">Reopen kubecmdr</a>
+      ) : (
+        "Press Enter in the server terminal and open a fresh link."
+      )}
+    </main>
+  );
+}
+
+function ActiveApp({ host }: { host: Host }) {
   const [caps, setCaps] = useState<ResultOf<"capabilities">>();
   const [active, setActive] = useState<Active>();
   const [error, setError] = useState("");

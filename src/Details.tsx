@@ -197,7 +197,7 @@ function LogStream({
           ))}
         </select>
         <button onClick={() => setFollow(follow ? null : true)}>{follow ? "Stop" : "Follow"}</button>
-        <small>Last 200 lines</small>
+        <small>Starts with the last 200 lines</small>
       </div>
       {error && <p role="alert">{error}</p>}
       <pre ref={log}>

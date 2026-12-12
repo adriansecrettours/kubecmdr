@@ -10,7 +10,7 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
     sync::watch,
-    task::JoinHandle,
+    task::{JoinHandle, JoinSet},
     time::{timeout_at, Instant},
 };
 
@@ -197,9 +197,34 @@ fn invalid() -> AppError {
     )
 }
 async fn callback(listener: TcpListener, host: &str, state: &str) -> KResult<String> {
-    let (mut socket, _) = listener.accept().await.map_err(|_| invalid())?;
+    // Browsers can open idle sockets before sending the actual redirect.
+    // Only the first completed request can consume this attempt.
+    let mut pending = JoinSet::new();
+    let (mut socket, code) = loop {
+        tokio::select! {
+            accepted = listener.accept(), if pending.len() < 8 => {
+                let (mut socket, _) = accepted.map_err(|_| invalid())?;
+                let host = host.to_owned();
+                let state = state.to_owned();
+                pending.spawn(async move {
+                    tokio::time::timeout(Duration::from_secs(10), async move {
+                        if socket.peek(&mut [0]).await.ok()? == 0 {
+                            return None;
+                        }
+                        let code = read_code(&mut socket, &host, &state).await;
+                        Some((socket, code))
+                    }).await.ok().flatten()
+                });
+            }
+            result = pending.join_next(), if !pending.is_empty() => {
+                if let Some(Ok(Some(request))) = result {
+                    break request;
+                }
+            }
+        }
+    };
     drop(listener);
-    let code = read_code(&mut socket, host, state).await;
+    drop(pending);
     let status = if code.is_ok() {
         "200 OK"
     } else {

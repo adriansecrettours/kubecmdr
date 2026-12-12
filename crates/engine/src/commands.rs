@@ -89,8 +89,9 @@ impl Engine {
                             projects: provider.projects(account).await?,
                         },
                         _ => {
-                            provider.forget(account).await?;
-                            self.revoke(id, r.mode(), account);
+                            let result = provider.forget(account).await;
+                            self.revoke(id, r.mode(), account, result.is_ok());
+                            result?;
                             Reply::Forgotten
                         }
                     })
@@ -110,9 +111,11 @@ impl Engine {
             }
             Command::Kinds { connection } => {
                 let (cluster, _) = self.cluster(id, owner, connection)?;
-                Reply::Kinds {
-                    kinds: cluster.kinds().await?,
+                let mut kinds = cluster.kinds().await?;
+                for kind in &mut kinds {
+                    kind.section = r.view(&kind.group, &kind.kind).into();
                 }
+                Reply::Kinds { kinds }
             }
             Command::Details { object } => {
                 let (cluster, _) = self.cluster(id, owner, object.view.connection)?;

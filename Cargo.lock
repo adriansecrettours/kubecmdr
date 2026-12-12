@@ -2672,6 +2672,7 @@ dependencies = [
  "kubecmdr-core",
  "kubecmdr-google",
  "rcgen",
+ "ring",
  "rustls",
  "security-framework",
  "serde",

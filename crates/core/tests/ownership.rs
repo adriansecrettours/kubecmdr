@@ -53,7 +53,12 @@ async fn replacement_cancels_only_its_owner() {
     let (sender, mut feed) = Feed::channel(first.child_token());
     let current = sessions.open(owner, target());
     assert!(sessions.close(owner, old).is_err());
-    assert!(feed.recv().await.is_none());
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_secs(1), feed.recv())
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert!(sender.is_closed());
     let active = sessions.get(owner, current).unwrap();
     let token = active.child_token();
@@ -100,6 +105,9 @@ async fn hosted_blocks_local_providers_and_views_match_group() {
         })
         .await
         .is_err());
+    assert_eq!(registry.view("", "Pod"), "Workloads");
+    assert_eq!(registry.view("apps", "Deployment"), "Workloads");
+    assert_eq!(registry.view("", "Node"), "Cluster");
     registry.register_view("", "Pod", "pods");
     assert_eq!(registry.view("", "Pod"), "pods");
     assert_eq!(registry.view("example.org", "Pod"), "generic");

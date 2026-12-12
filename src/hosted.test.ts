@@ -1,5 +1,12 @@
 import { createElement } from "react";
-import { render, screen, cleanup } from "@testing-library/react";
+import { fixtureHost } from "./fixtureHost.test-support";
+import {
+  render,
+  screen,
+  cleanup,
+  act,
+  fireEvent,
+} from "@testing-library/react";
 import { App } from "./App";
 import { test, vi, expect, afterEach } from "vitest";
 import { createHost } from "./web";
@@ -12,6 +19,7 @@ afterEach(() => {
 test("hosted tabs clear displayed data and stop requests on sibling logout", async () => {
   vi.useFakeTimers();
   history.replaceState(null, "", "/#" + "b".repeat(64));
+  const close = vi.fn();
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     if (path.endsWith("mode")) return Response.json("hosted");
     if (path.endsWith("session")) {
@@ -23,12 +31,32 @@ test("hosted tabs clear displayed data and stop requests on sibling logout", asy
     expect(h.get("authorization")).toBeNull();
     expect(h.get("x-kubecmdr-tab")).toBe("tab");
     expect(h.get("x-kubecmdr-csrf")).toBe("nonce");
+    if (path.endsWith("close")) close(init?.keepalive);
     return new Response(null, { status: 401 });
   });
   const host = await createHost();
-  document.body.textContent = "private data";
-  await vi.advanceTimersByTimeAsync(5000);
-  expect(document.body.textContent).not.toContain("private data");
+  const fixture = fixtureHost();
+  await act(async () => {
+    render(createElement(App, { host: { ...host, ...fixture } }));
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByText("old-cluster"));
+  });
+  expect(screen.getByText("api")).toBeTruthy();
+  expect(fixture.evaluate).toHaveBeenCalled();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(screen.queryByText("api")).toBeNull();
+  const calls = fixture.evaluate.mock.calls.length;
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(120000);
+  });
+  expect(fixture.evaluate).toHaveBeenCalledTimes(calls);
+  expect(fixture.signals.every((s) => s.aborted)).toBe(true);
+  fixture.release();
+  expect(screen.getByText("Reopen kubecmdr")).toBeTruthy();
+  expect(close.mock.calls).toEqual([[true]]);
   await expect(host.call({ type: "sources" })).rejects.toThrow("Session ended");
 });
 test("signed-out hosted bootstrap exposes only delegated Google sign-in", async () => {

@@ -128,16 +128,24 @@ impl GoogleProvider {
                     e.operation = op.into();
                     e
                 })?;
-            let insufficient = body["error"]["details"].as_array().is_some_and(|details| {
-                details
-                    .iter()
-                    .any(|e| e["reason"] == "ACCESS_TOKEN_SCOPE_INSUFFICIENT")
-            });
+            let has_reason = |reason: &str| {
+                body["error"]["details"]
+                    .as_array()
+                    .is_some_and(|details| details.iter().any(|e| e["reason"] == reason))
+            };
             match status {
                 200 if body.is_object() => return Ok(body),
                 401 if attempt == 0 => self.credential.invalidate(&token).await,
                 401 => return Err(reauth(op)),
-                403 if insufficient => return Err(scope_error(op)),
+                403 if has_reason("ACCESS_TOKEN_SCOPE_INSUFFICIENT") => return Err(scope_error(op)),
+                403 if has_reason("SERVICE_DISABLED") => {
+                    let message = if op == "projects" {
+                        "Enable the Cloud Resource Manager API in the consuming project, or enter the project ID manually."
+                    } else {
+                        "Enable the Kubernetes Engine API in the consuming project."
+                    };
+                    return Err(AppError::new("api_disabled", op, message, false));
+                }
                 403 => return Err(AppError::new(
                     "forbidden", op,
                     "Google denied access. Check IAM permissions or enter the project or cluster manually.",

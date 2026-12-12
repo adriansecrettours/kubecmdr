@@ -278,6 +278,7 @@ pub struct Kind {
     pub plural: String,
     pub namespaced: bool,
     pub watchable: bool,
+    pub section: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

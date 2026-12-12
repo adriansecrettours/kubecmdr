@@ -1,5 +1,6 @@
 use kubecmdr_core::{AccountId, AccountRef, AppError, KResult, ProviderKind};
 use kubecmdr_google::{GoogleApi, OAuthClient, Tokens};
+use ring::digest::{self, Digest};
 use serde::Deserialize;
 use std::{
     path::{Path, PathBuf},
@@ -13,6 +14,7 @@ pub struct AdcSource {
 
 /// Host-only snapshot. Keep the verified refresh grant in memory for renewal.
 pub struct VerifiedAdc {
+    pub(crate) fingerprint: Digest,
     pub account: AccountRef,
     pub subject: String,
     pub path: PathBuf,
@@ -43,6 +45,10 @@ fn invalid() -> AppError {
         "Choose a valid user ADC file or use Google Sign-In.",
         false,
     )
+}
+
+pub(crate) fn fingerprint(bytes: &[u8]) -> Digest {
+    digest::digest(&digest::SHA256, bytes)
 }
 
 impl AdcSource {
@@ -113,6 +119,7 @@ impl AdcSource {
         })?;
         identity.verify(expected.as_deref())?;
         Ok(VerifiedAdc {
+            fingerprint: fingerprint(&bytes),
             account: AccountRef {
                 id: AccountId::new(),
                 label: identity.email.unwrap_or_else(|| "Local ADC".into()),

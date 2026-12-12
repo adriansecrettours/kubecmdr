@@ -21,20 +21,16 @@ import { Details } from "./Details";
 import { useRows } from "./useRows";
 
 const sections = [
-  [
-    "Workloads",
-    Box,
-    ["pods", "deployments.apps", "statefulsets.apps", "daemonsets.apps", "jobs.batch", "cronjobs.batch"],
-  ],
-  ["Network", Cable, ["services", "ingresses.networking.k8s.io"]],
-  ["Configuration", FileSliders, ["configmaps"]],
-  ["Storage", Database, ["persistentvolumes", "persistentvolumeclaims"]],
-  ["Cluster", Server, ["nodes", "namespaces", "events", "events.events.k8s.io"]],
-  ["Discovered", Layers, []],
+  ["Workloads", Box],
+  ["Network", Cable],
+  ["Configuration", FileSliders],
+  ["Storage", Database],
+  ["Cluster", Server],
+  ["Discovered", Layers],
 ] as const;
 const key = (k: Kind) => k.plural + (k.group ? "." + k.group : "");
 function group(k: Kind) {
-  return sections.find(([, , ids]) => ids.some((id) => id === key(k))) ?? sections[5];
+  return sections.find(([label]) => label === k.section) ?? sections[5];
 }
 function title(k: Kind) {
   if (group(k) === sections[5]) return k.kind + " · " + (k.group || "core") + "/" + k.version;
@@ -164,11 +160,11 @@ export function Explorer({
               onChange={(e) => setFilter(e.target.value)}
             />
             {sections.map((s) => {
-              const [label, Icon, ids] = s;
+              const [label, Icon] = s;
               const matches = kinds.filter(
                 (k) => group(k) === s && title(k).toLowerCase().includes(filter.toLowerCase()),
               );
-              const order = (k: Kind) => ids.findIndex((id) => id === key(k));
+              const order = (k: Kind) => (key(k) === "pods" ? 0 : 1);
               return (
                 matches.length > 0 && (
                   <div key={label}>

@@ -109,7 +109,12 @@ impl Cluster {
                         if e.is::<rustls::Error>() {
                             return tls();
                         }
-                        source = e.source();
+                        // io::Error::source skips the wrapped error itself.
+                        source = e
+                            .downcast_ref::<std::io::Error>()
+                            .and_then(std::io::Error::get_ref)
+                            .map(|inner| inner as &dyn std::error::Error)
+                            .or_else(|| e.source());
                     }
                     failure(0)
                 })?;

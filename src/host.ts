@@ -29,6 +29,7 @@ export type Kind = {
   plural: string;
   namespaced: boolean;
   watchable: boolean;
+  section: string;
 };
 export type View = {
   connection: string;
@@ -109,6 +110,7 @@ export type ModelInput = {
 };
 export type ModelResult = { state: State; rows: Row[] };
 export interface Host {
+  session?: { signal: AbortSignal; mode: "hosted" | "localWeb" };
   call(cmd: Command): Promise<Reply>;
   subscribe(request: Subscription, signal: AbortSignal): AsyncIterable<Frame>;
   evaluate(input: ModelInput): Promise<ModelResult>;

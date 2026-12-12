@@ -28,7 +28,7 @@ export function fixtureHost(mode: Mode = "desktop", saved = true) {
     metadata: { uid: "uid", name: "api", namespace: "default" },
     spec: { containers: [{ name: "first" }, { name: "second" }] },
   };
-  const kind = { group: "", version: "v1", namespaced: true, watchable: true };
+  const kind = { section: "generic", group: "", version: "v1", namespaced: true, watchable: true };
   const call = vi.fn(async (cmd: Command): Promise<Reply> => {
     switch (cmd.type) {
       case "capabilities":
@@ -91,9 +91,9 @@ export function fixtureHost(mode: Mode = "desktop", saved = true) {
         return {
           type: "kinds",
           kinds: [
-            { ...kind, id: "p", kind: "Pod", plural: "pods" },
+            { ...kind, section: "Workloads", id: "p", kind: "Pod", plural: "pods" },
             { ...kind, id: "s", kind: "Secret", plural: "secrets" },
-            { ...kind, id: "n", namespaced: false, kind: "Node", plural: "nodes" },
+            { ...kind, section: "Cluster", id: "n", namespaced: false, kind: "Node", plural: "nodes" },
             { ...kind, id: "cr", group: "example.org", kind: "Thing", plural: "things" },
           ],
         };

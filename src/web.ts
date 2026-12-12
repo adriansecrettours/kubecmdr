@@ -125,8 +125,12 @@ async function localHost(headers: Record<string, string>): Promise<Host> {
       clearTimeout(timer);
       session.abort();
       popup?.close();
-      document.body.textContent =
-        "Session ended. Press Enter in the server terminal and open a fresh link.";
+      void fetch("/api/v1/call", {
+        ...sameOriginPost,
+        keepalive: true,
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "logout" }),
+      }).catch(() => {});
     },
   });
   // Recheck even idle tabs with no active watch. Forget cancels the actual
@@ -135,6 +139,7 @@ async function localHost(headers: Record<string, string>): Promise<Host> {
   let active: string | null | undefined;
   async function check() {
     try {
+      timer = setTimeout(() => session.abort(), 15000);
       const reply = await host.call({ type: "sources" });
       if (reply.type !== "sources") throw new Error();
       const missing = (id: string) => !reply.accounts.some((a) => a.id === id);
@@ -147,26 +152,17 @@ async function localHost(headers: Record<string, string>): Promise<Host> {
     } catch {
       session.abort();
     }
+    clearTimeout(timer);
     if (!session.signal.aborted) timer = setTimeout(check, 5000);
   }
   timer = setTimeout(check, 5000);
-  window.addEventListener(
-    "pagehide",
-    () => {
-      void fetch("/api/v1/call", {
-        method: "POST",
-        mode: "same-origin",
-        redirect: "error",
-        keepalive: true,
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "logout" }),
-      }).catch(() => {});
-      session.abort();
-    },
-    { once: true, signal: session.signal },
-  );
+  window.addEventListener("pagehide", () => session.abort(), {
+    once: true,
+    signal: session.signal,
+  });
   return {
     ...host,
+    session: { signal: session.signal, mode: "localWeb" },
     async call(command) {
       if (command.type === "signInStart") {
         // Reserve the new tab while the click's user activation is still live.
@@ -213,7 +209,7 @@ async function localHost(headers: Record<string, string>): Promise<Host> {
   };
 }
 
-const hostedPost = {
+const sameOriginPost = {
   method: "POST",
   credentials: "same-origin",
   cache: "no-store",
@@ -240,7 +236,7 @@ async function signedOutHost(): Promise<Host> {
         case "sources":
           return { type: "sources", accounts: [], sources: [] };
         case "signInStart": {
-          const response = await fetch("/oauth/start", hostedPost);
+          const response = await fetch("/oauth/start", sameOriginPost);
           if (!response.ok)
             throw new Error(
               "Could not start Google Sign-In. Reload this page.",
@@ -268,7 +264,7 @@ async function signedOutHost(): Promise<Host> {
 }
 
 async function hostedHost(): Promise<Host> {
-  const response = await fetch("/api/v1/session", hostedPost);
+  const response = await fetch("/api/v1/session", sameOriginPost);
   if (response.status === 401) return signedOutHost();
   if (!response.ok) throw new Error("Could not open hosted session.");
   const { tab, csrf, remaining } = await response.json();
@@ -283,10 +279,11 @@ async function hostedHost(): Promise<Host> {
       session.abort();
       clearTimeout(timer);
       clearTimeout(deadline);
-      const link = document.createElement("a");
-      link.href = "/";
-      link.textContent = "Reopen kubecmdr";
-      document.body.replaceChildren("Session ended. ", link);
+      void fetch("/api/v1/close", {
+        ...sameOriginPost,
+        headers,
+        keepalive: true,
+      }).catch(() => {});
     },
   });
   async function check() {
@@ -304,17 +301,9 @@ async function hostedHost(): Promise<Host> {
     if (!session.signal.aborted) timer = setTimeout(check, 5000);
   }
   timer = setTimeout(check, 5000);
-  window.addEventListener(
-    "pagehide",
-    () => {
-      void fetch("/api/v1/close", {
-        ...hostedPost,
-        headers,
-        keepalive: true,
-      }).catch(() => {});
-      session.abort();
-    },
-    { once: true, signal: session.signal },
-  );
-  return host;
+  window.addEventListener("pagehide", () => session.abort(), {
+    once: true,
+    signal: session.signal,
+  });
+  return { ...host, session: { signal: session.signal, mode: "hosted" } };
 }
