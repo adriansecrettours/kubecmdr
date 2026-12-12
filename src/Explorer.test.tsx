@@ -73,6 +73,34 @@ test("reports save errors in place and retries without restarting the current vi
   expect(screen.getByText("api")).toBeVisible();
 });
 
+test("keeps a failed draft when the user leaves the popover before saving finishes", async () => {
+  const user = userEvent.setup();
+  const host = fixtureHost();
+  render(<App host={host} />);
+  await user.click(await screen.findByText("old-cluster"));
+  await screen.findByText("api");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  let reject!: (error: Error) => void;
+  host.call.mockReturnValueOnce(new Promise((_, fail) => (reject = fail)));
+  const field = screen.getByLabelText("Display name");
+  await user.clear(field);
+  await user.type(field, "Finance{Enter}");
+  const search = screen.getByLabelText("Search by name");
+  await user.click(search);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  reject(new Error("Cannot write profile"));
+  const retry = await screen.findByRole("button", { name: "Save failed" });
+  expect(retry).toHaveAttribute("title", "Cannot write profile");
+  expect(search).toHaveFocus();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await user.click(retry);
+  expect(screen.getByLabelText("Display name")).toHaveValue("Finance");
+  expect(screen.getByRole("alert")).toHaveTextContent("Cannot write profile");
+  host.call.mockResolvedValueOnce({ type: "saved" });
+  await user.keyboard("{Enter}");
+  expect(await screen.findByRole("button", { name: "Saved" })).toHaveFocus();
+});
+
 test("drops late frames and clears logs on account switch", async () => {
   const user = userEvent.setup();
   const host = fixtureHost();

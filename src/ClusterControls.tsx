@@ -1,5 +1,5 @@
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, Bookmark, BookmarkCheck, Boxes } from "lucide-react";
+import { ArrowLeftRight, Bookmark, BookmarkCheck, Boxes, TriangleAlert } from "lucide-react";
 import type { Active } from "./App";
 import type { Host } from "./host";
 import { message, request } from "./transport";
@@ -43,12 +43,14 @@ export function ClusterControls({
 
 function SaveConnection({ host, active }: { host: Host; active: Active }) {
   const [open, setOpen] = useState(false);
-  const [saved, setSaved] = useState<string>();
+  const [submitted, setSubmitted] = useState<string>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const label = saved === undefined ? "Save" : "Saved";
+  const saved = submitted !== undefined && !pending && !error;
+  const label = error ? "Save failed" : pending ? "Saving…" : saved ? "Saved" : "Save";
+  const Icon = error ? TriangleAlert : saved ? BookmarkCheck : Bookmark;
 
   useEffect(() => {
     if (!open) return;
@@ -67,19 +69,19 @@ function SaveConnection({ host, active }: { host: Host; active: Active }) {
     e.preventDefault();
     if (pending) return;
     const form = e.currentTarget;
-    const name = String(new FormData(form).get("name")).trim();
+    const name = String(new FormData(form).get("name"));
+    setSubmitted(name);
     setError("");
     setPending(true);
     try {
       await request(
         host,
-        { type: "saveConnection", selection: active.selection, label: name || null },
+        { type: "saveConnection", selection: active.selection, label: name.trim() || null },
         "saved",
       );
-      setSaved(name);
       if (form.isConnected) close();
     } catch (e) {
-      setError(message(e));
+      setError(message(e) || "Could not save this connection.");
     } finally {
       setPending(false);
     }
@@ -100,17 +102,14 @@ function SaveConnection({ host, active }: { host: Host; active: Active }) {
     >
       <button
         ref={trigger}
-        className="action"
-        title={label}
+        className={error ? "action danger" : "action"}
+        title={error || label}
         aria-label={label}
         aria-expanded={open}
         aria-haspopup="dialog"
-        onClick={() => {
-          setError("");
-          setOpen(!open);
-        }}
+        onClick={() => setOpen(!open)}
       >
-        {saved === undefined ? <Bookmark /> : <BookmarkCheck />}
+        <Icon />
         <span aria-live="polite">{label}</span>
       </button>
       {open && (
@@ -118,7 +117,7 @@ function SaveConnection({ host, active }: { host: Host; active: Active }) {
           <form onSubmit={submit}>
             <label>
               Display name
-              <input name="name" autoFocus defaultValue={saved ?? active.label} readOnly={pending} />
+              <input name="name" autoFocus defaultValue={submitted ?? active.label} readOnly={pending} />
             </label>
             {error && <p role="alert">{error}</p>}
             <button className="primary" aria-disabled={pending}>
