@@ -167,3 +167,21 @@ fn history_uses_connection_scoped_requests_and_nullable_samples() {
     let decoded: Payload = serde_json::from_value(payload.clone()).unwrap();
     assert_eq!(serde_json::to_value(decoded).unwrap(), payload);
 }
+
+#[test]
+fn legacy_log_request_defaults_to_current_instance() {
+    let request = serde_json::json!({
+        "type":"podLogs", "container":"worker", "follow":true,
+        "object":{"name":"api","namespace":"prod","uid":"old","view":{
+            "connection":ConnectionId::new(),"resource":ResourceId::new(),
+            "namespace":"prod","generation":9
+        }}
+    });
+    assert!(matches!(
+        serde_json::from_value::<Subscription>(request).unwrap(),
+        Subscription::PodLogs {
+            previous: false,
+            ..
+        }
+    ));
+}

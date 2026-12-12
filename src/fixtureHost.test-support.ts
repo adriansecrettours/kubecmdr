@@ -286,8 +286,9 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
     if (req.type === "podLogs") {
       yield {
         ...base,
-        payload: { type: "log", chunk: req.container === "first" ? "old log" : "second log" },
+        payload: { type: "log", chunk: req.previous ? "previous log" : req.container === "first" ? "old log" : "second log" },
       };
+      if (req.previous) return;
       await gate;
       yield { ...base, sequence: 2, payload: { type: "log", chunk: "late" } };
     } else {

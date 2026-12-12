@@ -99,6 +99,7 @@ fn logs(object: &ObjectRef, container: &str) -> Subscription {
         object: object.clone(),
         container: container.into(),
         follow: true,
+        previous: false,
     }
 }
 async fn stopped(feed: &mut Feed) {
@@ -1197,4 +1198,38 @@ async fn scoped_usage_lists_once_per_page() {
     })
     .await
     .unwrap();
+}
+
+#[tokio::test]
+async fn previous_logs_are_scoped() {
+    let (p, trace) = server(vec![
+        (200, CORE),
+        (200, "{}"),
+        (200, POD),
+        (200, "previous"),
+        (200, POD),
+        (200, POD),
+        (200, "wrong"),
+        (
+            200,
+            r#"{"kind":"Pod","metadata":{"name":"api","namespace":"prod","uid":"new"}}"#,
+        ),
+    ])
+    .await;
+    let e = Engine::default();
+    let id = p.register(&e);
+    let object = select(&e, &p, id).await;
+    let previous = |follow| Subscription::PodLogs {
+        object: object.clone(),
+        container: "worker".into(),
+        follow,
+        previous: true,
+    };
+    assert!(e.subscribe(id, previous(true)).await.is_err());
+    assert_eq!(trace.lock().unwrap().len(), 2);
+    let _feed = e.subscribe(id, previous(false)).await.unwrap();
+    assert!(e.subscribe(id, previous(false)).await.is_err());
+    assert!(trace.lock().unwrap().iter().any(
+        |line| line.contains("/log?container=worker&tailLines=200&follow=false&previous=true ")
+    ));
 }

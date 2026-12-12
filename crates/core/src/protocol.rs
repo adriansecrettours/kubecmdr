@@ -325,6 +325,8 @@ pub enum Subscription {
         object: ObjectRef,
         container: String,
         follow: bool,
+        #[serde(default)]
+        previous: bool,
     },
     PodUsage {
         view: View,

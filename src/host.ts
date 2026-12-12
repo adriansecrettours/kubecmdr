@@ -161,7 +161,7 @@ export type Subscription =
   | { type: "clusterInfo"; view: Pick<View, "connection" | "generation"> }
   | { type: "view"; view: View }
   | { type: "namespaces"; view: View; namespaces: string[] }
-  | { type: "podLogs"; object: ObjectRef; container: string; follow: boolean };
+  | { type: "podLogs"; object: ObjectRef; container: string; follow: boolean; previous?: boolean };
 export type Change = { generation: number; resourceVersion: string } & (
   | { type: "snapshot"; objects: Resource[] }
   | { type: "upsert"; object: Resource }

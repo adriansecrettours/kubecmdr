@@ -149,3 +149,17 @@ test("GKE Pod history uses the selected UID, keeps live readings on denial and c
   expect(graph("Memory used")).toBeVisible();
   expect(screen.queryByText(/monitoring.timeSeries.list/)).toBeNull();
 });
+
+test("highlights linked metrics", async () => {
+  const { user } = await start();
+  await user.click(
+    within(screen.getByRole("complementary")).getByRole("button", {
+      name: "Containers",
+    }),
+  );
+  await user.click(screen.getByText("View metrics"));
+  expect((await screen.findByText("first")).closest("tr")).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+});

@@ -4,7 +4,7 @@ import type { Host, ObjectRef } from "./host";
 import { amount, useMetrics } from "./metrics";
 import { Trend } from "./Trend";
 
-export function PodMetrics({ host, object, gke }: { host: Host; object: ObjectRef; gke: boolean }) {
+export function PodMetrics({ host, object, gke, highlight }: { highlight?: string; host: Host; object: ObjectRef; gke: boolean }) {
   const cloud = useCloudHistory(host, object, gke);
   const { result, history, pending, error, refresh } = useMetrics(host, object);
   const pod = result?.type === "podMetrics" ? result : undefined;
@@ -76,7 +76,7 @@ export function PodMetrics({ host, object, gke }: { host: Host; object: ObjectRe
             </thead>
             <tbody>
               {pod.containers.map((c) => (
-                <tr key={c.name}>
+                <tr key={c.name} aria-current={highlight === c.name ? true : undefined}>
                   <td>{c.name}</td>
                   <td>{amount(c.cpu === null ? null : c.cpu * 1000)}</td>
                   <td>{amount(c.memory === null ? null : c.memory * 1024)}</td>
