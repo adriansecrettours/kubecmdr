@@ -38,3 +38,87 @@ mod mac {
         }
     }
 }
+
+#[cfg(windows)]
+pub struct WindowsKeychain(pub crate::Profile);
+
+#[cfg(windows)]
+mod windows {
+    use super::*;
+    use kubecmdr_core::AppError;
+    use windows_sys::Win32::{
+        Foundation::{GetLastError, ERROR_NOT_FOUND},
+        Security::Credentials::*,
+    };
+
+    fn failure() -> AppError {
+        AppError::new(
+            "keychain",
+            "credentials",
+            "Could not access Windows Credential Manager.",
+            false,
+        )
+    }
+
+    impl WindowsKeychain {
+        fn target(&self, id: AccountId) -> Vec<u16> {
+            format!("{}/{}", self.0.service(), id)
+                .encode_utf16()
+                .chain([0])
+                .collect()
+        }
+    }
+
+    impl Keychain for WindowsKeychain {
+        fn put(&self, id: AccountId, token: &[u8]) -> KResult<()> {
+            if token.is_empty() || token.len() > CRED_MAX_CREDENTIAL_BLOB_SIZE as usize {
+                return Err(failure());
+            }
+            let mut target = self.target(id);
+            let credential = CREDENTIALW {
+                Type: CRED_TYPE_GENERIC,
+                TargetName: target.as_mut_ptr(),
+                CredentialBlobSize: token.len() as u32,
+                CredentialBlob: token.as_ptr().cast_mut(),
+                Persist: CRED_PERSIST_LOCAL_MACHINE,
+                ..Default::default()
+            };
+            // SAFETY: CredWriteW copies the input buffers, which live through the call.
+            if unsafe { CredWriteW(&credential, 0) } == 0 {
+                return Err(failure());
+            }
+            Ok(())
+        }
+
+        fn get(&self, id: AccountId) -> KResult<Vec<u8>> {
+            let target = self.target(id);
+            let mut entry = std::ptr::null_mut();
+            // SAFETY: CredReadW initializes entry on success. Its blob belongs to
+            // that allocation, so copy the bytes before freeing it exactly once.
+            unsafe {
+                if CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut entry) == 0 {
+                    return Err(failure());
+                }
+                let blob = (*entry).CredentialBlob;
+                let len = (*entry).CredentialBlobSize as usize;
+                let token = (!blob.is_null() && len > 0)
+                    .then(|| std::slice::from_raw_parts(blob, len).to_vec());
+                CredFree(entry.cast());
+                token.ok_or_else(failure)
+            }
+        }
+
+        fn delete(&self, id: AccountId) -> KResult<()> {
+            let target = self.target(id);
+            // SAFETY: target is NUL-terminated and lives through the call.
+            unsafe {
+                if CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) == 0
+                    && GetLastError() != ERROR_NOT_FOUND
+                {
+                    return Err(failure());
+                }
+            }
+            Ok(())
+        }
+    }
+}

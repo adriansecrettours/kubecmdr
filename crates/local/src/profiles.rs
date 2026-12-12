@@ -15,9 +15,12 @@ impl Profile {
         }
     }
     pub fn path(self, home: &Path) -> PathBuf {
-        home.join("Library/Application Support/kubecmdr")
-            .join(self.service())
-            .join("profile.json")
+        let base = if cfg!(windows) {
+            "AppData/Local/kubecmdr"
+        } else {
+            "Library/Application Support/kubecmdr"
+        };
+        home.join(base).join(self.service()).join("profile.json")
     }
     pub fn load(self, home: &Path) -> KResult<References> {
         match std::fs::read(self.path(home)) {
@@ -92,7 +95,8 @@ impl Profile {
         std::fs::create_dir_all(path.parent().unwrap()).map_err(|_| failure())?;
         let lock = std::fs::File::options()
             .create(true)
-            .append(true)
+            .write(true)
+            .truncate(false)
             .open(path)
             .map_err(|_| failure())?;
         lock.lock().map_err(|_| failure())?;

@@ -28,13 +28,16 @@ pub struct LocalHost {
     cloud: Option<Arc<dyn CloudApi>>,
 }
 impl LocalHost {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     pub fn new(profile: Profile, home: &Path) -> KResult<Self> {
         Ok(Self {
             profile,
             home: home.into(),
             sources: Arc::new(LocalSources::for_home(home)),
+            #[cfg(target_os = "macos")]
             keychain: Arc::new(MacKeychain(profile)),
+            #[cfg(windows)]
+            keychain: Arc::new(WindowsKeychain(profile)),
             api: Arc::new(GoogleHttps::new()?),
             cloud: None,
         })
