@@ -98,7 +98,7 @@ where
     let Reply::Connected { connection, .. } = call(Command::Connect { selection }).await? else {
         panic!("Expected a connection");
     };
-    let Reply::Kinds { kinds } = call(Command::Kinds { connection }).await? else {
+    let Reply::Kinds { kinds, .. } = call(Command::Kinds { connection }).await? else {
         panic!("Expected the resource catalog");
     };
     let resource = kinds

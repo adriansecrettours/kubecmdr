@@ -97,7 +97,7 @@ export type Reply =
   | { type: "clusters"; page: { clusters: Cluster[]; unreachable: string[] } }
   | { type: "connected"; connection: string; namespace: string }
   | { type: "fileAccess"; allowed: boolean; enabled: boolean }
-  | { type: "kinds"; kinds: Kind[] }
+  | { type: "kinds"; kinds: Kind[]; routeDiscoveryIncomplete?: boolean }
   | { type: "secretValue"; value: string; encoding: "utf8" | "base64" }
   | { type: "details"; yaml: string; object: Resource }
   | { type: "events"; events: Resource[] }
@@ -156,8 +156,23 @@ export type FluxIssue = { parent: string | null; label: string; reason: string }
 export type FluxSnapshot = { nodes: FluxNode[]; edges: FluxEdge[]; issues: FluxIssue[] };
 export type FluxView = Pick<View, "connection" | "generation">;
 
+export type RouteParent = {
+  kind:string; namespace:string; name:string; section:string; port:number|null;
+  status:string; evidence:string[]; listeners:{host:string;description:string}[]; listenersPartial:boolean; gatewayKnown:boolean;
+};
+export type RouteMatch = {path:string; mode:string; method:string; conditions:string[]};
+export type RouteRule = {
+  hosts:string[]; matches:RouteMatch[]; filters:string[];
+  backends:{label:string; namespace:string; weight:number|null; filters:string[]}[];
+};
+export type RouteSource = {resource:string; kind:string; row:Row; parents:RouteParent[]; addresses:string[]; rules:RouteRule[]};
+export type RouteSnapshot = {
+  sources:RouteSource[]; matchLimit:number; truncated:boolean;
+  issues:{kind:string; namespace:string|null; reason:string}[];
+};
 export type Subscription =
   | { type: "podFiles"; object: ObjectRef; container: string; path: string; action: FileAction }
+  | { type:"routes"; view: Pick<View,"connection"|"generation">; namespaces:string[] }
   | { type: "flux"; view: FluxView; parent: ObjectRef | null }
   | { type: "workloads"; view: Pick<View, "connection" | "generation"> }
   | { type: "clusterHistory"; view: Pick<View, "connection" | "generation"> }
@@ -213,6 +228,7 @@ export type Frame = {
   sequence: number;
   payload:
     | { type: "podFiles"; result: FileResult }
+    | { type:"routes"; snapshot:RouteSnapshot }
     | { type: "flux"; snapshot: FluxSnapshot }
     | MetricHistory
     | { type: "podUsage"; samples: PodUsageSample[] }

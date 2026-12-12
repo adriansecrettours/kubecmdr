@@ -1,3 +1,4 @@
+import { routesFrame,routesRequest } from "./fixtureHost.test-support";
 import { createElement } from "react";
 import { fixtureHost, fluxRequest, fluxFrame } from "./fixtureHost.test-support";
 import {
@@ -143,4 +144,27 @@ test("hosted Secret reveals use fresh uncached authenticated calls", async () =>
   await expect(host.call(command)).resolves.toEqual(reply);
   await expect(host.call(command)).resolves.toEqual(reply);
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test("routes lifecycle sends exact scope and reads hosted NDJSON", async () => {
+  const end = { ...routesFrame, sequence: 2, payload: { type: "end" } };
+  const fetch = vi.fn(
+    async (_url: string, _init: RequestInit) =>
+      new Response(
+        JSON.stringify(routesFrame) + "\n" + JSON.stringify(end) + "\n",
+      ),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const host = await webHost({
+    headers: { "x-kubecmdr-tab": "tab" },
+    expired: vi.fn(),
+  });
+  const frames = [];
+  for await (const frame of host.subscribe(
+    routesRequest,
+    new AbortController().signal,
+  ))
+    frames.push(frame);
+  expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toEqual(routesRequest);
+  expect(frames).toEqual([routesFrame, end]);
 });

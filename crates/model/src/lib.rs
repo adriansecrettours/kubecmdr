@@ -3,6 +3,7 @@
 mod configuration;
 mod flux;
 mod pod;
+pub mod routes;
 mod rows;
 mod service;
 mod workload;

@@ -1386,6 +1386,29 @@ test("uses masked details without a generic request and closes them on stream lo
   expect(screen.queryByLabelText("Secret details")).toBeNull();
 });
 
+test.each(["Ingress","HTTPRoute","GRPCRoute","Gateway"])("routes navigation with %s",async kind=>{
+ const host=fixtureHost()
+ const call=host.call.getMockImplementation()!
+ host.call.mockImplementation(async cmd=>{
+ const reply=await call(cmd)
+ if(reply.type==="kinds"){
+ reply.kinds.push({...reply.kinds[0],id:"http",namespaced:true,kind,group:kind==="Ingress"?"networking.k8s.io":"gateway.networking.k8s.io",plural:kind==="Ingress"?"ingresses":kind.toLowerCase()+"s",section:"Discovered"})
+ reply.routeDiscoveryIncomplete=kind==="Gateway"
+ }
+ return reply
+ })
+ const user=userEvent.setup()
+ await connectUnsaved(user,host)
+ const entry=screen.queryByRole("button",{name:"Routes"})
+ if(kind==="Gateway"){expect(entry).toBeNull();expect(screen.getByText(/Route discovery incomplete/)).toBeVisible();return}
+ await user.click(entry!)
+ expect(await screen.findByText("No routing rules found.")).toBeVisible()
+ await user.click(screen.getByLabelText("Hide sidebar"))
+ expect(screen.getByLabelText("Resource kind")).toHaveDisplayValue("Routes")
+ await user.selectOptions(screen.getByLabelText("Resource kind"),"p")
+ expect(await screen.findByText("api")).toBeVisible()
+})
+
 test("Services shows network columns and updates assigned addresses", async () => {
   const host = fixtureHost();
   const user = userEvent.setup();

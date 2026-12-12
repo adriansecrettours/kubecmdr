@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Routes, supportsRoutes } from "./Routes";
 import {
   ArrowDown,
   ArrowUp,
@@ -177,8 +178,11 @@ export function Explorer({
   const [kinds, setKinds] = useState<Kind[]>();
   const [selected, setSelected] = useState<Kind>();
   const [flux, setFlux] = useState(false);
+  const [routes,setRoutes] = useState(false);
+  const [incomplete,setIncomplete] = useState(false);
+  const routing = kinds?.some(supportsRoutes);
   const available = kinds?.some(supportsFlux);
-  const caption = flux ? "FluxCD" : title(selected);
+  const caption = routes ? "Routes" : flux ? "FluxCD" : title(selected);
   const [workloadStatus, setWorkloadStatus] = useState<WorkloadStatus>();
   const [namespaces, setNamespaces] = useState<string[]>([]);
   const [generation, setGeneration] = useState(1);
@@ -189,7 +193,8 @@ export function Explorer({
   function discover() {
     setError("");
     request(host, { type: "kinds", connection }, "kinds").then(
-      ({ kinds }) => {
+      ({ kinds, routeDiscoveryIncomplete }) => {
+        setIncomplete(!!routeDiscoveryIncomplete);
         const hasModernEvents = kinds.some((k) => key(k) === "events.events.k8s.io");
         const safe = kinds
           .filter((k) => !k.plural.includes("/"))
@@ -209,12 +214,13 @@ export function Explorer({
     );
   }
   useEffect(discover, [host, connection]);
-  function choose(target?: Kind | "flux", ns = namespaces, status = target === selected ? workloadStatus : undefined) {
+  function choose(target?: Kind | "flux" | "routes", ns = namespaces, status = target === selected ? workloadStatus : undefined) {
     navigate(() => {
+      setRoutes(target === "routes");
       setFlux(target === "flux");
       setWorkloadStatus(status);
       setOverlay(false);
-      setSelected(target === "flux" ? undefined : target);
+      setSelected(typeof target === "string" ? undefined : target);
       setNamespaces(ns);
       setGeneration((n) => n + 1);
     });
@@ -247,10 +253,11 @@ export function Explorer({
           <select
             aria-label="Resource kind"
             title={caption}
-            value={flux ? "flux" : selected?.id ?? "info"}
-            onChange={(e) => e.target.value === "flux" ? choose("flux") : choose(kinds?.find((k) => k.id === e.target.value))}
+            value={routes ? "routes" : flux ? "flux" : selected?.id ?? "info"}
+            onChange={(e) => e.target.value === "routes" ? choose("routes") : e.target.value === "flux" ? choose("flux") : choose(kinds?.find((k) => k.id === e.target.value))}
           >
             <option value="info">Info</option>
+            {routing && <option value="routes">Routes</option>}
             {available && <option value="flux">FluxCD</option>}
             {menu.map(({ groups }) =>
               groups.map(({ name, entries }) => {
@@ -321,20 +328,22 @@ export function Explorer({
                     </div>
                   );
                 });
+                const showRoutes = label === "Network" && routing && "routes".includes(search);
                 const showFlux = section === sections[0] && available && "fluxcd".includes(search);
                 const info = section === sections[0] && "info".includes(search);
                 return (
-                  (info || showFlux || matches.length > 0) && (
+                  (showRoutes || info || showFlux || matches.length > 0) && (
                     <div key={label}>
                       <h2>
                         <Icon />
                         {label}
                       </h2>
                       {info && (
-                        <button aria-current={!selected && !flux} onClick={() => choose()}>
+                        <button aria-current={!selected && !flux && !routes} onClick={() => choose()}>
                           Info
                         </button>
                       )}
+                      {showRoutes && <button aria-current={routes} onClick={() => choose("routes")}>Routes</button>}
                       {showFlux && (
                         <button aria-current={flux} onClick={() => choose("flux")}>FluxCD</button>
                       )}
@@ -346,7 +355,13 @@ export function Explorer({
             </div>
           </nav>
           <div className="resources">
-            {flux ? (
+            {incomplete && !routing && <p role="alert">Route discovery incomplete. Reconnect to retry.</p>}
+            {routes ? (
+              <Routes host={host} connection={connection} kinds={kinds} gke={active.selection.type === "google"}
+                namespaces={namespaces} choose={(ns) => choose("routes", ns)}>
+                {heading}
+              </Routes>
+            ) : flux ? (
               <FluxTree host={host} connection={connection} kinds={kinds} gke={active.selection.type === "google"}>
                 {heading}
               </FluxTree>

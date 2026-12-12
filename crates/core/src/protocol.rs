@@ -253,6 +253,7 @@ pub enum Reply {
     },
     Kinds {
         kinds: Vec<Kind>,
+        route_discovery_incomplete: bool,
     },
     SecretValue {
         value: Redacted<String>,
@@ -301,6 +302,10 @@ pub enum Reply {
     deny_unknown_fields
 )]
 pub enum Subscription {
+    Routes {
+        view: ClusterView,
+        namespaces: Vec<String>,
+    },
     ClusterHistory {
         view: ClusterView,
     },
@@ -354,6 +359,9 @@ pub enum Subscription {
 pub enum Payload {
     PodFiles {
         result: FileResult,
+    },
+    Routes {
+        snapshot: RouteSnapshot,
     },
     MetricHistory {
         end: i64,
@@ -704,4 +712,19 @@ pub enum FileResult {
     Usage {
         kib: u64,
     },
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RouteSnapshot {
+    pub sources: Vec<kubecmdr_model::routes::RouteSource>,
+    pub issues: Vec<RouteIssue>,
+    pub match_limit: usize,
+    pub truncated: bool,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RouteIssue {
+    pub kind: String,
+    pub namespace: Option<String>,
+    pub reason: String,
 }

@@ -129,6 +129,14 @@ Open **Cluster → Nodes** to compare each node’s first internal IP address, k
 
 **Conditions** shows **Ready**, **NotReady** or **Unknown** alongside active conditions such as **DiskPressure**. During deletion, **Terminating** appears alongside readiness. For CPU and memory usage, open **Cluster → Info**.
 
+### Find a route
+
+Open **Network → Routes** when Ingress, HTTPRoute or GRPCRoute is available. Search by host, HTTP path, RPC, backend, source, namespace or gateway. Search treats patterns literally. The namespace picker filters the resource declaring the rule. **Gateway → Host** groups matches by Gateway or Ingress class, then by declared host. Large inventories initially display 250 matches. Search covers all loaded matches.
+
+Select a row or press Enter to inspect conditions, listener hostnames, filters and weighted destinations. **Open source** opens the declaring resource. Header values are hidden in the inventory. **Refresh** reloads the snapshot.
+
+Parent status reflects controller reports for the route attachment. Accepted does not guarantee a response. Ingress acceptance stays Unknown. kubecmdr sends no requests to application URLs. It uses Kubernetes list permissions on the visible routing resources and may need get on referenced Gateways in other namespaces. A partial inventory preserves readable results and flags missing evidence. Narrow the namespace selection if you reach the 64,000 match limit.
+
 ### Cluster metrics
 
 Open **Cluster → Info** to check workload health, node readiness, CPU usage in cores and memory in GiB. Workloads and node metrics refresh independently every 30 seconds. Use **Refresh** for an immediate update. Sample times appear in your local time zone.

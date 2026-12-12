@@ -141,7 +141,10 @@ impl Engine {
                 for kind in &mut kinds {
                     kind.section = r.view(&kind.group, &kind.kind).into();
                 }
-                Reply::Kinds { kinds }
+                Reply::Kinds {
+                    kinds,
+                    route_discovery_incomplete: cluster.route_discovery_incomplete(),
+                }
             }
             Command::RevealSecret {
                 object,

@@ -65,7 +65,8 @@ async fn local_target_never_consults_monitoring_or_reads_the_pod() {
     else {
         panic!()
     };
-    let Reply::Kinds { kinds } = e.call(id, Command::Kinds { connection }).await.unwrap() else {
+    let Reply::Kinds { kinds, .. } = e.call(id, Command::Kinds { connection }).await.unwrap()
+    else {
         panic!()
     };
     let pod = ObjectRef {
