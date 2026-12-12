@@ -36,7 +36,7 @@ async function start(denied = false) {
   let resolve!: () => void;
   const promise = new Promise<void>((done) => (resolve = done));
   host.subscribe.mockImplementation(async function* (req): AsyncGenerator<Frame> {
-    if (req.type === "podLogs" || req.type === "clusterInfo") return;
+    if ("object" in req || req.type === "clusterInfo") return;
     const { resource, generation, namespace } = req.view;
     if (resource === "ns" && denied) throw new Error("Forbidden");
     const scopes = req.type === "namespaces" ? req.namespaces : namespace ? [namespace] : choices;

@@ -1,63 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Cpu, MemoryStick, RefreshCw, Server } from "lucide-react";
 import type { Active } from "./App";
-import type { ClusterSnapshot, Host, NodeSummary } from "./host";
-import { message, payloads } from "./transport";
+import type { Host } from "./host";
+import { useMetrics, amount, type Summary, type Point } from "./metrics";
+import { Trend } from "./Trend";
 
-function useSnapshot(host: Host, connection: string) {
-  const [generation, setGeneration] = useState(1);
-  const [result, setResult] = useState<{ data: ClusterSnapshot; checked: number }>();
-  const [error, setError] = useState("");
-  const [pending, setPending] = useState(true);
-  function refresh() {
-    setPending(true);
-    setGeneration((n) => n + 1);
-  }
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    let timer: ReturnType<typeof setTimeout>;
-    async function read() {
-      try {
-        const request = { type: "clusterInfo", view: { connection, generation } } as const;
-        for await (const data of payloads(host, request, signal)) {
-          if (data.type !== "clusterInfo") break;
-          setResult({ data, checked: Date.now() });
-          setError("");
-          return;
-        }
-        throw new Error("No cluster snapshot received.");
-      } catch (e) {
-        if (!signal.aborted) {
-          setResult(undefined);
-          setError(message(e));
-        }
-      } finally {
-        if (!signal.aborted) {
-          setPending(false);
-          timer = setTimeout(refresh, 30000);
-        }
-      }
-    }
-    void read();
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [host, connection, generation]);
-  return { result, error, pending, refresh };
-}
-
-const numbers = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
-function amount(n: number | null) {
-  return n === null ? "—" : n > 0 && n < 0.01 ? "<0.01" : numbers.format(n);
-}
-
-function sample(node: NodeSummary, checked: number) {
-  const time = Date.parse(node.timestamp ?? "");
-  if (!Number.isFinite(time) || time > checked + 60000) return null;
-  return { time, stale: checked - time > 120000 };
-}
+type ClusterSummary = Extract<Summary, { type: "clusterInfo" }>;
 
 function Metric({
   label,
@@ -66,6 +14,7 @@ function Metric({
   detail,
   percent,
   partial,
+  children,
 }: {
   label: string;
   icon: ReactNode;
@@ -73,6 +22,7 @@ function Metric({
   detail: string;
   percent?: number;
   partial?: string;
+  children: ReactNode;
 }) {
   return (
     <section className="metric">
@@ -89,35 +39,29 @@ function Metric({
       )}
       <small>{detail}</small>
       {partial && <small>{partial}</small>}
+      {children}
     </section>
   );
 }
 
-type Row = NodeSummary & { sample: ReturnType<typeof sample> };
-
-function Usage({ rows, resource }: { rows: Row[]; resource: "cpu" | "memory" }) {
+function Usage({
+  summary,
+  resource,
+  history,
+}: {
+  summary: ClusterSummary;
+  resource: "cpu" | "memory";
+  history: Point[];
+}) {
   const cpu = resource === "cpu";
+  const label = cpu ? "CPU usage" : "Memory working set";
   const format = (n: number) => amount(n) + (cpu ? (n === 1 ? " core" : " cores") : " GiB");
-  let used = 0,
-    total = 0,
-    reporting = 0,
-    known = 0;
-  for (const row of rows) {
-    const capacity = cpu ? row.allocatableCpu : row.allocatableMemory;
-    const usage = row[resource];
-    if (capacity !== null) {
-      total += capacity;
-      known++;
-    }
-    if (usage !== null && row.sample && !row.sample.stale) {
-      used += usage;
-      reporting++;
-    }
-  }
+  const { rows } = summary;
+  const { used, total, reporting, known } = summary[resource];
   const complete = reporting === rows.length && known === rows.length;
   return (
     <Metric
-      label={cpu ? "CPU usage" : "Memory working set"}
+      label={label}
       icon={cpu ? <Cpu /> : <MemoryStick />}
       value={reporting ? format(used) : "—"}
       percent={complete && total > 0 ? (used / total) * 100 : undefined}
@@ -131,7 +75,9 @@ function Usage({ rows, resource }: { rows: Row[]; resource: "cpu" | "memory" }) 
           ? reporting + " of " + rows.length + " reporting"
           : undefined
       }
-    />
+    >
+      <Trend field={resource} history={history} unit={cpu ? "cores" : "GiB"} label={label} />
+    </Metric>
   );
 }
 
@@ -144,11 +90,8 @@ function issue(code: string, metrics: boolean) {
   return metrics ? "Metrics API unavailable." : "Node inventory unavailable.";
 }
 
-function Dashboard({ data, checked }: { data: ClusterSnapshot; checked: number }) {
-  const { nodes, nodesError, metricsError } = data;
-  const rows = nodes.map((n) => ({ ...n, sample: sample(n, checked) }));
-  const ready = rows.filter((n) => n.ready).length;
-  const unknown = rows.filter((n) => n.ready === null).length;
+function Dashboard({ summary, history }: { summary: ClusterSummary; history: Point[] }) {
+  const { rows, ready, unknown, nodesError, metricsError } = summary;
   const count = rows.length;
   const warnings = [
     nodesError && issue(nodesError, false),
@@ -173,9 +116,11 @@ function Dashboard({ data, checked }: { data: ClusterSnapshot; checked: number }
             nodesError ? "Total unavailable" : unknown ? unknown + " unknown" : "Ready / total"
           }
           percent={!nodesError && count && !unknown ? (ready / count) * 100 : undefined}
-        />
-        <Usage rows={rows} resource="cpu" />
-        <Usage rows={rows} resource="memory" />
+        >
+          <Trend field="ready" history={history} unit="nodes" label="Ready nodes" />
+        </Metric>
+        <Usage summary={summary} history={history} resource="cpu" />
+        <Usage summary={summary} history={history} resource="memory" />
       </div>
       {count === 0 ? (
         <p className="empty">{nodesError ? "No node data available." : "No nodes found."}</p>
@@ -249,7 +194,7 @@ export function ClusterInfo({
   children: ReactNode;
 }) {
   const { selection, connection } = active;
-  const { result, error, pending, refresh } = useSnapshot(host, connection);
+  const { result, history, error, pending, refresh } = useMetrics(host, connection);
   return (
     <>
       <div className="line toolbar info-toolbar">
@@ -276,10 +221,10 @@ export function ClusterInfo({
                 : "Kubeconfig context"}
             </p>
           </div>
-          {result && <small>Checked {new Date(result.checked).toLocaleTimeString()}</small>}
+          {result && <small>Checked {new Date(result.point.checked).toLocaleTimeString()}</small>}
         </div>
         {error && <p role="alert">{error}</p>}
-        {result && <Dashboard {...result} />}
+        {result?.type === "clusterInfo" && <Dashboard summary={result} history={history} />}
       </div>
     </>
   );

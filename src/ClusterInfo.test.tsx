@@ -190,3 +190,36 @@ test("shows the local context and handles an empty inventory without fake metric
   );
   expect(screen.queryByRole("meter")).toBeNull();
 });
+
+test("graphs real cluster totals, breaks partial series and clears history when leaving Info", async () => {
+  const info = snapshot();
+  const { user, scans } = await start(info);
+  await user.click(button("Info"));
+  await screen.findByText("worker-a");
+  const chart = (name: string) => screen.getByRole("slider", { name: name + " history" });
+  expect(chart("CPU usage").getAttribute("aria-valuetext")).toContain("2 cores");
+  expect(chart("Memory working set").getAttribute("aria-valuetext")).toContain("2.5 GiB");
+  expect(chart("Ready nodes").getAttribute("aria-valuetext")).toContain("1 node");
+  vi.useFakeTimers();
+  const advance = async () => {
+    info.nodes.forEach((n) => (n.timestamp = new Date(Date.now() + 30000).toISOString()));
+    await act(async () => vi.advanceTimersByTimeAsync(30000));
+  };
+  fireEvent.click(button("Refresh"));
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  info.nodes[1].cpu = null;
+  await advance();
+  expect(chart("CPU usage")).toHaveAttribute("aria-valuetext", expect.stringContaining("No data"));
+  info.nodes[1].cpu = 2;
+  await advance();
+  const cpu = chart("CPU usage");
+  expect(cpu).toHaveAttribute("aria-valuetext", expect.stringContaining("3 cores"));
+  fireEvent.keyDown(cpu, { key: "Home" });
+  expect(cpu).toHaveAttribute("aria-valuetext", expect.stringContaining("2 cores"));
+  expect(scans).toHaveLength(4);
+  vi.useRealTimers();
+  await user.click(button("Pods"));
+  await user.click(button("Info"));
+  await screen.findByText("worker-a");
+  expect(chart("CPU usage")).toHaveAttribute("aria-valuemax", "0");
+});

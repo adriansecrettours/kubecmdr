@@ -75,6 +75,7 @@ export type Reply =
   | { type: "saved" | "removed" | "signInCancelled" | "disconnected" | "forgotten" | "loggedOut" };
 export type ResultOf<T extends Reply["type"]> = Extract<Reply, { type: T }>;
 export type Subscription =
+  | { type: "podMetrics"; object: ObjectRef }
   | { type: "clusterInfo"; view: Pick<View, "connection" | "generation"> }
   | { type: "view"; view: View }
   | { type: "namespaces"; view: View; namespaces: string[] }
@@ -99,11 +100,18 @@ export type ClusterSnapshot = {
   nodesError: string | null;
   metricsError: string | null;
 };
+export type PodSnapshot = {
+  type: "podMetrics";
+  partial: boolean;
+  timestamp: string | null;
+  containers: { name: string; cpu: number | null; memory: number | null }[];
+};
 export type Frame = {
   generation: number;
   subscription: string;
   sequence: number;
   payload:
+    | PodSnapshot
     | ClusterSnapshot
     | { type: "change"; change: Change }
     | { type: "log"; chunk: string }

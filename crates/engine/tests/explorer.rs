@@ -642,3 +642,237 @@ async fn cluster_info_requires_ownership_and_cancels_pending_list_on_drop() {
     .await
     .unwrap();
 }
+
+const METRICS_GROUP: &str =
+    r#"{"groups":[{"name":"metrics.k8s.io","preferredVersion":{"version":"v1beta1"}}]}"#;
+const POD_API: &str =
+    r#"{"resources":[{"name":"pods","kind":"PodMetrics","namespaced":true,"verbs":["get"]}]}"#;
+const SAMPLE: &str = r#"{"apiVersion":"metrics.k8s.io/v1beta1","kind":"PodMetrics",
+    "metadata":{"name":"api","namespace":"prod"},"timestamp":"2026-03-01T04:05:06Z",
+    "containers":[{"name":"worker","usage":{"cpu":"125000000n","memory":"1536Mi"}},
+                  {"name":"sidecar","usage":{"cpu":"invalid"}}]}"#;
+
+fn metrics(object: &ObjectRef) -> Subscription {
+    Subscription::PodMetrics {
+        object: object.clone(),
+    }
+}
+
+#[tokio::test]
+async fn pod_metrics_get_only_is_a_scoped_one_shot() {
+    let (p, trace) = server(vec![
+        (200, CORE),
+        (200, METRICS_GROUP),
+        (200, POD_API),
+        (200, POD),
+        (200, SAMPLE),
+        (200, POD),
+    ])
+    .await;
+    let e = Engine::default();
+    let id = p.register(&e);
+    let mut pod = select(&e, &p, id).await;
+    assert!(e.subscribe(p.register(&e), metrics(&pod)).await.is_err());
+    let Reply::Kinds { kinds } = e
+        .call(
+            id,
+            Command::Kinds {
+                connection: pod.view.connection,
+            },
+        )
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert!(kinds.iter().all(|k| k.group != "metrics.k8s.io"));
+    let mut wrong = pod.clone();
+    wrong.view.resource = kinds.iter().find(|k| k.kind == "Node").unwrap().id;
+    let mut foreign = pod.clone();
+    foreign.namespace = Some("other".into());
+    for object in [
+        wrong,
+        foreign,
+        ObjectRef {
+            uid: String::new(),
+            ..pod.clone()
+        },
+        ObjectRef {
+            name: "../secrets".into(),
+            ..pod.clone()
+        },
+    ] {
+        assert_eq!(
+            e.subscribe(id, metrics(&object)).await.err().unwrap().code,
+            "invalidResource"
+        );
+    }
+    pod.view.namespace = None;
+    let mut feed = e.subscribe(id, metrics(&pod)).await.unwrap();
+    let first = feed.recv().await.unwrap().unwrap();
+    assert_eq!((first.generation, first.sequence), (9, 1));
+    let Payload::PodMetrics {
+        timestamp,
+        containers,
+        partial,
+    } = first.payload
+    else {
+        panic!()
+    };
+    assert_eq!(timestamp.as_deref(), Some("2026-03-01T04:05:06Z"));
+    assert!(!partial);
+    assert_eq!(containers.len(), 2);
+    assert_eq!(containers[0].name, "worker");
+    assert_eq!(
+        (containers[0].cpu, containers[0].memory),
+        (Some(0.125), Some(1.5))
+    );
+    assert_eq!(containers[1].name, "sidecar");
+    assert_eq!((containers[1].cpu, containers[1].memory), (None, None));
+    let last = feed.recv().await.unwrap().unwrap();
+    assert_eq!(
+        (last.subscription, last.generation, last.sequence),
+        (first.subscription, 9, 2)
+    );
+    assert!(matches!(last.payload, Payload::End));
+    stopped(&mut feed).await;
+    let trace = trace.lock().unwrap();
+    assert_eq!(trace.len(), 6);
+    assert!(trace[3].starts_with("GET /api/v1/namespaces/prod/pods/api "));
+    assert!(trace[4].starts_with("GET /apis/metrics.k8s.io/v1beta1/namespaces/prod/pods/api "));
+    assert_eq!(trace[3], trace[5]);
+}
+
+#[tokio::test]
+async fn pod_metrics_rejects_replacements_bad_samples_and_denials() {
+    const NEW: &str = r#"{"kind":"Pod","metadata":{"name":"api","namespace":"prod","uid":"new"}}"#;
+    const STALE: &str =
+        r#"{"metadata":{"name":"api","namespace":"prod","uid":"new"},"containers":[]}"#;
+    const FOREIGN: &str = r#"{"metadata":{"name":"api","namespace":"other"},"containers":[]}"#;
+    const REPEAT: &str = r#"{"metadata":{"name":"api","namespace":"prod"},"containers":[{"name":"worker","usage":{}},{"name":"worker","usage":{}}]}"#;
+    const STRAY: &str = r#"{"metadata":{"name":"api","namespace":"prod"},"containers":[{"name":"different","usage":{}}]}"#;
+    let (p, trace) = server(vec![
+        (200, CORE),
+        (200, METRICS_GROUP),
+        (200, POD_API),
+        (200, NEW),
+        (200, POD),
+        (403, "private"),
+        (200, POD),
+        (200, SAMPLE),
+        (200, NEW),
+        (200, POD),
+        (200, STALE),
+        (200, POD),
+        (200, FOREIGN),
+        (200, POD),
+        (200, REPEAT),
+        (200, POD),
+        (200, STRAY),
+    ])
+    .await;
+    let e = Engine::default();
+    let id = p.register(&e);
+    let pod = select(&e, &p, id).await;
+    for code in [
+        "notFound",
+        "forbidden",
+        "notFound",
+        "notFound",
+        "notFound",
+        "invalidResponse",
+        "invalidResponse",
+    ] {
+        let mut feed = e.subscribe(id, metrics(&pod)).await.unwrap();
+        let err = feed.recv().await.unwrap().unwrap_err();
+        assert_eq!(err.code, code);
+        assert!(!err.message.contains("private"));
+        stopped(&mut feed).await;
+    }
+    assert_eq!(trace.lock().unwrap().len(), 17);
+}
+
+#[tokio::test]
+async fn pod_metrics_requires_get_discovery_and_preserves_denial() {
+    const LIST_ONLY: &str =
+        r#"{"resources":[{"name":"pods","kind":"PodMetrics","namespaced":true,"verbs":["list"]}]}"#;
+    for (status, code) in [(200, "notFound"), (403, "forbidden")] {
+        let (p, trace) = server(vec![(200, CORE), (200, METRICS_GROUP), (status, LIST_ONLY)]).await;
+        let e = Engine::default();
+        let id = p.register(&e);
+        let pod = select(&e, &p, id).await;
+        let mut feed = e.subscribe(id, metrics(&pod)).await.unwrap();
+        assert_eq!(feed.recv().await.unwrap().unwrap_err().code, code);
+        assert_eq!(trace.lock().unwrap().len(), 3);
+    }
+}
+
+#[tokio::test]
+async fn pod_metrics_cancellation_closes_pending_read() {
+    let (p, trace) = server(vec![
+        (200, CORE),
+        (200, METRICS_GROUP),
+        (200, POD_API),
+        (200, POD),
+        (200, "follow"),
+    ])
+    .await;
+    let e = Engine::default();
+    let id = p.register(&e);
+    let pod = select(&e, &p, id).await;
+    let feed = e.subscribe(id, metrics(&pod)).await.unwrap();
+    timeout(Duration::from_secs(2), async {
+        while trace.lock().unwrap().len() < 5 {
+            tokio::task::yield_now().await;
+        }
+        drop(feed);
+        while !trace.lock().unwrap().iter().any(|r| r == "closed") {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn pod_metrics_v1_rejects_uidless_data_older_than_the_pod() {
+    const V1: &str =
+        r#"{"groups":[{"name":"metrics.k8s.io","preferredVersion":{"version":"v1"}}]}"#;
+    const CURRENT: &str = r#"{"kind":"Pod","apiVersion":"v1",
+        "metadata":{"name":"api","namespace":"prod","uid":"old","creationTimestamp":"2026-03-01T04:05:06Z"},
+        "spec":{"initContainers":[{"name":"init"}],"containers":[{"name":"worker"}]},
+        "status":{"containerStatuses":[{"name":"worker","state":{"running":{}}}]}}"#;
+    const EARLIER: &str = r#"{"apiVersion":"metrics.k8s.io/v1","timestamp":"2026-03-01T04:05:05Z",
+        "metadata":{"name":"api","namespace":"prod"},"containers":[{"name":"init","usage":{"cpu":"0"}}]}"#;
+    const VALID: &str = r#"{"apiVersion":"metrics.k8s.io/v1","timestamp":"2026-03-01T04:05:07Z",
+        "metadata":{"name":"api","namespace":"prod","uid":"old"},"containers":[{"name":"init","usage":{"cpu":"0"}}]}"#;
+    let (p, trace) = server(vec![
+        (200, CORE),
+        (200, V1),
+        (200, POD_API),
+        (200, CURRENT),
+        (200, EARLIER),
+        (200, CURRENT),
+        (200, VALID),
+        (200, CURRENT),
+    ])
+    .await;
+    let e = Engine::default();
+    let id = p.register(&e);
+    let pod = select(&e, &p, id).await;
+    let mut stale = e.subscribe(id, metrics(&pod)).await.unwrap();
+    assert_eq!(stale.recv().await.unwrap().unwrap_err().code, "notFound");
+    let mut valid = e.subscribe(id, metrics(&pod)).await.unwrap();
+    let Payload::PodMetrics {
+        containers,
+        partial,
+        ..
+    } = valid.recv().await.unwrap().unwrap().payload
+    else {
+        panic!()
+    };
+    assert_eq!(containers[0].cpu, Some(0.));
+    assert!(partial);
+    assert!(trace.lock().unwrap()[6]
+        .starts_with("GET /apis/metrics.k8s.io/v1/namespaces/prod/pods/api "));
+}

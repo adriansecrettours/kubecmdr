@@ -29,6 +29,8 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "Dadasco sp. z o.o.",
+    "copyright": "© 2026 Dadasco sp. z o.o.",
     "targets": ["app"],
     "icon": ["icons/icon.icns", "icons/icon.png"],
     "macOS": { "minimumSystemVersion": "13.0", "signingIdentity": "-" }

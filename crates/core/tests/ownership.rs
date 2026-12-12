@@ -122,3 +122,22 @@ fn adapter_applies_snapshot_before_projection() {
     assert_eq!(output["state"]["resourceVersion"], "rv");
     assert_eq!(output["rows"][0]["name"], "pod");
 }
+
+#[test]
+fn pod_metrics_contract_is_closed_and_nullable() {
+    use serde_json::{from_value, json, to_value};
+    let mut request = json!({"type":"podMetrics","object":{
+        "view":{"connection":ConnectionId::new(),"resource":ResourceId::new(),"namespace":null,"generation":7},
+        "namespace":"prod","name":"api","uid":"old"
+    }});
+    let subscription: Subscription = from_value(request.clone()).unwrap();
+    assert_eq!(to_value(subscription).unwrap(), request);
+    request["url"] = "/pods".into();
+    assert!(from_value::<Subscription>(request).is_err());
+    let mut response = json!({"type":"podMetrics","timestamp":null,"partial":false,
+        "containers":[{"name":"worker","cpu":0.125,"memory":null}]});
+    let payload: Payload = from_value(response.clone()).unwrap();
+    assert_eq!(to_value(payload).unwrap(), response);
+    response["containers"][0]["raw"] = "private".into();
+    assert!(from_value::<Payload>(response).is_err());
+}

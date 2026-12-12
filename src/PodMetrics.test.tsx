@@ -1,0 +1,103 @@
+import "@testing-library/jest-dom/vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { App } from "./App";
+import { fixtureHost } from "./fixtureHost.test-support";
+import type { Frame } from "./host";
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+async function start() {
+  const host = fixtureHost();
+  const original = host.subscribe.getMockImplementation()!;
+  const calls: AbortSignal[] = [];
+  let code = "";
+  const containers = [
+    { name: "first", cpu: 0.125, memory: 0.5 },
+    { name: "second", cpu: 0.025, memory: 0.25 },
+  ];
+  let stale = false;
+  host.subscribe.mockImplementation(async function* (req, signal): AsyncGenerator<Frame> {
+    if (req.type !== "podMetrics") return yield* original(req, signal);
+    calls.push(signal);
+    if (code) throw { code };
+    yield {
+      sequence: 1,
+      generation: req.object.view.generation,
+      subscription: "m",
+      payload: {
+        type: "podMetrics",
+        partial: false,
+        timestamp: new Date(Date.now() - (stale ? 180000 : 0)).toISOString(),
+        containers,
+      },
+    };
+  });
+  const user = userEvent.setup();
+  render(<App host={host} />);
+  await user.click(await screen.findByText("old-cluster"));
+  await user.click(await screen.findByText("api"));
+  await screen.findByText("first, second");
+  return {
+    user,
+    host,
+    calls,
+    containers,
+    fail: (s: string) => (code = s),
+    age: () => (stale = true),
+  };
+}
+const tab = () => screen.getByRole("button", { name: "Metrics" });
+const graph = (name: string) => screen.getByRole("slider", { name: name + " history" });
+
+test("Metrics reads only the selected Pod, charts summed container usage and cancels on tab change", async () => {
+  const { user, host, calls, containers } = await start();
+  expect(calls).toHaveLength(0);
+  await user.click(tab());
+  expect(await screen.findByText("150 mCPU")).toBeVisible();
+  expect(screen.getByText("768 MiB")).toBeVisible();
+  expect(
+    within(screen.getByRole("table", { name: "Container metrics" })).getByText("first"),
+  ).toBeVisible();
+  expect(host.subscribe).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      type: "podMetrics",
+      object: expect.objectContaining({ uid: "uid", name: "api", namespace: "default" }),
+    }),
+    expect.any(AbortSignal),
+  );
+  vi.useFakeTimers();
+  fireEvent.click(screen.getByLabelText("Refresh pod metrics"));
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  containers[0].cpu = 0;
+  await act(async () => vi.advanceTimersByTimeAsync(30000));
+  expect(calls).toHaveLength(3);
+  expect(graph("CPU usage")).toHaveAttribute("aria-valuetext", expect.stringContaining("25 mCPU"));
+  expect(graph("Memory working set")).toHaveAttribute(
+    "aria-valuetext",
+    expect.stringContaining("768 MiB"),
+  );
+  fireEvent.click(screen.getByText("Logs"));
+  expect(calls.at(-1)?.aborted).toBe(true);
+  await act(async () => vi.advanceTimersByTimeAsync(60000));
+  expect(calls).toHaveLength(3);
+  expect(screen.queryByRole("slider")).toBeNull();
+});
+test("handles forbidden, unavailable and stale Pod metrics without drawing false zeros", async () => {
+  const { user, fail, age } = await start();
+  fail("forbidden");
+  await user.click(tab());
+  expect(await screen.findByRole("alert")).toHaveTextContent(/access denied.*metrics.k8s.io/i);
+  fail("notFound");
+  await user.click(screen.getByLabelText("Refresh pod metrics"));
+  expect(screen.getByRole("alert")).toHaveTextContent(/unavailable/i);
+  fail("");
+  age();
+  await user.click(screen.getByLabelText("Refresh pod metrics"));
+  expect(screen.getByRole("alert")).toHaveTextContent(/older than 2 minutes/i);
+  expect(screen.queryByRole("slider")).toBeNull();
+});

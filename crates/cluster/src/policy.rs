@@ -24,6 +24,20 @@ pub(crate) fn segment(value: &str) -> bool {
         })
 }
 
+pub(crate) fn pod(kind: &Kind, name: &str) -> KResult<()> {
+    if kind.group.is_empty()
+        && kind.version == "v1"
+        && kind.kind == "Pod"
+        && kind.plural == "pods"
+        && kind.namespaced
+        && segment(name)
+    {
+        Ok(())
+    } else {
+        Err(denied())
+    }
+}
+
 pub(crate) fn prefix(group: &str, version: &str) -> KResult<String> {
     if group.is_empty() && version == "v1" {
         Ok("/api/v1".into())
@@ -90,12 +104,8 @@ impl Read<'_> {
                 }
             }
             Self::Logs(kind, ns, name, container, follow) => {
-                if !kind.group.is_empty()
-                    || kind.kind != "Pod"
-                    || kind.plural != "pods"
-                    || !segment(name)
-                    || !segment(container)
-                {
+                pod(kind, name)?;
+                if !segment(container) {
                     return Err(denied());
                 }
                 query

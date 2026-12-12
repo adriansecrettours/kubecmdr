@@ -16,7 +16,7 @@ export function message(error: unknown) {
 }
 
 export async function* payloads(host: Host, request: Subscription, signal: AbortSignal) {
-  const view = request.type !== "podLogs" ? request.view : request.object.view;
+  const view = "object" in request ? request.object.view : request.view;
   let last = 0;
   for await (const frame of host.subscribe(request, signal)) {
     if (signal.aborted) return;

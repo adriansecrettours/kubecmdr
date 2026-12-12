@@ -32,14 +32,42 @@ const sections = [
   ["Discovered", Layers],
 ] as const;
 const key = (k: Kind) => k.plural + (k.group ? "." + k.group : "");
+const prefix = (k: Kind) => k.group || "core";
 function group(k: Kind) {
   return sections.find(([label]) => label === k.section) ?? sections[5];
 }
 function title(k?: Kind) {
   if (!k) return "Info";
-  if (group(k) === sections[5]) return k.kind + " · " + (k.group || "core") + "/" + k.version;
+  if (group(k) === sections[5]) return k.kind + " · " + prefix(k) + "/" + k.version;
   if (key(k) === "events.events.k8s.io") return "Events · " + k.group;
   return k.kind + (k.kind === "Ingress" ? "es" : "s");
+}
+
+function menuSections(kinds: Kind[]) {
+  return sections.map((section) => {
+    const groups = new Map<string, Kind[]>();
+    for (const k of kinds) {
+      if (group(k) !== section) continue;
+      const name = section === sections[5] ? prefix(k) : "";
+      const members = groups.get(name);
+      if (members) members.push(k);
+      else groups.set(name, [k]);
+    }
+    return {
+      section,
+      groups: [...groups]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([name, members]) => ({
+          name,
+          // Check adjacent sorted kinds before filtering so version labels stay stable.
+          entries: members.map((k, i) => {
+            const duplicate = members[i - 1]?.kind === k.kind || members[i + 1]?.kind === k.kind;
+            const label = name ? k.kind + (duplicate ? " · " + k.version : "") : title(k);
+            return { k, label, full: title(k) };
+          }),
+        })),
+    };
+  });
 }
 
 function useSidebar(sidebar: boolean) {
@@ -110,6 +138,8 @@ export function Explorer({
   const [generation, setGeneration] = useState(1);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
+  const menu = useMemo(() => menuSections(kinds ?? []), [kinds]);
+  const search = filter.toLowerCase();
   function discover() {
     setError("");
     request(host, { type: "kinds", connection }, "kinds").then(
@@ -167,11 +197,22 @@ export function Explorer({
             onChange={(e) => choose(kinds?.find((k) => k.id === e.target.value))}
           >
             <option value="info">Info</option>
-            {kinds?.map((k) => (
-              <option key={k.id} value={k.id}>
-                {title(k)}
-              </option>
-            ))}
+            {menu.map(({ groups }) =>
+              groups.map(({ name, entries }) => {
+                const options = entries.map(({ k, label, full }) => (
+                  <option key={k.id} value={k.id} aria-label={full} title={full}>
+                    {label}
+                  </option>
+                ));
+                return name ? (
+                  <optgroup key={name} label={name}>
+                    {options}
+                  </optgroup>
+                ) : (
+                  options
+                );
+              }),
+            )}
           </select>
           <ChevronDown />
         </label>
@@ -201,12 +242,31 @@ export function Explorer({
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
               />
-              {sections.map((s) => {
-                const [label, Icon] = s;
-                const matches = kinds.filter(
-                  (k) => group(k) === s && title(k).toLowerCase().includes(filter.toLowerCase()),
-                );
-                const info = s === sections[0] && "info".includes(filter.toLowerCase());
+              {menu.map(({ section, groups }) => {
+                const [label, Icon] = section;
+                const matches = groups.flatMap(({ name, entries }) => {
+                  const buttons = entries
+                    .filter(({ full }) => full.toLowerCase().includes(search))
+                    .map(({ k, label, full }) => (
+                      <button
+                        key={k.id}
+                        aria-current={k === selected}
+                        aria-label={full}
+                        title={full}
+                        onClick={() => choose(k)}
+                      >
+                        {label}
+                      </button>
+                    ));
+                  if (!name || !buttons.length) return buttons;
+                  return (
+                    <div className="api-group" key={name}>
+                      <h3>{name}</h3>
+                      {buttons}
+                    </div>
+                  );
+                });
+                const info = section === sections[0] && "info".includes(search);
                 return (
                   (info || matches.length > 0) && (
                     <div key={label}>
@@ -219,11 +279,7 @@ export function Explorer({
                           Info
                         </button>
                       )}
-                      {matches.map((k) => (
-                        <button key={k.id} aria-current={k === selected} onClick={() => choose(k)}>
-                          {title(k)}
-                        </button>
-                      ))}
+                      {matches}
                     </div>
                   )
                 );

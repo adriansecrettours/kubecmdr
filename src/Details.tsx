@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, X } from "lucide-react";
 import type { Host, Kind, ObjectRef, Resource, ResultOf, Row, View } from "./host";
 import { message, payloads, request } from "./transport";
+import { Metadata } from "./Metadata";
+import { Yaml } from "./Yaml";
+import { PodMetrics } from "./PodMetrics";
 import { ResizeHandle } from "./ResizeHandle";
 
 function record(value: unknown): Resource {
@@ -42,7 +45,7 @@ export function Details({
     );
   }, [host, object]);
   const tabs = ["Overview", "YAML", "Events"];
-  if (!kind.group && kind.plural === "pods") tabs.push("Logs");
+  if (!kind.group && kind.plural === "pods") tabs.push("Metrics", "Logs");
   return (
     <aside
       id="resource-details"
@@ -65,6 +68,8 @@ export function Details({
       <div className="data">
         {tab === "Events" ? (
           <Events host={host} object={object} />
+        ) : tab === "Metrics" ? (
+          <PodMetrics host={host} object={object} />
         ) : error ? (
           <p role="alert">{error}</p>
         ) : !details ? (
@@ -72,30 +77,32 @@ export function Details({
         ) : tab === "Logs" ? (
           <Logs host={host} object={object} names={containers(details.object)} />
         ) : tab === "YAML" ? (
-          <pre>{details.yaml}</pre>
+          <Yaml text={details.yaml} />
         ) : (
-          <dl>
-            {Object.entries({
-              Kind: kind.kind,
-              Namespace: namespace,
-              Status: row.status,
-              Ready: row.ready,
-              Restarts: row.restarts,
-              Created: row.createdAt,
-              Containers: containers(details.object).join(", "),
-              UID: uid,
-              Labels: JSON.stringify(record(details.object.metadata).labels),
-            }).map(
-              ([k, v]) =>
-                v != null &&
-                v !== "" && (
-                  <div key={k}>
-                    <dt>{k}</dt>
-                    <dd>{v}</dd>
-                  </div>
-                ),
-            )}
-          </dl>
+          <>
+            <dl>
+              {Object.entries({
+                Kind: kind.kind,
+                Namespace: namespace,
+                Status: row.status,
+                Ready: row.ready,
+                Restarts: row.restarts,
+                Created: row.createdAt,
+                Containers: containers(details.object).join(", "),
+                UID: uid,
+              }).map(
+                ([k, v]) =>
+                  v != null &&
+                  v !== "" && (
+                    <div key={k}>
+                      <dt>{k}</dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ),
+              )}
+            </dl>
+            <Metadata metadata={record(details.object.metadata)} />
+          </>
         )}
       </div>
     </aside>

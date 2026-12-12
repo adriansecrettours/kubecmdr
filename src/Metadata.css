@@ -1,0 +1,62 @@
+.resource-metadata {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  column-gap: 24px;
+}
+.resource-metadata section {
+  container-type: inline-size;
+  min-width: 0;
+}
+.resource-metadata h2 {
+  margin: 12px 0 2px;
+}
+.resource-metadata h2 span {
+  padding: 0 5px;
+  border-radius: 5px;
+  background: #edf1f8;
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+}
+.resource-metadata dl > div {
+  grid-template-columns: 46% minmax(0, 1fr);
+  column-gap: 12px;
+  border-top: 1px solid var(--line);
+  padding: 4px 0;
+  user-select: text;
+}
+.resource-metadata dt {
+  font-size: 12px;
+  line-height: 1.55;
+}
+.resource-metadata dd,
+.resource-metadata pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.resource-metadata em {
+  color: var(--muted);
+}
+.resource-metadata button.plain {
+  color: var(--blue);
+  min-height: 19px;
+  padding: 0;
+  gap: 2px;
+  font-size: 12px;
+  vertical-align: top;
+}
+.resource-metadata dl > .metadata-expanded {
+  display: block;
+}
+.resource-metadata pre {
+  margin-top: 4px;
+  padding: 6px 8px;
+  background: #f6f8fb;
+  border-radius: 6px;
+  max-height: 14em;
+  overflow: auto;
+}
+@container (width < 340px) {
+  .resource-metadata dl > div {
+    display: block;
+  }
+}

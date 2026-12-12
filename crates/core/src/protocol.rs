@@ -212,6 +212,9 @@ pub enum Subscription {
         container: String,
         follow: bool,
     },
+    PodMetrics {
+        object: ObjectRef,
+    },
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(
@@ -221,6 +224,11 @@ pub enum Subscription {
     deny_unknown_fields
 )]
 pub enum Payload {
+    PodMetrics {
+        timestamp: Option<String>,
+        containers: Vec<ContainerUsage>,
+        partial: bool,
+    },
     ClusterInfo {
         nodes: Vec<NodeSummary>,
         nodes_error: Option<String>,
@@ -242,6 +250,15 @@ pub enum Payload {
 pub struct ClusterView {
     pub connection: ConnectionId,
     pub generation: u64,
+}
+
+/// CPU in cores and memory in GiB. Unknown quantities stay absent.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ContainerUsage {
+    pub name: String,
+    pub cpu: Option<f64>,
+    pub memory: Option<f64>,
 }
 
 /// CPU in cores and memory in GiB. Unknown quantities stay absent.

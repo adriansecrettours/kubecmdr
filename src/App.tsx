@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { LogOut, ShieldCheck } from "lucide-react";
+import { LogOut, ShieldCheck, X } from "lucide-react";
 import type { Host, ResultOf, Selection } from "./host";
 import { message, request } from "./transport";
 import { Connections } from "./Connections";
 import { ClusterControls } from "./ClusterControls";
 import type { Catalog } from "./clusters";
 import { Explorer } from "./Explorer";
+import license from "../LICENSE?raw";
+import { version } from "../package.json";
 import { PanelSizes } from "./ResizeHandle";
 
 export type Active = ResultOf<"connected"> & { selection: Selection; promptSave: boolean };
@@ -93,21 +95,40 @@ function ActiveApp({ host }: { host: Host }) {
   const clusters = caps && { host, caps, catalog, update, connect };
   // Both browser adapters supply a session before capabilities resolve.
   const mode = caps?.mode ?? host.session?.mode ?? "desktop";
+  const about = useRef<HTMLDialogElement>(null);
+  const brand = (
+    <>
+      <svg viewBox="0 0 32 34" aria-hidden="true">
+        <path fill="#568bff" d="M16 1 30 9 16 17 2 9Z" />
+        <path fill="#285de5" d="M2 11 15 18.5V33L2 25.5Z" />
+        <path fill="#1038ac" d="M30 11 17 18.5V33L30 25.5Z" />
+        <path fill="white" d="m16 6 5 3-5 3-5-3Z" />
+      </svg>
+      <span>kubecmdr</span>
+      {mode !== "desktop" && (
+        <span className="mode">{mode === "localWeb" ? "Local web" : "Hosted"}</span>
+      )}
+    </>
+  );
   return (
     <div className="shell">
       <header data-tauri-drag-region={mode === "desktop" ? "" : undefined}>
-        <div className="brand" title="kubecmdr">
-          <svg viewBox="0 0 32 34" aria-hidden="true">
-            <path fill="#568bff" d="M16 1 30 9 16 17 2 9Z" />
-            <path fill="#285de5" d="M2 11 15 18.5V33L2 25.5Z" />
-            <path fill="#1038ac" d="M30 11 17 18.5V33L30 25.5Z" />
-            <path fill="white" d="m16 6 5 3-5 3-5-3Z" />
-          </svg>
-          <span>kubecmdr</span>
-          {mode !== "desktop" && (
-            <span className="mode">{mode === "localWeb" ? "Local web" : "Hosted"}</span>
-          )}
-        </div>
+        {mode === "desktop" ? (
+          <div className="brand" title="kubecmdr">
+            {brand}
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="brand plain"
+            aria-label="About kubecmdr"
+            aria-haspopup="dialog"
+            title="About kubecmdr"
+            onClick={() => about.current?.showModal()}
+          >
+            {brand}
+          </button>
+        )}
         {active && clusters && (
           <ClusterControls
             key={active.connection}
@@ -132,6 +153,18 @@ function ActiveApp({ host }: { host: Host }) {
           </button>
         )}
       </header>
+      {mode !== "desktop" && (
+        <dialog ref={about} className="about" aria-labelledby="about-title">
+          <div className="line manager-heading">
+            <h1 id="about-title">About kubecmdr</h1>
+            <button className="plain" aria-label="Close" onClick={() => about.current?.close()}>
+              <X />
+            </button>
+          </div>
+          <p>Version {version} · © 2026 Dadasco sp. z o.o.</p>
+          <pre tabIndex={0}>{license}</pre>
+        </dialog>
+      )}
       {error && <p role="alert">{error}</p>}
       {ended ? (
         <main>You’ve signed out. Reopen kubecmdr to sign in again.</main>

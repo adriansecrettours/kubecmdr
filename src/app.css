@@ -636,11 +636,24 @@ nav h2 svg {
   color: #365b97;
   stroke-width: 2;
 }
+nav .api-group h3 {
+  margin: 5px 6px 1px 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+nav .api-group button {
+  padding-left: 20px;
+}
 @container (width < 148px) {
   nav h2 {
     padding-inline: 4px;
     gap: 4px;
     letter-spacing: 0.2px;
+  }
+  nav .api-group button {
+    padding-left: 15px;
   }
 }
 nav button {
@@ -880,7 +893,7 @@ nav button[aria-current="true"]:hover {
   --bar: #366de5;
   overflow-wrap: anywhere;
 }
-.metric:first-child {
+.metrics:not(.pod-charts) .metric:first-child {
   --bar: #169879;
 }
 .metric:last-child {
@@ -937,6 +950,66 @@ nav button[aria-current="true"]:hover {
 }
 .metric small {
   margin-top: 4px;
+}
+.trend {
+  margin: 4px 0 0;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  cursor: crosshair;
+  user-select: none;
+  touch-action: pan-y;
+  border-radius: 4px;
+}
+.trend figcaption {
+  text-align: right;
+  min-height: 1.4em;
+}
+.trend footer {
+  display: flex;
+  justify-content: space-between;
+}
+.trend svg {
+  display: block;
+  width: 100%;
+  height: 60px;
+  color: var(--bar);
+  overflow: visible;
+}
+.pod-metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  container-type: inline-size;
+}
+.pod-metrics > .line {
+  justify-content: space-between;
+}
+.pod-metrics .metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pod-metrics .metric {
+  padding: 5px 10px;
+}
+.pod-metrics h2 {
+  float: left;
+  margin: 3px 4px 0 0;
+}
+.pod-metrics strong {
+  display: block;
+  text-align: right;
+  font-size: 17px;
+}
+.pod-metrics td:first-child {
+  min-width: 100px;
+}
+@container (width < 490px) {
+  .pod-metrics .metrics {
+    grid-template-columns: 1fr;
+  }
 }
 .node-heading {
   margin: 14px 0 5px;
@@ -1096,6 +1169,12 @@ aside {
   box-shadow: none;
   padding: 2px 7px;
   min-height: 26px;
+}
+@media (max-width: 420px) {
+  .tabs button {
+    padding-inline: 4px;
+    font-size: 12px;
+  }
 }
 .tabs [aria-pressed="true"] {
   color: var(--blue);
@@ -1275,5 +1354,41 @@ dd,
   .toolbar > .search:focus-within svg,
   .toolbar > .search:has(input:not(:placeholder-shown)) svg {
     display: none;
+  }
+}
+
+button.brand {
+  justify-content: flex-start;
+  padding: 0;
+}
+.about {
+  width: min(660px, 100vw - 24px);
+  max-width: none;
+  padding: 0 16px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: inherit;
+  box-shadow: 0 20px 70px #12203a38;
+}
+.about::backdrop {
+  background: #13244055;
+}
+.about h1 {
+  font-size: 18px;
+}
+.about pre {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  max-height: 65dvh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .about pre,
+  .license pre {
+    white-space: pre-line;
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
 }

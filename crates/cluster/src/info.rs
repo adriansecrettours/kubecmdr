@@ -61,10 +61,19 @@ fn node(item: &Value) -> NodeSummary {
     }
 }
 
+pub(crate) fn usage(item: &Value) -> (Option<f64>, Option<f64>) {
+    let usage = &item["usage"];
+    (
+        quantity(&usage["cpu"]),
+        quantity(&usage["memory"]).map(|n| n / GIB),
+    )
+}
+
 fn metrics(item: &Value) -> NodeSummary {
+    let (cpu, memory) = usage(item);
     NodeSummary {
-        cpu: quantity(&item["usage"]["cpu"]),
-        memory: quantity(&item["usage"]["memory"]).map(|n| n / GIB),
+        cpu,
+        memory,
         timestamp: item["timestamp"]
             .as_str()
             .filter(|s| s.len() <= 64)
@@ -148,15 +157,24 @@ impl Cluster {
 
     // One snapshot per subscription lets both transports cancel pending reads on navigation.
     pub fn cluster_info(&self, generation: u64, cancel: CancellationToken) -> Feed {
-        let (tx, feed) = Feed::channel(cancel.clone());
         let cluster = self.clone();
+        self.snapshot_feed(generation, cancel, async move { cluster.summary().await })
+    }
+
+    pub(crate) fn snapshot_feed(
+        &self,
+        generation: u64,
+        cancel: CancellationToken,
+        read: impl std::future::Future<Output = KResult<Payload>> + Send + 'static,
+    ) -> Feed {
+        let (tx, feed) = Feed::channel(cancel.clone());
         let target = self.target.child_token();
         tokio::spawn(async move {
             let result = tokio::select! {
                 biased;
                 _ = cancel.cancelled() => return,
                 _ = target.cancelled() => return,
-                result = cluster.summary() => result,
+                result = read => result,
             };
             let subscription = SubscriptionId::new();
             let frame = |sequence, payload| Frame {

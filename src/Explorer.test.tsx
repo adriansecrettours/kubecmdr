@@ -46,7 +46,10 @@ test("shows only the cluster alias until the selector opens with full connection
   expect(header.queryByTitle(/example.org|prod|DNS/)).toBeNull();
   expect(header.getByText("Local web")).toBeVisible();
   expect(header.getByText("Read-only")).toBeVisible();
-  expect(header.getAllByRole("button")).toEqual([picker()]);
+  expect(header.getAllByRole("button")).toEqual([
+    header.getByRole("button", { name: "About kubecmdr" }),
+    picker(),
+  ]);
   await user.click(picker());
   const current = screen.getByRole("menuitemradio", { checked: true, name: /old-cluster/ });
   expect(current).toHaveFocus();
@@ -162,6 +165,84 @@ test("drops late frames and clears logs on account switch", async () => {
 
 const sidebarHandle = () => screen.getByRole("separator", { name: /sidebar/i });
 const detailsHandle = () => screen.getByRole("separator", { name: /details/i });
+
+function discoveryHost() {
+  const host = fixtureHost();
+  const call = host.call.getMockImplementation()!;
+  host.call.mockImplementation(async (cmd) => {
+    const reply = await call(cmd);
+    if (reply.type === "kinds") {
+      const base = reply.kinds.find((k) => k.id === "cr")!;
+      reply.kinds.push(
+        { ...base, id: "beta", version: "v2beta1" },
+        { ...base, id: "other", group: "example.io" },
+        { ...base, id: "core", group: "", kind: "Binding", plural: "bindings" },
+        { ...base, id: "alert", kind: "Alert", plural: "alerts" },
+      );
+    }
+    return reply;
+  });
+  return host;
+}
+
+test("groups discovered kinds by full API prefix and keeps versions distinct while filtering", async () => {
+  const user = userEvent.setup();
+  const host = discoveryHost();
+  await connectUnsaved(user, host);
+  const nav = within(screen.getByRole("navigation"));
+  const prefixes = () => nav.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+  const labels = () => nav.getAllByRole("button").map((b) => b.textContent);
+  expect(prefixes()).toEqual(["core", "example.io", "example.org"]);
+  expect(labels()).toEqual([
+    "Info",
+    "Nodes",
+    "Pods",
+    "Binding",
+    "Thing",
+    "Alert",
+    "Thing · v1",
+    "Thing · v2beta1",
+  ]);
+  expect(nav.getByRole("button", { name: "Binding · core/v1" })).toHaveTextContent(/^Binding$/);
+  const filter = nav.getByLabelText("Filter kinds");
+  await user.type(filter, "Example.ORG");
+  expect(prefixes()).toEqual(["example.org"]);
+  expect(labels()).toEqual(["Alert", "Thing · v1", "Thing · v2beta1"]);
+  await user.type(filter, "/v2");
+  expect(labels()).toEqual(["Thing · v2beta1"]);
+  const fullName = "Thing · example.org/v2beta1";
+  const beta = nav.getByRole("button", { name: fullName });
+  expect(beta).toHaveAttribute("title", fullName);
+  await user.click(beta);
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(fullName);
+  expect(host.subscribe.mock.calls.at(-1)?.[0]).toMatchObject({
+    view: { resource: "beta" },
+  });
+  await user.clear(filter);
+  await user.type(filter, "thinG");
+  expect(prefixes()).toEqual(["example.io", "example.org"]);
+  expect(nav.getByRole("button", { name: fullName, current: true })).toBeVisible();
+});
+
+test("keeps all API groups in the compact picker when the sidebar is filtered and hidden", async () => {
+  const user = userEvent.setup();
+  await connectUnsaved(user, discoveryHost());
+  await user.type(screen.getByLabelText("Filter kinds"), "pod");
+  await user.click(screen.getByLabelText("Hide sidebar"));
+  const select = screen.getByLabelText("Resource kind");
+  const groups = within(select).getAllByRole("group");
+  expect(groups.map((g) => g.getAttribute("label"))).toEqual(["core", "example.io", "example.org"]);
+  const fullName = "Thing · example.org/v1";
+  const option = within(groups[2]).getByRole("option", { name: fullName });
+  expect(option).toHaveTextContent(/^Thing · v1$/);
+  expect(option).toHaveAttribute("title", fullName);
+  await user.selectOptions(select, option);
+  expect(screen.getByLabelText("Resource kind")).toHaveAttribute("title", fullName);
+  expect(await screen.findByText("No resources in this scope.")).toBeVisible();
+  await user.click(screen.getByLabelText("Show sidebar"));
+  await user.clear(screen.getByLabelText("Filter kinds"));
+  expect(screen.getByRole("button", { name: fullName, current: true })).toBeVisible();
+});
 
 test("resizing and collapsing keep filters, ordering and the running pod and log feeds", async () => {
   const user = userEvent.setup();
@@ -718,5 +799,32 @@ test.each([true, false])(
       label: "Finance",
     });
     expect(picker()).toHaveTextContent("Finance");
+  },
+);
+
+test.each(["localWeb", "hosted"] as const)(
+  "opens the full license in About without losing the %s connection",
+  async (mode) => {
+    const user = userEvent.setup();
+    const host = fixtureHost(mode);
+    render(<App host={host} />);
+    if (mode === "hosted") {
+      await user.click(await screen.findByText("old@example.org"));
+      await user.type(await screen.findByLabelText("Project ID"), "prod");
+      await user.type(screen.getByLabelText("Location"), "us");
+      await user.type(screen.getByLabelText("Cluster name"), "finance");
+      await user.click(screen.getByText("Connect"));
+    } else await user.click(await screen.findByText("old-cluster"));
+    await screen.findByText("api");
+    const calls = host.subscribe.mock.calls.length;
+    await user.click(screen.getByRole("button", { name: "About kubecmdr" }));
+    const about = screen.getByRole("dialog", { name: "About kubecmdr" });
+    expect(about).toHaveTextContent("Business Source License 1.1");
+    expect(about).toHaveTextContent("Dadasco sp. z o.o.");
+    expect(about).toHaveTextContent("Covenants of Licensor");
+    await user.click(within(about).getByRole("button", { name: "Close" }));
+    expect(about).not.toBeVisible();
+    expect(screen.getByText("api")).toBeVisible();
+    expect(host.subscribe).toHaveBeenCalledTimes(calls);
   },
 );

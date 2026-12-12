@@ -14,6 +14,8 @@ See the [acceptance record](docs/guides/acceptance.md) for what has been tested.
 
 ## License
 
+Open **kubecmdr → About kubecmdr** on Mac or click the kubecmdr icon in the browser to read the full terms.
+
 The [license](LICENSE) permits non-production use and includes a personal-use grant and a 14-day evaluation for organizations. Other production use requires a commercial license from Dadasco sp. z o.o. The change license is AGPL v3 or later, effective December 10, 2029 or the fourth anniversary of the version’s first public distribution, whichever comes first.
 
 ## Build the Mac app
@@ -49,15 +51,23 @@ Use **Hide sidebar** at the left of the resource toolbar to make more room for t
 
 Drag the sidebar’s right edge or the top edge of the details panel to resize it. You can also focus a divider with Tab and use the arrow keys, Home or End. Double-click a divider to reset it. The app remembers the sizes for the current session, with a separate width for the narrow-screen sidebar.
 
+**Discovered** groups resources by API group, such as `apps` or `monitoring.coreos.com`. Search by kind, group or version. Hover over a kind to see its complete name. Select a row to inspect labels and annotations in **Overview**. Expand long values with **Show value**. The **YAML** tab highlights syntax and preserves the original text for copying. Large or densely tokenized documents display as plain text.
+
 ### Cluster metrics
 
 Open **Cluster → Info** to check node readiness, CPU usage and memory working set. The view refreshes every 30 seconds while open. Use **Refresh** for an immediate update. Sample times appear in your local time zone. Usage totals exclude samples older than two minutes or without a valid timestamp. Percentages divide total usage by total allocatable capacity and appear only when all nodes have data.
 
-On GKE, [Metrics Server](https://docs.cloud.google.com/architecture/best-practices-for-running-cost-effective-kubernetes-applications-on-gke) collects data from kubelets and exposes it through the [Kubernetes Metrics API](https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/). CPU is the average number of cores used over the sampling window. Memory is the working set at sample time, shown in GiB. Info uses your existing cluster credentials and provides a current snapshot. It does not query Cloud Monitoring or store history.
+On GKE, [Metrics Server](https://docs.cloud.google.com/architecture/best-practices-for-running-cost-effective-kubernetes-applications-on-gke) collects data from kubelets and exposes it through the [Kubernetes Metrics API](https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/). CPU is the average number of cores used over the sampling window. Memory is the working set at sample time, shown in GiB. Info uses your existing cluster credentials.
 
 Kubernetes RBAC checks two cluster-wide permissions independently. Listing `nodes` in the core API group (`""`) provides readiness and allocatable capacity. Listing `nodes` in `metrics.k8s.io` provides usage. If either `list` permission is missing, Info keeps showing the available data.
 
 If the Metrics API becomes available after you connect or API discovery failed temporarily, reconnect to the cluster to run discovery again.
+
+### Pod metrics and graphs
+
+Select a Pod and open **Metrics** in the details panel. The graphs show CPU in millicores (mCPU) and memory in MiB. The table shows the individual containers returned by the [PodMetrics API](https://kubernetes.io/docs/reference/external-api/metrics.v1beta1/). The app needs `get` on that Pod in the core and `metrics.k8s.io` API groups. It checks the Pod UID before and after each metrics request.
+
+Cluster and Pod graphs start with one point and refresh every 30 seconds while open. Hover, tap or focus a graph and use the arrow keys to inspect readings. Each point uses the local check time. Missing, stale or incomplete readings leave gaps. The app retains up to one hour or 240 checks in memory, whichever comes first. Leaving the view clears its history. No Google Cloud Monitoring access is required.
 
 ## Filter resources by namespace
 

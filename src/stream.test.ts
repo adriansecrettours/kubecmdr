@@ -239,3 +239,41 @@ it("receives an Info snapshot without accepting resource frames in its place", a
   await feed.return(undefined);
   await expect(read(frame(1, "snapshot")).next()).rejects.toThrow("resync");
 });
+
+it("accepts only Pod metrics snapshots for the selected generation", async () => {
+  const pod = {
+    type: "podMetrics",
+    object: { view: request.view, uid: "u", name: "p", namespace: "default" },
+  } as const;
+  const read = (type: string, generation = 7) =>
+    subscribe(
+      pod,
+      new AbortController().signal,
+      async () =>
+        body(
+          encode(
+            JSON.stringify({
+              generation,
+              sequence: 1,
+              subscription: "s",
+              payload: {
+                type,
+                containers: [],
+                timestamp: null,
+                partial: false,
+              },
+            }) + "\n",
+          ),
+        ),
+      0,
+    );
+  for (const feed of [
+    read("clusterInfo"),
+    read("podMetrics", 8),
+    read("change"),
+  ])
+    await expect(feed.next()).rejects.toThrow("resync");
+  const valid = read("podMetrics");
+  expect((await valid.next()).value?.payload.type).toBe("podMetrics");
+  await valid.return(undefined);
+});

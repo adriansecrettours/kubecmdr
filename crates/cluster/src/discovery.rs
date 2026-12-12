@@ -10,6 +10,7 @@ pub(crate) struct Catalog {
     kinds: Vec<Kind>,
     pub nodes: KResult<Kind>,
     pub metrics: KResult<Kind>,
+    pub pod_metrics: KResult<Kind>,
 }
 
 impl Cluster {
@@ -49,11 +50,13 @@ impl Cluster {
             kinds,
             nodes,
             metrics: Err(failure(404)),
+            pod_metrics: Err(failure(404)),
         };
         let groups = match groups {
             Ok(value) => value,
             Err(err) if !catalog.kinds.is_empty() => {
-                catalog.metrics = Err(err);
+                catalog.metrics = Err(err.clone());
+                catalog.pod_metrics = Err(err);
                 return Ok(catalog);
             }
             Err(err) => return Err(err),
@@ -78,6 +81,18 @@ impl Cluster {
         while let Some((group, result)) = results.next().await {
             // Metrics objects lack stable UIDs and resource versions for normal views.
             if group == "metrics.k8s.io" {
+                catalog.pod_metrics = result.as_ref().map_err(Clone::clone).and_then(|kinds| {
+                    kinds
+                        .iter()
+                        .find(|k| {
+                            k.kind == "PodMetrics"
+                                && k.namespaced
+                                && k.plural == "pods"
+                                && matches!(k.version.as_str(), "v1" | "v1beta1")
+                        })
+                        .cloned()
+                        .ok_or_else(|| failure(404))
+                });
                 catalog.metrics = result.and_then(|kinds| {
                     kinds
                         .into_iter()
@@ -103,7 +118,13 @@ impl Cluster {
             .iter()
             .filter_map(|resource| {
                 let verbs = resource["verbs"].as_array()?;
-                if !verbs.iter().any(|v| v == "list") {
+                // Pod samples are fetched by name only, never listed or exposed as views.
+                let required = if group == "metrics.k8s.io" && resource["kind"] == "PodMetrics" {
+                    "get"
+                } else {
+                    "list"
+                };
+                if !verbs.iter().any(|v| v == required) {
                     return None;
                 }
                 let kind = Kind {

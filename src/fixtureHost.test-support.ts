@@ -148,8 +148,12 @@ export function fixtureHost(mode: Mode = "desktop", saved = true) {
     signal: AbortSignal,
   ): AsyncGenerator<Frame> {
     signals.push(signal);
-    const generation = req.type !== "podLogs" ? req.view.generation : req.object.view.generation;
+    const generation = ("object" in req ? req.object.view : req.view).generation;
     const base = { ...protocol.frame, generation };
+    if (req.type === "podMetrics") {
+      yield { ...base, payload: { type: "podMetrics", partial:false, timestamp: null, containers: [] } };
+      return;
+    }
     if (req.type === "clusterInfo") {
       yield {
         ...base,
