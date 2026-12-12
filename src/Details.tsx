@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import type { Host, Kind, ObjectRef, Resource, ResultOf, Row, View } from "./host";
 import { message, payloads, request } from "./transport";
+import { ResizeHandle } from "./ResizeHandle";
 
 function record(value: unknown): Resource {
   return value && typeof value === "object" ? (value as Resource) : {};
@@ -36,16 +37,20 @@ export function Details({
   const [error, setError] = useState("");
   const [tab, setTab] = useState("Overview");
   useEffect(() => {
-    request(host, { type: "details", object }, "details").then(setDetails, (e) => setError(message(e)));
+    request(host, { type: "details", object }, "details").then(setDetails, (e) =>
+      setError(message(e)),
+    );
   }, [host, object]);
   const tabs = ["Overview", "YAML", "Events"];
   if (!kind.group && kind.plural === "pods") tabs.push("Logs");
   return (
     <aside
+      id="resource-details"
       onKeyDown={(e) => {
         if (e.key === "Escape") close();
       }}
     >
+      <ResizeHandle panel="details" />
       <div className="line tabs">
         <strong>{name}</strong>
         {tabs.map((t) => (
@@ -103,7 +108,9 @@ function Events({ host, object }: { host: Host; object: ObjectRef }) {
   useEffect(() => {
     request(host, { type: "events", object }, "events").then(
       (r) =>
-        setEvents(r.events.filter((e) => record(e.involvedObject ?? e.regarding).uid === object.uid)),
+        setEvents(
+          r.events.filter((e) => record(e.involvedObject ?? e.regarding).uid === object.uid),
+        ),
       (e) => setError(message(e)),
     );
   }, [host, object]);
@@ -172,7 +179,11 @@ function LogStream({
     setError("");
     async function read(follow: boolean) {
       try {
-        for await (const p of payloads(host, { type: "podLogs", object, container, follow }, signal)) {
+        for await (const p of payloads(
+          host,
+          { type: "podLogs", object, container, follow },
+          signal,
+        )) {
           if (signal.aborted) return;
           if (p.type === "log") setOutput((value) => tail(value + p.chunk));
         }
@@ -191,12 +202,22 @@ function LogStream({
   return (
     <div className="log">
       <div className="line">
-        <select aria-label="Container" value={container} onChange={(e) => setContainer(e.target.value)}>
-          {names.map((n) => (
-            <option key={n}>{n}</option>
-          ))}
-        </select>
-        <button onClick={() => setFollow(follow ? null : true)}>{follow ? "Stop" : "Follow"}</button>
+        <label className="container-select">
+          <select
+            aria-label="Container"
+            title={container}
+            value={container}
+            onChange={(e) => setContainer(e.target.value)}
+          >
+            {names.map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+          <ChevronDown />
+        </label>
+        <button onClick={() => setFollow(follow ? null : true)}>
+          {follow ? "Stop" : "Follow"}
+        </button>
         <small>Starts with the last 200 lines</small>
       </div>
       {error && <p role="alert">{error}</p>}

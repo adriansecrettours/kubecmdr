@@ -6,6 +6,33 @@ import { App } from "./App";
 import { fixtureHost } from "./fixtureHost.test-support";
 afterEach(cleanup);
 
+test("includes the kubecmdr license on the Connections screen", async () => {
+  const user = userEvent.setup();
+  render(<App host={fixtureHost()} />);
+  const notice = await screen.findByText(/Business Source License 1.1/, { selector: "summary" });
+  await user.click(notice);
+  const terms = screen.getByText(/Covenants of Licensor/, { selector: "pre" });
+  expect(terms).toBeVisible();
+  expect(terms).toHaveTextContent("Licensor: Dadasco sp. z o.o.");
+  expect(terms).toHaveTextContent("Licensed Work: kubecmdr");
+  expect(terms).toHaveTextContent("2029-12-10");
+});
+
+test.each(["desktop", "localWeb", "hosted"] as const)(
+  "uses the correct title bar in %s while opening and after a startup error",
+  async (mode) => {
+    const host = fixtureHost(mode);
+    const session = mode === "desktop" ? undefined : { signal: new AbortController().signal, mode };
+    host.call.mockRejectedValueOnce(new Error("Cannot open profile"));
+    render(<App host={{ ...host, session }} />);
+    const header = screen.getByRole("banner");
+    expect(header.getAttribute("data-tauri-drag-region")).toBe(mode === "desktop" ? "" : null);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Cannot open profile");
+    expect(header).toBeVisible();
+    expect(header).toHaveTextContent("Read-only");
+  },
+);
+
 test.each(["desktop", "localWeb", "hosted"] as const)(
   "limits providers in %s and cancels sign-in",
   async (mode) => {
@@ -13,6 +40,9 @@ test.each(["desktop", "localWeb", "hosted"] as const)(
     const user = userEvent.setup();
     render(<App host={host} />);
     await screen.findByText("old@example.org");
+    const header = screen.getByRole("banner");
+    expect(header.hasAttribute("data-tauri-drag-region")).toBe(mode === "desktop");
+    expect(header).not.toHaveTextContent("Desktop");
     expect(host.call).not.toHaveBeenCalledWith(expect.objectContaining({ type: "connect" }));
     if (mode === "hosted") {
       expect(screen.queryByText("Kubeconfig")).toBeNull();
@@ -86,9 +116,17 @@ test("opens only an explicitly selected kubeconfig context", async () => {
     selection: { type: "local", source: "file", context: "context" },
   });
   const header = screen.getByRole("banner");
-  expect(await within(header).findByTitle("context")).toBeVisible();
-  expect(header).toHaveTextContent("trusted");
-  expect(header.textContent?.match(/context/g)).toHaveLength(1);
+  const trigger = await within(header).findByRole("button", { name: /^Cluster / });
+  expect(within(trigger).getByTitle("context")).toBeVisible();
+  expect(trigger).toHaveTextContent(/^context$/);
+  expect(trigger).toHaveAccessibleName("Cluster context");
+  expect(within(header).queryByTitle(/trusted/)).toBeNull();
+  await user.click(trigger);
+  const current = screen.getByRole("menuitemradio", { checked: true, name: /context/ });
+  expect(within(current).getByText("trusted")).toBeVisible();
+  expect(screen.getByRole("menuitem", { name: /Manage clusters/ })).toBeVisible();
+  expect(header).toHaveAttribute("data-tauri-drag-region", "");
+  expect(header.querySelector("[data-tauri-drag-region]")).toBeNull();
 });
 
 test("keeps hosted clusters in the tab and clears them on sign out", async () => {
@@ -101,10 +139,15 @@ test("keeps hosted clusters in the tab and clears them on sign out", async () =>
   await user.type(screen.getByLabelText("Cluster name"), "finance");
   await user.click(screen.getByText("Connect"));
   const header = within(screen.getByRole("banner"));
-  expect(await header.findByTitle("finance")).toBeVisible();
-  expect(header.getByTitle("old@example.org · prod / us / DNS")).toBeVisible();
+  const trigger = await header.findByRole("button", { name: /^Cluster / });
+  expect(within(trigger).getByTitle("finance")).toBeVisible();
+  expect(trigger).toHaveTextContent(/^finance$/);
+  expect(trigger).toHaveAccessibleName("Cluster finance");
+  expect(header.queryByTitle(/old@example.org|prod|DNS/)).toBeNull();
   expect(header.getByRole("button", { name: "Sign out" })).toBeVisible();
-  await user.click(header.getByRole("button", { name: /^Cluster / }));
+  await user.click(trigger);
+  const current = screen.getByRole("menuitemradio", { checked: true });
+  expect(within(current).getByText("old@example.org · prod / us / DNS")).toBeVisible();
   expect(screen.queryByText("context")).toBeNull();
   await user.click(screen.getByRole("menuitem", { name: /Save current cluster/ }));
   await user.click(screen.getByRole("button", { name: "Save connection" }));

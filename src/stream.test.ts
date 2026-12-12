@@ -45,37 +45,43 @@ const frame = (sequence: number, type: string) =>
         ? { type }
         : { type: "change", change: { type, generation: 7 } },
   }) + "\n";
-it("reconnects after gaps or transport loss and requires a fresh snapshot", async () => {
-  const responses = [
-    frame(1, "snapshot") + frame(3, "upsert"),
-    frame(1, "upsert"),
-    frame(1, "snapshot"),
-    frame(1, "snapshot") + frame(2, "end"),
-  ];
-  const frames = [];
-  for await (const f of subscribe(
-    request,
-    new AbortController().signal,
-    async () => body(encode(responses.shift()!)),
-    0,
-  ))
-    frames.push(f);
-  expect(responses).toHaveLength(0);
-  expect(
-    frames.map((f) =>
-      f.payload.type === "change" ? f.payload.change.type : f.payload.type,
-    ),
-  ).toEqual([
-    "snapshot",
-    "status",
-    "status",
-    "snapshot",
-    "status",
-    "snapshot",
-    "end",
-  ]);
-  expect(frames.map((f) => f.sequence)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-});
+it.each([
+  request,
+  { ...request, type: "namespaces" as const, namespaces: ["dev", "qa"] },
+])(
+  "reconnects $type after gaps or transport loss and requires a fresh snapshot",
+  async (subscription) => {
+    const responses = [
+      frame(1, "snapshot") + frame(3, "upsert"),
+      frame(1, "upsert"),
+      frame(1, "snapshot"),
+      frame(1, "snapshot") + frame(2, "end"),
+    ];
+    const frames = [];
+    for await (const f of subscribe(
+      subscription,
+      new AbortController().signal,
+      async () => body(encode(responses.shift()!)),
+      0,
+    ))
+      frames.push(f);
+    expect(responses).toHaveLength(0);
+    expect(
+      frames.map((f) =>
+        f.payload.type === "change" ? f.payload.change.type : f.payload.type,
+      ),
+    ).toEqual([
+      "snapshot",
+      "status",
+      "status",
+      "snapshot",
+      "status",
+      "snapshot",
+      "end",
+    ]);
+    expect(frames.map((f) => f.sequence)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  },
+);
 
 it("stops a log stream on interruption without replaying it", async () => {
   let opens = 0;
@@ -202,4 +208,34 @@ it("reports an oversized snapshot without retrying the same view", async () => {
       "namespace",
     );
   }
+});
+
+it("receives an Info snapshot without accepting resource frames in its place", async () => {
+  const info = {
+    type: "clusterInfo",
+    view: { generation: 7, connection: "a" },
+  } as const;
+  const wire =
+    JSON.stringify({
+      generation: 7,
+      sequence: 1,
+      subscription: "s",
+      payload: {
+        type: "clusterInfo",
+        nodes: [],
+        metricsError: null,
+        nodesError: null,
+      },
+    }) + "\n";
+  const read = (line: string) =>
+    subscribe(
+      info,
+      new AbortController().signal,
+      async () => body(encode(line)),
+      0,
+    );
+  const feed = read(wire);
+  expect((await feed.next()).value?.payload.type).toBe("clusterInfo");
+  await feed.return(undefined);
+  await expect(read(frame(1, "snapshot")).next()).rejects.toThrow("resync");
 });

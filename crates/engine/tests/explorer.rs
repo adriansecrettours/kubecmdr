@@ -615,3 +615,30 @@ users:
         .await?;
     Ok(())
 }
+
+#[tokio::test]
+async fn cluster_info_requires_ownership_and_cancels_pending_list_on_drop() {
+    let (p, trace) = server(vec![(200, CORE), (200, "{}"), (200, "follow")]).await;
+    let e = Engine::default();
+    let id = p.register(&e);
+    let object = select(&e, &p, id).await;
+    let request = Subscription::ClusterInfo {
+        view: ClusterView {
+            connection: object.view.connection,
+            generation: 1,
+        },
+    };
+    assert!(e.subscribe(p.register(&e), request.clone()).await.is_err());
+    let feed = e.subscribe(id, request).await.unwrap();
+    timeout(Duration::from_secs(2), async {
+        while trace.lock().unwrap().len() < 3 {
+            tokio::task::yield_now().await;
+        }
+        drop(feed);
+        while !trace.lock().unwrap().iter().any(|r| r == "closed") {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+}

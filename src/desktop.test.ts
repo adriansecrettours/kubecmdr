@@ -1,8 +1,29 @@
 import { expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { desktopHost } from "./desktop";
+import { app } from "../src-tauri/tauri.conf.json";
+import capability from "../src-tauri/capabilities/default.json";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: class {} }));
+it("keeps the native window controls and limits title bar actions to main", () => {
+  const [window] = app.windows;
+  expect(window).toMatchObject({
+    label: "main",
+    title: "kubecmdr",
+    titleBarStyle: "Overlay",
+    hiddenTitle: true,
+    trafficLightPosition: { x: expect.any(Number), y: expect.any(Number) },
+  });
+  expect(window).not.toHaveProperty("decorations", false);
+  expect(capability.windows).toEqual(["main"]);
+  expect(
+    capability.permissions.filter((p) => p.startsWith("core:")).sort(),
+  ).toEqual([
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-start-dragging",
+  ]);
+});
+
 it("launches offline and never forwards a sign-in URL", async () => {
   const host = desktopHost();
   expect(invoke).not.toHaveBeenCalled();

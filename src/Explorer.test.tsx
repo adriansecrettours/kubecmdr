@@ -1,10 +1,14 @@
 import "@testing-library/jest-dom/vitest";
-import { afterEach, beforeAll, expect, test } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { fixtureHost } from "./fixtureHost.test-support";
 afterEach(cleanup);
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 // jsdom has no native dialog lifecycle.
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () {
@@ -30,21 +34,28 @@ async function connectUnsaved(
   await screen.findByText("api");
 }
 
-test("keeps the active target and local actions in the app header", async () => {
+test("shows only the cluster alias until the selector opens with full connection details", async () => {
   const user = userEvent.setup();
   render(<App host={fixtureHost("localWeb")} />);
   await user.click(await screen.findByText("old-cluster"));
   const header = within(screen.getByRole("banner"));
-  expect(await header.findByTitle("old-cluster")).toBeVisible();
-  expect(header.getByTitle("old@example.org · prod / us / old / DNS")).toBeVisible();
+  const trigger = await header.findByRole("button", { name: /^Cluster / });
+  expect(within(trigger).getByTitle("old-cluster")).toBeVisible();
+  expect(trigger).toHaveTextContent(/^old-cluster$/);
+  expect(trigger).toHaveAccessibleName("Cluster old-cluster");
+  expect(header.queryByTitle(/example.org|prod|DNS/)).toBeNull();
   expect(header.getByText("Local web")).toBeVisible();
   expect(header.getByText("Read-only")).toBeVisible();
   expect(header.getAllByRole("button")).toEqual([picker()]);
   await user.click(picker());
-  expect(screen.getByRole("menuitemradio", { checked: true, name: /old-cluster/ })).toHaveFocus();
+  const current = screen.getByRole("menuitemradio", { checked: true, name: /old-cluster/ });
+  expect(current).toHaveFocus();
+  expect(within(current).getByText("old@example.org · prod / us / old / DNS")).toBeVisible();
   expect(screen.queryByRole("menuitem", { name: /Save current/ })).toBeNull();
   await user.keyboard("{ArrowDown}");
-  expect(screen.getByRole("menuitemradio", { name: /new-cluster/ })).toHaveFocus();
+  const next = screen.getByRole("menuitemradio", { checked: false, name: /new-cluster/ });
+  expect(next).toHaveFocus();
+  expect(within(next).getByText("new@example.org · prod / us / new / DNS")).toBeVisible();
   await user.keyboard("{End}");
   expect(screen.getByRole("menuitem", { name: "Disconnect" })).toHaveFocus();
   await user.keyboard("{Escape}");
@@ -117,6 +128,7 @@ test("keeps a failed draft when the user leaves the popover before saving finish
   expect(screen.queryByRole("dialog")).toBeNull();
   reject(new Error("Cannot write profile"));
   expect(await screen.findByText("Save failed")).toHaveAttribute("title", "Cannot write profile");
+  expect(picker()).toHaveAccessibleName("Cluster context · Save failed");
   expect(search).toHaveFocus();
   expect(screen.queryByRole("dialog")).toBeNull();
   await openSave(user);
@@ -146,6 +158,271 @@ test("drops late frames and clears logs on account switch", async () => {
   expect(screen.queryByText("old log")).toBeNull();
   expect(screen.queryByText("late")).toBeNull();
   expect(previousSignal.aborted).toBe(true);
+});
+
+const sidebarHandle = () => screen.getByRole("separator", { name: /sidebar/i });
+const detailsHandle = () => screen.getByRole("separator", { name: /details/i });
+
+test("resizing and collapsing keep filters, ordering and the running pod and log feeds", async () => {
+  const user = userEvent.setup();
+  const host = fixtureHost();
+  await connectUnsaved(user, host);
+  const nav = screen.getByRole("navigation", { name: "Resources" });
+  const toggle = screen.getByRole("button", {
+    name: "Hide sidebar",
+    expanded: true,
+  });
+  expect(toggle).toHaveAttribute("aria-controls", nav.id);
+  expect(toggle).toHaveAttribute("title", "Hide sidebar");
+  await user.type(screen.getByLabelText("Filter kinds"), "pod");
+  await user.click(screen.getByRole("button", { name: "Namespaces All namespaces" }));
+  await user.type(screen.getByLabelText("Find namespace"), "default{Enter}{Escape}");
+  await user.click(screen.getByText("Status"));
+  await user.type(screen.getByLabelText("Search by name"), "api");
+  await user.click(await screen.findByText("api"));
+  await user.click(screen.getByText("Logs"));
+  await user.selectOptions(await screen.findByLabelText("Container"), "second");
+  await user.click(screen.getByText("Follow"));
+  const count = host.signals.length;
+  const streams = host.signals.filter((s) => !s.aborted);
+  expect(streams).toHaveLength(2);
+  sidebarHandle().focus();
+  await user.keyboard("{ArrowRight}");
+  expect(nav).toHaveStyle({ width: "204px" });
+  detailsHandle().focus();
+  await user.keyboard("{ArrowUp}");
+  const height = screen.getByRole("complementary").style.height;
+  await user.click(toggle);
+  expect(nav).not.toBeVisible();
+  expect(screen.queryByRole("separator", { name: /sidebar/i })).toBeNull();
+  expect(screen.getByLabelText("Resource kind")).toHaveDisplayValue("Pods");
+  await user.keyboard("{Enter}");
+  expect(nav).toBeVisible();
+  expect(nav).toHaveStyle({ width: "204px" });
+  expect(screen.getByRole("complementary")).toHaveStyle({ height });
+  expect(screen.getByLabelText("Filter kinds")).toHaveValue("pod");
+  expect(screen.getByLabelText("Namespaces default")).toBeVisible();
+  expect(screen.getByLabelText("Search by name")).toHaveValue("api");
+  expect(screen.getByRole("columnheader", { name: "Status" })).toHaveAttribute(
+    "aria-sort",
+    "ascending",
+  );
+  expect(screen.getByText("Stop")).toBeVisible();
+  expect(screen.getByText("second log")).toBeVisible();
+  expect(host.signals).toHaveLength(count);
+  expect(streams.every((s) => !s.aborted)).toBe(true);
+});
+
+function resize(width: number) {
+  vi.stubGlobal("innerWidth", width);
+  fireEvent(window, new Event("resize"));
+}
+
+test("separators expose bounded sizes and adapt to the available space without losing user choices", async () => {
+  const user = userEvent.setup();
+  resize(1200);
+  // jsdom has no layout. Simulate the workspace below the title bar.
+  let height = 800;
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => height);
+  await connectUnsaved(user, fixtureHost("localWeb"));
+  const sidebar = sidebarHandle();
+  expect(sidebar).toHaveAttribute("aria-orientation", "vertical");
+  expect(sidebar).toHaveAttribute("aria-valuenow", "188");
+  sidebar.focus();
+  await user.keyboard("{End}{ArrowRight}");
+  expect(sidebar).toHaveAttribute("aria-valuenow", sidebar.getAttribute("aria-valuemax"));
+  const wide = Number(sidebar.getAttribute("aria-valuenow"));
+  resize(920);
+  expect(Number(sidebar.getAttribute("aria-valuenow"))).toBeLessThan(wide);
+  resize(1200);
+  expect(sidebar).toHaveAttribute("aria-valuenow", String(wide));
+  await user.keyboard("{Home}{ArrowLeft}");
+  expect(sidebar).toHaveAttribute("aria-valuenow", sidebar.getAttribute("aria-valuemin"));
+  fireEvent.doubleClick(sidebar);
+  expect(screen.getByRole("navigation")).toHaveStyle({ width: "188px" });
+
+  await user.click(screen.getByText("api"));
+  const details = detailsHandle();
+  const panel = screen.getByRole("complementary");
+  expect(details).toHaveAttribute("aria-orientation", "horizontal");
+  expect(panel).toHaveStyle({ height: "344px" });
+  details.focus();
+  await user.keyboard("{ArrowUp}");
+  expect(panel).toHaveStyle({ height: "360px" });
+  await user.keyboard("{ArrowDown}{ArrowDown}");
+  expect(panel).toHaveStyle({ height: "328px" });
+  await user.keyboard("{Home}{ArrowDown}");
+  expect(details).toHaveAttribute("aria-valuenow", details.getAttribute("aria-valuemin"));
+  await user.keyboard("{End}{ArrowUp}");
+  expect(details).toHaveAttribute("aria-valuenow", details.getAttribute("aria-valuemax"));
+  height = 400;
+  resize(1200);
+  expect(parseInt(panel.style.height)).toBeLessThanOrEqual(250);
+  fireEvent.doubleClick(details);
+  expect(panel).toHaveStyle({ height: "172px" });
+  height = 600;
+  resize(1200);
+  expect(panel).toHaveStyle({ height: "258px" });
+});
+
+test("dragging captures just one pointer and stops on release, cancellation, lost capture or removal", async () => {
+  const user = userEvent.setup();
+  const { unmount } = render(<App host={fixtureHost("localWeb")} />);
+  await user.click(await screen.findByText("old-cluster"));
+  await user.click(await screen.findByText("api"));
+  const sidebar = sidebarHandle();
+  const panel = detailsHandle();
+  // jsdom dispatches PointerEvents but doesn't implement pointer capture.
+  for (const handle of [sidebar, panel]) {
+    handle.setPointerCapture = vi.fn();
+    handle.hasPointerCapture = vi.fn(() => true);
+    handle.releasePointerCapture = vi.fn();
+  }
+  const down = { pointerId: 7, pointerType: "touch", isPrimary: true, clientX: 190, clientY: 400 };
+  fireEvent.pointerDown(sidebar, { ...down, button: 2 });
+  expect(sidebar.setPointerCapture).not.toHaveBeenCalled();
+  fireEvent.pointerDown(sidebar, down);
+  expect(sidebar.setPointerCapture).toHaveBeenCalledWith(7);
+  fireEvent.pointerMove(sidebar, { ...down, pointerId: 8, clientX: 290 });
+  expect(sidebar).toHaveAttribute("aria-valuenow", "188");
+  fireEvent.pointerMove(sidebar, { ...down, clientX: 250 });
+  expect(sidebar).toHaveAttribute("aria-valuenow", "248");
+  fireEvent.pointerUp(sidebar, down);
+  expect(sidebar.releasePointerCapture).toHaveBeenCalledWith(7);
+  fireEvent.pointerMove(sidebar, down);
+  expect(sidebar).toHaveAttribute("aria-valuenow", "248");
+  panel.hasPointerCapture = () => false; // The browser may have already dropped capture.
+  for (const stop of [fireEvent.pointerCancel, fireEvent.lostPointerCapture]) {
+    const height = Number(panel.getAttribute("aria-valuenow"));
+    fireEvent.pointerDown(panel, down);
+    fireEvent.pointerMove(panel, { ...down, clientY: 380 });
+    expect(panel).toHaveAttribute("aria-valuenow", String(height + 20));
+    stop(panel, down);
+    fireEvent.pointerMove(panel, { ...down, clientY: 120 });
+    expect(panel).toHaveAttribute("aria-valuenow", String(height + 20));
+  }
+  expect(panel.releasePointerCapture).not.toHaveBeenCalled();
+  fireEvent.pointerDown(sidebar, { ...down, pointerId: 12 });
+  unmount();
+  expect(sidebar.releasePointerCapture).toHaveBeenCalledWith(12);
+});
+
+test("remembers panel sizes across closing, changing kind and switching clusters", async () => {
+  const user = userEvent.setup();
+  render(<App host={fixtureHost()} />);
+  await user.click(await screen.findByText("old-cluster"));
+  await user.click(await screen.findByText("api"));
+  sidebarHandle().focus();
+  await user.keyboard("{ArrowRight}");
+  detailsHandle().focus();
+  await user.keyboard("{ArrowUp}");
+  const height = detailsHandle().getAttribute("aria-valuenow");
+  await user.click(screen.getByLabelText("Close details"));
+  expect(screen.queryByRole("separator", { name: /details/i })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Nodes" }));
+  await user.click(screen.getByRole("button", { name: "Pods" }));
+  await user.click(await screen.findByText("api"));
+  expect(detailsHandle()).toHaveAttribute("aria-valuenow", height);
+  await user.click(picker());
+  await user.click(await screen.findByText("new-cluster"));
+  await user.click(await screen.findByText("api"));
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "204");
+  expect(detailsHandle()).toHaveAttribute("aria-valuenow", height);
+});
+
+test("the overlay resizes independently, keeps focus and leaves room to dismiss it", async () => {
+  const user = userEvent.setup();
+  resize(390);
+  await connectUnsaved(user, fixtureHost());
+  const toggle = screen.getByLabelText("Show sidebar");
+  await user.click(toggle);
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "220");
+  sidebarHandle().focus();
+  await user.keyboard("{End}");
+  expect(Number(sidebarHandle().getAttribute("aria-valuenow"))).toBeLessThanOrEqual(331);
+  expect(sidebarHandle()).toHaveFocus();
+  await user.keyboard("{Escape}");
+  expect(toggle).toHaveFocus();
+  await user.click(toggle);
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "331");
+  fireEvent.doubleClick(sidebarHandle());
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "220");
+  resize(1024);
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "188");
+});
+
+test("keeps the wide sidebar choice across kinds, screen sizes and cluster switches", async () => {
+  const user = userEvent.setup();
+  const host = fixtureHost("localWeb");
+  resize(1440);
+  render(<App host={host} />);
+  await user.click(await screen.findByText("old-cluster"));
+  await user.click(await screen.findByLabelText("Hide sidebar"));
+  await user.selectOptions(screen.getByLabelText("Resource kind"), "n");
+  expect(await screen.findByText("Forbidden")).toBeVisible();
+  expect(screen.getByLabelText("Resource kind")).toHaveDisplayValue("Nodes");
+  resize(740);
+  await user.click(screen.getByLabelText("Show sidebar"));
+  resize(911);
+  expect(screen.getByLabelText("Show sidebar")).toHaveFocus();
+  await user.click(picker());
+  await user.click(await screen.findByText("new-cluster"));
+  expect(await screen.findByLabelText("Resource kind")).toHaveDisplayValue("Pods");
+});
+
+test("the narrow sidebar dismisses on Escape, outside interaction, or choice and restores focus", async () => {
+  const user = userEvent.setup();
+  resize(910);
+  render(<App host={fixtureHost()} />);
+  await user.click(await screen.findByText("old-cluster"));
+  const toggle = await screen.findByRole("button", {
+    name: "Show sidebar",
+    expanded: false,
+  });
+  toggle.focus();
+  await user.keyboard("{Enter}");
+  expect(screen.getByLabelText("Filter kinds")).toHaveFocus();
+  await user.keyboard("{Escape}");
+  expect(toggle).toHaveFocus();
+  expect(screen.queryByRole("navigation")).toBeNull();
+  await user.click(toggle);
+  await user.click(screen.getByText("Workloads"));
+  await user.keyboard("{Escape}");
+  expect(toggle).toHaveFocus();
+  expect(screen.queryByRole("navigation")).toBeNull();
+  await user.click(toggle);
+  await user.click(screen.getByLabelText("Search by name"));
+  expect(screen.getByLabelText("Search by name")).toHaveFocus();
+  expect(screen.queryByRole("navigation")).toBeNull();
+  await user.click(toggle);
+  await user.click(screen.getByRole("button", { name: "Nodes" }));
+  expect(screen.getByLabelText("Show sidebar")).toHaveFocus();
+  expect(screen.getByLabelText("Resource kind")).toHaveDisplayValue("Nodes");
+  resize(1200);
+  expect(screen.getByRole("navigation")).toBeVisible();
+  resize(740);
+  expect(screen.queryByRole("navigation")).toBeNull();
+});
+
+test("unmounting an open sidebar removes its window and document listeners", async () => {
+  const user = userEvent.setup();
+  resize(390);
+  const added = vi.spyOn(window, "addEventListener");
+  const removed = vi.spyOn(window, "removeEventListener");
+  const { unmount } = render(<App host={fixtureHost()} />);
+  await user.click(await screen.findByText("old-cluster"));
+  const toggle = await screen.findByLabelText("Show sidebar");
+  const listening = vi.spyOn(document, "addEventListener");
+  const detached = vi.spyOn(document, "removeEventListener");
+  await user.click(toggle);
+  unmount();
+  for (const [type, handler] of added.mock.calls) {
+    if (type === "resize") expect(removed).toHaveBeenCalledWith(type, handler);
+  }
+  for (const [type, handler] of listening.mock.calls) {
+    if (type === "pointerdown" || type === "focusin" || type === "keydown")
+      expect(detached).toHaveBeenCalledWith(type, handler);
+  }
 });
 
 import { tail } from "./Details";
@@ -180,10 +457,10 @@ test("filters and sorts via the portable model, marks stale, refreshes and suppo
   expect(screen.queryByText("backend")).toBeNull();
   await user.click(screen.getByText("Refresh"));
   expect(host.signals[0].aborted).toBe(true);
-  await user.clear(screen.getByLabelText("Namespace"));
-  await user.type(screen.getByLabelText("Namespace"), "finance{Enter}");
+  await user.click(screen.getByRole("button", { name: "Namespaces All namespaces" }));
+  await user.type(screen.getByLabelText("Find namespace"), "finance{Enter}");
   expect(host.subscribe.mock.calls.at(-1)?.[0]).toMatchObject({ view: { namespace: "finance" } });
-  await user.click(screen.getByText("All namespaces"));
+  await user.click(screen.getByRole("checkbox", { name: "All namespaces" }));
   expect(host.subscribe.mock.calls.at(-1)?.[0]).toMatchObject({ view: { namespace: null } });
   expect(screen.queryByText("Secrets")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Nodes" }));
@@ -206,6 +483,7 @@ test("shows escaped YAML, UID-matched events and cancellable container logs", as
   await user.click(screen.getByText("Logs"));
   await user.selectOptions(await screen.findByLabelText("Container"), "second");
   expect(await screen.findByText("second log")).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "Container" })).toHaveAttribute("title", "second");
   expect(screen.queryByText("old log")).toBeNull();
   await user.click(screen.getByText("Follow"));
   expect(host.subscribe.mock.calls.at(-1)?.[0]).toMatchObject({
@@ -385,6 +663,7 @@ test("waits for a pending save before switching or disconnecting", async () => {
   const field = screen.getByLabelText("Display name");
   await user.clear(field);
   await user.type(field, "Finance{Enter}{Escape}");
+  expect(picker()).toHaveAccessibleName("Cluster context · Saving…");
   await user.click(picker());
   const other = screen.getByRole("menuitemradio", { name: /new-cluster/ });
   const disconnect = screen.getByRole("menuitem", { name: "Disconnect" });
@@ -396,6 +675,7 @@ test("waits for a pending save before switching or disconnecting", async () => {
   finish();
   expect(await screen.findByText("Saved")).toBeVisible();
   expect(picker()).toHaveTextContent("Finance");
+  expect(picker()).toHaveAccessibleName("Cluster Finance · Saved");
   expect(disconnect).toBeEnabled();
   await user.click(other);
   expect(picker()).toHaveTextContent("new-cluster");

@@ -4,3 +4,4 @@ resolver = "2"
 
 [workspace.package]
 edition = "2021"
+license = "BUSL-1.1"

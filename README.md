@@ -1,5 +1,7 @@
 # kubecmdr
 
+Copyright © 2026 Dadasco sp. z o.o. · [Business Source License 1.1](LICENSE)
+
 kubecmdr is a read-only Kubernetes explorer. Inspect workloads, events, YAML and Pod logs in a standalone Mac app, a browser on your Mac or a privately hosted browser session. No cluster connection starts until you choose one.
 
 | Mode | Where credentials stay | Start here |
@@ -9,6 +11,10 @@ kubecmdr is a read-only Kubernetes explorer. Inspect workloads, events, YAML and
 | Hosted browser | Linux server with individual Google sessions for GKE | [Configure private HTTPS access](docs/guides/hosted.md) |
 
 See the [acceptance record](docs/guides/acceptance.md) for what has been tested. Live Google and GKE verification remains blocked.
+
+## License
+
+The [license](LICENSE) permits non-production use and includes a personal-use grant and a 14-day evaluation for organizations. Other production use requires a commercial license from Dadasco sp. z o.o. The change license is AGPL v3 or later, effective December 10, 2029 or the fourth anniversary of the version’s first public distribution, whichever comes first.
 
 ## Build the Mac app
 
@@ -29,11 +35,35 @@ For GKE, choose a local authorized-user ADC file or import a Google Desktop OAut
 
 ## Switch and manage clusters
 
-Open the cluster name in the top bar to switch to a saved cluster or trusted kubeconfig context. **Save current cluster** gives this connection a display name. **Add cluster** opens the connection choices and offers to save a new entry after you connect. **Disconnect** returns to Connections.
+On the Mac, click the cluster name in the window title bar. In a browser, click it in the top bar. Choose a saved cluster or trusted kubeconfig context to switch connections.
+
+**Save current cluster** gives this connection a display name. **Add cluster** opens the connection choices and offers to save a new entry after you connect. **Disconnect** returns to Connections.
 
 Use **Manage clusters** to rename or remove saved entries without interrupting the current view. You can also change the saved context within the same trusted kubeconfig. Select the updated entry to switch to it. To change a GKE target or endpoint, add the new connection and remove the old entry. Removing a saved entry keeps credentials and external files intact.
 
 The Mac app and local browser each keep a separate profile. Hosted GKE entries last only in the current tab until reload, sign-out or session expiry.
+
+## Browse resources
+
+Use **Hide sidebar** at the left of the resource toolbar to make more room for the table and details. The resource kind dropdown stays available when the sidebar is hidden. On narrow screens, **Show sidebar** opens the list over the table. Choose a resource kind or press Escape to close it.
+
+Drag the sidebar’s right edge or the top edge of the details panel to resize it. You can also focus a divider with Tab and use the arrow keys, Home or End. Double-click a divider to reset it. The app remembers the sizes for the current session, with a separate width for the narrow-screen sidebar.
+
+### Cluster metrics
+
+Open **Cluster → Info** to check node readiness, CPU usage and memory working set. The view refreshes every 30 seconds while open. Use **Refresh** for an immediate update. Sample times appear in your local time zone. Usage totals exclude samples older than two minutes or without a valid timestamp. Percentages divide total usage by total allocatable capacity and appear only when all nodes have data.
+
+On GKE, [Metrics Server](https://docs.cloud.google.com/architecture/best-practices-for-running-cost-effective-kubernetes-applications-on-gke) collects data from kubelets and exposes it through the [Kubernetes Metrics API](https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/). CPU is the average number of cores used over the sampling window. Memory is the working set at sample time, shown in GiB. Info uses your existing cluster credentials and provides a current snapshot. It does not query Cloud Monitoring or store history.
+
+Kubernetes RBAC checks two cluster-wide permissions independently. Listing `nodes` in the core API group (`""`) provides readiness and allocatable capacity. Listing `nodes` in `metrics.k8s.io` provides usage. If either `list` permission is missing, Info keeps showing the available data.
+
+If the Metrics API becomes available after you connect or API discovery failed temporarily, reconnect to the cluster to run discovery again.
+
+## Filter resources by namespace
+
+Each connection starts with **All namespaces**, even when the kubeconfig context specifies one. Open the namespace dropdown in the resource toolbar, type to filter the list and check one or more names. Each change updates the table immediately. Choose **All namespaces** or clear the last check to reset. Cluster-wide resources ignore the selection and switching back restores it.
+
+If you cannot list namespaces, type an exact namespace name and press Enter. Up to eight selected namespaces use individual Kubernetes reads over a single app subscription. Larger selections require cluster-wide list permission and use a cluster-wide watch for live updates. The native host filters those results before sending them to the table. If watching is unavailable, use **Refresh** to reload the selection.
 
 ## Develop
 

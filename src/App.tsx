@@ -6,6 +6,7 @@ import { Connections } from "./Connections";
 import { ClusterControls } from "./ClusterControls";
 import type { Catalog } from "./clusters";
 import { Explorer } from "./Explorer";
+import { PanelSizes } from "./ResizeHandle";
 
 export type Active = ResultOf<"connected"> & { selection: Selection; promptSave: boolean };
 
@@ -19,7 +20,12 @@ export function App({ host }: { host: Host }) {
     else session.signal.addEventListener("abort", end, { once: true });
     return () => session.signal.removeEventListener("abort", end);
   }, [session]);
-  if (!expired) return <ActiveApp host={host} />;
+  if (!expired)
+    return (
+      <PanelSizes>
+        <ActiveApp host={host} />
+      </PanelSizes>
+    );
   return (
     <main>
       Session ended.{" "}
@@ -38,6 +44,7 @@ function ActiveApp({ host }: { host: Host }) {
   const generation = useRef(0);
   const [switching, setSwitching] = useState(false);
   const [active, setActive] = useState<Active>();
+  const [sidebar, setSidebar] = useState(true);
   const [error, setError] = useState("");
   const [closing, setClosing] = useState(false);
   const [ended, setEnded] = useState(false);
@@ -84,9 +91,11 @@ function ActiveApp({ host }: { host: Host }) {
     }
   }
   const clusters = caps && { host, caps, catalog, update, connect };
+  // Both browser adapters supply a session before capabilities resolve.
+  const mode = caps?.mode ?? host.session?.mode ?? "desktop";
   return (
     <div className="shell">
-      <header>
+      <header data-tauri-drag-region={mode === "desktop" ? "" : undefined}>
         <div className="brand" title="kubecmdr">
           <svg viewBox="0 0 32 34" aria-hidden="true">
             <path fill="#568bff" d="M16 1 30 9 16 17 2 9Z" />
@@ -95,10 +104,8 @@ function ActiveApp({ host }: { host: Host }) {
             <path fill="white" d="m16 6 5 3-5 3-5-3Z" />
           </svg>
           <span>kubecmdr</span>
-          {caps && (
-            <span className="mode">
-              {{ desktop: "Desktop", localWeb: "Local web", hosted: "Hosted" }[caps.mode]}
-            </span>
+          {mode !== "desktop" && (
+            <span className="mode">{mode === "localWeb" ? "Local web" : "Hosted"}</span>
           )}
         </div>
         {active && clusters && (
@@ -134,7 +141,13 @@ function ActiveApp({ host }: { host: Host }) {
         <main role="status">Connecting…</main>
       ) : clusters ? (
         active ? (
-          <Explorer key={active.connection} host={host} active={active} />
+          <Explorer
+            key={active.connection}
+            host={host}
+            active={active}
+            sidebar={sidebar}
+            setSidebar={setSidebar}
+          />
         ) : (
           <Connections {...clusters} />
         )

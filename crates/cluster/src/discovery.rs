@@ -1,40 +1,61 @@
 use crate::{
-    client::invalid,
+    client::{failure, invalid},
     policy::{collection, denied, Read},
     Cluster,
 };
 use futures_util::{stream, StreamExt};
 use kubecmdr_core::{KResult, Kind, ResourceId, View};
 
+pub(crate) struct Catalog {
+    kinds: Vec<Kind>,
+    pub nodes: KResult<Kind>,
+    pub metrics: KResult<Kind>,
+}
+
 impl Cluster {
     pub async fn kinds(&self) -> KResult<Vec<Kind>> {
         self.catalog
             .get_or_try_init(|| self.discover())
             .await
-            .cloned()
+            .map(|catalog| catalog.kinds.clone())
     }
 
     pub(crate) fn resolve(&self, view: &View) -> KResult<Kind> {
         let kind = self
             .catalog
             .get()
-            .and_then(|kinds| kinds.iter().find(|k| k.id == view.resource))
+            .and_then(|catalog| catalog.kinds.iter().find(|k| k.id == view.resource))
             .ok_or_else(denied)?;
         collection(kind, view.namespace.as_deref())?;
         Ok(kind.clone())
     }
 
-    async fn discover(&self) -> KResult<Vec<Kind>> {
+    async fn discover(&self) -> KResult<Catalog> {
         let core = self.resources("", "v1").await;
         let groups = self.json(Read::Groups).await;
-        let mut kinds = match core {
-            Ok(kinds) => kinds,
+        let (kinds, nodes) = match core {
+            Ok(kinds) => {
+                let nodes = kinds
+                    .iter()
+                    .find(|k| k.kind == "Node" && k.plural == "nodes" && !k.namespaced)
+                    .cloned()
+                    .ok_or_else(|| failure(404));
+                (kinds, nodes)
+            }
             Err(err) if groups.is_err() => return Err(err),
-            Err(_) => vec![],
+            Err(err) => (vec![], Err(err)),
+        };
+        let mut catalog = Catalog {
+            kinds,
+            nodes,
+            metrics: Err(failure(404)),
         };
         let groups = match groups {
             Ok(value) => value,
-            Err(_) if !kinds.is_empty() => return Ok(kinds),
+            Err(err) if !catalog.kinds.is_empty() => {
+                catalog.metrics = Err(err);
+                return Ok(catalog);
+            }
             Err(err) => return Err(err),
         };
         let preferred = groups["groups"]
@@ -49,17 +70,30 @@ impl Cluster {
             })
             .collect::<Vec<_>>();
         let mut results = stream::iter(preferred)
-            .map(|(group, version)| async move { self.resources(&group, &version).await })
+            .map(|(group, version)| async move {
+                let resources = self.resources(&group, &version).await;
+                (group, resources)
+            })
             .buffered(6);
-        while let Some(result) = results.next().await {
-            if let Ok(mut extra) = result {
-                kinds.append(&mut extra);
+        while let Some((group, result)) = results.next().await {
+            // Metrics objects lack stable UIDs and resource versions for normal views.
+            if group == "metrics.k8s.io" {
+                catalog.metrics = result.and_then(|kinds| {
+                    kinds
+                        .into_iter()
+                        .find(|k| {
+                            k.kind == "NodeMetrics"
+                                && !k.namespaced
+                                && k.plural == "nodes"
+                                && matches!(k.version.as_str(), "v1" | "v1beta1")
+                        })
+                        .ok_or_else(|| failure(404))
+                });
+            } else if let Ok(mut extra) = result {
+                catalog.kinds.append(&mut extra);
             }
         }
-        if kinds.is_empty() {
-            return Err(invalid());
-        }
-        Ok(kinds)
+        Ok(catalog)
     }
 
     async fn resources(&self, group: &str, version: &str) -> KResult<Vec<Kind>> {

@@ -47,6 +47,14 @@ async fn server(script: Vec<(u16, &'static str)>) -> (Cluster, Trace) {
     fixture_server(script, false).await
 }
 async fn fixture_server(script: Vec<(u16, &'static str)>, wrong_ca: bool) -> (Cluster, Trace) {
+    let mut replies = script.into_iter();
+    routed_server(wrong_ca, move |_| replies.next()).await
+}
+
+async fn routed_server(
+    wrong_ca: bool,
+    mut respond: impl FnMut(&str) -> Option<(u16, &'static str)> + Send + 'static,
+) -> (Cluster, Trace) {
     let cert = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
     #[allow(deprecated)] // Test server uses the same ring provider as kube-rs.
     let tls =
@@ -80,7 +88,6 @@ async fn fixture_server(script: Vec<(u16, &'static str)>, wrong_ca: bool) -> (Cl
     let requests = trace.clone();
     tokio::spawn(async move {
         let tls = TlsAcceptor::from(Arc::new(tls));
-        let mut replies = script.into_iter();
         while let Ok((socket, _)) = listener.accept().await {
             let Ok(stream) = tls.accept(socket).await else {
                 continue;
@@ -101,12 +108,13 @@ async fn fixture_server(script: Vec<(u16, &'static str)>, wrong_ca: bool) -> (Cl
                     bearer = line.split_whitespace().last().unwrap().to_owned();
                 }
             }
+            let reply = respond(&path);
             requests.lock().unwrap().push(Request {
                 method,
                 path,
                 bearer,
             });
-            let Some((status, body)) = replies.next() else {
+            let Some((status, body)) = reply else {
                 break;
             };
             let location = if status == 302 {
@@ -395,4 +403,322 @@ async fn cyclic_pagination_fails_without_emitting_partial_data() {
     assert_eq!(error.code, "invalidResponse");
     assert!(!error.retryable);
     assert_eq!(trace.lock().unwrap().len(), 5);
+}
+
+#[tokio::test]
+async fn combined_watch_scopes_versions_relist_and_cancellation() {
+    const DEV: &str = r#"{"metadata":{"resourceVersion":"dev-a"},"items":[{"metadata":{"name":"api","namespace":"dev","uid":"1"}}]}"#;
+    const OPS: &str = r#"{"metadata":{"resourceVersion":"ops-b"},"items":[{"metadata":{"name":"api","namespace":"ops","uid":"2"}}]}"#;
+    const OPS2: &str = r#"{"metadata":{"resourceVersion":"ops-c"},"items":[{"metadata":{"name":"new","namespace":"ops","uid":"3"}}]}"#;
+    let mut expired = false;
+    const EVENTS: &str = r#"{"type":"ADDED","object":{"metadata":{"name":"worker","uid":"4","namespace":"ops","resourceVersion":"ops-d"}}}
+{"type":"ERROR","object":{"code":410}}"#;
+    let (cluster, trace) = routed_server(false, move |path| {
+        Some(match path {
+            "/api/v1" => (200, CORE),
+            "/apis" => (403, ""),
+            "/api/v1/namespaces/dev/pods?limit=500" => (200, DEV),
+            "/api/v1/namespaces/ops/pods?limit=500" => (200, if expired { OPS2 } else { OPS }),
+            p if p.starts_with("/api/v1/namespaces/ops/pods?watch=true")
+                && p.contains("resourceVersion=ops-b") =>
+            {
+                expired = true;
+                (200, EVENTS)
+            }
+            p if p.starts_with("/api/v1/namespaces/dev/pods?watch=true")
+                && p.contains("resourceVersion=dev-a") =>
+            {
+                (200, "")
+            }
+            _ => (403, ""),
+        })
+    })
+    .await;
+    let kinds = cluster.kinds().await.unwrap();
+    let token = CancellationToken::new();
+    let mut feed = cluster
+        .watch_namespaces(
+            view(kinds[0].id),
+            vec!["dev".into(), "ops".into()],
+            token.clone(),
+        )
+        .await
+        .unwrap();
+    let mut snapshots = vec![];
+    let mut names = vec![];
+    let mut sequence = 0;
+    while snapshots.len() < 2 {
+        let frame = timeout(Duration::from_secs(3), feed.recv())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        sequence += 1;
+        assert_eq!(frame.sequence, sequence);
+        if let Payload::Change { change } = frame.payload {
+            match change {
+                Change::Snapshot { objects, .. } => snapshots.push(
+                    objects
+                        .iter()
+                        .map(|o| o["metadata"]["uid"].as_str().unwrap().to_string())
+                        .collect::<Vec<_>>(),
+                ),
+                Change::Upsert { object, .. } => {
+                    names.push(object["metadata"]["name"].as_str().unwrap().to_string())
+                }
+                _ => panic!(),
+            }
+        }
+    }
+    assert_eq!(snapshots, [["1", "2"], ["1", "3"]]);
+    assert_eq!(names, ["worker"]);
+    token.cancel();
+    assert!(feed.recv().await.is_none());
+    assert!(trace
+        .lock()
+        .unwrap()
+        .iter()
+        .skip(2)
+        .all(|r| r.path.starts_with("/api/v1/namespaces/")));
+}
+
+#[tokio::test]
+async fn combined_watch_validates_before_reading_and_filters_large_selections() {
+    let items = r#"{"metadata":{"resourceVersion":"rv"},"items":[{"metadata":{"namespace":"dev-3","name":"shown","uid":"a"}},{"metadata":{"namespace":"other","name":"hidden","uid":"b"}}]}"#;
+    let events = r#"{"type":"ADDED","object":{"metadata":{"namespace":"other","resourceVersion":"1","name":"hidden","uid":"c"}}}
+{"type":"DELETED","object":{"metadata":{"namespace":"dev-3","resourceVersion":"2","name":"shown","uid":"a"}}}"#;
+    let (cluster, trace) = server(vec![
+        (200, CORE),
+        (403, ""),
+        (403, ""),
+        (200, items),
+        (200, events),
+    ])
+    .await;
+    let kinds = cluster.kinds().await.unwrap();
+    let pods = view(kinds[0].id);
+    let token = CancellationToken::new;
+    for (v, ns) in [
+        (pods.clone(), "../bad"),
+        (pods.clone(), "dev"),
+        (view(kinds[1].id), "qa"),
+    ] {
+        assert!(cluster
+            .watch_namespaces(v, vec!["dev".into(), ns.into()], token())
+            .await
+            .is_err());
+    }
+    assert_eq!(trace.lock().unwrap().len(), 2);
+    let mut feed = cluster
+        .watch_namespaces(pods.clone(), vec!["dev".into(), "qa".into()], token())
+        .await
+        .unwrap();
+    let err = next(&mut feed).await.unwrap_err();
+    assert_eq!(err.code, "forbidden");
+    assert!(err.message.contains("dev"));
+    let mut feed = cluster
+        .watch_namespaces(pods, (0..12).map(|i| format!("dev-{i}")).collect(), token())
+        .await
+        .unwrap();
+    assert!(
+        matches!(next(&mut feed).await.unwrap(), Payload::Change{change:Change::Snapshot{objects,..}} if objects.len()==1 && objects[0]["metadata"]["uid"]=="a")
+    );
+    assert!(matches!(
+        next(&mut feed).await.unwrap(),
+        Payload::Status { .. }
+    ));
+    assert!(
+        matches!(next(&mut feed).await.unwrap(),Payload::Change{change:Change::Delete{uid,..}} if uid=="a")
+    );
+    let requests = trace.lock().unwrap();
+    assert_eq!(requests[3].path, "/api/v1/pods?limit=500");
+    assert!(requests[4].path.starts_with("/api/v1/pods?watch=true"));
+}
+
+#[tokio::test]
+async fn combined_watch_denial_keeps_the_snapshot_for_manual_refresh() {
+    let (cluster, _) = server(vec![
+        (200, CORE),
+        (403, ""),
+        (200, SECOND),
+        (200, SECOND),
+        (403, ""),
+        (403, ""),
+    ])
+    .await;
+    let kind = cluster.kinds().await.unwrap().remove(0);
+    let mut feed = cluster
+        .watch_namespaces(
+            view(kind.id),
+            vec!["dev".into(), "qa".into()],
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        next(&mut feed).await.unwrap(),
+        Payload::Change {
+            change: Change::Snapshot { .. }
+        }
+    ));
+    assert!(
+        matches!(next(&mut feed).await.unwrap(), Payload::Status{message} if message.contains("denied") && message.contains("manual refresh") && (message.contains("dev") || message.contains("qa")))
+    );
+    assert!(matches!(next(&mut feed).await.unwrap(), Payload::End));
+}
+
+#[tokio::test]
+async fn expired_pagination_restarts_the_group_before_the_first_snapshot() {
+    let (cluster, trace) = server(vec![
+        (200, CORE),
+        (403, ""),
+        (200, SECOND),
+        (410, ""),
+        (200, SECOND),
+        (200, SECOND),
+        (403, ""),
+    ])
+    .await;
+    let kind = cluster.kinds().await.unwrap().remove(0);
+    let mut feed = cluster
+        .watch_namespaces(
+            view(kind.id),
+            vec!["dev".into(), "qa".into()],
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        next(&mut feed).await.unwrap(),
+        Payload::Change {
+            change: Change::Snapshot { .. }
+        }
+    ));
+    let trace = trace.lock().unwrap();
+    assert_eq!(trace[2].path, trace[4].path);
+    assert_eq!(trace[3].path, trace[5].path);
+}
+
+const METRICS_GROUP: &str =
+    r#"{"groups":[{"name":"metrics.k8s.io","preferredVersion":{"version":"v1beta1"}}]}"#;
+const METRICS_API: &str =
+    r#"{"resources":[{"name":"nodes","kind":"NodeMetrics","namespaced":false,"verbs":["list"]}]}"#;
+const NODE_A: &str = r#"{"items":[{"metadata":{"name":"a"},"status":{"conditions":[{"type":"Ready","status":"True"}],"allocatable":{"cpu":"3750m","memory":"4194304Ki"}}}]}"#;
+const SAMPLE_A: &str = r#"{"items":[{"metadata":{"name":"a"},"timestamp":"2026-02-01T04:05:06Z","usage":{"cpu":"125000000n","memory":"1536Mi"}}]}"#;
+
+#[tokio::test]
+async fn cluster_info_joins_paginated_metrics_without_resource_versions_or_uids() {
+    let (cluster, requests) = routed_server(false, |path| Some(match path {
+        "/api/v1" => (200, CORE),
+        "/apis" => (200, METRICS_GROUP),
+        "/apis/metrics.k8s.io/v1beta1" => (200, METRICS_API),
+        "/api/v1/nodes?limit=500" => (200, r#"{"metadata":{"continue":"next&1"},"items":[{"metadata":{"name":"b"},"status":{"allocatable":{"cpu":"2","memory":"4Gi"}}}]}"#),
+        "/api/v1/nodes?limit=500&continue=next%261" => (200, NODE_A),
+        "/apis/metrics.k8s.io/v1beta1/nodes?limit=500" => (200, r#"{"metadata":{"continue":"more"},"items":[{"metadata":{"name":"gone"}},{"metadata":{"name":"b"},"usage":{"cpu":"1500u","memory":"invalid"}}]}"#),
+        "/apis/metrics.k8s.io/v1beta1/nodes?limit=500&continue=more" => (200, SAMPLE_A),
+        _ => (404, ""),
+    })).await;
+    cluster.kinds().await.unwrap();
+    assert_eq!(requests.lock().unwrap().len(), 3);
+    let mut feed = cluster.cluster_info(7, CancellationToken::new());
+    let Payload::ClusterInfo {
+        nodes,
+        nodes_error,
+        metrics_error,
+    } = next(&mut feed).await.unwrap()
+    else {
+        panic!()
+    };
+    assert!(nodes_error.is_none() && metrics_error.is_none());
+    assert_eq!(nodes.len(), 2);
+    assert_eq!(nodes[0].name, "a");
+    assert_eq!(nodes[0].ready, Some(true));
+    assert_eq!(nodes[0].allocatable_cpu, Some(3.75));
+    assert_eq!(nodes[0].allocatable_memory, Some(4.));
+    assert_eq!(nodes[0].cpu, Some(0.125));
+    assert_eq!(nodes[0].memory, Some(1.5));
+    assert_eq!(nodes[0].timestamp.as_deref(), Some("2026-02-01T04:05:06Z"));
+    assert_eq!(nodes[1].ready, None);
+    assert_eq!(nodes[1].allocatable_cpu, Some(2.));
+    assert_eq!(nodes[1].allocatable_memory, Some(4.));
+    assert_eq!(nodes[1].cpu, Some(0.0015));
+    assert_eq!(nodes[1].memory, None);
+    assert!(matches!(next(&mut feed).await.unwrap(), Payload::End));
+    assert_eq!(requests.lock().unwrap().len(), 7);
+}
+
+#[tokio::test]
+async fn cluster_info_keeps_each_source_when_the_other_is_denied_or_unavailable() {
+    for (core, metrics, expected) in [
+        (403, 200, "forbidden"),
+        (200, 403, "forbidden"),
+        (200, 404, "notFound"),
+        (200, 0, "notFound"),
+        (200, 410, "invalidResponse"),
+    ] {
+        let (cluster, _) = routed_server(false, move |path| {
+            Some(match path {
+                "/api/v1" => (200, CORE),
+                "/apis" if metrics == 0 => (200, "{}"),
+                "/apis" => (200, METRICS_GROUP),
+                "/apis/metrics.k8s.io/v1beta1" => (200, METRICS_API),
+                "/api/v1/nodes?limit=500" => (core, NODE_A),
+                _ if metrics == 410 => (200, r#"{"metadata":{"continue":"again"},"items":[]}"#),
+                _ => (metrics, SAMPLE_A),
+            })
+        })
+        .await;
+        cluster.kinds().await.unwrap();
+        let mut feed = cluster.cluster_info(7, CancellationToken::new());
+        let Payload::ClusterInfo {
+            nodes,
+            nodes_error,
+            metrics_error,
+        } = next(&mut feed).await.unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(nodes_error.as_deref(), (core != 200).then_some(expected));
+        assert_eq!(
+            metrics_error.as_deref(),
+            (metrics != 200).then_some(expected)
+        );
+        assert_eq!(nodes.len(), 1);
+        assert_eq!(nodes[0].ready, (core == 200).then_some(true));
+        assert_eq!(nodes[0].cpu, (metrics == 200).then_some(0.125));
+    }
+}
+
+#[tokio::test]
+async fn cluster_info_preserves_discovery_denials_and_keeps_metrics_out_of_the_resource_picker() {
+    for (core, metrics) in [(403, 200), (200, 403)] {
+        let (cluster, _) = server(vec![
+            (core, CORE),
+            (200, METRICS_GROUP),
+            (metrics, METRICS_API),
+            (200, if core == 200 { NODE_A } else { SAMPLE_A }),
+        ])
+        .await;
+        assert!(cluster
+            .kinds()
+            .await
+            .unwrap()
+            .iter()
+            .all(|k| k.group != "metrics.k8s.io"));
+        let mut feed = cluster.cluster_info(7, CancellationToken::new());
+        let Payload::ClusterInfo {
+            nodes,
+            nodes_error,
+            metrics_error,
+        } = next(&mut feed).await.unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(nodes_error.as_deref(), (core == 403).then_some("forbidden"));
+        assert_eq!(
+            metrics_error.as_deref(),
+            (metrics == 403).then_some("forbidden")
+        );
+        assert_eq!(nodes.len(), 1);
+    }
 }

@@ -75,18 +75,36 @@ export type Reply =
   | { type: "saved" | "removed" | "signInCancelled" | "disconnected" | "forgotten" | "loggedOut" };
 export type ResultOf<T extends Reply["type"]> = Extract<Reply, { type: T }>;
 export type Subscription =
+  | { type: "clusterInfo"; view: Pick<View, "connection" | "generation"> }
   | { type: "view"; view: View }
+  | { type: "namespaces"; view: View; namespaces: string[] }
   | { type: "podLogs"; object: ObjectRef; container: string; follow: boolean };
 export type Change = { generation: number; resourceVersion: string } & (
   | { type: "snapshot"; objects: Resource[] }
   | { type: "upsert"; object: Resource }
   | { type: "delete"; namespace: string | null; name: string; uid: string }
 );
+export type NodeSummary = {
+  name: string;
+  ready: boolean | null;
+  allocatableCpu: number | null;
+  allocatableMemory: number | null;
+  cpu: number | null;
+  memory: number | null;
+  timestamp: string | null;
+};
+export type ClusterSnapshot = {
+  type: "clusterInfo";
+  nodes: NodeSummary[];
+  nodesError: string | null;
+  metricsError: string | null;
+};
 export type Frame = {
   generation: number;
   subscription: string;
   sequence: number;
   payload:
+    | ClusterSnapshot
     | { type: "change"; change: Change }
     | { type: "log"; chunk: string }
     | { type: "status"; message: string }

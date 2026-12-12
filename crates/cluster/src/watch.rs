@@ -1,16 +1,16 @@
 use crate::{
     client::{failure, invalid},
-    policy::Read,
+    policy::{collection, denied, Read},
     Cluster,
 };
-use futures_util::TryStreamExt;
+use futures_util::{future::try_join_all, TryStreamExt};
 use http_body_util::BodyExt;
 use kubecmdr_core::{AppError, Feed, Frame, KResult, Kind, Payload, SubscriptionId, View};
 use kubecmdr_model::Change;
 use serde_json::Value;
 use std::{collections::HashSet, io};
 use tokio::{
-    sync::mpsc::Sender,
+    sync::{mpsc::Sender, Mutex},
     time::{sleep, Duration},
 };
 use tokio_util::{
@@ -24,6 +24,7 @@ struct Output {
     subscription: SubscriptionId,
     generation: u64,
     sequence: u64,
+    connected: usize,
 }
 impl Output {
     async fn emit(&mut self, payload: Payload) -> KResult<()> {
@@ -44,6 +45,14 @@ impl Output {
         })
         .await
     }
+}
+
+async fn backoff(delay: &mut u64) {
+    sleep(Duration::from_millis(rand::random_range(
+        *delay / 2..=*delay,
+    )))
+    .await;
+    *delay = (*delay * 2).min(10000);
 }
 
 fn field(value: &Value, key: &str) -> KResult<String> {
@@ -99,26 +108,98 @@ fn with_type(mut object: Value, kind: &Kind) -> KResult<Value> {
     Ok(object)
 }
 
+// More than this many open watches on one selected kind are replaced by
+// one cluster-wide watch filtered here, before any objects reach the host.
+const SCOPED_LIMIT: usize = 8;
+
+#[derive(Clone, Copy)]
+struct Scope<'a> {
+    namespace: Option<&'a str>,
+    selected: &'a HashSet<String>,
+}
+impl Scope<'_> {
+    fn includes(&self, object: &Value) -> bool {
+        self.selected.is_empty()
+            || object["metadata"]["namespace"].as_str().is_some_and(|ns| {
+                self.namespace
+                    .map_or_else(|| self.selected.contains(ns), |expected| expected == ns)
+            })
+    }
+
+    fn describe(&self, mut error: AppError) -> AppError {
+        if error.code == "forbidden" && !self.selected.is_empty() {
+            error.message = match self.namespace {
+                Some(ns) => format!("Access denied in namespace {ns}."),
+                None => format!("Access to all namespaces denied. Select up to {SCOPED_LIMIT} namespaces for scoped reads."),
+            };
+        }
+        error
+    }
+}
+
 impl Cluster {
     pub async fn watch(&self, view: View, cancel: CancellationToken) -> KResult<Feed> {
+        self.start(view, vec![], cancel)
+    }
+
+    pub async fn watch_namespaces(
+        &self,
+        view: View,
+        namespaces: Vec<String>,
+        cancel: CancellationToken,
+    ) -> KResult<Feed> {
+        if view.namespace.is_some() || namespaces.len() < 2 {
+            return Err(denied());
+        }
+        self.start(view, namespaces, cancel)
+    }
+
+    fn start(
+        &self,
+        view: View,
+        namespaces: Vec<String>,
+        cancel: CancellationToken,
+    ) -> KResult<Feed> {
         let kind = self.resolve(&view)?;
+        let mut selected = HashSet::new();
+        for ns in &namespaces {
+            collection(&kind, Some(ns))?;
+            if !selected.insert(ns.clone()) {
+                return Err(denied());
+            }
+        }
         let target = self.target.child_token();
         let (tx, feed) = Feed::channel(cancel.clone());
         let cluster = self.clone();
         tokio::spawn(async move {
-            let mut out = Output {
+            let scopes = if (2..=SCOPED_LIMIT).contains(&namespaces.len()) {
+                namespaces
+                    .iter()
+                    .map(|ns| Scope {
+                        namespace: Some(ns.as_str()),
+                        selected: &selected,
+                    })
+                    .collect()
+            } else {
+                vec![Scope {
+                    namespace: view.namespace.as_deref(),
+                    selected: &selected,
+                }]
+            };
+            let mut out = Mutex::new(Output {
                 tx,
                 subscription: SubscriptionId::new(),
                 sequence: 0,
+                connected: 0,
                 generation: view.generation,
-            };
+            });
             tokio::select! {
                 biased;
                 _ = cancel.cancelled() => {},
                 _ = target.cancelled() => cancel.cancel(),
                 _ = async {
-                    if let Err(error) = cluster.run(&kind, view.namespace.as_deref(), &mut out).await {
-                        let _ = out.tx.send(Err(error)).await;
+                    if let Err(error) = cluster.run(&kind, &scopes, &mut out).await {
+                        let _ = out.get_mut().tx.send(Err(error)).await;
                     }
                 } => {}
             }
@@ -126,14 +207,20 @@ impl Cluster {
         Ok(feed)
     }
 
-    async fn snapshot(&self, kind: &Kind, ns: Option<&str>, out: &mut Output) -> KResult<String> {
-        let mut objects = Vec::new();
+    async fn list(
+        &self,
+        kind: &Kind,
+        scope: Scope<'_>,
+        objects: &mut Vec<Value>,
+        remaining: &mut usize,
+    ) -> KResult<String> {
         let mut cursor = String::new();
         let mut seen = HashSet::new();
-        let mut remaining = SNAPSHOT_BUDGET;
         let mut version = String::new();
         loop {
-            let mut page = self.json(Read::List(kind, ns, &cursor)).await?;
+            let mut page = self
+                .json(Read::List(kind, scope.namespace, &cursor))
+                .await?;
             let rv = field(&page["metadata"], "resourceVersion")?;
             if !version.is_empty() && version != rv {
                 return Err(invalid());
@@ -143,8 +230,10 @@ impl Cluster {
                 *object = with_type(object.take(), kind)?;
             }
             // Include metadata so even empty pages and cursor storage are bounded.
-            charge(&mut remaining, &page)?;
-            objects.append(page["items"].as_array_mut().ok_or_else(invalid)?);
+            charge(remaining, &page)?;
+            let items = page["items"].as_array_mut().ok_or_else(invalid)?;
+            items.retain(|o| scope.includes(o));
+            objects.append(items);
             let next = page["metadata"]["continue"].as_str().unwrap_or_default();
             if next.is_empty() {
                 break;
@@ -157,65 +246,145 @@ impl Cluster {
             }
             cursor = next.into();
         }
+        Ok(version)
+    }
+
+    async fn snapshot(
+        &self,
+        kind: &Kind,
+        scopes: &[Scope<'_>],
+        out: &mut Output,
+    ) -> KResult<Vec<String>> {
+        let mut objects = Vec::new();
+        let mut remaining = SNAPSHOT_BUDGET;
+        let mut versions = Vec::new();
+        for scope in scopes {
+            let rv = self
+                .list(kind, *scope, &mut objects, &mut remaining)
+                .await
+                .map_err(|e| scope.describe(e))?;
+            versions.push(rv);
+        }
         out.emit(Payload::Change {
             change: Change::Snapshot {
                 generation: out.generation,
-                resource_version: version.clone(),
+                // A merged snapshot has no single Kubernetes resourceVersion.
+                resource_version: if versions.len() == 1 {
+                    versions[0].clone()
+                } else {
+                    String::new()
+                },
                 objects,
             },
         })
         .await?;
-        Ok(version)
+        Ok(versions)
     }
 
-    async fn run(&self, kind: &Kind, ns: Option<&str>, out: &mut Output) -> KResult<()> {
-        let mut version = String::new();
+    async fn run(
+        &self,
+        kind: &Kind,
+        scopes: &[Scope<'_>],
+        output: &mut Mutex<Output>,
+    ) -> KResult<()> {
         let mut delay = 200;
         loop {
-            let watching = !version.is_empty();
-            let result = if watching {
-                self.changes(kind, ns, &mut version, out, &mut delay).await
-            } else {
-                match self.snapshot(kind, ns, out).await {
-                    Ok(rv) => {
-                        version = rv;
-                        continue;
-                    }
-                    Err(err) => Err(err),
+            let out = output.get_mut();
+            let versions = match self.snapshot(kind, scopes, out).await {
+                Ok(versions) => versions,
+                Err(err) if err.code != "expired" && (!err.retryable || out.sequence == 0) => {
+                    return Err(err)
+                }
+                Err(_) => {
+                    backoff(&mut delay).await;
+                    continue;
                 }
             };
-            let err = match result {
-                Ok(()) => failure(0),
-                Err(err) => err,
+            // Scoped streams advance independently. A 410 drops the
+            // whole group and replaces the merged snapshot atomically.
+            out.connected = 0;
+            let watches = scopes
+                .iter()
+                .zip(versions)
+                .map(|(scope, version)| self.follow(kind, *scope, version, output, scopes.len()));
+            let Err(err) = try_join_all(watches).await else {
+                return Ok(());
             };
-            if watching && err.code == "forbidden" {
-                out.status("Watch unavailable. Use manual refresh.").await?;
+            let out = output.get_mut();
+            if err.code == "forbidden" {
+                let reason = if kind.watchable {
+                    format!(" {}", err.message)
+                } else {
+                    String::new()
+                };
+                out.status(&format!("Watch unavailable.{reason} Use manual refresh."))
+                    .await?;
                 return out.emit(Payload::End).await;
             }
-            if err.code == "expired" {
-                version.clear();
-            } else if !err.retryable || (!watching && out.sequence == 0) {
+            if err.code != "expired" {
                 return Err(err);
             }
             out.status("Data stale. Reconnecting…").await?;
-            sleep(Duration::from_millis(rand::random_range(delay / 2..=delay))).await;
-            delay = (delay * 2).min(10000);
+            backoff(&mut delay).await;
+        }
+    }
+
+    async fn follow(
+        &self,
+        kind: &Kind,
+        scope: Scope<'_>,
+        mut version: String,
+        output: &Mutex<Output>,
+        total: usize,
+    ) -> KResult<()> {
+        let mut delay = 200;
+        loop {
+            if !kind.watchable {
+                return Err(failure(403));
+            }
+            let result = match self
+                .send(Read::Watch(kind, scope.namespace, &version))
+                .await
+            {
+                Ok(body) => {
+                    {
+                        let mut out = output.lock().await;
+                        out.connected += 1;
+                        if out.connected == total {
+                            out.status("Watching").await?;
+                        }
+                    }
+                    let result = self
+                        .changes(kind, scope, body, &mut version, output, &mut delay)
+                        .await;
+                    output.lock().await.connected -= 1;
+                    result
+                }
+                Err(err) => Err(err),
+            };
+            let err = result.err().unwrap_or_else(|| failure(0));
+            if !err.retryable || err.code == "expired" {
+                return Err(scope.describe(err));
+            }
+            output
+                .lock()
+                .await
+                .status("Data stale. Reconnecting…")
+                .await?;
+            backoff(&mut delay).await;
         }
     }
 
     async fn changes(
         &self,
         kind: &Kind,
-        ns: Option<&str>,
+        scope: Scope<'_>,
+        body: kube_client::client::Body,
         version: &mut String,
-        out: &mut Output,
+        output: &Mutex<Output>,
         delay: &mut u64,
     ) -> KResult<()> {
-        if !kind.watchable {
-            return Err(failure(403));
-        }
-        let body = self.send(Read::Watch(kind, ns, version)).await?;
-        out.status("Watching").await?;
+        let generation = output.lock().await.generation;
         let reader = StreamReader::new(
             body.into_data_stream()
                 .map_err(|_| std::io::Error::other("watch interrupted")),
@@ -237,7 +406,10 @@ impl Cluster {
             }
             let meta = &object["metadata"];
             let resource_version = field(meta, "resourceVersion")?;
-            let generation = out.generation;
+            if !scope.includes(&object) {
+                *version = resource_version;
+                continue;
+            }
             let change = match event["type"].as_str() {
                 Some("BOOKMARK") => None,
                 Some("ADDED" | "MODIFIED") => Some(Change::Upsert {
@@ -255,7 +427,7 @@ impl Cluster {
                 _ => return Err(invalid()),
             };
             if let Some(change) = change {
-                out.emit(Payload::Change { change }).await?;
+                output.lock().await.emit(Payload::Change { change }).await?;
             }
             *version = resource_version;
             *delay = 200;

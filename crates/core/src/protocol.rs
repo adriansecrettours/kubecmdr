@@ -197,8 +197,15 @@ pub enum Reply {
     deny_unknown_fields
 )]
 pub enum Subscription {
+    ClusterInfo {
+        view: ClusterView,
+    },
     View {
         view: View,
+    },
+    Namespaces {
+        view: View,
+        namespaces: Vec<String>,
     },
     PodLogs {
         object: ObjectRef,
@@ -214,10 +221,40 @@ pub enum Subscription {
     deny_unknown_fields
 )]
 pub enum Payload {
-    Change { change: Change },
-    Log { chunk: String },
-    Status { message: String },
+    ClusterInfo {
+        nodes: Vec<NodeSummary>,
+        nodes_error: Option<String>,
+        metrics_error: Option<String>,
+    },
+    Change {
+        change: Change,
+    },
+    Log {
+        chunk: String,
+    },
+    Status {
+        message: String,
+    },
     End,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClusterView {
+    pub connection: ConnectionId,
+    pub generation: u64,
+}
+
+/// CPU in cores and memory in GiB. Unknown quantities stay absent.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeSummary {
+    pub name: String,
+    pub ready: Option<bool>,
+    pub allocatable_cpu: Option<f64>,
+    pub allocatable_memory: Option<f64>,
+    pub cpu: Option<f64>,
+    pub memory: Option<f64>,
+    pub timestamp: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

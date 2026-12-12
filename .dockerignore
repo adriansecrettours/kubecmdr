@@ -21,6 +21,7 @@
 !src-tauri/Cargo.toml
 !src-tauri/src/main.rs
 !package.json
+!LICENSE
 !package-lock.json
 !index.html
 !vite.config.ts

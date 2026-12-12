@@ -87,8 +87,9 @@ export async function* subscribe(
   delay = 250,
   expire?: () => void,
 ): AsyncGenerator<Frame> {
-  const view = request.type === "view" ? request.view : request.object.view;
+  const view = request.type !== "podLogs" ? request.view : request.object.view;
   const generation = view.generation;
+  const resources = request.type === "view" || request.type === "namespaces";
   let delivered = 0;
   let retries = 0;
   while (!signal.aborted) {
@@ -115,9 +116,14 @@ export async function* subscribe(
         )
           throw new Interrupted();
         if (
-          request.type === "view" &&
+          resources &&
           expected === 1 &&
           (payload.type !== "change" || payload.change?.type !== "snapshot")
+        )
+          throw new Interrupted();
+        if (
+          request.type === "clusterInfo" &&
+          payload.type !== (expected === 1 ? "clusterInfo" : "end")
         )
           throw new Interrupted();
         if (
@@ -133,12 +139,7 @@ export async function* subscribe(
       throw new Interrupted();
     } catch (e) {
       if (signal.aborted) return;
-      if (
-        !(e instanceof Interrupted) ||
-        request.type !== "view" ||
-        retries >= 5
-      )
-        throw e;
+      if (!(e instanceof Interrupted) || !resources || retries >= 5) throw e;
       yield {
         generation,
         subscription,

@@ -3,7 +3,7 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use http::{header::AUTHORIZATION, HeaderValue, Request};
 use http_body_util::{BodyExt, Limited};
 use kube_client::{client::Body, Client, Config};
-use kubecmdr_core::{AppError, Auth, KResult, Kind, Target, Trust};
+use kubecmdr_core::{AppError, Auth, KResult, Target, Trust};
 use rustls::pki_types::{pem::PemObject, CertificateDer};
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
@@ -13,7 +13,7 @@ use tokio::sync::OnceCell;
 pub struct Cluster {
     client: Client,
     pub(crate) target: Arc<Target>,
-    pub(crate) catalog: Arc<OnceCell<Vec<Kind>>>,
+    pub(crate) catalog: Arc<OnceCell<crate::discovery::Catalog>>,
 }
 
 pub(crate) fn invalid() -> AppError {

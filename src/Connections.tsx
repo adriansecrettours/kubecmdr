@@ -14,6 +14,7 @@ import type { Account, LocalFile, Provider, ResultOf, Selection } from "./host";
 import { message, request } from "./transport";
 import { describe, type ClusterProps } from "./clusters";
 import { GoogleClusters } from "./GoogleClusters";
+import license from "../LICENSE?raw";
 
 const choices = [
   ["google", Cloud, "Google Sign-In", "Browse GKE clusters with a Google account."],
@@ -390,6 +391,12 @@ export function Connections({
         </div>
       )}
       {error && <p role="alert">{error}</p>}
+      {!adding && (
+        <details className="license">
+          <summary>Business Source License 1.1 · © 2026 Dadasco sp. z o.o.</summary>
+          <pre>{license}</pre>
+        </details>
+      )}
     </Container>
   );
 }

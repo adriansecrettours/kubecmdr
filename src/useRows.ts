@@ -3,15 +3,25 @@ import type { Host, ModelInput, ModelResult, View } from "./host";
 import { message, payloads } from "./transport";
 
 type Query = Omit<ModelInput["query"], "now">;
-// Mounted for a single view. Reduce feed changes serially. A pending
+// Reduce feed changes serially. A pending
 // search on an older snapshot must never overwrite a later change.
-export function useRows(host: Host, view: View, query: Query) {
+export function useRows(host: Host, view: View, query: Query, namespaces?: string[]) {
+  const [activeView, setActiveView] = useState(view);
   const [result, setResult] = useState<ModelResult>();
   const [status, setStatus] = useState("Loading…");
   const [error, setError] = useState("");
   const latest = useRef(query);
   const revision = useRef(0);
   const current = useRef<ModelResult>(undefined);
+
+  useEffect(() => {
+    revision.current++;
+    current.current = undefined;
+    setActiveView(view);
+    setResult(undefined);
+    setStatus("Loading…");
+    setError("");
+  }, [view]);
 
   useEffect(() => {
     latest.current = query;
@@ -44,12 +54,15 @@ export function useRows(host: Host, view: View, query: Query) {
     const { signal } = controller;
     async function read() {
       let ended = false;
-      for await (const p of payloads(host, { type: "view", view }, signal)) {
+      const request = namespaces
+        ? ({ type: "namespaces", view, namespaces } as const)
+        : ({ type: "view", view } as const);
+      for await (const p of payloads(host, request, signal)) {
         if (signal.aborted) return;
         if (p.type === "status") setStatus(p.message === "Watching" ? "Live" : p.message);
         if (p.type === "end") {
           ended = true;
-          setStatus("Manual refresh");
+          setStatus((s) => (s.startsWith("Watch unavailable") ? s : "Manual refresh"));
         }
         if (p.type !== "change") continue;
         let applied = latest.current;
@@ -83,6 +96,7 @@ export function useRows(host: Host, view: View, query: Query) {
       }
     });
     return () => controller.abort();
-  }, [host, view]);
+  }, [host, view, namespaces]);
+  if (activeView !== view) return { result: undefined, status: "Loading…", error: "" };
   return { result, status, error };
 }

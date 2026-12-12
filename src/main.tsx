@@ -9,7 +9,12 @@ async function start() {
     root.render(<App host={await createHost()} />);
   } catch {
     root.render(
-      <main role="alert">kubecmdr could not start. Reopen the app or use a fresh server link.</main>,
+      <>
+        {import.meta.env.MODE === "desktop" && <header data-tauri-drag-region="" />}
+        <main role="alert">
+          kubecmdr could not start. Reopen the app or use a fresh server link.
+        </main>
+      </>,
     );
   }
 }

@@ -15,7 +15,7 @@ COPY crates crates
 COPY src-tauri src-tauri
 COPY scripts scripts
 COPY src src
-COPY index.html vite.config.ts tsconfig.json ./
+COPY index.html vite.config.ts tsconfig.json LICENSE ./
 RUN npm run build:web
 
 FROM workspace AS server

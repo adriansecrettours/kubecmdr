@@ -11,7 +11,7 @@ import {
   Unplug,
 } from "lucide-react";
 import type { Active } from "./App";
-import { describe, key, name, Target, type ClusterProps, type Saved } from "./clusters";
+import { key, name, Target, type ClusterProps, type Saved } from "./clusters";
 import { ClusterManager } from "./ClusterManager";
 import { message, request } from "./transport";
 
@@ -152,17 +152,10 @@ export function ClusterControls({
         ref={trigger}
         aria-haspopup="menu"
         aria-expanded={panel === "menu"}
-        aria-label={[
-          "Cluster " + current.label,
-          describe(catalog, selection, current.label),
-          feedback,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
+        aria-label={["Cluster " + current.label, feedback].filter(Boolean).join(" · ")}
         onClick={() => setPanel(panel ? undefined : "menu")}
       >
-        <Boxes />
-        <Target entry={current} catalog={catalog} />
+        <strong title={current.label}>{current.label}</strong>
         <span
           className={error ? "feedback danger" : "feedback"}
           aria-live="polite"
