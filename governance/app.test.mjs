@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createHash, createHmac } from "node:crypto";
 import { reconcile, webhook, refresh } from "./app.mjs";
 import { openAI } from "./openai.mjs";
 import { solo, externalApproved } from "./fixtures.mjs";
 
-const digest =
-  "23025152fdd5fb5eb6ebd3871909c6785edb824743f3f319b9daf45ce0379019";
+function digest(name) {
+  return createHash("sha256")
+    .update(
+      readFileSync(
+        new URL("../.github/workflows/" + name + ".yml", import.meta.url),
+      ),
+    )
+    .digest("hex");
+}
 const revision = {
   repoId: 1,
   sourceRepoId: 1,
@@ -21,13 +29,20 @@ function fixture(source = solo) {
     ...state.automated,
     ...binding,
     path: ".github/workflows/quality.yml",
-    digest,
+    digest: digest("quality"),
     event: "pull_request",
     isolated: true,
+  };
+  state.dependencyRun = {
+    ...state.run,
+    path: ".github/workflows/dependencies.yml",
+    digest: digest("dependencies"),
+    runId: 52,
   };
   state.jobs = state.checks.map((job, index) => ({
     ...job,
     ...binding,
+    runId: job.name === "dependencies" ? 52 : 51,
     id: index + 1,
   }));
   state.receipts = state.cla.receipts;
@@ -65,7 +80,7 @@ function fixture(source = solo) {
   };
 }
 
-test("invalidate first and publish a bound success after all job pages", async () => {
+test("both on-disk workflow digests must match the pins for a bound success after invalidation", async () => {
   const c = fixture();
   await reconcile(1, 12, c);
   assert.deepEqual(
@@ -81,6 +96,17 @@ test("invalidate first and publish a bound success after all job pages", async (
 });
 
 for (const [label, change] of Object.entries({
+  "substituted dependencies workflow": (s) =>
+    (s.dependencyRun.digest = "a".repeat(64)),
+  "scheduled dependency check": (s) => (s.dependencyRun.event = "schedule"),
+  "stale dependency revision": (s) =>
+    (s.dependencyRun.baseSha = "c".repeat(40)),
+  "dependency job under quality": (s) => (s.jobs[5].runId = 51),
+  "quality job under dependencies": (s) => (s.jobs[1].runId = 52),
+  "single run spoofing both workflows": (s) => {
+    s.dependencyRun.runId = 51;
+    s.jobs[5].runId = 51;
+  },
   "wrong issuer": (s) => (s.jobs[5].issuer = 7),
   "another attempt": (s) => s.jobs[0].attempt++,
   "wrong run": (s) => s.jobs[1].runId++,
@@ -317,3 +343,55 @@ test("provider gets a revision-bound diff from the trusted client", async () => 
   await reconcile(1, 12, c);
   assert.equal(c.events.at(-1).conclusion, "success");
 });
+
+test("refresh invalidates every PR before the first provider call and fences older work", async () => {
+  const c = fixture(),
+    other = fixture(externalApproved);
+  c.state.open = [12, 13];
+  other.state.headSha = "d".repeat(40);
+  other.state.reviews[0].dismissed = true;
+  const { page, read } = c;
+  c.read = (repo, pr) => (pr === 13 ? other.read() : read());
+  c.page = (repo, pr, ...args) =>
+    (pr === 13 ? other.page : page)(repo, pr, ...args);
+  const blocked = Promise.withResolvers(),
+    started = Promise.withResolvers();
+  let count = 0;
+  c.review = async () => {
+    if (++count === 1) {
+      started.resolve();
+      await blocked.promise;
+      return solo.automated;
+    }
+    return { ...solo.automated, conclusion: "failure" };
+  };
+  const first = refresh(1, c);
+  await started.promise;
+  const initial = c.events.map((e) => e.prNumber);
+  const second = refresh(1, c);
+  await new Promise(setImmediate);
+  const pending = c.events.map((e) => e.prNumber);
+  blocked.resolve();
+  await Promise.all([first, second]);
+  assert.deepEqual(initial, [12, 13]);
+  assert.deepEqual(pending, [12, 13, 12, 13]);
+  assert.ok(c.events.every((e) => e.conclusion === "failure"));
+});
+
+for (const [reason, block] of Object.entries({
+  competing: (s) => s.competing.push(90),
+  workflow: (s) => (s.run.digest = "f".repeat(64)),
+  signature: (s) => (s.commits[0].verified = false),
+  objections: (s) => s.objections.push(1),
+})) {
+  test("skip diff and provider on " + reason, async () => {
+    const c = fixture();
+    block(c.state);
+    const calls = [];
+    c.diff = () => calls.push("diff");
+    c.review = () => calls.push("review");
+    await reconcile(1, 12, c);
+    assert.deepEqual(calls, []);
+    assert.equal(c.events.at(-1).conclusion, "failure");
+  });
+}

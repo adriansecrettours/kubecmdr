@@ -37,7 +37,7 @@ function unique(items, predicate) {
 // Only the trusted adapter may assemble this snapshot. It resolves astachowiak's
 // ID, authenticates attestations, verifies ancestry and exhausts pagination.
 // Reviews and receipts are current effective records, never event history.
-export function decide(s) {
+export function preflight(s) {
   try {
     if (
       s?.complete !== true ||
@@ -75,13 +75,6 @@ export function decide(s) {
       if (!matches(s, job) || job.conclusion !== "success")
         errors.push("Missing trusted success for " + name);
     }
-    if (
-      !matches(s, s.automated) ||
-      s.automated.conclusion !== "success" ||
-      !positive(s.automated.expiresAt) ||
-      s.automated.expiresAt <= s.now
-    )
-      errors.push("Current automated approval required.");
     const impact = s.impact;
     if (
       !matches(s, impact) ||
@@ -100,6 +93,22 @@ export function decide(s) {
         }),
       );
     errors.push(...contributionErrors(s));
+    return errors;
+  } catch {
+    return ["Malformed policy evidence."];
+  }
+}
+
+export function decide(s) {
+  const errors = preflight(s);
+  try {
+    if (
+      !matches(s, s.automated) ||
+      s.automated.conclusion !== "success" ||
+      !positive(s.automated.expiresAt) ||
+      s.automated.expiresAt <= s.now
+    )
+      errors.push("Current automated approval required.");
     return errors;
   } catch {
     return ["Malformed policy evidence."];

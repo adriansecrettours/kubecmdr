@@ -1,6 +1,8 @@
 // Inputs are normalized by a trusted installation client, never the webhook.
 const qualityDigest =
   "23025152fdd5fb5eb6ebd3871909c6785edb824743f3f319b9daf45ce0379019";
+const dependencyDigest =
+  "a03c45dc05affb43146a92b85350ef78a52fb568046a01e60f0429bf80735028";
 export const id = (n) => Number.isSafeInteger(n) && n > 0;
 export function revision({ repoId, sourceRepoId, prNumber, headSha, baseSha }) {
   if (
@@ -42,31 +44,44 @@ export async function publish(client, rev, conclusion) {
     throw Error("Unverified check publication");
 }
 
-function verifiedJobs(rev, run, jobs, issuer) {
+function verifiedJobs(rev, quality, dependencies, jobs, issuer) {
+  function trusted(run, path, digest) {
+    return (
+      run?.issuer === issuer &&
+      matches(rev, run) &&
+      run.verified === true &&
+      run.conclusion === "success" &&
+      id(run.runId) &&
+      id(run.attempt) &&
+      run.path === path &&
+      run.digest === digest &&
+      run.event === "pull_request" &&
+      run.isolated === true
+    );
+  }
   if (
     !id(issuer) ||
-    run?.issuer !== issuer ||
-    !matches(rev, run) ||
-    run.verified !== true ||
-    run.conclusion !== "success" ||
-    !id(run.runId) ||
-    !id(run.attempt) ||
-    run.path !== ".github/workflows/quality.yml" ||
-    run.digest !== qualityDigest ||
-    run.event !== "pull_request" ||
-    run.isolated !== true ||
+    !trusted(quality, ".github/workflows/quality.yml", qualityDigest) ||
+    !trusted(
+      dependencies,
+      ".github/workflows/dependencies.yml",
+      dependencyDigest,
+    ) ||
+    quality.runId === dependencies.runId ||
     new Set(jobs.map((j) => j.id)).size !== jobs.length
   )
     return [];
-  return jobs.every(
-    (j) =>
-      id(j.id) &&
-      j.issuer === issuer &&
-      j.runId === run.runId &&
-      j.attempt === run.attempt,
-  )
-    ? jobs
-    : [];
+  for (const job of jobs) {
+    const run = job.name === "dependencies" ? dependencies : quality;
+    if (
+      !id(job.id) ||
+      job.issuer !== issuer ||
+      job.runId !== run.runId ||
+      job.attempt !== run.attempt
+    )
+      return [];
+  }
+  return jobs;
 }
 
 export async function snapshot(client, pr) {
@@ -86,7 +101,13 @@ export async function snapshot(client, pr) {
   for (const key of fields)
     state[key] = await pages(client, rev.repoId, rev.prNumber, key);
   state.complete = pr.complete === true && pr.maintainerId === maintainerId;
-  state.checks = verifiedJobs(rev, pr.run, state.jobs, issuer);
+  state.checks = verifiedJobs(
+    rev,
+    pr.run,
+    pr.dependencyRun,
+    state.jobs,
+    issuer,
+  );
   state.cla = {
     enabled: !!claRevision,
     revision: claRevision,
