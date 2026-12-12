@@ -1,0 +1,59 @@
+# Hosted kubecmdr
+
+Run one Linux replica behind a private HTTPS reverse proxy. Each person signs in to Google to browse approved GKE clusters. Keep the service internal.
+
+## Build and verify locally
+
+Use Docker with a running Linux engine, Node 24 and OpenSSL 3 or newer on the build host. From the repository root run
+
+```sh
+docker version
+node --test scripts/image.test.mjs
+docker build -t kubecmdr:test .
+node scripts/check-image.mjs kubecmdr:test
+```
+
+The build produces the web bundle and embeds it in the Linux server. The check creates disposable containers with no published ports or external network access. It copies in synthetic settings, checks rejection of an alternate issuer and loads the release assets over a local verified TLS connection. It checks the Google authorization URL without following it. A separate fixture service behind the same proxy issues a test cookie and streams Pod changes. The release service must reject that cookie. This verifies proxy streaming without adding an authentication override to the image.
+
+For signed synthetic OIDC responses, user isolation and session expiry, run `npm run build:web` as described in the README and then `cargo test --locked -p kubecmdr-server --test hosted`. These checks do not log in to Google or connect to a real cluster.
+
+## Configure access
+
+1. Point internal DNS for `kubecmdr.example.org` at the proxy and install a matching certificate trusted by users. Replace the example hostname consistently. Serve at the origin root.
+2. Configure consent, APIs and permissions using the [Google access guide](google.md). Create a **Web application** OAuth client for this service. Register exactly `https://kubecmdr.example.org/oauth/callback` as its redirect URI. Include any nondefault HTTPS port in both the origin and redirect URI.
+3. Copy [hosted.example.toml](../../deploy/hosted.example.toml) outside the repository. Set the canonical HTTPS origin without a trailing slash, client ID and exact allowlists for verified emails, project IDs and GKE endpoints. Use individual GKE DNS names ending in `.gke.goog` or IPv4 addresses. Include only intended endpoints. Each user still needs appropriate Google and Kubernetes permissions.
+4. Set `trusted_proxy` to the single stable source IP the server actually sees on the proxy connection. Check routing and source NAT. Avoid any shared address through which other clients could impersonate the proxy. Keep the listener on port 8080.
+5. Supply this configuration as key `hosted.toml` in ConfigMap `kubecmdr`. Have your secret manager populate key `client-secret` in Secret `kubecmdr-google` with the raw Web client secret only. The Deployment mounts these read-only at `/etc/kubecmdr/hosted.toml` and `/run/secrets/google/client-secret`. Confirm UID and group 65532 can read them. Keep secrets out of the build context, command line, browser and logs. Leave service account token mounting disabled. Never supply host credentials, ADC or kubeconfig.
+
+## Network and proxy
+
+Use the [Deployment](../../deploy/deployment.yaml) and [ClusterIP Service](../../deploy/service.yaml) as examples. The local tag and pull policy require a preloaded image on the target node. For a managed environment use an approved image digest and the appropriate pull policy. Restrict inbound traffic with network policy to the dedicated proxy. Route requests to `http://kubecmdr:80` within the same namespace over a protected private network. Use TCP readiness checks since HTTP requests require the trusted proxy.
+
+Preserve Host including any nondefault port, Origin, cookies and application headers. Overwrite any inbound X-Forwarded-Proto with a single `https` value. Forward paths and queries unchanged. Disable logging of query strings, cookies, headers and bodies, including error traces. OAuth callback URLs carry temporary credentials. Disable caching, compression and response buffering on streaming requests. Pass through disconnects promptly. Set idle timeouts above the 20-second heartbeat, for example 90 seconds. An nginx location inside a dedicated TLS virtual host can use
+
+```nginx
+location / {
+    proxy_pass http://kubecmdr:80;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header Connection "";
+    proxy_buffering off;
+    proxy_cache off;
+    gzip off;
+    proxy_read_timeout 90s;
+    access_log off;
+}
+```
+
+Allow browser access to Google sign-in at `accounts.google.com`. Allow server DNS to trusted resolvers and outbound HTTPS on TCP 443 to
+
+- `oauth2.googleapis.com`, `www.googleapis.com` and `openidconnect.googleapis.com` for token exchange, signing keys and identity checks
+- `cloudresourcemanager.googleapis.com` and `container.googleapis.com` for discovery
+- the approved GKE control plane endpoints for Kubernetes reads
+
+For private clusters verify DNS, routes, firewall rules and authorized source ranges from the server network. A route from the user's laptop alone is insufficient. Preserve TLS verification.
+
+## Restarts and rotation
+
+Keep one replica with the Recreate strategy. Configuration and the secret are read at startup. Restart after changes or rotation. Expect downtime and loss of all in-memory sessions, pending sign-ins, watches and log streams. Users must sign in again, select a cluster and reopen streams. Tabs have independent selections within a browser session. Signing out ends the shared session.

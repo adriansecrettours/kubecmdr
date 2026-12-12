@@ -1,0 +1,66 @@
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": { "name": "kubecmdr" },
+  "spec": {
+    "replicas": 1,
+    "strategy": { "type": "Recreate" },
+    "selector": { "matchLabels": { "app": "kubecmdr" } },
+    "template": {
+      "metadata": { "labels": { "app": "kubecmdr" } },
+      "spec": {
+        "automountServiceAccountToken": false,
+        "securityContext": {
+          "runAsNonRoot": true,
+          "runAsUser": 65532,
+          "runAsGroup": 65532,
+          "fsGroup": 65532,
+          "seccompProfile": { "type": "RuntimeDefault" }
+        },
+        "containers": [
+          {
+            "name": "kubecmdr",
+            "image": "kubecmdr:test",
+            "imagePullPolicy": "Never",
+            "ports": [{ "containerPort": 8080 }],
+            "readinessProbe": { "tcpSocket": { "port": 8080 } },
+            "securityContext": {
+              "readOnlyRootFilesystem": true,
+              "allowPrivilegeEscalation": false,
+              "capabilities": { "drop": ["ALL"] }
+            },
+            "volumeMounts": [
+              {
+                "name": "config",
+                "mountPath": "/etc/kubecmdr",
+                "readOnly": true
+              },
+              {
+                "name": "google",
+                "mountPath": "/run/secrets/google",
+                "readOnly": true
+              }
+            ]
+          }
+        ],
+        "volumes": [
+          {
+            "name": "config",
+            "configMap": {
+              "name": "kubecmdr",
+              "items": [{ "key": "hosted.toml", "path": "hosted.toml" }]
+            }
+          },
+          {
+            "name": "google",
+            "secret": {
+              "secretName": "kubecmdr-google",
+              "defaultMode": 288,
+              "items": [{ "key": "client-secret", "path": "client-secret" }]
+            }
+          }
+        ]
+      }
+    }
+  }
+}
