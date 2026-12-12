@@ -45,7 +45,6 @@ function group(k: Kind) {
 function title(k?: Kind) {
   if (!k) return "Info";
   if (group(k) === sections[5]) return k.kind + " · " + prefix(k) + "/" + k.version;
-  if (key(k) === "events.events.k8s.io") return "Events · " + k.group;
   return k.kind + (k.kind === "Ingress" ? "es" : "s");
 }
 
@@ -159,8 +158,10 @@ export function Explorer({
     setError("");
     request(host, { type: "kinds", connection }, "kinds").then(
       ({ kinds }) => {
+        const hasModernEvents = kinds.some((k) => key(k) === "events.events.k8s.io");
         const safe = kinds
           .filter((k) => !k.plural.includes("/") && key(k) !== "secrets")
+          .filter((k) => !hasModernEvents || key(k) !== "events")
           .sort(
             (a, b) =>
               sections.indexOf(group(a)) - sections.indexOf(group(b)) ||
