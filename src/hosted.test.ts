@@ -168,3 +168,25 @@ test("routes lifecycle sends exact scope and reads hosted NDJSON", async () => {
   expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toEqual(routesRequest);
   expect(frames).toEqual([routesFrame, end]);
 });
+
+test("forwards a deployment restart once", async () => {
+  const command = { type: "restartDeployment", object: {
+    view: { connection: "c", resource: "deploy", namespace: null, generation: 1 },
+    name: "api", namespace: "prod", uid: "old",
+  } } as const;
+  const reply = { type: "deploymentRestarted" };
+  const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    expect(url).toBe("/api/v1/call");
+    expect(init.cache).toBe("no-store");
+    expect(new Headers(init.headers).get("x-kubecmdr-tab")).toBe("tab");
+    expect(JSON.parse(String(init.body))).toEqual(command);
+    return Response.json(reply);
+  });
+  vi.stubGlobal("fetch", fetch);
+  const host = await webHost({
+    headers: { "x-kubecmdr-tab": "tab" },
+    expired: vi.fn(),
+  });
+  await expect(host.call(command)).resolves.toEqual(reply);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});

@@ -63,6 +63,16 @@ Drag the sidebar’s right edge or the top edge of the details panel to resize i
 
 **Discovered** groups resources by API group, such as `apps` or `monitoring.coreos.com`. Search by kind, group or version. Hover over a kind to see its complete name. Select a row to inspect labels and annotations in **Overview**. Expand long values with **Show value**. The **YAML** tab highlights syntax and preserves the original text for copying. Large or densely tokenized documents display as plain text.
 
+### Restart a Deployment
+
+1. Open **Workloads → Deployments**. In the **Actions** column, select **⋮** for the Deployment and choose **Restart**.
+2. Check the cluster, namespace and Deployment name. Choose **Cancel** to leave it unchanged or **Restart** to submit the request.
+3. Watch the ready replica count and Pod status. **Restart requested** means Kubernetes accepted the change. If the result is uncertain, check the rollout and the pod template’s `kubectl.kubernetes.io/restartedAt` annotation before trying again.
+
+Restart updates that annotation using the connected identity. Kubernetes follows the Deployment’s rollout strategy, which may interrupt service. Paused Deployments wait until resumed.
+
+The menu checks permission to `patch` the named `deployments.apps` resource in its namespace. Restart stays disabled if the check fails or access is denied. Stale rows cannot be restarted. This action works independently of YAML editing in desktop, local browser and [hosted sessions](docs/guides/hosted.md#deployment-restarts).
+
 ### Read resource status
 
 For resources without a dedicated status summary, **Status** shows the condition type with the most recent `lastTransitionTime`. If timestamps tie or none are valid, the first matching condition in API order wins. When no condition has a usable type, the table shows `status.phase`.
@@ -266,7 +276,7 @@ npm run typecheck
 
 ## Build the browser UI
 
-The browser runs the shared Rust resource model as WebAssembly. Both browser modes use the Rust server for authentication, cluster reads, streaming and eligible YAML edits. The server embeds the web assets at build time.
+The browser runs the shared Rust resource model as WebAssembly. Both browser modes use the Rust server for authentication, cluster reads, streaming, Deployment restarts and eligible YAML edits. The server embeds the web assets at build time.
 
 With `npm ci` complete, bootstrap the web tools once from the repository root on Apple Silicon. This installs a separate stable compiler and matching WASM standard library under `target/tools`, leaving Homebrew Rust and your shell profile unchanged. Repeat after `cargo clean`.
 

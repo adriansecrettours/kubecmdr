@@ -222,7 +222,7 @@ test("keeps the YAML viewer available when the hosted operator disables editing"
   await user.click(await screen.findByRole("button", { name: "api" }));
   await user.click(screen.getByRole("button", { name: "YAML" }));
   expect(await screen.findByText("YAML editing is unavailable in this session.")).toBeVisible();
-  expect(screen.getByRole("banner")).toHaveTextContent("Read-only");
+  expect(screen.getByRole("banner")).toHaveTextContent("YAML editing disabled");
   expect(screen.getByRole("button", { name: "Copy YAML" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Edit YAML" })).toBeNull();
   expect(host.call).not.toHaveBeenCalledWith(expect.objectContaining({ type: "beginYaml" }));

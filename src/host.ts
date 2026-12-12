@@ -75,6 +75,7 @@ export type Command =
   | { type: "connect"; selection: Selection }
   | { type: "fileAccess"; connection: string; enable: boolean }
   | { type: "disconnect" | "kinds"; connection: string }
+  | { type: "checkDeploymentRestart" | "restartDeployment"; object: ObjectRef }
   | { type: "revealSecret"; object: ObjectRef; resourceVersion: string; key: string }
   | { type: "details" | "events"; object: ObjectRef };
 export type Reply =
@@ -98,6 +99,8 @@ export type Reply =
   | { type: "connected"; connection: string; namespace: string }
   | { type: "fileAccess"; allowed: boolean; enabled: boolean }
   | { type: "kinds"; kinds: Kind[]; routeDiscoveryIncomplete?: boolean }
+  | { type: "deploymentRestartAccess"; allowed: boolean }
+  | { type: "deploymentRestarted" }
   | { type: "secretValue"; value: string; encoding: "utf8" | "base64" }
   | { type: "details"; yaml: string; object: Resource }
   | { type: "events"; events: Resource[] }

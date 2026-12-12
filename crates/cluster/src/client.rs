@@ -1,3 +1,5 @@
+mod restart;
+
 use crate::policy::Read;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use http::{

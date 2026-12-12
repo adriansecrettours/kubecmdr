@@ -2,7 +2,7 @@ use super::*;
 use serde_json::{json, Value};
 
 #[path = "../../../cluster/tests/support/yaml.rs"]
-mod support;
+pub(super) mod support;
 
 const PATH: &str = "/api/v1/namespaces/prod/pods/api";
 const LIVE: &str = r#"{"apiVersion":"v1","kind":"Pod","metadata":{"name":"api","namespace":"prod","uid":"old","resourceVersion":"1"},"spec":{"containers":[{"name":"worker","image":"before"}]}}"#;

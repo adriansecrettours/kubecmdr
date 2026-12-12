@@ -141,7 +141,7 @@ function ActiveApp({ host }: { host: Host }) {
   const cluster = selection
     ? [label, describe(catalog, selection, label)].filter(Boolean).join(" · ")
     : "";
-  const guard = caps?.yamlEdits ? "YAML editing available" : "Read-only";
+  const guard = caps?.yamlEdits ? "YAML editing available" : "YAML editing disabled";
 
   // Both browser adapters supply a session before capabilities resolve.
   const mode = caps?.mode ?? host.session?.mode ?? "desktop";
