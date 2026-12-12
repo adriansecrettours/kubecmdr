@@ -27,13 +27,58 @@ function fixture(t) {
   };
 }
 
-test("missing required pages and README navigation", (t) => {
+test("complete handbook passes until a required page goes missing", (t) => {
+  const { write, check, root } = fixture(t);
+  mkdirSync(join(root, "docs/guides"), { recursive: true });
+  mkdirSync(join(root, ".github"));
+  const guides = [
+    "ARCHITECTURE.md",
+    "CONTRIBUTING.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "CLA.md",
+    "SECURITY.md",
+    "docs/design-system.md",
+    "docs/frontend-guide.md",
+    "docs/open-source-policy.md",
+    "docs/guides/acceptance.md",
+    "docs/guides/cronjob-calendar.md",
+    "docs/guides/fluxcd.md",
+    "docs/guides/google.md",
+    "docs/guides/hosted.md",
+    "docs/guides/local-web.md",
+    "docs/guides/windows.md",
+    "docs/guides/yaml-editing.md",
+  ];
+  for (const file of [
+    ...guides,
+    ".github/pull_request_template.md",
+    "extra.md",
+  ])
+    write(file, "# Guide");
+  write("README.md", guides.map((file) => "[guide](" + file + ")").join("\n"));
+  assert.deepEqual(check(), []);
+  rmSync(join(root, "ARCHITECTURE.md"));
+  assert.match(check().join("\n"), /^ARCHITECTURE\.md: ENOENT/m);
+});
+
+test("README must link to existing required pages", (t) => {
   const { write, check } = fixture(t);
   write("README.md", "# Start");
   write("CLA.md", "# Terms");
-  const errors = check().join("\n");
-  assert.match(errors, /ARCHITECTURE.md/);
-  assert.match(errors, /README.md.*CLA.md/);
+  assert.match(check().join("\n"), /README.md.*CLA.md/);
+});
+
+test("headings decode character references in text but preserve inline code", (t) => {
+  const { write, check } = fixture(t);
+  write(
+    "extra.md",
+    "# Fish &amp; Chips\n# `Salt &amp; Pepper`\n\n[fish](#fish--chips) [salt](#salt-amp-pepper)",
+  );
+  assert.deepEqual(
+    check().filter((line) => line.startsWith("extra.md")),
+    [],
+  );
 });
 
 test("broken references and images on changed pages", (t) => {

@@ -1,5 +1,6 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { decodeHTMLStrict } from "entities";
 import GithubSlugger from "github-slugger";
 import { marked } from "marked";
 
@@ -25,13 +26,13 @@ const guides = [
 
 function headingText(tokens) {
   return tokens
-    .map((token) =>
-      token.type === "html"
-        ? ""
-        : token.tokens
-          ? headingText(token.tokens)
-          : (token.text ?? ""),
-    )
+    .map((token) => {
+      if (token.type === "html") return "";
+      if (token.tokens) return headingText(token.tokens);
+      return token.type === "text"
+        ? decodeHTMLStrict(token.text)
+        : (token.text ?? "");
+    })
     .join("");
 }
 
