@@ -1,6 +1,7 @@
 use crate::{
     client::{failure, invalid},
-    policy::{collection, denied, Read},
+    policy::{denied, stream_collection, Read},
+    secrets::{is_secret, secret_summary},
     Cluster,
 };
 use futures_util::{future::try_join_all, TryStreamExt};
@@ -91,6 +92,14 @@ fn charge(remaining: &mut usize, value: &Value) -> KResult<()> {
     serde_json::to_writer(Budget(remaining), value).map_err(|_| too_large())
 }
 
+fn stream_object(object: Value, kind: &Kind) -> KResult<Value> {
+    if is_secret(kind) {
+        secret_summary(&object)
+    } else {
+        with_type(object, kind)
+    }
+}
+
 pub(crate) fn with_type(mut object: Value, kind: &Kind) -> KResult<Value> {
     if !object.is_object() {
         return Err(invalid());
@@ -160,10 +169,13 @@ impl Cluster {
         namespaces: Vec<String>,
         cancel: CancellationToken,
     ) -> KResult<Feed> {
-        let kind = self.resolve(&view)?;
+        let kind = self.resolve_stream(&view)?;
         let mut selected = HashSet::new();
+        if is_secret(&kind) {
+            selected.extend(view.namespace.iter().cloned());
+        }
         for ns in &namespaces {
-            collection(&kind, Some(ns))?;
+            stream_collection(&kind, Some(ns))?;
             if !selected.insert(ns.clone()) {
                 return Err(denied());
             }
@@ -219,18 +231,24 @@ impl Cluster {
         let mut version = String::new();
         loop {
             let mut page = self
-                .json(Read::List(kind, scope.namespace, &cursor))
+                .json(Read::StreamList(kind, scope.namespace, &cursor))
                 .await?;
             let rv = field(&page["metadata"], "resourceVersion")?;
             if !version.is_empty() && version != rv {
                 return Err(invalid());
             }
             version = rv;
+            // Bound both the original Secret pages and the normalized snapshot.
+            let mut raw_remaining = *remaining;
+            if is_secret(kind) {
+                charge(&mut raw_remaining, &page)?;
+            }
             for object in page["items"].as_array_mut().ok_or_else(invalid)? {
-                *object = with_type(object.take(), kind)?;
+                *object = stream_object(object.take(), kind)?;
             }
             // Include metadata so even empty pages and cursor storage are bounded.
             charge(remaining, &page)?;
+            *remaining = (*remaining).min(raw_remaining);
             let items = page["items"].as_array_mut().ok_or_else(invalid)?;
             items.retain(|o| scope.includes(o));
             objects.append(items);
@@ -415,7 +433,7 @@ impl Cluster {
                 Some("ADDED" | "MODIFIED") => Some(Change::Upsert {
                     generation,
                     resource_version: resource_version.clone(),
-                    object: with_type(object, kind)?,
+                    object: stream_object(object, kind)?,
                 }),
                 Some("DELETED") => Some(Change::Delete {
                     generation,

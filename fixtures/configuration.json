@@ -1,0 +1,320 @@
+[
+  {
+    "object": {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "metadata": { "namespace": "team", "resourceVersion": "v9" },
+      "type": "Opaque",
+      "keys": ["z", "a"]
+    },
+    "cells": [
+      ["Type", "Opaque"],
+      ["Keys", "2"]
+    ],
+    "secret": { "resourceVersion": "v9", "keys": ["a", "z"] }
+  },
+  {
+    "object": {
+      "apiVersion": "v1",
+      "kind": "ResourceQuota",
+      "spec": { "hard": { "memory": "1Gi", "cpu": "2" } },
+      "status": { "used": { "cpu": "0" } }
+    },
+    "cells": [["Used / hard", "cpu 0 / 2, memory — / 1Gi"]]
+  },
+  {
+    "object": {
+      "apiVersion": "v1",
+      "kind": "LimitRange",
+      "spec": {
+        "limits": [
+          {
+            "type": "Container",
+            "min": { "cpu": "0" },
+            "max": { "memory": "2Gi" },
+            "default": { "cpu": "1" },
+            "defaultRequest": { "cpu": "20m" }
+          }
+        ]
+      }
+    },
+    "cells": [
+      ["Item type", "Container"],
+      ["Min", "cpu 0"],
+      ["Max", "memory 2Gi"],
+      ["Default limit", "cpu 1"],
+      ["Default request", "cpu 20m"]
+    ]
+  },
+  {
+    "object": {
+      "apiVersion": "autoscaling/v2",
+      "kind": "HorizontalPodAutoscaler",
+      "spec": {
+        "scaleTargetRef": { "kind": "Deployment", "name": "api" },
+        "metrics": [
+          {
+            "type": "Resource",
+            "resource": {
+              "name": "cpu",
+              "target": { "averageUtilization": 60 }
+            }
+          },
+          {
+            "type": "Resource",
+            "resource": {
+              "name": "memory",
+              "target": { "averageUtilization": 50 }
+            }
+          }
+        ],
+        "minReplicas": 0,
+        "maxReplicas": 4
+      },
+      "status": {
+        "currentMetrics": [
+          {
+            "type": "Resource",
+            "resource": {
+              "name": "memory",
+              "current": { "averageUtilization": 25 }
+            }
+          },
+          {
+            "type": "Resource",
+            "resource": {
+              "name": "cpu",
+              "current": { "averageUtilization": 40 }
+            }
+          }
+        ],
+        "currentReplicas": 0,
+        "desiredReplicas": 2
+      }
+    },
+    "cells": [
+      ["Target", "Deployment/api"],
+      ["Metrics", "cpu 40% / 60%, memory 25% / 50%"],
+      ["Min", "0"],
+      ["Max", "4"],
+      ["Current", "0"],
+      ["Desired", "2"]
+    ]
+  },
+  {
+    "object": {
+      "apiVersion": "autoscaling/v2",
+      "kind": "HorizontalPodAutoscaler",
+      "spec": {
+        "metrics": [
+          {
+            "type": "Resource",
+            "resource": {
+              "name": "cpu",
+              "target": { "type": "AverageValue", "averageValue": "500m" }
+            }
+          }
+        ]
+      },
+      "status": {
+        "currentMetrics": [
+          {
+            "type": "Resource",
+            "resource": {
+              "name": "cpu",
+              "current": { "averageUtilization": 40, "averageValue": "200m" }
+            }
+          }
+        ]
+      }
+    },
+    "cells": [
+      ["Target", "—"],
+      ["Metrics", "cpu 200m / 500m"],
+      ["Min", "—"],
+      ["Max", "—"],
+      ["Current", "—"],
+      ["Desired", "—"]
+    ]
+  },
+  {
+    "object": {
+      "apiVersion": "autoscaling/v1",
+      "kind": "HorizontalPodAutoscaler",
+      "spec": { "targetCPUUtilizationPercentage": 80 },
+      "status": { "currentCPUUtilizationPercentage": 0 }
+    },
+    "cells": [
+      ["Target", "—"],
+      ["Metrics", "cpu 0% / 80%"],
+      ["Min", "—"],
+      ["Max", "—"],
+      ["Current", "—"],
+      ["Desired", "—"]
+    ]
+  },
+  {
+    "object": {
+      "apiVersion": "autoscaling.k8s.io/v1",
+      "kind": "VerticalPodAutoscaler",
+      "spec": {
+        "targetRef": { "kind": "Deployment", "name": "api" },
+        "updatePolicy": { "updateMode": "Off" }
+      },
+      "status": {
+        "recommendation": {
+          "containerRecommendations": [
+            {
+              "containerName": "api",
+              "target": { "cpu": "100m", "memory": "32Mi" }
+            },
+            { "containerName": "proxy", "target": { "memory": "1Mi" } }
+          ]
+        }
+      }
+    },
+    "cells": [
+      ["Target", "Deployment/api"],
+      ["Update mode", "Off"],
+      ["Recommended CPU", "api 100m, proxy —"],
+      ["Recommended memory", "api 32Mi, proxy 1Mi"]
+    ]
+  },
+  {
+    "object": {
+      "apiVersion": "policy/v1",
+      "kind": "PodDisruptionBudget",
+      "status": {
+        "currentHealthy": 2,
+        "desiredHealthy": 2,
+        "disruptionsAllowed": 0
+      }
+    },
+    "cells": [
+      ["Current healthy", "2"],
+      ["Desired healthy", "2"],
+      ["Disruptions allowed", "0"]
+    ]
+  },
+  {
+    "object": {
+      "apiVersion": "scheduling.k8s.io/v1",
+      "kind": "PriorityClass",
+      "value": 0,
+      "globalDefault": false
+    },
+    "cells": [
+      ["Value", "0"],
+      ["Global default", "false"]
+    ]
+  },
+  {
+    "object": {
+      "apiVersion": "node.k8s.io/v1",
+      "kind": "RuntimeClass",
+      "handler": "kata"
+    },
+    "cells": [["Handler", "kata"]]
+  },
+  {
+    "object": {
+      "apiVersion": "coordination.k8s.io/v1",
+      "kind": "Lease",
+      "spec": { "holderIdentity": "leader", "leaseDurationSeconds": 10 }
+    },
+    "cells": [
+      ["Holder", "leader"],
+      ["Duration", "10s"],
+      ["Last renewal", "—"]
+    ]
+  },
+  {
+    "object": {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "ValidatingWebhookConfiguration",
+      "webhooks": [{ "failurePolicy": "Fail" }, { "failurePolicy": "Ignore" }]
+    },
+    "cells": [
+      ["Webhooks", "2"],
+      ["Failure policies", "Fail, Ignore"]
+    ]
+  },
+  {
+    "object": {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "MutatingWebhookConfiguration",
+      "webhooks": []
+    },
+    "cells": [
+      ["Webhooks", "0"],
+      ["Failure policies", "—"]
+    ]
+  },
+  {
+    "object": {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "MutatingAdmissionPolicy",
+      "spec": { "mutations": [{}], "failurePolicy": "Fail" }
+    },
+    "cells": [
+      ["Mutations", "1"],
+      ["Failure policy", "Fail"]
+    ]
+  },
+  {
+    "object": {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "ValidatingAdmissionPolicy",
+      "spec": { "validations": [] }
+    },
+    "cells": [
+      ["Validations", "0"],
+      ["Failure policy", "—"]
+    ]
+  },
+  {
+    "object": {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "MutatingAdmissionPolicyBinding",
+      "spec": {
+        "policyName": "tag",
+        "matchResources": { "namespaceSelector": {} }
+      }
+    },
+    "cells": [
+      ["Policy name", "tag"],
+      ["Match resources", "Policy scope"]
+    ]
+  },
+  {
+    "object": {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "ValidatingAdmissionPolicyBinding",
+      "spec": {
+        "policyName": "check",
+        "matchResources": {
+          "namespaceSelector": { "matchLabels": { "tier": "prod" } },
+          "objectSelector": {
+            "matchExpressions": [{ "key": "skip", "operator": "DoesNotExist" }]
+          },
+          "resourceRules": [
+            {
+              "operations": ["CREATE"],
+              "apiGroups": [""],
+              "apiVersions": ["v1"],
+              "resources": ["pods"]
+            }
+          ],
+          "excludeResourceRules": [{ "resources": ["deployments"] }]
+        }
+      }
+    },
+    "cells": [
+      ["Policy name", "check"],
+      [
+        "Match resources",
+        "CREATE core/v1/pods; exclude deployments; namespaces tier=prod; objects !skip"
+      ]
+    ]
+  }
+]

@@ -1,6 +1,6 @@
 use crate::{
     client::{failure, invalid},
-    policy::{collection, denied, Read},
+    policy::{collection, denied, stream_collection, Read},
     Cluster,
 };
 use futures_util::{stream, StreamExt};
@@ -38,6 +38,12 @@ impl Cluster {
     }
 
     pub(crate) fn resolve(&self, view: &View) -> KResult<Kind> {
+        let kind = self.resolve_stream(view)?;
+        collection(&kind, view.namespace.as_deref())?;
+        Ok(kind)
+    }
+
+    pub(crate) fn resolve_stream(&self, view: &View) -> KResult<Kind> {
         let kind = self
             .catalog
             .get()
@@ -49,7 +55,7 @@ impl Cluster {
                     .find(|k| k.id == view.resource)
             })
             .ok_or_else(denied)?;
-        collection(kind, view.namespace.as_deref())?;
+        stream_collection(kind, view.namespace.as_deref())?;
         Ok(kind.clone())
     }
 
@@ -175,7 +181,7 @@ impl Cluster {
                     section: "generic".into(),
                     watchable: verbs.iter().any(|v| v == "watch"),
                 };
-                collection(&kind, None).ok()?;
+                stream_collection(&kind, None).ok()?;
                 if group == "metrics.k8s.io"
                     && kind.kind == "PodMetrics"
                     && kind.namespaced
@@ -193,7 +199,7 @@ impl Cluster {
                 Some((kind, editable))
             })();
             if let Some((kind, editable)) = item {
-                if editable {
+                if editable && !crate::secrets::is_secret(&kind) {
                     discovered.edit_candidates.insert(kind.id);
                 }
                 discovered.kinds.push(kind);

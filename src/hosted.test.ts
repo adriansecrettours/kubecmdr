@@ -114,3 +114,33 @@ test("flux lifecycle sends exact parent and reads hosted NDJSON", async () => {
   expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toEqual(fluxRequest);
   expect(frames).toEqual([fluxFrame, end]);
 });
+
+test("hosted Secret reveals use fresh uncached authenticated calls", async () => {
+  const command = {
+    type: "revealSecret",
+    object: {
+      view: { connection: "c", resource: "s", namespace: null, generation: 1 },
+      namespace: "prod",
+      name: "api",
+      uid: "old",
+    },
+    resourceVersion: "7",
+    key: "binary",
+  } as const;
+  const reply = { type: "secretValue", value: "/w==", encoding: "base64" };
+  const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    expect(url).toBe("/api/v1/call");
+    expect(init.cache).toBe("no-store");
+    expect(new Headers(init.headers).get("x-kubecmdr-tab")).toBe("tab");
+    expect(JSON.parse(String(init.body))).toEqual(command);
+    return Response.json(reply);
+  });
+  vi.stubGlobal("fetch", fetch);
+  const host = await webHost({
+    headers: { "x-kubecmdr-tab": "tab" },
+    expired: vi.fn(),
+  });
+  await expect(host.call(command)).resolves.toEqual(reply);
+  await expect(host.call(command)).resolves.toEqual(reply);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});

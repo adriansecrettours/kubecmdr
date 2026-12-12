@@ -41,9 +41,22 @@ pub(crate) fn prefix(group: &str, version: &str) -> KResult<String> {
 }
 
 pub(crate) fn collection(kind: &Kind, namespace: Option<&str>) -> KResult<String> {
-    if !segment(&kind.plural)
-        || (kind.group.is_empty() && (kind.plural == "secrets" || kind.kind == "Secret"))
-    {
+    if kind.group.is_empty() && (kind.plural == "secrets" || kind.kind == "Secret") {
+        return Err(denied());
+    }
+    collection_path(kind, namespace)
+}
+
+pub(crate) fn stream_collection(kind: &Kind, namespace: Option<&str>) -> KResult<String> {
+    if crate::secrets::is_secret(kind) {
+        collection_path(kind, namespace)
+    } else {
+        collection(kind, namespace)
+    }
+}
+
+fn collection_path(kind: &Kind, namespace: Option<&str>) -> KResult<String> {
+    if !segment(&kind.plural) {
         return Err(denied());
     }
     let mut path = prefix(&kind.group, &kind.version)?;
@@ -58,6 +71,7 @@ pub(crate) fn collection(kind: &Kind, namespace: Option<&str>) -> KResult<String
 
 // A closed set of operations. No caller-supplied method, URL or raw query.
 pub(crate) enum Read<'a> {
+    Secret(&'a Kind, &'a str, &'a str),
     Object(&'a Kind, Option<&'a str>, &'a str),
     Events(Option<&'a str>, &'a str),
     Logs(&'a Kind, &'a str, &'a str, &'a str, bool, bool),
@@ -65,12 +79,19 @@ pub(crate) enum Read<'a> {
     Resources(&'a str, &'a str),
     ApiService(&'a str, &'a str),
     List(&'a Kind, Option<&'a str>, &'a str),
+    StreamList(&'a Kind, Option<&'a str>, &'a str),
     Watch(&'a Kind, Option<&'a str>, &'a str),
 }
 impl Read<'_> {
     pub(crate) fn path(&self) -> KResult<String> {
         let mut query = Serializer::new(String::new());
         let base = match *self {
+            Self::Secret(kind, ns, name) => {
+                if !crate::secrets::is_secret(kind) || !segment(name) {
+                    return Err(denied());
+                }
+                return Ok(format!("{}/{name}", stream_collection(kind, Some(ns))?));
+            }
             Self::Object(kind, ns, name) => {
                 if kind.namespaced != ns.is_some()
                     || name.is_empty()
@@ -121,12 +142,16 @@ impl Read<'_> {
                     "/apis/apiregistration.k8s.io/v1/apiservices/{name}"
                 ));
             }
-            Self::List(kind, ns, cursor) => {
+            Self::List(kind, ns, cursor) | Self::StreamList(kind, ns, cursor) => {
                 query.append_pair("limit", "500");
                 if !cursor.is_empty() {
                     query.append_pair("continue", cursor);
                 }
-                collection(kind, ns)?
+                if matches!(self, Self::StreamList(..)) {
+                    stream_collection(kind, ns)?
+                } else {
+                    collection(kind, ns)?
+                }
             }
             Self::Watch(kind, ns, version) => {
                 if !kind.watchable || version.is_empty() {
@@ -137,7 +162,7 @@ impl Read<'_> {
                     .append_pair("allowWatchBookmarks", "true")
                     .append_pair("timeoutSeconds", "240")
                     .append_pair("resourceVersion", version);
-                collection(kind, ns)?
+                stream_collection(kind, ns)?
             }
         };
         Ok(format!("{base}?{}", query.finish()))

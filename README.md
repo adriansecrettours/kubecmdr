@@ -63,6 +63,22 @@ Drag the sidebar’s right edge or the top edge of the details panel to resize i
 
 **Discovered** groups resources by API group, such as `apps` or `monitoring.coreos.com`. Search by kind, group or version. Hover over a kind to see its complete name. Select a row to inspect labels and annotations in **Overview**. Expand long values with **Show value**. The **YAML** tab highlights syntax and preserves the original text for copying. Large or densely tokenized documents display as plain text.
 
+### Configuration
+
+Choose **Configuration** to compare ConfigMaps, Secrets, resource quotas, limit ranges, horizontal and vertical Pod autoscalers, Pod disruption budgets, priority classes, runtime classes and leases. You can also inspect mutating and validating webhook configurations, admission policies and their bindings. Only resources advertised by the cluster appear. Storage classes are under **Storage** and ingress classes under **Network**.
+
+The table shows details specific to each kind. For example, quotas pair usage with hard limits, autoscalers compare current metrics with targets, and disruption budgets show allowed disruptions. A dash means the cluster did not supply a value. Zero is a reported value.
+
+#### Inspect a Secret
+
+1. Select **Configuration → Secrets** and check the namespace. The list shows each Secret’s type and key count.
+2. Open a row and verify the namespace and name. Choose **Reveal** beside one key. Each reveal fetches the current object and checks its identity and version. If the Secret changed, refresh and select it again.
+3. Choose **Copy** to copy the displayed value, or **Hide** to mask it. Binary values that cannot be decoded as UTF-8 appear as labeled base64. Only one key is visible at a time.
+
+The 30-second timer starts when you choose **Reveal**. Changing selection, losing window focus or receiving a new version also hides the value. **Copied values remain on your clipboard.** Core Secrets have no YAML, editing or Events tabs.
+
+The active Kubernetes identity needs `list` for the table, `watch` for live updates and `get` for Reveal. Kubernetes can return complete Secrets to a client with list or watch permission. The Rust host strips values and annotations before streaming summaries to the UI. Grant these permissions only to trusted identities.
+
 ### FluxCD
 
 Open **Cluster → FluxCD** to see reconciliation health across all namespaces. Select a Kustomization or HelmRelease name for details, or expand its arrow to inspect managed resources down to individual Pods. The menu appears when kubecmdr discovers a supported Flux API.
@@ -77,7 +93,7 @@ Select an existing resource, open **YAML** and choose **Edit YAML**. **Review ch
 
 In Pod details, open **Files** and review the warning before choosing **Enable Files**. Consent covers all accessible Pods and containers on this connection until disconnect. Reconnecting requires fresh consent. Hosted deployments also require [operator opt-in](docs/guides/hosted.md#pod-files).
 
-**Enable only for trusted workloads.** Exec grants command execution. Even a fixed utility can run untrusted image code and reveal mounted Secrets or service account tokens. The Secret API stays blocked. Paths and file types can change during a read. Previews stay in memory.
+**Enable only for trusted workloads.** Exec grants command execution. Even a fixed utility can run untrusted image code and reveal mounted Secrets or service account tokens. The Files view does not call the Secret API. Paths and file types can change during a read. Previews stay in memory.
 
 The current user needs Pod read access and `get` on `pods/exec` for the WebSocket GET upgrade. Clusters enforcing [WebSocket creation authorization](https://v1-35.docs.kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/#feature-gates) also require `create` on `pods/exec` (the default in Kubernetes 1.35). The API endpoint and intermediaries must support WebSocket upgrades. kubecmdr uses existing credentials and OAuth scopes and grants no permissions.
 

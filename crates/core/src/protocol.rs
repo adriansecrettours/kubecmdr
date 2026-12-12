@@ -164,6 +164,11 @@ pub enum Command {
     Kinds {
         connection: ConnectionId,
     },
+    RevealSecret {
+        object: ObjectRef,
+        resource_version: String,
+        key: String,
+    },
     Details {
         object: ObjectRef,
     },
@@ -248,6 +253,10 @@ pub enum Reply {
     },
     Kinds {
         kinds: Vec<Kind>,
+    },
+    SecretValue {
+        value: Redacted<String>,
+        encoding: String,
     },
     Details {
         yaml: String,

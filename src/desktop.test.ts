@@ -170,3 +170,21 @@ it("flux lifecycle forwards exact parent and snapshot over IPC", async () => {
   expect((await next).value).toEqual(fluxFrame);
   await stream.return!();
 });
+
+it("forwards a single Secret key request through IPC", async () => {
+  const command = {
+    type: "revealSecret",
+    object: {
+      view: { connection: "c", resource: "s", namespace: null, generation: 1 },
+      namespace: "prod",
+      name: "api",
+      uid: "old",
+    },
+    resourceVersion: "7",
+    key: "token",
+  } as const;
+  const reply = { type: "secretValue", encoding: "utf8", value: "test" };
+  vi.mocked(invoke).mockResolvedValueOnce(reply);
+  await expect(desktopHost().call(command)).resolves.toEqual(reply);
+  expect(invoke).toHaveBeenLastCalledWith("call", { command });
+});
