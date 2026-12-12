@@ -7,16 +7,40 @@ import { parse } from "yaml";
 const directory = ".github/workflows/";
 const workflows = readdirSync(directory)
   .filter((name) => /\.ya?ml$/.test(name))
-  .map((name) => parse(readFileSync(directory + name, "utf8")));
+  .map((name) => [name, parse(readFileSync(directory + name, "utf8"))]);
 const jobs = new Map();
 
-for (const workflow of workflows) {
+for (const [filename, workflow] of workflows) {
   test(
     workflow.name + " runs without elevated permissions or mutable actions",
     () => {
       assert.deepEqual(workflow.permissions, { contents: "read" });
       assert.equal(Object.hasOwn(workflow.on, "pull_request_target"), false);
-      assert.doesNotMatch(JSON.stringify(workflow), /secrets\s*[.[]/i);
+      const checked = structuredClone(workflow);
+      if (filename === "macos-dmg.yml") {
+        assert.deepEqual(checked.on, {
+          workflow_dispatch: null,
+          push: { tags: ["v*"] },
+        });
+        const job = checked.jobs.dmg;
+        assert.equal(
+          job.if,
+          "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))",
+        );
+        const installer = job.steps.find(
+          (step) => step.name === "Build and inspect installer",
+        );
+        assert.match(
+          installer.run,
+          /^ *npm run build:dmg -- --runner "\$runner"$/m,
+        );
+        assert.deepEqual(installer.env, {
+          KUBECMDR_DESKTOP_OAUTH_JSON:
+            "${{ secrets.KUBECMDR_DESKTOP_OAUTH_JSON }}",
+        });
+        delete installer.env;
+      }
+      assert.doesNotMatch(JSON.stringify(checked), /\bsecrets\b/i);
       for (const job of Object.values(workflow.jobs)) {
         assert.equal(job.permissions, undefined);
         assert.match(job["runs-on"], /^(ubuntu-24\.04|macos-15|windows-2022)$/);
@@ -72,6 +96,7 @@ test("all required checks run", () => {
     "docs-release",
     "frontend",
     "rust-desktop",
+    "windows-desktop",
     "hosted-image",
     "dependencies",
   ];
@@ -84,7 +109,7 @@ test("all required checks run", () => {
 });
 
 test("builds web assets before consumers in clean runners", () => {
-  for (const workflow of workflows) {
+  for (const [, workflow] of workflows) {
     for (const job of Object.values(workflow.jobs)) {
       let built = false;
       for (const step of job.steps) {

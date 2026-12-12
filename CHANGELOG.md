@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Search Routes by host, path or backend and compare Service addresses and ports.
+- Read the latest resource condition and restart a Deployment after a permission check and confirmation.
+- Sign in to Google with the Desktop OAuth client bundled in new Mac installers. Custom clients remain available under Advanced.
+
 - Browse Pod files with explicit consent and review YAML patches before applying them to existing resources.
 - Plan maintenance with the weekly CronJob calendar. Trace FluxCD health from sources to Pods and find events in a single view.
 - Inspect workload health, node allocation, container status, live usage and previous Pod logs. Compare configuration resources and reveal individual Secret values temporarily.

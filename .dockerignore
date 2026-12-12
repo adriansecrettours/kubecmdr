@@ -3,6 +3,7 @@
 !Cargo.lock
 !crates/cluster/Cargo.toml
 !crates/cluster/src/*.rs
+!crates/cluster/src/client/*.rs
 !crates/cluster/src/edit/*.rs
 !crates/cluster/src/files/*.rs
 !crates/cluster/src/flux/*.rs

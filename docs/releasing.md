@@ -11,7 +11,7 @@ The only published release is [v0.1.0](../CHANGELOG.md). Version 0.2.0 is in dev
 
 ## Collect release evidence
 
-Use branch dispatch for development builds. A branch run checks the current snapshot and does not qualify as a release. Before tagging, confirm review, signatures, passing checks and the exact merged commit on protected main. Verify rules restrict creation of v* tags to the release actor and block updates and deletion. Stop if protections or evidence are missing. Only an authorized maintainer may create a signed annotated tag named v followed by the exact product version.
+For macOS development builds, dispatch the workflow on `main`. Only manual runs on `main` and matching release tag pushes can use the [Desktop OAuth client](guides/google.md#configure-a-desktop-client) during packaging. Windows development builds can run on a branch. A branch run checks the current snapshot and does not qualify as a release. Before tagging, confirm review, signatures, passing checks and the exact merged commit on protected main. Verify rules restrict creation of v* tags to the release actor and block updates and deletion. Stop if protections or evidence are missing. Only an authorized maintainer may create a signed annotated tag named v followed by the exact product version.
 
 Both desktop workflows fetch full history and run `node scripts/release.mjs --tag "$GITHUB_REF_NAME"` for tags. The check verifies the tag resolves to HEAD, main ancestry, matching versions and dated notes. Ancestry alone cannot prove review. Retain the PR, decision, SHA, tag verification, run links, tool versions, dependency reports, notices, SBOMs and hashes privately with the release record.
 
