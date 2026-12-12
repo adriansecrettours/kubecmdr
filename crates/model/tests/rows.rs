@@ -682,3 +682,39 @@ fn workload_query_tracks_upserts_and_can_be_cleared() {
     assert!(rows(&state, &q).is_empty());
     assert_eq!(rows(&state, &Query::default())[0].status, "Running");
 }
+
+#[test]
+fn node_fields_follow_live_status_and_cordon_state() {
+    let mut object = json!({
+        "apiVersion":"v1", "kind":"Node",
+        "status":{
+            "addresses":[{"type":"ExternalIP","address":"192.0.2.1"},{"type":"InternalIP","address":"10.0.0.2"}],
+            "nodeInfo":{"kubeletVersion":"v1.34.2"},
+            "conditions":[{"type":"Ready","status":"Unknown"},{"type":"DiskPressure","status":"True"},
+                          {"type":"MemoryPressure","status":"False"}]
+        }
+    });
+    let row = resource_row(&object, None);
+    assert_eq!(row.status, "Unknown");
+    let node = row.node.unwrap();
+    assert!(node.schedulable);
+    assert_eq!(node.ip_address.as_deref(), Some("10.0.0.2"));
+    assert_eq!(node.kube_version.as_deref(), Some("v1.34.2"));
+    assert_eq!(node.warnings, ["DiskPressure"]);
+
+    object["spec"] = json!({"unschedulable":true});
+    object["status"]["conditions"][0]["status"] = json!("True");
+    object["status"]["conditions"][1]["status"] = json!("False");
+    let row = resource_row(&object, None);
+    assert_eq!(row.status, "Ready");
+    let node = row.node.unwrap();
+    assert!(!node.schedulable);
+    assert!(node.warnings.is_empty());
+
+    object["status"] = json!({});
+    let node = resource_row(&object, None).node.unwrap();
+    assert_eq!(node.ip_address, None);
+    assert_eq!(node.kube_version, None);
+    object["kind"] = json!("Service");
+    assert!(resource_row(&object, None).node.is_none());
+}

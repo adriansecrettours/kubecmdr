@@ -1594,3 +1594,32 @@ button.brand {
   border-color: #bacff9;
   background: var(--tint);
 }
+
+.node-conditions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-block: 3px;
+}
+.node-badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 550;
+  background: #edf0f5;
+  color: var(--muted);
+}
+.node-badge.ok {
+  background: #def6eb;
+  color: #096846;
+}
+.node-badge.warning {
+  background: #fff1ce;
+  color: #854900;
+}
+
+.node-badge.error {
+  background: #ffebe8;
+  color: #a22d1e;
+}

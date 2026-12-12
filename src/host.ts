@@ -211,6 +211,13 @@ export type Frame = {
 };
 export type Sort = "name" | "namespace" | "age" | "ready" | "status" | "restarts";
 export type Row = Omit<ObjectRef, "view"> & {
+  node?: {
+    ipAddress: string | null;
+    kubeVersion: string | null;
+    schedulable: boolean;
+    readiness: string;
+    warnings: string[];
+  };
   createdAt: string | null;
   ageSeconds: number | null;
   ready: string | null;
