@@ -1,0 +1,6 @@
+{
+  "command": {"type":"connect","selection":{"type":"local","source":"8d616546-b0de-421e-87c9-54a5fbaffa60","context":"dev"}},
+  "reply": {"type":"connected","connection":"5608ee7d-b302-49c3-ab0d-73db9ebfb9aa","namespace":"default"},
+  "subscription": {"type":"view","view":{"connection":"5608ee7d-b302-49c3-ab0d-73db9ebfb9aa","resource":"4775ca88-129e-4973-b59f-c88c9db1c5a1","namespace":null,"generation":1}},
+  "frame": {"generation":1,"subscription":"ddea3938-4efb-4ce0-83b8-a88eedb28fb9","sequence":1,"payload":{"type":"change","change":{"type":"snapshot","generation":1,"resourceVersion":"rv-1","objects":[]}}}
+}

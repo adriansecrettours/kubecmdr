@@ -1,0 +1,408 @@
+use kubecmdr_model::{reduce, rows, Change, Query, Resource, Sort, State};
+use serde_json::{json, Value};
+
+fn fixture() -> Value {
+    serde_json::from_str(include_str!("../../../fixtures/pods.json")).unwrap()
+}
+
+fn snapshot(generation: u64, objects: Vec<Resource>) -> Change {
+    Change::Snapshot {
+        generation,
+        resource_version: "rv-z".into(),
+        objects,
+    }
+}
+
+fn delete(generation: u64, uid: &str) -> Change {
+    Change::Delete {
+        generation,
+        resource_version: "rv-delete".into(),
+        namespace: Some("payments".into()),
+        name: "api".into(),
+        uid: uid.into(),
+    }
+}
+
+#[test]
+fn replacement_survives_old_delete() {
+    let pods = fixture();
+    let mut state = State::default();
+    reduce(
+        &mut state,
+        snapshot(1, vec![pods["old"].clone(), pods["unrelated"].clone()]),
+    );
+    reduce(
+        &mut state,
+        Change::Upsert {
+            generation: 1,
+            resource_version: "001/opaque".into(),
+            object: pods["replacement"].clone(),
+        },
+    );
+    reduce(&mut state, delete(1, "old"));
+    let visible = rows(
+        &state,
+        &Query {
+            namespace: Some("payments".into()),
+            ..Query::default()
+        },
+    );
+    assert_eq!(visible.len(), 1);
+    assert_eq!(visible[0].uid, "new");
+    assert_eq!(visible[0].status, "CrashLoopBackOff");
+    assert_eq!(rows(&state, &Query::default()).len(), 2);
+
+    reduce(&mut state, delete(1, "new"));
+    assert_eq!(rows(&state, &Query::default())[0].uid, "other");
+}
+
+#[test]
+fn only_active_generation_accepts_deltas() {
+    let pods = fixture();
+    let mut state = State::default();
+    reduce(&mut state, delete(4, "old"));
+    assert_eq!(state.generation(), None);
+    reduce(&mut state, snapshot(2, vec![pods["old"].clone()]));
+    reduce(&mut state, snapshot(3, vec![pods["unrelated"].clone()]));
+    reduce(&mut state, snapshot(2, vec![pods["old"].clone()]));
+    for generation in [2, 4] {
+        reduce(
+            &mut state,
+            Change::Upsert {
+                generation,
+                resource_version: "ignored".into(),
+                object: pods["replacement"].clone(),
+            },
+        );
+    }
+    assert_eq!(state.generation(), Some(3));
+    assert_eq!(state.resource_version(), Some("rv-z"));
+    assert_eq!(
+        rows(&state, &Query::default())
+            .into_iter()
+            .map(|row| row.uid)
+            .collect::<Vec<_>>(),
+        ["other"],
+    );
+}
+
+#[test]
+fn opaque_versions_survive_serialization_and_relist() {
+    let pods = fixture();
+    let mut state = State::default();
+    reduce(&mut state, snapshot(1, vec![pods["old"].clone()]));
+    let change = json!({
+        "type": "upsert",
+        "generation": 1,
+        "resourceVersion": "001/opaque",
+        "object": pods["replacement"],
+    });
+    let decoded: Change = serde_json::from_value(change.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&decoded).unwrap(), change);
+    reduce(&mut state, decoded);
+    let restored: State = serde_json::from_value(serde_json::to_value(&state).unwrap()).unwrap();
+    assert_eq!(restored.resource_version(), Some("001/opaque"));
+    assert_eq!(rows(&restored, &Query::default())[0].uid, "new");
+
+    reduce(&mut state, snapshot(1, vec![pods["old"].clone()]));
+    assert_eq!(state.resource_version(), Some("rv-z"));
+    assert_eq!(rows(&state, &Query::default())[0].uid, "old");
+}
+
+#[test]
+fn name_search_and_namespace_filter_keep_cluster_scoped_rows() {
+    let pods = fixture();
+    let mut worker = pods["unrelated"].clone();
+    worker["metadata"]["name"] = json!("worker");
+    worker["metadata"]["uid"] = json!("worker");
+    let mut state = State::default();
+    reduce(
+        &mut state,
+        snapshot(
+            1,
+            vec![
+                pods["replacement"].clone(),
+                pods["unrelated"].clone(),
+                worker,
+            ],
+        ),
+    );
+    let visible = rows(
+        &state,
+        &Query {
+            namespace: Some("tools".into()),
+            search: " APi ".into(),
+            ..Query::default()
+        },
+    );
+    assert_eq!(visible.len(), 1);
+    assert_eq!(visible[0].uid, "other");
+
+    let node = json!({
+        "apiVersion": "v1", "kind": "Node", "metadata": {"name": "node-a", "uid": "node"},
+    });
+    reduce(&mut state, snapshot(2, vec![node]));
+    let visible = rows(
+        &state,
+        &Query {
+            namespace: Some("tools".into()),
+            ..Query::default()
+        },
+    );
+    assert_eq!(visible.len(), 1);
+    assert_eq!(visible[0].uid, "node");
+}
+
+#[test]
+fn sorting_uses_deterministic_ties_and_numeric_values() {
+    let pods = fixture();
+    let mut state = State::default();
+    reduce(
+        &mut state,
+        snapshot(
+            1,
+            vec![pods["unrelated"].clone(), pods["replacement"].clone()],
+        ),
+    );
+    let uids = |query| {
+        rows(&state, &query)
+            .into_iter()
+            .map(|row| row.uid)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(uids(Query::default()), ["new", "other"]);
+    assert_eq!(
+        uids(Query {
+            sort: Sort::Restarts,
+            ..Query::default()
+        }),
+        ["other", "new"]
+    );
+    assert_eq!(
+        uids(Query {
+            sort: Sort::Restarts,
+            descending: true,
+            ..Query::default()
+        }),
+        ["new", "other"]
+    );
+}
+
+#[test]
+fn pod_rows_compute_readiness_restarts_and_age_from_injected_time() {
+    let mut pod = fixture()["replacement"].clone();
+    pod["status"]["initContainerStatuses"] = json!([{
+        "name":"prepare", "restartCount":2, "ready":true, "state":{"terminated":{"exitCode":0,"reason":"Completed"}}
+    }]);
+    let mut state = State::default();
+    reduce(&mut state, snapshot(1, vec![pod]));
+    let visible = rows(
+        &state,
+        &Query {
+            now: Some("2026-12-12T11:02:05+01:00".into()),
+            ..Query::default()
+        },
+    );
+    let row = &visible[0];
+    assert_eq!(row.ready.as_deref(), Some("1/2"));
+    assert_eq!(row.restarts, Some(7));
+    assert_eq!(row.age_seconds, Some(65));
+    assert_eq!(row.status, "CrashLoopBackOff");
+    assert_eq!(
+        serde_json::to_value(row).unwrap()["createdAt"],
+        "2026-12-12T10:01:00Z"
+    );
+    let earlier = rows(
+        &state,
+        &Query {
+            now: Some("2026-12-12T10:00:59Z".into()),
+            ..Query::default()
+        },
+    );
+    assert_eq!(earlier[0].age_seconds, Some(0));
+    assert_eq!(rows(&state, &Query::default())[0].age_seconds, None);
+}
+
+#[test]
+fn dedicated_kinds_show_relevant_status() {
+    let cases = [
+        (
+            "apps/v1",
+            "Deployment",
+            json!({"replicas": 3}),
+            json!({"availableReplicas": 2}),
+            "Progressing",
+            Some("2/3"),
+        ),
+        (
+            "apps/v1",
+            "StatefulSet",
+            json!({"replicas": 2}),
+            json!({"readyReplicas": 2}),
+            "Ready",
+            Some("2/2"),
+        ),
+        (
+            "apps/v1",
+            "DaemonSet",
+            json!({}),
+            json!({"numberReady": 2, "desiredNumberScheduled": 3}),
+            "Progressing",
+            Some("2/3"),
+        ),
+        (
+            "batch/v1",
+            "Job",
+            json!({"completions": 2}),
+            json!({"succeeded": 2, "conditions": [{"type":"Complete","status":"True"}]}),
+            "Complete",
+            Some("2/2"),
+        ),
+        (
+            "batch/v1",
+            "CronJob",
+            json!({"suspend": true}),
+            json!({}),
+            "Suspended",
+            None,
+        ),
+        (
+            "v1",
+            "Service",
+            json!({"type": "LoadBalancer"}),
+            json!({}),
+            "Pending",
+            None,
+        ),
+        (
+            "networking.k8s.io/v1",
+            "Ingress",
+            json!({}),
+            json!({"loadBalancer": {"ingress":[{"hostname":"example.invalid"}]}}),
+            "Ready",
+            None,
+        ),
+        ("v1", "ConfigMap", json!({}), json!({}), "Available", None),
+        (
+            "v1",
+            "PersistentVolume",
+            json!({}),
+            json!({"phase": "Available"}),
+            "Available",
+            None,
+        ),
+        (
+            "v1",
+            "PersistentVolumeClaim",
+            json!({}),
+            json!({"phase": "Bound"}),
+            "Bound",
+            None,
+        ),
+        (
+            "v1",
+            "Node",
+            json!({}),
+            json!({"conditions": [{"type":"Ready","status":"False"}]}),
+            "NotReady",
+            None,
+        ),
+        (
+            "v1",
+            "Namespace",
+            json!({}),
+            json!({"phase": "Active"}),
+            "Active",
+            None,
+        ),
+        (
+            "events.k8s.io/v1",
+            "Event",
+            json!({}),
+            json!({}),
+            "Warning: BackOff",
+            None,
+        ),
+        (
+            "example.invalid/v1",
+            "Node",
+            json!({}),
+            json!({"phase": "CustomPhase"}),
+            "CustomPhase",
+            None,
+        ),
+    ];
+    let mut state = State::default();
+    for (api_version, kind, spec, status, expected_status, expected_ready) in cases {
+        let object = json!({
+            "apiVersion": api_version, "kind": kind, "metadata": {"name": "example", "uid": "example"},
+            "spec": spec, "status": status, "type": "Warning", "reason": "BackOff",
+        });
+        reduce(&mut state, snapshot(1, vec![object]));
+        let visible = rows(&state, &Query::default());
+        assert_eq!(visible[0].status, expected_status, "{kind}");
+        assert_eq!(visible[0].ready.as_deref(), expected_ready, "{kind}");
+    }
+}
+
+#[test]
+fn running_pod_prefers_failed_container_over_completed_container() {
+    let mut pod = fixture()["replacement"].clone();
+    pod["status"]["containerStatuses"] = json!([
+        {"name": "sidecar", "ready": false, "state": {"terminated": {"reason": "Completed"}}},
+        {"name": "api", "ready": false, "state": {"waiting": {"reason": "CrashLoopBackOff"}}}
+    ]);
+    let mut state = State::default();
+    reduce(&mut state, snapshot(1, vec![pod]));
+    assert_eq!(
+        rows(&state, &Query::default())[0].status,
+        "CrashLoopBackOff"
+    );
+}
+
+#[test]
+fn failed_pod_shows_most_specific_failure_reason() {
+    let cases = [
+        (Some("Evicted"), None, Some("OOMKilled"), "Evicted"),
+        (None, Some("Error"), Some("OOMKilled"), "Init:Error"),
+        (None, None, Some("OOMKilled"), "OOMKilled"),
+        (None, None, None, "Failed"),
+    ];
+    let mut state = State::default();
+    for (pod_reason, init_reason, container_reason, expected) in cases {
+        let mut pod = fixture()["replacement"].clone();
+        pod["status"] = json!({
+            "phase": "Failed",
+            "reason": pod_reason,
+            "initContainerStatuses": [
+                {"name": "init", "state": {"terminated": {"reason": init_reason}}},
+            ],
+            "containerStatuses": [
+                {"name": "api", "state": {"terminated": {"reason": container_reason}}},
+                {"name": "sidecar", "state": {"waiting": {"reason": "PodInitializing"}}},
+            ],
+        });
+        reduce(&mut state, snapshot(1, vec![pod]));
+        assert_eq!(rows(&state, &Query::default())[0].status, expected);
+    }
+}
+
+#[test]
+fn daemon_set_distinguishes_missing_scheduling_data_from_zero() {
+    let mut daemon_set = json!({
+        "apiVersion": "apps/v1",
+        "kind": "DaemonSet",
+        "metadata": {"name": "agent", "uid": "daemon"},
+    });
+    let mut state = State::default();
+    reduce(&mut state, snapshot(1, vec![daemon_set.clone()]));
+    let visible = rows(&state, &Query::default());
+    assert_eq!(visible[0].status, "Unknown");
+    assert_eq!(visible[0].ready, None);
+
+    daemon_set["status"] = json!({"desiredNumberScheduled": 0, "numberReady": 0});
+    reduce(&mut state, snapshot(1, vec![daemon_set]));
+    let visible = rows(&state, &Query::default());
+    assert_eq!(visible[0].status, "Ready");
+    assert_eq!(visible[0].ready.as_deref(), Some("0/0"));
+}

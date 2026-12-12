@@ -1,0 +1,221 @@
+use async_trait::async_trait;
+use kubecmdr_core::*;
+use kubecmdr_google::*;
+use kubecmdr_local::*;
+use std::{
+    fs,
+    net::Ipv4Addr,
+    sync::{
+        atomic::{AtomicUsize, Ordering::SeqCst},
+        Arc,
+    },
+};
+#[derive(Default)]
+struct Fake {
+    expect_quota: bool,
+    refresh: AtomicUsize,
+    requests: AtomicUsize,
+}
+impl Keychain for Fake {
+    fn put(&self, _: AccountId, _: &[u8]) -> KResult<()> {
+        unreachable!()
+    }
+    fn get(&self, _: AccountId) -> KResult<Vec<u8>> {
+        Ok(b"private-grant".to_vec())
+    }
+    fn delete(&self, _: AccountId) -> KResult<()> {
+        Ok(())
+    }
+}
+#[async_trait]
+impl GoogleApi for Fake {
+    async fn token(&self, form: &[(&str, &str)]) -> KResult<Tokens> {
+        self.refresh.fetch_add(1, SeqCst);
+        Ok(Tokens {
+            access_token: form
+                .iter()
+                .find(|f| f.0 == "refresh_token")
+                .unwrap()
+                .1
+                .into(),
+            expires_in: 3600,
+            refresh_token: None,
+        })
+    }
+    async fn userinfo(&self, access: &str) -> KResult<Identity> {
+        Ok(Identity {
+            sub: if access == "private-grant" {
+                "one"
+            } else {
+                "two"
+            }
+            .into(),
+            email: None,
+        })
+    }
+}
+#[async_trait]
+impl CloudApi for Fake {
+    async fn get(
+        &self,
+        _: url::Url,
+        _: &AccessToken,
+        quota: Option<&str>,
+    ) -> KResult<(u16, serde_json::Value)> {
+        if self.expect_quota {
+            assert_eq!(quota, Some("billing"))
+        } else {
+            assert_eq!(quota, None)
+        }
+        self.requests.fetch_add(1, SeqCst);
+        Ok((200, serde_json::json!({})))
+    }
+    async fn private_route(&self, _: Ipv4Addr) -> bool {
+        unreachable!()
+    }
+}
+#[tokio::test]
+async fn explicit_activation_and_verified_reopen() -> KResult<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let api = Arc::new(Fake {
+        expect_quota: true,
+        ..Default::default()
+    });
+    let host = LocalHost::with_api(
+        Profile::LocalServer,
+        home,
+        api.clone(),
+        api.clone(),
+        api.clone(),
+    );
+    let file = home.join("adc.json");
+    let input = r#"{"type":"authorized_user","client_id":"test","client_secret":"private-secret","refresh_token":"private-grant","quota_project_id":"billing"}"#;
+    fs::write(&file, input).unwrap();
+    host.set_adc(&file)?;
+    let registry = host.registry()?;
+    let p = registry.provider(ProviderKind::Adc)?;
+    assert!(p.activate_adc(SourceId::new()).await.is_err());
+    let (adc, saved) = p.local_choices()?;
+    assert!(saved.is_empty());
+    assert_eq!(adc.label, file.display().to_string());
+    assert_eq!(api.refresh.load(SeqCst), 0);
+    let account = p.activate_adc(adc.id).await?.id;
+    for _ in 0..2 {
+        registry.account(account).await?.projects(account).await?;
+    }
+    assert_eq!(api.refresh.load(SeqCst), 1);
+    let selection = Selection::Google {
+        account,
+        project: "prod".into(),
+        location: "zone".into(),
+        cluster: "api".into(),
+        endpoint: Endpoint::Dns,
+    };
+    p.save_connection(&selection, Some("Live".into()))?;
+    assert!(!fs::read_to_string(Profile::LocalServer.path(home))
+        .unwrap()
+        .contains("private-"));
+    assert!(Profile::Desktop.load(home)?.accounts.is_empty());
+    fs::write(&file, input.replace("private-grant", "other")).unwrap();
+    let other = host.registry()?;
+    let q = other.account(account).await?;
+    let (_, saved) = q.local_choices()?;
+    assert_eq!(saved[0].selection, selection);
+    assert_eq!(saved[0].label, "Live");
+    assert_eq!(api.refresh.load(SeqCst), 1);
+    assert_eq!(
+        q.projects(account).await.unwrap_err().code,
+        "identity_changed"
+    );
+    assert_eq!(
+        other.resolve(&selection).await.err().unwrap().code,
+        "identity_changed"
+    );
+    assert_eq!(api.requests.load(SeqCst), 2);
+    q.forget(account).await?;
+    assert!(registry.account(account).await.is_err());
+    assert!(p.local_choices()?.1.is_empty());
+    assert!(file.exists());
+    Ok(())
+}
+
+#[tokio::test]
+async fn oauth_grant_stays_with_original_client() -> KResult<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let api = Arc::new(Fake::default());
+    let host = LocalHost::with_api(
+        Profile::Desktop,
+        home,
+        api.clone(),
+        api.clone(),
+        api.clone(),
+    );
+    let path = home.join("client.json");
+    let input = r#"{"installed":{"client_id":"first","client_secret":"private-secret"}}"#;
+    fs::write(&path, input).unwrap();
+    let id = AccountId::new();
+    Profile::Desktop.save(
+        home,
+        &References {
+            accounts: vec![GoogleReference {
+                account: AccountRef {
+                    id,
+                    label: "Example".into(),
+                    provider: ProviderKind::Google,
+                },
+                subject: "one".into(),
+                client_id: Some("first".into()),
+                path: Some(path.clone()),
+            }],
+            ..Default::default()
+        },
+    )?;
+    host.set_oauth_client(home.join("missing.json"))?;
+    let registry = host.registry()?;
+    let p = registry.account(id).await?;
+    let (a, b) = tokio::join!(p.projects(id), p.projects(id));
+    a?;
+    b?;
+    assert_eq!(api.refresh.load(SeqCst), 1);
+    fs::write(path, input.replace("first", "second")).unwrap();
+    assert!(host
+        .registry()?
+        .account(id)
+        .await?
+        .projects(id)
+        .await
+        .is_err());
+    assert_eq!(api.refresh.load(SeqCst), 1);
+    assert_eq!(api.requests.load(SeqCst), 2);
+    Ok(())
+}
+
+#[test]
+fn concurrent_profile_edits_preserve_all_sources() {
+    let dir = tempfile::tempdir().unwrap();
+    let api = Arc::new(Fake::default());
+    let host = LocalHost::with_api(
+        Profile::LocalServer,
+        dir.path(),
+        api.clone(),
+        api.clone(),
+        api,
+    );
+    std::thread::scope(|s| {
+        for i in 0..10 {
+            let path = dir.path().join(i.to_string());
+            let host = host.clone();
+            s.spawn(move || host.add_kubeconfig(path).unwrap());
+        }
+    });
+    assert_eq!(
+        Profile::LocalServer
+            .load(dir.path())
+            .unwrap()
+            .kubeconfigs
+            .len(),
+        10
+    );
+}

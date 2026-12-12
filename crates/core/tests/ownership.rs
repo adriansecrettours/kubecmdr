@@ -1,0 +1,116 @@
+use kubecmdr_core::*;
+use std::sync::Arc;
+
+fn target() -> Target {
+    Target::new(
+        "https://cluster.example",
+        Trust::System,
+        Auth::Credential(Arc::new(AccessToken::new("synthetic"))),
+    )
+    .unwrap()
+}
+
+#[test]
+fn foreign_and_closed_handles_are_denied() {
+    let sessions = Sessions::default();
+    let (alice, bob) = (SessionId::new(), SessionId::new());
+    let id = sessions.open(alice, target());
+    let cancel = sessions.get(alice, id).unwrap().child_token();
+    assert!(sessions.get(bob, id).is_err());
+    assert!(sessions.close(bob, id).is_err());
+    assert!(!cancel.is_cancelled());
+    sessions.close(alice, id).unwrap();
+    assert!(cancel.is_cancelled());
+    assert!(sessions.get(alice, id).is_err());
+}
+
+#[test]
+fn targets_and_credentials_are_host_only() {
+    static_assertions::assert_not_impl_any!(Target: serde::Serialize, std::fmt::Debug);
+    static_assertions::assert_not_impl_any!(AccessToken: serde::Serialize, std::fmt::Debug);
+    static_assertions::assert_not_impl_any!(Auth: serde::Serialize, std::fmt::Debug);
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../../../fixtures/protocol.json")).unwrap();
+    fn roundtrip<T: serde::de::DeserializeOwned + serde::Serialize>(value: &serde_json::Value) {
+        let dto: T = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(serde_json::to_value(dto).unwrap(), *value);
+    }
+    roundtrip::<Command>(&fixture["command"]);
+    roundtrip::<Reply>(&fixture["reply"]);
+    roundtrip::<Subscription>(&fixture["subscription"]);
+    roundtrip::<Frame>(&fixture["frame"]);
+    let mut cmd = fixture["command"].clone();
+    cmd["owner"] = "foreign".into();
+    assert!(serde_json::from_value::<Command>(cmd).is_err());
+}
+
+#[tokio::test]
+async fn replacement_cancels_only_its_owner() {
+    let sessions = Sessions::default();
+    let owner = SessionId::new();
+    let old = sessions.open(owner, target());
+    let first = sessions.get(owner, old).unwrap();
+    let (sender, mut feed) = Feed::channel(first.child_token());
+    let current = sessions.open(owner, target());
+    assert!(sessions.close(owner, old).is_err());
+    assert!(feed.recv().await.is_none());
+    assert!(sender.is_closed());
+    let active = sessions.get(owner, current).unwrap();
+    let token = active.child_token();
+    drop(Feed::channel(token.clone()));
+    assert!(token.is_cancelled());
+    assert!(!active.child_token().is_cancelled());
+    sessions.close_owner(owner);
+    assert!(active.child_token().is_cancelled());
+}
+
+#[test]
+fn rejects_unsafe_endpoints() {
+    for url in [
+        "http://example.org",
+        "https://user:pass@example.org",
+        "https://example.org?token=test",
+        "https://example.org#fragment",
+        "file:///tmp",
+    ] {
+        assert!(Target::new(url, Trust::System, target().auth).is_err());
+    }
+}
+
+struct Fake;
+#[async_trait::async_trait]
+impl Provider for Fake {
+    async fn resolve(&self, _: &Selection) -> KResult<Target> {
+        Ok(target())
+    }
+}
+#[tokio::test]
+async fn hosted_blocks_local_providers_and_views_match_group() {
+    let mut registry = Registry::new(Mode::Hosted);
+    for kind in [ProviderKind::Kubeconfig, ProviderKind::Adc] {
+        assert!(registry.register(kind, Arc::new(Fake)).is_err());
+    }
+    registry
+        .register(ProviderKind::Google, Arc::new(Fake))
+        .unwrap();
+    assert!(registry
+        .resolve(&Selection::Local {
+            source: SourceId::new(),
+            context: "dev".into()
+        })
+        .await
+        .is_err());
+    registry.register_view("", "Pod", "pods");
+    assert_eq!(registry.view("", "Pod"), "pods");
+    assert_eq!(registry.view("example.org", "Pod"), "generic");
+}
+
+#[test]
+fn adapter_applies_snapshot_before_projection() {
+    let input:ModelInput=serde_json::from_value(serde_json::json!({
+ "state":{}, "query":{}, "change":{"type":"snapshot","generation":1,"resourceVersion":"rv","objects":[{"metadata":{"name":"pod","uid":"uid"}}]}
+ })).unwrap();
+    let output = serde_json::to_value(project(input)).unwrap();
+    assert_eq!(output["state"]["resourceVersion"], "rv");
+    assert_eq!(output["rows"][0]["name"], "pod");
+}

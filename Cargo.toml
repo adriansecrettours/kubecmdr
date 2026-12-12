@@ -1,0 +1,6 @@
+[workspace]
+members = ["crates/model", "crates/core", "crates/local", "crates/google", "crates/cluster", "crates/engine", "src-tauri", "crates/wasm", "crates/server"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"

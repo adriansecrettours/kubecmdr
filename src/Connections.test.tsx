@@ -1,0 +1,113 @@
+import "@testing-library/jest-dom/vitest";
+import { afterEach, expect, test } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { App } from "./App";
+import { fixtureHost } from "./fixtureHost.test-support";
+afterEach(cleanup);
+
+test.each(["desktop", "localWeb", "hosted"] as const)(
+  "limits providers in %s and cancels sign-in",
+  async (mode) => {
+    const host = fixtureHost(mode, false);
+    const user = userEvent.setup();
+    render(<App host={host} />);
+    await screen.findByText("old@example.org");
+    expect(host.call).not.toHaveBeenCalledWith(expect.objectContaining({ type: "connect" }));
+    if (mode === "hosted") {
+      expect(screen.queryByText("Kubeconfig")).toBeNull();
+      expect(screen.queryByText(/Default Credentials/)).toBeNull();
+      expect(host.call).not.toHaveBeenCalledWith({ type: "localChoices" });
+    } else {
+      await user.click(screen.getByText(/Default Credentials/));
+      expect(screen.getByText("/sample/adc.json")).toBeVisible();
+      expect(!!screen.queryByText("Choose ADC file")).toBe(mode === "desktop");
+      await user.click(screen.getByText("Kubeconfig"));
+      expect(screen.getByText("context")).toBeVisible();
+      await user.click(screen.getByText("Google Sign-In"));
+    }
+    await user.click(screen.getByText("Sign in with Google"));
+    expect(host.openSignIn).toHaveBeenCalledWith(expect.objectContaining({ id: "login" }));
+    await user.click(await screen.findByText("Cancel sign-in"));
+    await waitFor(() =>
+      expect(host.call).toHaveBeenCalledWith({ type: "signInCancel", attempt: "login" }),
+    );
+  },
+);
+
+test("handles permission errors, manual project, partial results and endpoint choice", async () => {
+  const host = fixtureHost();
+  const user = userEvent.setup();
+  render(<App host={host} />);
+  await user.click(await screen.findByText("old@example.org"));
+  expect(await screen.findByText(/Project access denied/)).toBeVisible();
+  await user.type(screen.getByLabelText("Project ID"), "custom");
+  await user.click(screen.getByText("Find clusters"));
+  expect(await screen.findByText(/Partial results.*eu/)).toBeVisible();
+  await user.click(screen.getByText("found"));
+  expect(screen.getByLabelText("Endpoint")).toHaveValue("dns");
+  await user.selectOptions(screen.getByLabelText("Endpoint"), "ip");
+  await user.click(screen.getByText("Connect"));
+  expect(host.call).toHaveBeenCalledWith({
+    type: "connect",
+    selection: {
+      type: "google",
+      account: "old",
+      project: "custom",
+      cluster: "found",
+      location: "us",
+      endpoint: "ip",
+    },
+  });
+});
+
+test("warns before removing a local account and its saved targets", async () => {
+  const host = fixtureHost("localWeb");
+  const user = userEvent.setup();
+  render(<App host={host} />);
+  await user.click(await screen.findByLabelText("Forget old@example.org"));
+  expect(screen.getByText(/disconnects all sessions/)).toBeVisible();
+  await user.click(screen.getByText("Forget account"));
+  await waitFor(() => expect(screen.queryByText("old-cluster")).toBeNull());
+  expect(screen.getByText("new-cluster")).toBeVisible();
+});
+
+test("opens only an explicitly selected kubeconfig context", async () => {
+  const host = fixtureHost("desktop", false);
+  const user = userEvent.setup();
+  render(<App host={host} />);
+  await screen.findByText("old@example.org");
+  await user.click(screen.getByText("Kubeconfig"));
+  await user.click(screen.getByText("Choose kubeconfig"));
+  expect(host.pickFile).toHaveBeenCalledWith("kubeconfig");
+  await user.click(screen.getByText("context"));
+  expect(host.call).toHaveBeenCalledWith({
+    type: "connect",
+    selection: { type: "local", source: "file", context: "context" },
+  });
+});
+
+test("activates only the displayed ADC and accepts a known GKE target", async () => {
+  const host = fixtureHost("desktop", false);
+  const user = userEvent.setup();
+  render(<App host={host} />);
+  await screen.findByText("old@example.org");
+  await user.click(screen.getByText(/Default Credentials/));
+  await user.click(screen.getByText("Use ADC"));
+  expect(host.call).toHaveBeenCalledWith({ type: "activateAdc", source: "adc" });
+  await user.type(await screen.findByLabelText("Project ID"), "manual");
+  await user.type(screen.getByLabelText("Location"), "us");
+  await user.type(screen.getByLabelText("Cluster name"), "target");
+  await user.click(screen.getByText("Connect"));
+  expect(host.call).toHaveBeenCalledWith({
+    type: "connect",
+    selection: {
+      type: "google",
+      account: "old",
+      project: "manual",
+      cluster: "target",
+      location: "us",
+      endpoint: "dns",
+    },
+  });
+});

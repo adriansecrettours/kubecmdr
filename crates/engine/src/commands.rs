@@ -1,0 +1,174 @@
+use super::*;
+
+impl Engine {
+    pub async fn call(&self, id: SessionId, cmd: Command) -> KResult<Reply> {
+        let owner = self.owner(id)?;
+        if matches!(cmd, Command::Logout) {
+            self.expire(id);
+            return Ok(Reply::LoggedOut);
+        }
+        tokio::select! {
+            biased;
+            _ = owner.life.cancelled() => Err(expired()),
+            result = self.dispatch(id, &owner, cmd) => result,
+        }
+    }
+    async fn dispatch(&self, id: SessionId, owner: &Owner, cmd: Command) -> KResult<Reply> {
+        let r = &owner.registry;
+        let google = || r.provider(ProviderKind::Google);
+        Ok(match cmd {
+            Command::Capabilities => Reply::Capabilities {
+                mode: r.mode(),
+                providers: r.providers(),
+            },
+            Command::Sources => {
+                let mut sources = vec![];
+                let mut accounts = vec![];
+                for kind in r.providers() {
+                    let p = r.provider(kind)?;
+                    sources.extend(p.sources().await?);
+                    accounts.extend(
+                        p.accounts()
+                            .await?
+                            .into_iter()
+                            .filter(|a| a.provider == kind),
+                    );
+                }
+                let state = owner.state.lock().unwrap();
+                accounts.retain(|a| {
+                    !state
+                        .accounts
+                        .get(&a.id)
+                        .is_some_and(CancellationToken::is_cancelled)
+                });
+                Reply::Sources { sources, accounts }
+            }
+            Command::LocalChoices => {
+                let (adc, saved) = r.provider(ProviderKind::Adc)?.local_choices()?;
+                Reply::LocalChoices { adc, saved }
+            }
+            Command::SaveConnection { selection, label } => {
+                if owner.state.lock().unwrap().connected.as_ref() != Some(&selection) {
+                    return Err(obsolete());
+                }
+                r.provider(ProviderKind::Adc)?
+                    .save_connection(&selection, label)?;
+                Reply::Saved
+            }
+            Command::ActivateAdc { source } => Reply::AdcActivated {
+                account: r.provider(ProviderKind::Adc)?.activate_adc(source).await?,
+            },
+            Command::SignInCancel { attempt } => {
+                google()?.cancel(attempt).await?;
+                Reply::SignInCancelled
+            }
+            Command::SignInStart => Reply::SignInStart {
+                attempt: google()?.begin().await?,
+            },
+            Command::SignInStatus { attempt } => Reply::SignInStatus {
+                account: google()?.status(attempt).await?,
+            },
+            Command::Projects { account }
+            | Command::Clusters { account, .. }
+            | Command::Forget { account } => {
+                let provider = r.account(account).await?;
+                let cancel = owner
+                    .state
+                    .lock()
+                    .unwrap()
+                    .accounts
+                    .entry(account)
+                    .or_default()
+                    .clone();
+                let run = async {
+                    Ok(match cmd {
+                        Command::Clusters { project, .. } => Reply::Clusters {
+                            page: provider.clusters(account, &project).await?,
+                        },
+                        Command::Projects { .. } => Reply::Projects {
+                            projects: provider.projects(account).await?,
+                        },
+                        _ => {
+                            provider.forget(account).await?;
+                            self.revoke(id, r.mode(), account);
+                            Reply::Forgotten
+                        }
+                    })
+                };
+                tokio::select! {
+                    biased;
+                    _ = cancel.cancelled() => return Err(obsolete()),
+                    result = run => result?,
+                }
+            }
+            Command::Connect { selection } => return self.connect(id, owner, selection).await,
+            Command::Disconnect { connection } => {
+                let mut state = owner.state.lock().unwrap();
+                self.sessions.get(id, connection)?;
+                self.clear(id, &mut state);
+                Reply::Disconnected
+            }
+            Command::Kinds { connection } => {
+                let (cluster, _) = self.cluster(id, owner, connection)?;
+                Reply::Kinds {
+                    kinds: cluster.kinds().await?,
+                }
+            }
+            Command::Details { object } => {
+                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let (yaml, object) = cluster.details(&object).await?;
+                Reply::Details { yaml, object }
+            }
+            Command::Events { object } => {
+                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                Reply::Events {
+                    events: cluster.events(&object).await?,
+                }
+            }
+            Command::Logout => unreachable!(),
+        })
+    }
+
+    async fn connect(&self, id: SessionId, owner: &Owner, selection: Selection) -> KResult<Reply> {
+        // Supersede even a resolution still awaiting credentials. Never hold a lock across I/O.
+        let current = {
+            let mut state = owner.state.lock().unwrap();
+            self.clear(id, &mut state);
+            if let Selection::Google { account, .. } = selection {
+                if state
+                    .accounts
+                    .get(&account)
+                    .is_some_and(CancellationToken::is_cancelled)
+                {
+                    return Err(obsolete());
+                }
+                state.account = Some(account);
+            }
+            state.selection = owner.life.child_token();
+            state.selection.clone()
+        };
+        let target = tokio::select! {
+            biased;
+            _ = current.cancelled() => return Err(obsolete()),
+            result = owner.registry.resolve(&selection) => result?,
+        };
+        let mut state = owner.state.lock().unwrap();
+        if current.is_cancelled() {
+            return Err(obsolete());
+        }
+        let namespace = target.namespace.clone();
+        let connection = self.sessions.open(id, target);
+        match Cluster::new(self.sessions.get(id, connection)?) {
+            Ok(cluster) => state.active = Some(cluster),
+            Err(e) => {
+                self.clear(id, &mut state);
+                return Err(e);
+            }
+        }
+        state.connected = Some(selection);
+        Ok(Reply::Connected {
+            connection,
+            namespace,
+        })
+    }
+}

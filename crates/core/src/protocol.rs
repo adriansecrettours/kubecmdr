@@ -1,0 +1,356 @@
+use crate::KResult;
+use kubecmdr_model::{Change, Query, Resource, Row, State};
+use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+
+macro_rules! ids {
+    ($($name:ident),*) => {$(
+        #[derive(Debug, Clone, Copy, Hash, Eq, PartialEq, Serialize, Deserialize)]
+        #[serde(transparent)]
+        pub struct $name(Uuid);
+
+        impl $name {
+            pub fn new() -> Self { Self(Uuid::new_v4()) }
+        }
+        impl Default for $name {
+            fn default() -> Self { Self::new() }
+        }
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                self.0.fmt(f)
+            }
+        }
+    )*}
+}
+ids!(
+    ConnectionId,
+    SubscriptionId,
+    ResourceId,
+    SourceId,
+    AttemptId,
+    AccountId
+);
+
+#[derive(Debug, Clone, Serialize, Deserialize, Copy, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum Mode {
+    Desktop,
+    LocalWeb,
+    Hosted,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, Copy, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum ProviderKind {
+    Kubeconfig,
+    Adc,
+    Google,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, Copy, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum Endpoint {
+    Dns,
+    Ip,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "type",
+    deny_unknown_fields
+)]
+pub enum Selection {
+    Local {
+        source: SourceId,
+        context: String,
+    },
+    Google {
+        account: AccountId,
+        project: String,
+        location: String,
+        cluster: String,
+        endpoint: Endpoint,
+    },
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "type",
+    deny_unknown_fields
+)]
+pub enum Command {
+    Capabilities,
+    Sources,
+    LocalChoices,
+    ActivateAdc {
+        source: SourceId,
+    },
+    SaveConnection {
+        selection: Selection,
+        label: Option<String>,
+    },
+    SignInCancel {
+        attempt: AttemptId,
+    },
+    SignInStart,
+    SignInStatus {
+        attempt: AttemptId,
+    },
+    Projects {
+        account: AccountId,
+    },
+    Clusters {
+        account: AccountId,
+        project: String,
+    },
+    Connect {
+        selection: Selection,
+    },
+    Kinds {
+        connection: ConnectionId,
+    },
+    Details {
+        object: ObjectRef,
+    },
+    Events {
+        object: ObjectRef,
+    },
+    Disconnect {
+        connection: ConnectionId,
+    },
+    Forget {
+        account: AccountId,
+    },
+    Logout,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "type",
+    deny_unknown_fields
+)]
+pub enum Reply {
+    Capabilities {
+        mode: Mode,
+        providers: Vec<ProviderKind>,
+    },
+    Sources {
+        sources: Vec<Source>,
+        accounts: Vec<AccountRef>,
+    },
+    LocalChoices {
+        adc: AdcChoice,
+        saved: Vec<SavedConnection>,
+    },
+    AdcActivated {
+        account: AccountRef,
+    },
+    Saved,
+    SignInCancelled,
+    SignInStart {
+        attempt: LoginAttempt,
+    },
+    SignInStatus {
+        account: Option<AccountRef>,
+    },
+    Projects {
+        projects: Vec<Project>,
+    },
+    Clusters {
+        page: ClusterPage,
+    },
+    Connected {
+        connection: ConnectionId,
+        namespace: String,
+    },
+    Kinds {
+        kinds: Vec<Kind>,
+    },
+    Details {
+        yaml: String,
+        object: Resource,
+    },
+    Events {
+        events: Vec<Resource>,
+    },
+    Disconnected,
+    Forgotten,
+    LoggedOut,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "type",
+    deny_unknown_fields
+)]
+pub enum Subscription {
+    View {
+        view: View,
+    },
+    PodLogs {
+        object: ObjectRef,
+        container: String,
+        follow: bool,
+    },
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "type",
+    deny_unknown_fields
+)]
+pub enum Payload {
+    Change { change: Change },
+    Log { chunk: String },
+    Status { message: String },
+    End,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountRef {
+    pub id: AccountId,
+    pub label: String,
+    pub provider: ProviderKind,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LoginAttempt {
+    pub id: AttemptId,
+    pub url: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AdcChoice {
+    pub id: SourceId,
+    pub label: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SavedConnection {
+    pub label: String,
+    pub selection: Selection,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Source {
+    pub id: SourceId,
+    pub label: String,
+    pub contexts: Vec<Context>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Context {
+    pub name: String,
+    pub namespace: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Project {
+    pub id: String,
+    pub name: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClusterInfo {
+    pub project: String,
+    pub location: String,
+    pub name: String,
+    pub status: String,
+    pub endpoints: Vec<Endpoint>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClusterPage {
+    pub clusters: Vec<ClusterInfo>,
+    pub unreachable: Vec<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Kind {
+    pub id: ResourceId,
+    pub group: String,
+    pub version: String,
+    pub kind: String,
+    pub plural: String,
+    pub namespaced: bool,
+    pub watchable: bool,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct View {
+    pub connection: ConnectionId,
+    pub resource: ResourceId,
+    pub namespace: Option<String>,
+    pub generation: u64,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ObjectRef {
+    pub view: View,
+    pub name: String,
+    pub namespace: Option<String>,
+    pub uid: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Frame {
+    pub generation: u64,
+    pub subscription: SubscriptionId,
+    pub sequence: u64,
+    pub payload: Payload,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelInput {
+    pub state: State,
+    pub change: Option<Change>,
+    pub query: Query,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelOutput {
+    pub state: State,
+    pub rows: Vec<Row>,
+}
+
+pub fn project(mut input: ModelInput) -> ModelOutput {
+    if let Some(change) = input.change {
+        kubecmdr_model::reduce(&mut input.state, change);
+    }
+    let rows = kubecmdr_model::rows(&input.state, &input.query);
+    ModelOutput {
+        state: input.state,
+        rows,
+    }
+}
+
+/// A producer should also observe the supplied cancellation token during network I/O.
+pub struct Feed {
+    receiver: mpsc::Receiver<KResult<Frame>>,
+    cancel: CancellationToken,
+}
+impl Feed {
+    pub fn channel(cancel: CancellationToken) -> (mpsc::Sender<KResult<Frame>>, Self) {
+        let (sender, receiver) = mpsc::channel(32);
+        (sender, Self { receiver, cancel })
+    }
+    pub async fn recv(&mut self) -> Option<KResult<Frame>> {
+        tokio::select! {
+            biased;
+            _ = self.cancel.cancelled() => {
+                self.receiver.close();
+                None
+            },
+            result = self.receiver.recv() => result
+        }
+    }
+}
+impl Drop for Feed {
+    fn drop(&mut self) {
+        self.cancel.cancel()
+    }
+}

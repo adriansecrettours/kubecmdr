@@ -1,0 +1,130 @@
+use kubecmdr_core::{AppError, KResult, Kind};
+use url::form_urlencoded::Serializer;
+
+pub(crate) fn denied() -> AppError {
+    AppError::new(
+        "invalidResource",
+        "kubernetes",
+        "Invalid resource or namespace.",
+        false,
+    )
+}
+
+pub(crate) fn segment(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 253
+        && value.split('.').all(|label| {
+            let bytes = label.as_bytes();
+            !bytes.is_empty()
+                && bytes[0] != b'-'
+                && !label.ends_with('-')
+                && bytes
+                    .iter()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
+        })
+}
+
+pub(crate) fn prefix(group: &str, version: &str) -> KResult<String> {
+    if group.is_empty() && version == "v1" {
+        Ok("/api/v1".into())
+    } else if segment(group) && segment(version) {
+        Ok(format!("/apis/{group}/{version}"))
+    } else {
+        Err(denied())
+    }
+}
+
+pub(crate) fn collection(kind: &Kind, namespace: Option<&str>) -> KResult<String> {
+    if !segment(&kind.plural)
+        || (kind.group.is_empty() && (kind.plural == "secrets" || kind.kind == "Secret"))
+    {
+        return Err(denied());
+    }
+    let mut path = prefix(&kind.group, &kind.version)?;
+    if let Some(ns) = namespace {
+        if !kind.namespaced || !segment(ns) || ns.contains('.') || ns.len() > 63 {
+            return Err(denied());
+        }
+        path.push_str(&format!("/namespaces/{ns}"));
+    }
+    Ok(format!("{path}/{}", kind.plural))
+}
+
+// A closed set of operations. No caller-supplied method, URL or raw query.
+pub(crate) enum Read<'a> {
+    Object(&'a Kind, Option<&'a str>, &'a str),
+    Events(Option<&'a str>, &'a str),
+    Logs(&'a Kind, &'a str, &'a str, &'a str, bool),
+    Groups,
+    Resources(&'a str, &'a str),
+    List(&'a Kind, Option<&'a str>, &'a str),
+    Watch(&'a Kind, Option<&'a str>, &'a str),
+}
+impl Read<'_> {
+    pub(crate) fn path(&self) -> KResult<String> {
+        let mut query = Serializer::new(String::new());
+        let base = match *self {
+            Self::Object(kind, ns, name) => {
+                if kind.namespaced != ns.is_some()
+                    || name.is_empty()
+                    || matches!(name, "." | "..")
+                    || !name
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-_.:".contains(&b))
+                {
+                    return Err(denied());
+                }
+                return Ok(format!("{}/{name}", collection(kind, ns)?));
+            }
+            Self::Events(ns, uid) => {
+                if uid.is_empty() || !uid.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+                    return Err(denied());
+                }
+                query.append_pair("fieldSelector", &format!("involvedObject.uid={uid}"));
+                match ns {
+                    Some(ns) if segment(ns) && !ns.contains('.') && ns.len() <= 63 => {
+                        format!("/api/v1/namespaces/{ns}/events")
+                    }
+                    Some(_) => return Err(denied()),
+                    None => "/api/v1/events".into(),
+                }
+            }
+            Self::Logs(kind, ns, name, container, follow) => {
+                if !kind.group.is_empty()
+                    || kind.kind != "Pod"
+                    || kind.plural != "pods"
+                    || !segment(name)
+                    || !segment(container)
+                {
+                    return Err(denied());
+                }
+                query
+                    .append_pair("container", container)
+                    .append_pair("tailLines", "200")
+                    .append_pair("follow", if follow { "true" } else { "false" });
+                format!("{}/log", Self::Object(kind, Some(ns), name).path()?)
+            }
+            Self::Groups => return Ok("/apis".into()),
+            Self::Resources(group, version) => return prefix(group, version),
+            Self::List(kind, ns, cursor) => {
+                query.append_pair("limit", "500");
+                if !cursor.is_empty() {
+                    query.append_pair("continue", cursor);
+                }
+                collection(kind, ns)?
+            }
+            Self::Watch(kind, ns, version) => {
+                if !kind.watchable || version.is_empty() {
+                    return Err(denied());
+                }
+                query
+                    .append_pair("watch", "true")
+                    .append_pair("allowWatchBookmarks", "true")
+                    .append_pair("timeoutSeconds", "240")
+                    .append_pair("resourceVersion", version);
+                collection(kind, ns)?
+            }
+        };
+        Ok(format!("{base}?{}", query.finish()))
+    }
+}

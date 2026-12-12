@@ -1,0 +1,7 @@
+{
+  "clusters": [
+    {"name":"demo","status":"RUNNING","location":"us-central1","endpoint":"10.1.1.1","controlPlaneEndpointsConfig":{"dnsEndpointConfig":{"allowExternalTraffic":true,"endpoint":"abc.us-central1.gke.goog"},"ipEndpointsConfig":{"enabled":true}}},
+    {"name":"demo","status":"RUNNING","location":"us-central1-a","endpoint":"10.1.1.2"}
+  ],
+  "missingZones":["europe-west1"]
+}

@@ -1,0 +1,18 @@
+[package]
+name = "kubecmdr-engine"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+kubecmdr-core = { path = "../core" }
+kubecmdr-cluster = { path = "../cluster" }
+tokio = { version = "1", features = ["macros","rt"] }
+tokio-util = "0.7"
+
+[dev-dependencies]
+kubecmdr-local = { path = "../local" }
+async-trait = "0.1"
+rcgen = "0.14"
+tokio = { version = "1", features = ["net","io-util","time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+tempfile = "3"

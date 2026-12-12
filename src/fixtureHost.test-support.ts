@@ -1,0 +1,188 @@
+import { vi } from "vitest";
+import protocol from "../fixtures/protocol.json";
+import type {
+  Account,
+  Command,
+  Frame,
+  Host,
+  Mode,
+  ModelInput,
+  ModelResult,
+  Reply,
+  Row,
+  Subscription,
+} from "./host";
+
+export function fixtureHost(mode: Mode = "desktop", saved = true) {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const signals: AbortSignal[] = [];
+  const accounts: Account[] = ["old", "new"].map((id) => ({
+    id,
+    label: id + "@example.org",
+    provider: "google",
+  }));
+  const pod = {
+    metadata: { uid: "uid", name: "api", namespace: "default" },
+    spec: { containers: [{ name: "first" }, { name: "second" }] },
+  };
+  const kind = { group: "", version: "v1", namespaced: true, watchable: true };
+  const call = vi.fn(async (cmd: Command): Promise<Reply> => {
+    switch (cmd.type) {
+      case "capabilities":
+        return { type: "capabilities", mode, providers: ["google", "adc", "kubeconfig"] };
+      case "sources":
+        return {
+          type: "sources",
+          accounts,
+          sources: [{ id: "file", label: "trusted", contexts: [{ name: "context", namespace: "dev" }] }],
+        };
+      case "localChoices":
+        return {
+          type: "localChoices",
+          adc: { id: "adc", label: "/sample/adc.json" },
+          saved: saved
+            ? accounts.map((a) => ({
+                label: a.id + "-cluster",
+                selection: {
+                  type: "google",
+                  account: a.id,
+                  project: "prod",
+                  cluster: a.id,
+                  location: "us",
+                  endpoint: "dns",
+                },
+              }))
+            : [],
+        };
+      case "activateAdc":
+        return { type: "adcActivated", account: accounts[0] };
+      case "forget":
+        accounts.splice(
+          accounts.findIndex((a) => a.id === cmd.account),
+          1,
+        );
+        return { type: "forgotten" };
+      case "projects":
+        throw new Error("Project access denied");
+      case "clusters":
+        return {
+          type: "clusters",
+          page: {
+            unreachable: ["eu"],
+            clusters: [
+              {
+                project: cmd.project,
+                name: "found",
+                location: "us",
+                status: "RUNNING",
+                endpoints: ["ip", "dns"],
+              },
+            ],
+          },
+        };
+      case "connect":
+        return { ...protocol.reply, type: "connected" };
+      case "disconnect":
+        return { type: "disconnected" };
+      case "kinds":
+        return {
+          type: "kinds",
+          kinds: [
+            { ...kind, id: "p", kind: "Pod", plural: "pods" },
+            { ...kind, id: "s", kind: "Secret", plural: "secrets" },
+            { ...kind, id: "n", namespaced: false, kind: "Node", plural: "nodes" },
+            { ...kind, id: "cr", group: "example.org", kind: "Thing", plural: "things" },
+          ],
+        };
+      case "details":
+        return { type: "details", object: pod, yaml: "<img src=x>" };
+      case "events":
+        return {
+          type: "events",
+          events: [
+            { involvedObject: { uid: "uid" }, message: "<script>alert(1)</script>" },
+            { involvedObject: { uid: "outdated" }, message: "stale event" },
+          ],
+        };
+      case "signInStart":
+        return { type: "signInStart", attempt: { id: "login", url: "https://example.org" } };
+      case "signInStatus":
+        return { type: "signInStatus", account: null };
+      case "signInCancel":
+        return { type: "signInCancelled" };
+      default:
+        throw new Error(cmd.type);
+    }
+  });
+  const evaluate = vi.fn(async ({ state, change, query }: ModelInput): Promise<ModelResult> => {
+    const row: Row = {
+      name: "api",
+      uid: "uid",
+      namespace: "default",
+      status: "Running",
+      ready: "1/1",
+      createdAt: null,
+      ageSeconds: 30,
+      restarts: 0,
+    };
+    const rows = [
+      { ...row, uid: "other", name: "backend" },
+      row,
+      { ...row, uid: "worker", name: "worker", status: "Pending", ready: "0/1" },
+    ].filter((r) => r.name.includes(query.search));
+    rows.sort((a, b) => {
+      const field = query.sort === "status" ? "status" : "name";
+      const primary = a[field].localeCompare(b[field]);
+      return (query.descending ? -primary : primary) || a.name.localeCompare(b.name);
+    });
+    return {
+      state,
+      rows: change?.type === "snapshot" && !change.objects.length ? [] : rows,
+    };
+  });
+  const subscribe = vi.fn(async function* (
+    req: Subscription,
+    signal: AbortSignal,
+  ): AsyncGenerator<Frame> {
+    signals.push(signal);
+    const generation = req.type === "view" ? req.view.generation : req.object.view.generation;
+    const base = { ...protocol.frame, generation };
+    if (req.type === "podLogs") {
+      yield {
+        ...base,
+        payload: { type: "log", chunk: req.container === "first" ? "old log" : "second log" },
+      };
+      await gate;
+      yield { ...base, sequence: 2, payload: { type: "log", chunk: "late" } };
+    } else {
+      if (req.view.resource === "n") throw new Error("Forbidden");
+      yield {
+        ...base,
+        payload: {
+          type: "change",
+          change: {
+            type: "snapshot",
+            resourceVersion: "rv",
+            generation,
+            objects: req.view.resource === "cr" ? [] : [pod],
+          },
+        },
+      };
+      yield { ...base, sequence: 2, payload: { type: "status", message: "Data stale. Reconnecting…" } };
+      await gate;
+      yield { ...base, sequence: 3, payload: { type: "status", message: "late" } };
+    }
+  });
+  return {
+    call,
+    evaluate,
+    subscribe,
+    signals,
+    release,
+    pickFile: vi.fn<NonNullable<Host["pickFile"]>>(),
+    openSignIn: vi.fn<NonNullable<Host["openSignIn"]>>(),
+  };
+}

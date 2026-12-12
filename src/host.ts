@@ -1,0 +1,118 @@
+export type Mode = "desktop" | "localWeb" | "hosted";
+export type Provider = "kubeconfig" | "google" | "adc";
+export type LocalFile = "oauth" | "adc" | "kubeconfig";
+export type Endpoint = "dns" | "ip";
+export type LoginAttempt = { id: string; url: string };
+export type Account = { id: string; label: string; provider: Provider };
+export type Selection =
+  | { type: "local"; source: string; context: string }
+  | {
+      type: "google";
+      account: string;
+      project: string;
+      location: string;
+      cluster: string;
+      endpoint: Endpoint;
+    };
+export type Cluster = {
+  project: string;
+  location: string;
+  name: string;
+  status: string;
+  endpoints: Endpoint[];
+};
+export type Kind = {
+  id: string;
+  group: string;
+  version: string;
+  kind: string;
+  plural: string;
+  namespaced: boolean;
+  watchable: boolean;
+};
+export type View = {
+  connection: string;
+  resource: string;
+  namespace: string | null;
+  generation: number;
+};
+export type ObjectRef = { view: View; name: string; namespace: string | null; uid: string };
+export type Resource = Record<string, unknown>;
+export type Command =
+  | { type: "capabilities" | "sources" | "localChoices" | "signInStart" | "logout" }
+  | { type: "activateAdc"; source: string }
+  | { type: "saveConnection"; selection: Selection; label: string | null }
+  | { type: "signInCancel" | "signInStatus"; attempt: string }
+  | { type: "projects" | "forget"; account: string }
+  | { type: "clusters"; account: string; project: string }
+  | { type: "connect"; selection: Selection }
+  | { type: "disconnect" | "kinds"; connection: string }
+  | { type: "details" | "events"; object: ObjectRef };
+export type Reply =
+  | { type: "capabilities"; mode: Mode; providers: Provider[] }
+  | {
+      type: "sources";
+      sources: { id: string; label: string; contexts: { name: string; namespace: string }[] }[];
+      accounts: Account[];
+    }
+  | {
+      type: "localChoices";
+      adc: { id: string; label: string };
+      saved: { label: string; selection: Selection }[];
+    }
+  | { type: "adcActivated"; account: Account }
+  | { type: "signInStart"; attempt: LoginAttempt }
+  | { type: "signInStatus"; account: Account | null }
+  | { type: "projects"; projects: { id: string; name: string }[] }
+  | { type: "clusters"; page: { clusters: Cluster[]; unreachable: string[] } }
+  | { type: "connected"; connection: string; namespace: string }
+  | { type: "kinds"; kinds: Kind[] }
+  | { type: "details"; yaml: string; object: Resource }
+  | { type: "events"; events: Resource[] }
+  | { type: "saved" | "signInCancelled" | "disconnected" | "forgotten" | "loggedOut" };
+export type ResultOf<T extends Reply["type"]> = Extract<Reply, { type: T }>;
+export type Subscription =
+  | { type: "view"; view: View }
+  | { type: "podLogs"; object: ObjectRef; container: string; follow: boolean };
+export type Change = { generation: number; resourceVersion: string } & (
+  | { type: "snapshot"; objects: Resource[] }
+  | { type: "upsert"; object: Resource }
+  | { type: "delete"; namespace: string | null; name: string; uid: string }
+);
+export type Frame = {
+  generation: number;
+  subscription: string;
+  sequence: number;
+  payload:
+    | { type: "change"; change: Change }
+    | { type: "log"; chunk: string }
+    | { type: "status"; message: string }
+    | { type: "end" };
+};
+export type Sort = "name" | "namespace" | "age" | "ready" | "status" | "restarts";
+export type Row = Omit<ObjectRef, "view"> & {
+  createdAt: string | null;
+  ageSeconds: number | null;
+  ready: string | null;
+  status: string;
+  restarts: number | null;
+};
+export type State = {
+  generation: number | null;
+  resourceVersion: string | null;
+  objects: Record<string, Resource>;
+};
+export type ModelInput = {
+  state: State;
+  change: Change | null;
+  query: { namespace: string | null; search: string; sort: Sort; descending: boolean; now: string };
+};
+export type ModelResult = { state: State; rows: Row[] };
+export interface Host {
+  call(cmd: Command): Promise<Reply>;
+  subscribe(request: Subscription, signal: AbortSignal): AsyncIterable<Frame>;
+  evaluate(input: ModelInput): Promise<ModelResult>;
+  /** Only open an authorization request issued by this host. */
+  openSignIn?(attempt: LoginAttempt): Promise<void>;
+  pickFile?(file: LocalFile): Promise<void>;
+}

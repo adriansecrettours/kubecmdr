@@ -1,0 +1,16 @@
+[package]
+name = "kubecmdr-server"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+axum = "0.8"
+futures-util = "0.3"
+kubecmdr-core = { path = "../core" }
+kubecmdr-engine = { path = "../engine" }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+tokio-util = "0.7"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

@@ -1,0 +1,158 @@
+use axum::{
+    body::{to_bytes, Body},
+    http::{HeaderMap, Request, StatusCode},
+};
+use kubecmdr_core::*;
+use kubecmdr_engine::Engine;
+use kubecmdr_server::{router, Access, WebMode};
+use std::sync::Arc;
+use tokio_util::sync::CancellationToken;
+use tower::ServiceExt;
+
+const ORIGIN: &str = "https://app.test";
+struct Policy(SessionId);
+impl Access for Policy {
+    fn mode(&self) -> WebMode {
+        WebMode::Hosted
+    }
+    fn origin(&self) -> &str {
+        ORIGIN
+    }
+    fn authorize(&self, h: &HeaderMap) -> KResult<SessionId> {
+        if h.get("authorization").is_some_and(|v| v == "Bearer test") {
+            Ok(self.0)
+        } else {
+            Err(AppError::new("invalidSession", "session", "Denied", false))
+        }
+    }
+    fn csrf(&self, id: SessionId, token: &str) -> bool {
+        id == self.0 && token == "csrf"
+    }
+    fn lifetime(&self, _: SessionId) -> KResult<CancellationToken> {
+        Ok(CancellationToken::new())
+    }
+    fn logout(&self, _: SessionId, _: &mut HeaderMap) {}
+}
+fn app() -> axum::Router {
+    let engine = Arc::new(Engine::default());
+    let id = engine.register(Registry::new(Mode::Hosted));
+    router(engine, Arc::new(Policy(id)))
+}
+fn call(path: &str, body: &str) -> Request<Body> {
+    Request::post(format!("/api/v1/{path}"))
+        .header("host", "app.test")
+        .header("origin", ORIGIN)
+        .header("authorization", "Bearer test")
+        .header("x-kubecmdr-csrf", "csrf")
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_owned()))
+        .unwrap()
+}
+#[tokio::test]
+async fn authenticated_same_origin_only() {
+    let req = || call("call", r#"{"type":"capabilities"}"#);
+    let res = app().oneshot(req()).await.unwrap();
+    assert_eq!(res.status(), 200);
+    assert_eq!(res.headers()["cache-control"], "no-store");
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(
+            &to_bytes(res.into_body(), 1024).await.unwrap()
+        )
+        .unwrap()["mode"],
+        "hosted"
+    );
+    for (name, status) in [
+        ("host", 403),
+        ("origin", 403),
+        ("authorization", 401),
+        ("x-kubecmdr-csrf", 403),
+    ] {
+        let mut r = req();
+        r.headers_mut()
+            .insert(name, "https://other.test".parse().unwrap());
+        let res = app().oneshot(r).await.unwrap();
+        assert_eq!(res.status(), status);
+        assert!(!res.headers().contains_key("access-control-allow-origin"));
+        assert_eq!(res.headers()["cache-control"], "no-store");
+    }
+}
+#[tokio::test]
+async fn foreign_handles_denied() {
+    let view = View {
+        connection: ConnectionId::new(),
+        resource: ResourceId::new(),
+        namespace: None,
+        generation: 1,
+    };
+    let body = serde_json::to_string(&Subscription::View { view }).unwrap();
+    assert_eq!(
+        app()
+            .oneshot(call("subscribe", &body))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+}
+#[tokio::test]
+async fn embedded_assets() {
+    for item in std::fs::read_dir("../../dist/web/assets").unwrap() {
+        let path = item.unwrap().path();
+        if path.extension().unwrap() == "wasm" {
+            let res = app()
+                .oneshot(
+                    Request::get(format!(
+                        "/assets/{}",
+                        path.file_name().unwrap().to_str().unwrap()
+                    ))
+                    .header("host", "app.test")
+                    .body(Body::empty())
+                    .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(res.headers()["content-type"], "application/wasm");
+            assert!(res.headers()["content-security-policy"]
+                .to_str()
+                .unwrap()
+                .contains("wasm-unsafe-eval"));
+            assert!(to_bytes(res.into_body(), 1024 * 1024 * 8)
+                .await
+                .unwrap()
+                .starts_with(b"\0asm"));
+            return;
+        }
+    }
+    panic!("missing wasm")
+}
+#[tokio::test]
+async fn public_mode_is_server_selected() {
+    let res = app()
+        .oneshot(
+            Request::get("/api/v1/mode?mode=localWeb")
+                .header("host", "app.test")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(to_bytes(res.into_body(), 64).await.unwrap(), "\"hosted\"");
+}
+#[tokio::test]
+async fn duplicate_headers_and_untrusted_fields_rejected() {
+    let mut request = call("call", r#"{"type":"sources"}"#);
+    request
+        .headers_mut()
+        .append("origin", ORIGIN.parse().unwrap());
+    assert_eq!(app().oneshot(request).await.unwrap().status(), 403);
+    let request = call(
+        "call",
+        r#"{"type":"kinds","connection":"00000000-0000-0000-0000-000000000000","session":"hidden"}"#,
+    );
+    let res = app().oneshot(request).await.unwrap();
+    assert_eq!(res.status(), 400);
+    assert!(
+        !String::from_utf8_lossy(&to_bytes(res.into_body(), 1024).await.unwrap())
+            .contains("hidden")
+    );
+}

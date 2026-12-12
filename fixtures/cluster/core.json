@@ -1,0 +1,10 @@
+{
+  "groupVersion":"v1",
+  "resources":[
+    {"name":"pods","kind":"Pod","namespaced":true,"verbs":["list","watch"]},
+    {"name":"nodes","kind":"Node","namespaced":false,"verbs":["list"]},
+    {"name":"pods/exec","kind":"PodExecOptions","namespaced":true,"verbs":["list"]},
+    {"name":"secrets","kind":"Secret","namespaced":true,"verbs":["list"]},
+    {"name":"../secrets","kind":"Other","namespaced":true,"verbs":["list"]}
+  ]
+}

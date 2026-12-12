@@ -1,0 +1,157 @@
+{
+  "query": {
+    "namespace": null,
+    "search": "API",
+    "sort": "name",
+    "descending": false,
+    "now": "2026-12-12T10:02:00Z"
+  },
+  "changes": [
+    {
+      "type": "snapshot",
+      "generation": 4,
+      "resourceVersion": "rv-z",
+      "objects": [
+        {
+          "apiVersion": "v1",
+          "kind": "Pod",
+          "metadata": {
+            "uid": "old",
+            "namespace": "payments",
+            "name": "api",
+            "resourceVersion": "rv-z",
+            "creationTimestamp": "2026-12-12T10:00:00Z"
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "api",
+                "image": "example.invalid/api"
+              }
+            ]
+          },
+          "status": {
+            "phase": "Running",
+            "containerStatuses": [
+              {
+                "name": "api",
+                "ready": true,
+                "restartCount": 0
+              }
+            ]
+          }
+        },
+        {
+          "apiVersion": "v1",
+          "kind": "Pod",
+          "metadata": {
+            "uid": "other",
+            "namespace": "tools",
+            "name": "api",
+            "resourceVersion": "rv-other",
+            "creationTimestamp": "2026-12-12T10:00:10Z"
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "api",
+                "image": "example.invalid/tools"
+              }
+            ]
+          },
+          "status": {
+            "phase": "Running",
+            "containerStatuses": [
+              {
+                "name": "api",
+                "ready": true,
+                "restartCount": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "upsert",
+      "generation": 4,
+      "resourceVersion": "001/opaque",
+      "object": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "metadata": {
+          "uid": "new",
+          "namespace": "payments",
+          "name": "api",
+          "resourceVersion": "001/opaque",
+          "creationTimestamp": "2026-12-12T10:01:00Z"
+        },
+        "spec": {
+          "containers": [
+            {
+              "name": "api",
+              "image": "example.invalid/api"
+            },
+            {
+              "name": "sidecar",
+              "image": "example.invalid/sidecar"
+            }
+          ]
+        },
+        "status": {
+          "phase": "Running",
+          "containerStatuses": [
+            {
+              "name": "api",
+              "ready": false,
+              "restartCount": 4,
+              "state": {
+                "waiting": {
+                  "reason": "CrashLoopBackOff"
+                }
+              }
+            },
+            {
+              "name": "sidecar",
+              "ready": true,
+              "restartCount": 1,
+              "state": {
+                "running": {}
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "delete",
+      "generation": 4,
+      "resourceVersion": "rv-end",
+      "namespace": "payments",
+      "name": "api",
+      "uid": "old"
+    }
+  ],
+  "expectedRows": [
+    {
+      "uid": "new",
+      "namespace": "payments",
+      "name": "api",
+      "createdAt": "2026-12-12T10:01:00Z",
+      "ageSeconds": 60,
+      "ready": "1/2",
+      "status": "CrashLoopBackOff",
+      "restarts": 5
+    },
+    {
+      "uid": "other",
+      "namespace": "tools",
+      "name": "api",
+      "createdAt": "2026-12-12T10:00:10Z",
+      "ageSeconds": 110,
+      "ready": "1/1",
+      "status": "Running",
+      "restarts": 0
+    }
+  ]
+}

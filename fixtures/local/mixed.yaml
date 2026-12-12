@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Config
+contexts:
+- name: test
+  context: {cluster: fixture, user: synthetic}
+clusters:
+- name: fixture
+  cluster: {server: https://fixture.invalid}
+users:
+- name: synthetic
+  user:
+    token: fake-only
+    exec: {command: never-run}

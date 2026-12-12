@@ -1,0 +1,210 @@
+use crate::*;
+use async_trait::async_trait;
+use std::{collections::HashMap, sync::Arc};
+use tokio_util::sync::CancellationToken;
+use url::Url;
+
+#[derive(Clone)]
+pub struct AccessToken(String);
+impl AccessToken {
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+#[async_trait]
+pub trait Credential: Send + Sync {
+    async fn token(&self) -> KResult<AccessToken>;
+    async fn invalidate(&self, _rejected: &AccessToken) {}
+}
+#[async_trait]
+impl Credential for AccessToken {
+    async fn token(&self) -> KResult<AccessToken> {
+        Ok(self.clone())
+    }
+}
+
+pub enum Trust {
+    System,
+    CaPem(Vec<u8>),
+}
+pub enum Auth {
+    Credential(Arc<dyn Credential>),
+    ClientIdentity {
+        certificate_pem: Vec<u8>,
+        key_pem: Vec<u8>,
+    },
+}
+pub struct Target {
+    endpoint: Url,
+    pub trust: Trust,
+    pub auth: Auth,
+    pub namespace: String,
+    pub(crate) cancel: CancellationToken,
+}
+impl Target {
+    pub fn new(endpoint: &str, trust: Trust, auth: Auth) -> KResult<Self> {
+        let invalid = || {
+            AppError::new(
+                "invalidEndpoint",
+                "connect",
+                "Expected a secure cluster HTTPS endpoint.",
+                false,
+            )
+        };
+        let url = Url::parse(endpoint).map_err(|_| invalid())?;
+        if !endpoint
+            .get(..8)
+            .is_some_and(|s| s.eq_ignore_ascii_case("https://"))
+            || endpoint[8..].starts_with('/')
+            || url.scheme() != "https"
+            || url.host().is_none()
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.query().is_some()
+            || url.fragment().is_some()
+            || url.port() == Some(0)
+            || endpoint.contains('\\')
+            || endpoint.chars().any(char::is_whitespace)
+        {
+            return Err(invalid());
+        }
+        Ok(Self {
+            endpoint: url,
+            trust,
+            auth,
+            namespace: "default".into(),
+            cancel: CancellationToken::new(),
+        })
+    }
+    pub fn endpoint(&self) -> &Url {
+        &self.endpoint
+    }
+    pub fn child_token(&self) -> CancellationToken {
+        self.cancel.child_token()
+    }
+}
+
+fn unavailable() -> AppError {
+    AppError::new(
+        "unavailable",
+        "provider",
+        "Provider operation unavailable.",
+        false,
+    )
+}
+
+/// Providers with user state are instantiated per owner.
+#[async_trait]
+pub trait Provider: Send + Sync {
+    async fn resolve(&self, selection: &Selection) -> KResult<Target>;
+    async fn sources(&self) -> KResult<Vec<Source>> {
+        Ok(vec![])
+    }
+    async fn accounts(&self) -> KResult<Vec<AccountRef>> {
+        Ok(vec![])
+    }
+    fn local_choices(&self) -> KResult<(AdcChoice, Vec<SavedConnection>)> {
+        Err(unavailable())
+    }
+    fn save_connection(&self, _selection: &Selection, _label: Option<String>) -> KResult<()> {
+        Err(unavailable())
+    }
+    async fn activate_adc(&self, _source: SourceId) -> KResult<AccountRef> {
+        Err(unavailable())
+    }
+    async fn cancel(&self, _attempt: AttemptId) -> KResult<()> {
+        Err(unavailable())
+    }
+    fn evict(&self, _account: AccountId) {}
+    async fn begin(&self) -> KResult<LoginAttempt> {
+        Err(unavailable())
+    }
+    async fn status(&self, _attempt: AttemptId) -> KResult<Option<AccountRef>> {
+        Err(unavailable())
+    }
+    async fn projects(&self, _account: AccountId) -> KResult<Vec<Project>> {
+        Err(unavailable())
+    }
+    async fn clusters(&self, _account: AccountId, _project: &str) -> KResult<ClusterPage> {
+        Err(unavailable())
+    }
+    async fn forget(&self, _account: AccountId) -> KResult<()> {
+        Err(unavailable())
+    }
+}
+
+pub struct Registry {
+    mode: Mode,
+    providers: HashMap<ProviderKind, Arc<dyn Provider>>,
+    views: HashMap<(String, String), String>,
+}
+impl Registry {
+    pub fn new(mode: Mode) -> Self {
+        Self {
+            mode,
+            providers: HashMap::new(),
+            views: HashMap::new(),
+        }
+    }
+    pub fn register(&mut self, kind: ProviderKind, provider: Arc<dyn Provider>) -> KResult<()> {
+        if self.mode == Mode::Hosted && kind != ProviderKind::Google {
+            return Err(unavailable());
+        }
+        self.providers.insert(kind, provider);
+        Ok(())
+    }
+    pub fn provider(&self, kind: ProviderKind) -> KResult<&dyn Provider> {
+        self.providers
+            .get(&kind)
+            .map(Arc::as_ref)
+            .ok_or_else(unavailable)
+    }
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+    pub fn providers(&self) -> Vec<ProviderKind> {
+        [
+            ProviderKind::Kubeconfig,
+            ProviderKind::Google,
+            ProviderKind::Adc,
+        ]
+        .into_iter()
+        .filter(|k| self.providers.contains_key(k))
+        .collect()
+    }
+    pub async fn account(&self, account: AccountId) -> KResult<&dyn Provider> {
+        for kind in [ProviderKind::Google, ProviderKind::Adc] {
+            if let Ok(provider) = self.provider(kind) {
+                if provider
+                    .accounts()
+                    .await?
+                    .iter()
+                    .any(|a| a.id == account && a.provider == kind)
+                {
+                    return Ok(provider);
+                }
+            }
+        }
+        Err(unavailable())
+    }
+    pub async fn resolve(&self, selection: &Selection) -> KResult<Target> {
+        let provider = match selection {
+            Selection::Local { .. } => self.provider(ProviderKind::Kubeconfig)?,
+            Selection::Google { account, .. } => self.account(*account).await?,
+        };
+        provider.resolve(selection).await
+    }
+    pub fn register_view(&mut self, group: &str, kind: &str, view: &str) {
+        self.views.insert((group.into(), kind.into()), view.into());
+    }
+    pub fn view(&self, group: &str, kind: &str) -> &str {
+        self.views
+            .get(&(group.into(), kind.into()))
+            .map(String::as_str)
+            .unwrap_or("generic")
+    }
+}

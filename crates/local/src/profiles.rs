@@ -1,0 +1,112 @@
+use kubecmdr_core::*;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Copy)]
+pub enum Profile {
+    Desktop,
+    LocalServer,
+}
+impl Profile {
+    pub fn service(self) -> &'static str {
+        match self {
+            Self::Desktop => "app.kubecmdr.desktop",
+            Self::LocalServer => "app.kubecmdr.local-server",
+        }
+    }
+    pub fn path(self, home: &Path) -> PathBuf {
+        home.join("Library/Application Support/kubecmdr")
+            .join(self.service())
+            .join("profile.json")
+    }
+    pub fn load(self, home: &Path) -> KResult<References> {
+        match std::fs::read(self.path(home)) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| failure()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(References::default()),
+            Err(_) => Err(failure()),
+        }
+    }
+    pub fn save(self, home: &Path, refs: &References) -> KResult<()> {
+        let path = self.path(home);
+        let dir = path.parent().unwrap();
+        std::fs::create_dir_all(dir).map_err(|_| failure())?;
+        let file = tempfile::NamedTempFile::new_in(dir).map_err(|_| failure())?;
+        serde_json::to_writer(&file, refs).map_err(|_| failure())?;
+        file.persist(path).map_err(|_| failure())?;
+        Ok(())
+    }
+}
+fn failure() -> AppError {
+    AppError::new(
+        "profile",
+        "settings",
+        "Could not access local settings.",
+        false,
+    )
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct References {
+    pub kubeconfigs: Vec<PathBuf>,
+    pub accounts: Vec<GoogleReference>,
+    pub oauth_client: Option<PathBuf>,
+    pub adc: Option<PathBuf>,
+    pub saved: Vec<ConnectionReference>,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GoogleReference {
+    pub account: AccountRef,
+    pub subject: String,
+    #[serde(default)]
+    pub path: Option<PathBuf>,
+    #[serde(default)]
+    pub client_id: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct ConnectionReference {
+    pub label: String,
+    pub target: SavedTarget,
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
+pub enum SavedTarget {
+    Local {
+        path: PathBuf,
+        context: String,
+    },
+    Google {
+        account: AccountId,
+        project: String,
+        location: String,
+        cluster: String,
+        endpoint: Endpoint,
+    },
+}
+impl Profile {
+    // Lock a stable sibling file because saves replace the settings inode.
+    pub(crate) fn lock(self, home: &Path) -> KResult<std::fs::File> {
+        let path = self.path(home).with_extension("lock");
+        std::fs::create_dir_all(path.parent().unwrap()).map_err(|_| failure())?;
+        let lock = std::fs::File::options()
+            .create(true)
+            .append(true)
+            .open(path)
+            .map_err(|_| failure())?;
+        lock.lock().map_err(|_| failure())?;
+        Ok(lock)
+    }
+    pub(crate) fn update<T>(
+        self,
+        home: &Path,
+        f: impl FnOnce(&mut References) -> KResult<T>,
+    ) -> KResult<T> {
+        let _guard = self.lock(home)?;
+        let mut refs = self.load(home)?;
+        let result = f(&mut refs)?;
+        self.save(home, &refs)?;
+        Ok(result)
+    }
+}

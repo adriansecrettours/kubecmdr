@@ -1,0 +1,13 @@
+{
+  "identifier": "main",
+  "windows": ["main"],
+  "permissions": [
+    "allow-call",
+    "allow-evaluate",
+    "allow-subscribe",
+    "allow-advance",
+    "allow-cancel",
+    "allow-open-sign-in",
+    "allow-pick-file"
+  ]
+}

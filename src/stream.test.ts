@@ -1,0 +1,185 @@
+// @vitest-environment node
+import { readFile } from "node:fs/promises";
+import { loadModel } from "./wasm";
+import { webHost } from "./web";
+import { expect, it, vi } from "vitest";
+import { decode, subscribe } from "./stream";
+
+function body(...chunks: Uint8Array[]) {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const c of chunks) controller.enqueue(c);
+      controller.close();
+    },
+  });
+}
+const encode = (s: string) => new TextEncoder().encode(s);
+it("decodes split UTF-8 and discards a partial final frame", async () => {
+  const bytes = encode('{"text":"ready ✓"}\n{"text":');
+  const split = bytes.indexOf(0xe2) + 1;
+  const decoded = [];
+  let resyncRequested = false;
+  try {
+    for await (const frame of decode(
+      body(bytes.slice(0, split), bytes.slice(split)),
+    ))
+      decoded.push(frame);
+  } catch (e) {
+    resyncRequested = e instanceof Error && e.message.includes("resync");
+  }
+  expect(decoded[0]).toEqual({ text: "ready ✓" });
+  expect(decoded).toHaveLength(1);
+  expect(resyncRequested).toBe(true);
+});
+const request = {
+  type: "view",
+  view: { generation: 7, connection: "a", namespace: null, resource: "r" },
+} as const;
+const frame = (sequence: number, type: string) =>
+  JSON.stringify({
+    sequence,
+    generation: 7,
+    subscription: "s",
+    payload:
+      type === "end"
+        ? { type }
+        : { type: "change", change: { type, generation: 7 } },
+  }) + "\n";
+it("reconnects after gaps or transport loss and requires a fresh snapshot", async () => {
+  const responses = [
+    frame(1, "snapshot") + frame(3, "upsert"),
+    frame(1, "upsert"),
+    frame(1, "snapshot"),
+    frame(1, "snapshot") + frame(2, "end"),
+  ];
+  const frames = [];
+  for await (const f of subscribe(
+    request,
+    new AbortController().signal,
+    async () => body(encode(responses.shift()!)),
+    0,
+  ))
+    frames.push(f);
+  expect(responses).toHaveLength(0);
+  expect(
+    frames.map((f) =>
+      f.payload.type === "change" ? f.payload.change.type : f.payload.type,
+    ),
+  ).toEqual([
+    "snapshot",
+    "status",
+    "status",
+    "snapshot",
+    "status",
+    "snapshot",
+    "end",
+  ]);
+  expect(frames.map((f) => f.sequence)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+});
+
+it("stops a log stream on interruption without replaying it", async () => {
+  let opens = 0;
+  const iterator = subscribe(
+    {
+      type: "podLogs",
+      object: { view: request.view, uid: "x", name: "pod", namespace: null },
+      container: "main",
+      follow: true,
+    },
+    new AbortController().signal,
+    async () => {
+      opens++;
+      return body(encode('{"resync":true}\n'));
+    },
+  );
+  await expect(iterator.next()).rejects.toThrow("resync");
+  expect(opens).toBe(1);
+});
+
+it("cancels the reader on return", async () => {
+  let closed = false;
+  const iterator = subscribe(
+    request,
+    new AbortController().signal,
+    async () =>
+      new ReadableStream({
+        start(c) {
+          c.enqueue(encode(frame(1, "snapshot")));
+        },
+        cancel() {
+          closed = true;
+        },
+      }),
+  );
+  await iterator.next();
+  await iterator.return(undefined);
+  expect(closed).toBe(true);
+});
+
+it("signals expiry without reconnecting", async () => {
+  let expired = false;
+  const iterator = subscribe(
+    request,
+    new AbortController().signal,
+    async () => body(encode('{"expired":true}\n')),
+    0,
+    () => {
+      expired = true;
+    },
+  );
+  await expect(iterator.next()).rejects.toThrow("expired");
+  expect(expired).toBe(true);
+});
+it("cancels a silent stream after the heartbeat deadline", async () => {
+  let closed = false;
+  const data = new ReadableStream<Uint8Array>({
+    cancel() {
+      closed = true;
+    },
+  });
+  expect((await decode(data, 1).next()).done).toBe(true);
+  expect(closed).toBe(true);
+});
+
+it("sends tab credentials in same-origin headers and closes on 401", async () => {
+  await loadModel(await readFile("crates/wasm/pkg/kubecmdr_wasm_bg.wasm"));
+  const expired = vi.fn();
+  const host = await webHost({
+    headers: { "x-kubecmdr-csrf": "test", "x-kubecmdr-tab": "tab" },
+    expired,
+  });
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(
+      Response.json({ type: "sources", accounts: [], sources: [] }),
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 401 }));
+  vi.stubGlobal("fetch", fetch);
+  try {
+    await host.call({ type: "sources" });
+    const [path, opts] = fetch.mock.calls[0];
+    expect(path).toBe("/api/v1/call");
+    expect(opts).toMatchObject({
+      method: "POST",
+      body: '{"type":"sources"}',
+      mode: "same-origin",
+      redirect: "error",
+      cache: "no-store",
+    });
+    expect(new Headers(opts?.headers).get("x-kubecmdr-tab")).toBe("tab");
+    const iterator = host
+      .subscribe(request, new AbortController().signal)
+      [Symbol.asyncIterator]();
+    expect((await iterator.next()).done).toBe(true);
+    expect(
+      new Headers(fetch.mock.calls[1][1]?.headers).get("x-kubecmdr-csrf"),
+    ).toBe("test");
+    expect(expired).toHaveBeenCalledTimes(1);
+    await expect(host.call({ type: "sources" })).rejects.toThrow(
+      "Session ended",
+    );
+    expect(fetch).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
