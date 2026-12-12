@@ -83,4 +83,131 @@ export async function webHost(session?: WebSession): Promise<Host> {
   };
 }
 
-export const createHost = () => webHost();
+export async function createHost(): Promise<Host> {
+  // Pasting a fresh link into a previously opened tab only changes the hash.
+  window.addEventListener("hashchange", () => {
+    if (/^#[a-f0-9]{64}$/.test(location.hash)) location.reload();
+  });
+  const link = location.hash.slice(1);
+  if (link) history.replaceState(null, "", location.pathname);
+  const options = {
+    cache: "no-store",
+    mode: "same-origin",
+    redirect: "error",
+  } as const;
+  const mode = await (await fetch("/api/v1/mode", options)).json();
+  if (mode !== "localWeb" || !/^[a-f0-9]{64}$/.test(link)) {
+    throw new Error("Open a fresh terminal link.");
+  }
+  const launched = await fetch("/api/v1/launch", {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ link }),
+  });
+  if (!launched.ok) throw new Error("Launch link expired.");
+  const { token, csrf } = await launched.json();
+  return localHost({
+    Authorization: "Bearer " + token,
+    "x-kubecmdr-csrf": csrf,
+  });
+}
+
+async function localHost(headers: Record<string, string>): Promise<Host> {
+  const session = new AbortController();
+  let popup: Window | null = null;
+  let timer: ReturnType<typeof setTimeout>;
+  const host = await webHost({
+    headers,
+    signal: session.signal,
+    expired() {
+      clearTimeout(timer);
+      session.abort();
+      popup?.close();
+      document.body.textContent =
+        "Session ended. Press Enter in the server terminal and open a fresh link.";
+    },
+  });
+  // Recheck even idle tabs with no active watch. Forget cancels the actual
+  // connection in the engine immediately, before this UI cleanup.
+  let accounts: string[] = [];
+  let active: string | null | undefined;
+  async function check() {
+    try {
+      const reply = await host.call({ type: "sources" });
+      if (reply.type !== "sources") throw new Error();
+      const missing = (id: string) => !reply.accounts.some((a) => a.id === id);
+      if (
+        active !== undefined
+          ? active && missing(active)
+          : accounts.some(missing)
+      )
+        session.abort();
+    } catch {
+      session.abort();
+    }
+    if (!session.signal.aborted) timer = setTimeout(check, 5000);
+  }
+  timer = setTimeout(check, 5000);
+  window.addEventListener(
+    "pagehide",
+    () => {
+      void fetch("/api/v1/call", {
+        method: "POST",
+        mode: "same-origin",
+        redirect: "error",
+        keepalive: true,
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "logout" }),
+      }).catch(() => {});
+      session.abort();
+    },
+    { once: true, signal: session.signal },
+  );
+  return {
+    ...host,
+    async call(command) {
+      if (command.type === "signInStart") {
+        // Reserve the new tab while the click's user activation is still live.
+        popup = window.open("about:blank", "_blank");
+        if (!popup)
+          throw new Error("Allow pop-ups for Google Sign-In and try again.");
+        popup.opener = null;
+      }
+      if (command.type === "signInCancel") {
+        popup?.close();
+        popup = null;
+      }
+      try {
+        const reply = await host.call(command);
+        if (reply.type === "sources")
+          accounts = reply.accounts.map((a) => a.id);
+        if (reply.type === "connected" && command.type === "connect")
+          active =
+            command.selection.type === "google"
+              ? command.selection.account
+              : null;
+        if (reply.type === "disconnected") active = undefined;
+        if (reply.type === "forgotten" && command.type === "forget")
+          accounts = accounts.filter((id) => id !== command.account);
+        if (reply.type === "signInStatus" && reply.account) popup = null;
+        return reply;
+      } catch (e) {
+        if (command.type === "signInStart") {
+          popup?.close();
+          popup = null;
+        }
+        throw e;
+      }
+    },
+    async openSignIn(attempt) {
+      if (
+        !popup ||
+        popup.closed ||
+        new URL(attempt.url).origin !== "https://accounts.google.com"
+      )
+        throw new Error("Could not open Google Sign-In.");
+      popup.location.replace(attempt.url);
+    },
+  };
+}

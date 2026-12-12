@@ -283,7 +283,7 @@ export function Connections({
                               <p>
                                 {pick
                                   ? "For first use, import a Desktop OAuth client JSON from Google Cloud."
-                                  : "Start the local server with a Desktop OAuth client configured."}
+                                  : "Start the server with --oauth-client FILE. Google Sign-In opens in a separate tab."}
                               </p>
                             )}
                             <div className="line">

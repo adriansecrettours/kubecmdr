@@ -2468,9 +2468,12 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "futures-util",
+ "getrandom 0.3.4",
  "kubecmdr-core",
  "kubecmdr-engine",
+ "kubecmdr-local",
  "serde_json",
+ "tempfile",
  "tokio",
  "tokio-util",
  "tower",
