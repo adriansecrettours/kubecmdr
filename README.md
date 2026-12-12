@@ -73,6 +73,14 @@ Restart updates that annotation using the connected identity. Kubernetes follows
 
 The menu checks permission to `patch` the named `deployments.apps` resource in its namespace. Restart stays disabled if the check fails or access is denied. Stale rows cannot be restarted. This action works independently of YAML editing in desktop, local browser and [hosted sessions](docs/guides/hosted.md#deployment-restarts).
 
+### Read resource status
+
+For resources without a dedicated status summary, **Status** shows the condition type with the most recent `lastTransitionTime`. If timestamps tie or none are valid, the first matching condition in API order wins. When no condition has a usable type, the table shows `status.phase`.
+
+Hover over a condition to see its reported value. Green means `True` and red means `False`, except for **Degraded**, **Failed** and **Stalled**, where the colors reverse. For example, a green **Failed** means the controller reported `Failed: False`. Gray indicates an unknown, missing or unrecognized condition value.
+
+A dash means the resource has no status to display. If every row in the current results lacks a status, the column disappears. An explicit `Unknown` remains visible. Searching or receiving a live update can bring the column back.
+
 ### Services
 
 Open **Network → Services** to compare addresses and ports. Select **Status** to sort by Service type. A load balancer keeps the **LoadBalancer** label while it waits for an address.

@@ -275,6 +275,7 @@ export type Row = Omit<ObjectRef, "view"> & {
   ageSeconds: number | null;
   ready: string | null;
   status: string;
+  listStatus?: { label: string; conditionStatus?: string };
   restarts: number | null;
 };
 export type State = {
