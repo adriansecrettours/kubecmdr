@@ -4,13 +4,28 @@
 
 **Release verification is blocked.** No authorized Google clients, test accounts, ADC files or reachable test GKE cluster were supplied. The following fixture checks use isolated temporary profiles and synthetic credentials. No service was published.
 
-All 13 automated checks passed on revision `9e2f103`. The rerun at 10:45 CET used the same application revision with the additional Node runtime check. Earlier interactive checks without exact times took place on the same date.
+All 13 automated checks passed on revision `b62bbe2` at 11:14 CET. The earlier run on `9e2f103` also passed. Its 10:45 CET rerun included the additional Node runtime check. Earlier interactive checks without exact times took place on the same date.
 
 | Environment | Versions |
 | --- | --- |
 | Apple Silicon | macOS 27.2.1 arm64, Safari 27.2, Chrome 158.0.8127.109 |
 | Build tools | Rust and Cargo 1.100.1, wasm-bindgen 0.2.130, Node 26.15.0, npm 11.21.3, Vite 8.4.2, Vitest 4.1.12 |
 | Image checks | Docker CLI 29.10.2, Colima Linux arm64 engine 29.5.2, OpenSSL 4.1.1 |
+
+## Review fixes on `b62bbe2`
+
+| Check | Result on 12 December 2026 |
+| --- | --- |
+| Release server and production WASM, 11:07 CET | **Pass**. With an isolated home, empty tool path and synthetic client certificate, the first Pod list showed CrashLoopBackOff, 1/2 ready and 5 restarts before any watch event. The fixture omitted both type fields on the item. On `286ed17` it had shown Running with no readiness or restarts. |
+| Release access checks, 11:07 CET | **Pass**. A wrong CA returned `tls` before HTTP. Verified requests were limited to discovery and a namespaced Pod list, all GETs. Secrets were filtered. The mixed exec context was rejected without execution. The input file was unchanged and the server stopped cleanly. |
+| Automated application checks | **Pass**. Six Node tests, both Vite builds, Rust formatting, 77 workspace tests, TypeScript, 28 Vitest tests, the Mac bundle and strict deep signature check, and the release server build passed. A scan found no fixture credentials or private key markers in the seven Vite artifacts. |
+| Linux arm64 image and HTTPS proxy, 11:14 CET | **Pass**. Docker built `kubecmdr:test` (`8989e9658ca5`). Release assets, authorization start and forged session rejection passed. The separate authenticated stream test passed with synthetic identities, cross-user denial, Pod changes and logout. |
+| Synthetic credentials and session cleanup | **Pass**. Replacing ADC in the same window prevented further Cloud requests. Concurrent reuse of the reverified source shared a single refresh. A failed profile save after Keychain deletion evicted cached access and allowed retry. A mounted explorer stopped evaluating after sibling logout. Both browser modes attempted server cleanup after failed checks. |
+| Kubernetes and Google fixtures | **Pass**. Deployment and Pod health, watch updates without type fields, redirect refusal, TLS versus unreachable endpoints, cyclic cursors, cumulative list size, disabled API guidance, idle OAuth connections and grants without refresh tokens were exercised. |
+
+Lists have a 60 MiB cumulative limit on normalized JSON including page metadata and a maximum of 4,096 pages. Oversized results require a narrower selection. The browser also stops retrying oversized frames. The portable model reads typed Pod and replica status fields while preserving full JSON for reconciliation and dynamically discovered resources. The built-in view registry assigns navigation sections by API group and kind.
+
+These checks used synthetic data. The Mac GUI, Safari and Chrome walkthroughs below retain their original revision numbers. The new browser expiry test used React with simulated timers. The release WASM smoke test ran outside a browser.
 
 ## Reproduce the automated checks
 
@@ -22,6 +37,8 @@ npm run verify
 ```
 
 The verifier prints each result. A failed prerequisite blocks dependent steps so a previous build cannot stand in for missing assets. A successful automated run leaves `liveGke` blocked and `releaseVerified` false. Interactive checks must be recorded separately.
+
+### Earlier automated run on `9e2f103` with the Node runtime check
 
 | Expected result | Actual result |
 | --- | --- |
