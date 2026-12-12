@@ -1,6 +1,14 @@
 # kubecmdr
 
-kubecmdr is a read-only Kubernetes explorer for Apple Silicon Macs. You can inspect workloads, events, YAML and Pod logs. No cluster connection starts until you choose one.
+kubecmdr is a read-only Kubernetes explorer. Inspect workloads, events, YAML and Pod logs in a standalone Mac app, a browser on your Mac or a privately hosted browser session. No cluster connection starts until you choose one.
+
+| Mode | Where credentials stay | Start here |
+| --- | --- | --- |
+| Mac app | Native app on Apple Silicon | [Build the app](#build-the-mac-app) |
+| Local browser | Loopback server on your Mac | [Open a private launch link](docs/guides/local-web.md) |
+| Hosted browser | Linux server with individual Google sessions for GKE | [Configure private HTTPS access](docs/guides/hosted.md) |
+
+See the [acceptance record](docs/guides/acceptance.md) for what has been tested. Live Google and GKE verification remains blocked.
 
 ## Build the Mac app
 
@@ -17,7 +25,7 @@ Open `target/release/bundle/macos/kubecmdr.app` in Finder. This is an ad hoc sig
 
 Choose **Add cluster**. Pick a trusted kubeconfig or select a context from `~/.kube/config`. Use a static bearer token or a client certificate with verified HTTPS. Executable credential plugins are unsupported.
 
-For GKE, choose a local authorized-user ADC file or import a Google Desktop OAuth client JSON file and sign in through your default browser. Keep credential files outside this repository. Missing Google configuration leaves kubeconfig available.
+For GKE, choose a local authorized-user ADC file or import a Google Desktop OAuth client JSON file and sign in through your default browser. Follow the [Google setup guide](docs/guides/google.md). Keep credential files outside this repository. Missing Google configuration leaves kubeconfig available.
 
 ## Develop
 
@@ -31,7 +39,7 @@ npm run typecheck
 
 ## Build the browser UI
 
-The browser uses the same Rust resource model as the Mac app. The standalone web build opens an offline connection screen until served with a web host.
+The browser runs the shared Rust resource model as WebAssembly. Both browser modes use the Rust server for authentication, cluster reads and streaming. The server embeds the web assets at build time.
 
 With `npm ci` complete, bootstrap the web tools once from the repository root on Apple Silicon. This installs a separate stable compiler and matching WASM standard library under `target/tools`, leaving Homebrew Rust and your shell profile unchanged. Repeat after `cargo clean`.
 
@@ -58,3 +66,29 @@ cargo test --locked -p kubecmdr-model --test parity
 npm run build:web
 npm test -- --run
 ```
+
+## Run in a local browser
+
+After building the browser UI on your Mac, run
+
+```sh
+cargo build --locked --release -p kubecmdr-server
+target/release/kubecmdr-server local
+```
+
+Open the full terminal link within 60 seconds. Keep it private because it grants access to the server's local profile. Press Enter for a fresh link for each tab or reload. Stop the server with Ctrl-C. The [local browser guide](docs/guides/local-web.md) covers trusted kubeconfig, ADC and Google Desktop client options.
+
+## Host for a team
+
+Build the Linux image with `docker build -t kubecmdr:test .`. The image builds its own web assets and runs `kubecmdr-server hosted --config /etc/kubecmdr/hosted.toml`. Configure a Web OAuth client, a mounted client secret, explicit allowlists and a private HTTPS proxy using the [hosted guide](docs/guides/hosted.md). Run one replica. Open the configured HTTPS origin and sign in with an allowed Google account. Hosted mode supports GKE only.
+
+## Verify the three builds
+
+Use the [web toolchain](#build-the-browser-ui) on Apple Silicon, Node 24.2 or newer, OpenSSL 3 or newer and a running Linux Docker engine. From the repository root run
+
+```sh
+npm ci
+npm run verify
+```
+
+This runs the automated checks with synthetic data, rebuilds both frontends, the Mac app and the server, and replaces the local `kubecmdr:test` image. It exits successfully when all automated checks pass. A failure or blocked automated check returns a nonzero exit code. Record interactive checks and authorized live tests separately in the [acceptance record](docs/guides/acceptance.md). A successful automated run alone leaves `liveGke` blocked and `releaseVerified` false.

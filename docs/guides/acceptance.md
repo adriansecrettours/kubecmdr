@@ -1,0 +1,80 @@
+# kubecmdr acceptance record
+
+## 12 December 2026
+
+**Release verification is blocked.** No authorized Google clients, test accounts, ADC files or reachable test GKE cluster were supplied. The following fixture checks use isolated temporary profiles and synthetic credentials. No service was published.
+
+Automated runs started at 10:36 and 10:39 CET on application revision `791b29f` with the verification script and npm commands in this change. Earlier interactive checks took place on the same date. Exact times for those sessions were unavailable.
+
+| Environment | Versions |
+| --- | --- |
+| Apple Silicon | macOS 27.2.1 arm64, Safari 27.2, Chrome 158.0.8127.109 |
+| Build tools | Rust and Cargo 1.100.1, wasm-bindgen 0.2.130, Node 26.15.0, npm 11.21.3, Vite 8.4.2, Vitest 4.1.12 |
+| Image checks | Docker CLI 29.10.2, Colima Linux arm64 engine 29.5.2, OpenSSL 4.1.1 |
+
+## Reproduce the automated checks
+
+Set up the [Mac and WASM tools](../../README.md#build-the-browser-ui) and start the Linux Docker engine. In the repository root run
+
+```sh
+npm ci
+npm run verify
+```
+
+The verifier prints each result. A failed prerequisite blocks dependent steps so a previous build cannot stand in for missing assets. A successful automated run leaves `liveGke` blocked and `releaseVerified` false. Interactive checks must be recorded separately.
+
+| Expected result | Actual result |
+| --- | --- |
+| Install locked dependencies and build both frontends before workspace tests | **Pass**. Vite produced `dist/desktop` and `dist/web`. Only the browser bundle needs WASM. |
+| Validate both implementations of the shared resource model | **Pass**. Rust formatting and 69 workspace tests passed. TypeScript and all 25 Vitest tests passed. Native and WASM tests used the same fixture for sorting, filtering, updates and delayed deletion of an old UID. |
+| Build standalone arm64 releases | **Pass**. Strict deep signature verification passed for the ad hoc signed `target/release/bundle/macos/kubecmdr.app`. The local server is `target/release/kubecmdr-server`. The app is unnotarized. |
+| Validate packaging, build the local image and test HTTPS | **Pass**. All five Node tests passed. Docker built `kubecmdr:test` (`4413a8b0c272`). The image checks ran the hosted stream harness separately, the only test skipped by the workspace command. All 13 automated steps passed. |
+
+## Fixture evidence by mode
+
+### Mac app
+
+| Revision and credential | Expected result | Actual result |
+| --- | --- | --- |
+| `81b69a8`, empty home | Launch with no development server, Kubernetes CLI or Google setup | **Pass**. Launch Services opened Connections without selecting a cluster. Missing ADC was reported. This exercised the Finder launch path via `open -n`. |
+| `81b69a8`, synthetic kubeconfig | Diagnose a failing Pod against a verified HTTPS fixture | **Pass**. Native file selection worked. The restart count rose from 3 to 4. The UI showed CrashLoopBackOff, YAML, an event, two containers, streaming logs, Stop, a Widget and a Node. The trace contained only GET requests, a 200-line log tail and no Secret reads. |
+| `622515f`, synthetic default context | Open the renamed app and connect by explicit selection | **Pass**. Launch Services opened kubecmdr in an isolated home. The Pod restart count updated from 3 to 4. |
+
+### Local browser
+
+| Revision and credential | Expected result | Actual result |
+| --- | --- | --- |
+| `622515f`, synthetic kubeconfig | Load the production web UI and exercise the WASM explorer in Safari and Chrome | **Pass**. Each browser used a separate launch link, selected the default context and displayed the live Pod update, YAML, streaming logs, Stop, Widget and Node. The in-app browser also showed an event and removed the launch fragment. |
+| `791b29f`, synthetic Desktop client, 10:37 CET | Accept one link, reject replay, issue another on Enter and stop cleanly | **Pass**. The release executable used a temporary home and empty tool path. It bound to loopback, rejected replay, issued a distinct link, started and cancelled a sign-in attempt locally and exited on Ctrl-C. |
+| `791b29f`, synthetic client certificate and mixed token plus exec, 10:37 CET | Require verified TLS and preserve input files | **Pass**. Mutual TLS succeeded. Discovery issued only GET requests and filtered Secrets. A wrong CA failed before HTTP, though the server reported a generic network error. The mixed context was rejected without execution. File bytes were unchanged. |
+| `791b29f`, synthetic tab sessions | Isolate tabs and reject unauthenticated or cross-origin requests | **Pass**. Router and client tests covered launch expiry, missing credentials, reload, cancellation and logout. One disconnect preserved the other tab. Forget cleared both tabs for the same account. |
+
+### Hosted browser
+
+| Revision and credential | Expected result | Actual result |
+| --- | --- | --- |
+| `791b29f`, release image with disposable client configuration | Serve assets behind a trusted HTTPS proxy and reject synthetic login | **Pass**. The proxy served the UI and compilable WASM. Authorization started without following the Google URL. The service rejected forged cookies, cross-origin requests and alternate issuer configuration. |
+| `791b29f`, separate test build with signed synthetic OIDC identities | Stream through HTTPS with two users | **Pass**. A subscription received a Pod snapshot, update and delayed deletion. The other user could not reuse the subscription. Logout ended the open stream. Only the test build used the synthetic identity provider and cluster. |
+| `791b29f`, signed synthetic OIDC identities | Enforce user, tab and destination boundaries | **Pass**. Rust tests rejected invalid identities, foreign handles, local providers, disallowed projects and endpoints. Sibling tabs survived one tab closing. Logout and expiry cancelled sessions and a fresh server rejected previous credentials. |
+
+### Shared behavior and remaining coverage
+
+| Expected result | Actual result |
+| --- | --- |
+| Handle failures without mixing users or resources | **Pass**. Tests covered denied reads, manual namespace entry, interrupted watches, expired versions, late frames after switching, stale UIDs, UID-linked events and log cancellation. Untrusted YAML rendered as text. Mock traces checked permitted reads and absence of Secret requests. |
+| Keep credentials in the host | **Pass** for synthetic checks. Changed ADC identity and unavailable identity verification stopped access. Mock refresh and private-route denials passed. Tests checked redaction in host replies, saved profiles and errors. A scan found no test token, refresh token, client secret or private key markers in either Vite output. |
+| Repeat the complete walkthrough on each packaged client | **Blocked**. The Mac GUI certificate and invalid-CA cases remain untested. Host and adapter tests covered link replay, renewal and logout separately from the Safari and Chrome sessions. Hosted Pod details, events, Node, custom resources, log controls and restart during a live stream still require a usable hosted session. |
+
+## Authorized live checks
+
+For each row, use the [Google setup guide](google.md) or [hosted configuration](hosted.md). Choose an authorized test project and cluster, switch namespaces, list Pods, repeat after renewal and switch accounts. Check isolation of the previous view. Verify local Keychain reopening where applicable. In the hosted image test two users and separate tabs, then restart during streaming and verify that sign-in is required again.
+
+| Mode | Credential | Result |
+| --- | --- | --- |
+| Mac app | Google Sign-In | **Blocked**. No authorized Desktop client and test account. |
+| Mac app | Local user ADC | **Blocked**. No authorized ADC file. |
+| [Local browser](local-web.md) | Google Sign-In | **Blocked**. No authorized Desktop client and test account. |
+| Local browser | Local user ADC | **Blocked**. No authorized ADC file. |
+| Hosted browser | Individual Google Sign-In | **Blocked**. No configured test Web client, authorized users or private GKE test environment. |
+
+Effective scopes, IAM, RBAC, network reachability and real renewal remain unverified. For a retry, record the revision, time, environment, credential type, expected result and observed outcome. Record the operation that failed without expanding consent. Omit identifiers, credentials, manifests and raw logs.

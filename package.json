@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "vitest",
+    "test": "vitest --dir src",
+    "verify": "node scripts/verify.mjs",
     "typecheck": "tsc --noEmit",
     "dev": "vite --mode desktop",
     "build:desktop": "vite build --mode desktop",
