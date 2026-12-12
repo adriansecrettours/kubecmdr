@@ -23,6 +23,8 @@ const validDate = (date) =>
 
 export function findings(inventory, advisories, policy, today) {
   const errors = [];
+  for (const row of consolidate(inventory))
+    if (row.conflict) errors.push(row.id + " conflicting package identity");
   if (
     !text(policy.reviewedBy) ||
     !Array.isArray(policy.allowed) ||
@@ -73,8 +75,26 @@ export function findings(inventory, advisories, policy, today) {
   return errors;
 }
 
-function component(id, dir, lock, manifest) {
-  const row = { id, license: lock.license };
+export function consolidate(inventory) {
+  const grouped = new Map();
+  for (const row of inventory) {
+    const prior = grouped.get(row.id);
+    if (!prior) {
+      grouped.set(row.id, { ...row });
+      continue;
+    }
+    if (prior.license !== row.license || prior.integrity !== row.integrity)
+      prior.conflict = true;
+    for (const key of ["notice", "attribution"]) {
+      if (text(row[key]) && prior[key] !== row[key])
+        prior[key] = [prior[key], row[key]].filter(text).join("\n");
+    }
+  }
+  return [...grouped.values()];
+}
+
+export function component(id, dir, lock, manifest) {
+  const row = { id, license: lock.license, integrity: lock.checksum };
   try {
     const pkg = manifest();
     if (
@@ -89,15 +109,18 @@ function component(id, dir, lock, manifest) {
         f.isFile() &&
         /^(licen[cs]e|copying|notice|copyright)([-_.]|$)/i.test(f.name),
     );
-    if (files.some((f) => /^(licen[cs]e|copying)/i.test(f.name)))
-      row.notice = files
-        .map((f) => readFileSync(join(dir, f.name), "utf8"))
-        .join("\n");
-    row.attribution =
-      row.notice?.match(/^.*(?:copyright|\(c\)|©).*$/im)?.[0] ||
-      pkg.authors?.join(", ") ||
-      pkg.author?.name ||
-      pkg.author;
+    const parts = files.map((f) => ({
+      name: f.name,
+      body: readFileSync(join(dir, f.name), "utf8"),
+    }));
+    const licenses = parts.filter((p) => /^(licen[cs]e|copying)/i.test(p.name));
+    const combined = parts.map((p) => p.body).join("\n");
+    if (licenses.length && licenses.every((p) => text(p.body)))
+      row.notice = combined;
+    else row.supplement = combined;
+    row.attribution = combined.match(
+      /^[ \t]*(?:copyright[ \t]*(?:\(c\)|©)?|\(c\)|©)[ \t]*\d{4}(?:[ \t,–-]+\d{4})*[ \t]+[\p{L}][^\n\r]+$/imu,
+    )?.[0];
   } catch {
     row.coverage = "missing or inconsistent package metadata";
   }
@@ -188,23 +211,44 @@ export function inventoryFromLocks(evidence = {}) {
   return rows;
 }
 
-export function reconcile(components, inventory, target) {
+export function reconcile(
+  components,
+  inventory,
+  target,
+  platform = process.platform,
+) {
   if (!components?.length) throw Error("No artifact packages detected");
   const known = new Map(inventory.map((row) => [row.id, row]));
-  if (
-    target &&
-    !components.some(
+  if (target) {
+    const hosted = target === "hosted";
+    const path = hosted
+      ? "/kubecmdr-server"
+      : platform === "win32"
+        ? "/portable/kubecmdr.exe"
+        : "/Contents/MacOS/kubecmdr-desktop";
+    const app = hosted ? "kubecmdr-server" : "kubecmdr-desktop";
+    const audited = components.filter(
       (c) =>
-        known.has(c.purl) &&
-        c.purl.startsWith("pkg:cargo/") &&
         c.properties?.some(
           (p) =>
             p.name === "syft:package:foundBy" &&
             p.value === "cargo-auditable-binary-cataloger",
+        ) &&
+        c.properties.some(
+          (p) =>
+            /^syft:location:\d+:path$/.test(p.name) &&
+            p.value.replaceAll("\\", "/") === path,
         ),
+    );
+    if (
+      !audited.some(
+        (c) =>
+          internal.has(c.purl) && c.purl.startsWith("pkg:cargo/" + app + "@"),
+      ) ||
+      !audited.some((c) => known.has(c.purl) && c.purl.startsWith("pkg:cargo/"))
     )
-  )
-    throw Error("Rust binary lacks auditable package metadata");
+      throw Error("Rust application lacks auditable metadata at " + path);
+  }
   if (
     target === "hosted" &&
     !components.some((c) => c.purl?.startsWith("pkg:deb/"))
@@ -367,9 +411,10 @@ async function main() {
     if (!evidence) continue;
     row.license ??= evidence.license;
     row.attribution ||= evidence.attribution;
-    row.notice ||= evidence.notice;
+    if (!row.notice && text(evidence.notice))
+      row.notice = [evidence.notice, row.supplement].filter(text).join("\n");
   }
-  const unique = [...new Map(inventory.map((row) => [row.id, row])).values()];
+  const unique = consolidate(inventory);
   scans.unshift(save("dependencies.cdx.json", bill(unique)));
   writeFileSync(
     join(out, "THIRD-PARTY-NOTICES.txt"),

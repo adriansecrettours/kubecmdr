@@ -27,6 +27,8 @@ The initial allowlist is empty. Dadasco must review each complete license expres
 
 Syft 1.38.0 inspects built payloads. Grype 0.104.1 scans CycloneDX reports locally using a downloaded advisory database. The script checks scanner downloads against pinned SHA-256 digests on Linux x64, macOS arm64 and Windows x64. Investigate unavailable or incomplete scans before proceeding. Recheck tool versions and hashes during routine policy review.
 
+The artifact scan must identify both the application crate and locked dependencies at the expected executable path. A helper binary cannot satisfy this check. Duplicates with different integrity or license values block release. Keep all distinct notices for matching identities. Supply reviewed attribution if the files lack a clear dated copyright holder. A NOTICE file alone cannot replace missing license text.
+
 ## Findings and review
 
 Review advisories on dependency changes and daily under the planned checks. Triage scope and reachability, assign an owner, update or mitigate, retest and document closure. Use [private reporting](../SECURITY.md) for sensitive findings. Block unreviewed licenses and high or critical findings. A maintainer exception must record the specific component and versions, rationale, mitigation, approver, owner, expiry and follow-up. Reassess on changes or expiry. Exceptions cannot waive legal obligations.

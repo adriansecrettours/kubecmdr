@@ -1,6 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findings, inventoryFromLocks, reconcile } from "./supply.mjs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { parse } from "smol-toml";
+import {
+  component,
+  consolidate,
+  findings,
+  inventoryFromLocks,
+  reconcile,
+} from "./supply.mjs";
 
 const today = "2026-12-12";
 const id = "pkg:npm/sample@1.2.3";
@@ -106,15 +116,110 @@ test("empty scans and unmatched artifact packages require evidence", () => {
 test("OS or JS results alone do not prove Rust binary coverage", () => {
   assert.throws(() => reconcile([{ purl: id }], [sample], "desktop"), /Rust/);
   const rust = { ...sample, id: "pkg:cargo/test@1.2.3" };
-  const component = {
-    purl: rust.id,
+  const audited = (purl, path) => ({
+    purl,
     properties: [
       {
         name: "syft:package:foundBy",
         value: "cargo-auditable-binary-cataloger",
       },
+      { name: "syft:location:0:path", value: path },
     ],
+  });
+  const root = (crate) =>
+    "pkg:cargo/" +
+    crate +
+    "@" +
+    parse(readFileSync("Cargo.lock", "utf8")).package.find(
+      (p) => p.name === crate,
+    ).version;
+  for (const [platform, path] of [
+    ["darwin", "/Contents/MacOS/kubecmdr-desktop"],
+    ["win32", "/portable/kubecmdr.exe"],
+  ]) {
+    const app = audited(root("kubecmdr-desktop"), path);
+    const dep = audited(rust.id, path);
+    const helper = audited(rust.id, "/helper");
+    assert.throws(
+      () =>
+        reconcile(
+          [helper, { type: "file", name: path }],
+          [rust],
+          "desktop",
+          platform,
+        ),
+      /Rust/,
+    );
+    assert.throws(
+      () => reconcile([app, helper], [rust], "desktop", platform),
+      /Rust/,
+    );
+    assert.deepEqual(reconcile([app, dep], [rust], "desktop", platform), [
+      rust,
+    ]);
+  }
+  const server = audited(root("kubecmdr-server"), "/kubecmdr-server");
+  assert.throws(
+    () =>
+      reconcile(
+        [server, audited(rust.id, "/kubecmdr-server")],
+        [rust],
+        "hosted",
+      ),
+    /OS/,
+  );
+  assert.throws(
+    () =>
+      reconcile(
+        [
+          server,
+          audited(rust.id, "/helper"),
+          { purl: "pkg:deb/debian/base@1" },
+        ],
+        [rust],
+        "hosted",
+      ),
+    /Rust/,
+  );
+});
+test("duplicate package URLs must agree on integrity and license", () => {
+  const first = { ...sample, integrity: "sha512-first" };
+  for (const delta of [{ integrity: "sha512-other" }, { license: "ISC" }]) {
+    const rows = [first, { ...first, ...delta }];
+    assert.ok(
+      findings(rows, [], { ...policy, allowed: ["MIT", "ISC"] }, today).length,
+    );
+  }
+});
+test("duplicate identities retain every distinct notice", () => {
+  const merged = consolidate([
+    sample,
+    { ...sample, notice: "More terms", attribution: "Additional holder" },
+  ]);
+  assert.equal(merged.length, 1);
+  assert.ok(merged[0].notice.includes(sample.notice));
+  assert.ok(merged[0].notice.includes("More terms"));
+  assert.ok(merged[0].attribution.includes("Additional holder"));
+});
+test("a generic copyright reference or a NOTICE alone cannot satisfy license review", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "notice-test-"));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const pkg = {
+    name: "sample",
+    version: "1.2.3",
+    license: "MIT",
+    author: "Publisher",
   };
-  assert.deepEqual(reconcile([component], [rust], "desktop"), [rust]);
-  assert.throws(() => reconcile([component], [rust], "hosted"), /OS/);
+  const inspect = () => component(id, dir, pkg, () => pkg);
+  writeFileSync(
+    join(dir, "LICENSE"),
+    "The above copyright notice shall be included.",
+  );
+  assert.ok(findings([inspect()], [], policy, today).length);
+  writeFileSync(join(dir, "LICENSE"), " ");
+  writeFileSync(join(dir, "NOTICE"), "Copyright 2024 Example Org");
+  assert.ok(findings([inspect()], [], policy, today).length);
+  writeFileSync(join(dir, "LICENSE"), "Permission granted");
+  assert.deepEqual(findings([inspect()], [], policy, today), []);
+  assert.ok(inspect().notice.includes("Copyright 2024 Example Org"));
 });
