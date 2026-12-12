@@ -36,7 +36,7 @@ async function start(denied = false) {
   let resolve!: () => void;
   const promise = new Promise<void>((done) => (resolve = done));
   host.subscribe.mockImplementation(async function* (req): AsyncGenerator<Frame> {
-    if ("object" in req || req.type === "clusterInfo" || req.type === "clusterHistory") return;
+    if (req.type !== "view" && req.type !== "namespaces") return;
     const { resource, generation, namespace } = req.view;
     if (resource === "ns" && denied) throw new Error("Forbidden");
     const scopes = req.type === "namespaces" ? req.namespaces : namespace ? [namespace] : choices;
@@ -88,7 +88,8 @@ async function start(denied = false) {
       };
     }
   });
-  render(<App host={{ ...host, evaluate }} />);
+  host.evaluate.mockImplementation(evaluate);
+  render(<App host={host} />);
   await user.click(await screen.findByText("old-cluster"));
   await screen.findByRole("table");
   return { host, user, resolve };
@@ -199,4 +200,120 @@ test("keeps keyboard navigation after clearing a manual namespace", async () => 
   await user.keyboard("{Escape}");
   expect(trigger()).toHaveFocus();
   expect(trigger()).toHaveAttribute("aria-expanded", "false");
+});
+
+test("failed_pods_open_filtered_table and recovery leaves a clearable empty list", async () => {
+  const { host, user } = await start();
+  await user.click(trigger());
+  await user.click(option("dev"));
+  await user.keyboard("{Escape}");
+  await user.type(screen.getByLabelText("Search by name"), "previous");
+  const original = host.subscribe.getMockImplementation()!;
+  let recover!: () => void;
+  const recovered = new Promise<void>((done) => (recover = done));
+  host.subscribe.mockImplementation(async function* (req, signal): AsyncGenerator<Frame> {
+    if (req.type === "workloads") {
+      yield {
+        subscription: "summary",
+        generation: req.view.generation,
+        sequence: 1,
+        payload: {
+          type: "workloads",
+          allocations: {},
+          charts: [
+            {
+              kind: "Pod",
+              resource: "p",
+              counts: { failed: 2, pending: 1 },
+              error: null,
+            },
+          ],
+        },
+      };
+      return;
+    }
+    if (req.type !== "view" || req.view.resource !== "p") return yield* original(req, signal);
+    const { generation, namespace } = req.view;
+    const objects = ["dev", "ops", "qa"]
+      .filter((ns) => !namespace || ns === namespace)
+      .map((ns) => ({
+        kind: "Pod",
+        apiVersion: "v1",
+        metadata: { namespace: ns, name: ns + "-api", uid: ns },
+        status: { phase: ns === "qa" ? "Pending" : "Failed" },
+      }));
+    const base = { generation, subscription: "live" };
+    yield {
+      ...base,
+      sequence: 1,
+      payload: {
+        type: "change",
+        change: {
+          generation,
+          type: "snapshot",
+          resourceVersion: "1",
+          objects,
+        },
+      },
+    };
+    await recovered;
+    for (const [i, pod] of objects.entries()) {
+      if (signal.aborted) return;
+      yield {
+        ...base,
+        sequence: i + 2,
+        payload: {
+          type: "change",
+          change: {
+            generation,
+            type: "upsert",
+            resourceVersion: String(i + 2),
+            object: { ...pod, status: { phase: "Running" } },
+          },
+        },
+      };
+    }
+  });
+  const button = (name: string) => screen.getByRole("button", { name });
+  await user.click(button("Info"));
+  button("Pods, Failed, 2").focus();
+  await user.keyboard("{Enter}");
+  const clear = await screen.findByRole("button", {
+    name: "Clear Failed filter",
+  });
+  expect(clear).toBeVisible();
+  expect(host.evaluate).toHaveBeenCalledWith(
+    expect.objectContaining({
+      query: expect.objectContaining({
+        namespace: null,
+        search: "",
+        workloadStatus: "failed",
+      }),
+    }),
+  );
+  expect(trigger()).toHaveTextContent("All namespaces");
+  expect(await table().findByText("ops-api")).toBeVisible();
+  expect(table().queryByText("qa-api")).toBeNull();
+  const search = screen.getByLabelText("Search by name");
+  await user.type(search, "dev");
+  expect(table().queryByText("ops-api")).toBeNull();
+  await user.clear(search);
+  await user.click(button("Name"));
+  await user.click(button("dev-api"));
+  await user.click(button("Close details"));
+  await user.click(button("Refresh"));
+  expect(await table().findByText("dev-api")).toBeVisible();
+  expect(table().queryByText("qa-api")).toBeNull();
+  await user.click(trigger());
+  await user.click(option("qa"));
+  expect(await screen.findByText("No matching resources.")).toBeVisible();
+  await user.click(option("All namespaces"));
+  await user.keyboard("{Escape}");
+  expect(await table().findByText("ops-api")).toBeVisible();
+  recover();
+  expect(await screen.findByText("No matching resources.")).toBeVisible();
+  await user.click(clear);
+  expect(await table().findByText("ops-api")).toBeVisible();
+  expect(table().getByText("dev-api")).toBeVisible();
+  expect(table().getByText("qa-api")).toBeVisible();
 });

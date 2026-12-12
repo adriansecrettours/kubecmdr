@@ -2,13 +2,14 @@ use chrono::DateTime;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{text, Resource, State};
+use crate::{condition, items, text, workload_status, Resource, State, WorkloadStatus};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Query {
     pub namespace: Option<String>,
     pub search: String,
+    pub workload_status: Option<WorkloadStatus>,
     pub sort: Sort,
     pub descending: bool,
     /// An injected RFC 3339 timestamp used to compute age.
@@ -58,6 +59,9 @@ pub fn rows(state: &State, query: &Query) -> Vec<Row> {
                 .as_deref()
                 .zip(namespace)
                 .is_some_and(|(selected, actual)| selected != actual)
+                || query
+                    .workload_status
+                    .is_some_and(|expected| workload_status(object) != Some(expected))
                 || (!search.is_empty() && !name.to_ascii_lowercase().contains(&search))
             {
                 return None;
@@ -192,12 +196,12 @@ fn health(object: &Resource) -> Health {
 
     let mut health = match (group, kind) {
         ("", "Pod") => pod_health(spec, status),
-        ("apps", "Deployment" | "StatefulSet" | "DaemonSet") => {
+        ("apps", "Deployment" | "StatefulSet" | "ReplicaSet" | "DaemonSet") => {
             let status = ReplicaStatus::deserialize(status).unwrap_or_default();
             let desired = spec["replicas"].as_u64().unwrap_or(1);
             match kind {
                 "Deployment" => Health::replicas(status.available_replicas, desired),
-                "StatefulSet" => Health::replicas(status.ready_replicas, desired),
+                "StatefulSet" | "ReplicaSet" => Health::replicas(status.ready_replicas, desired),
                 _ => match status.desired_number_scheduled {
                     Some(desired) => Health::replicas(status.number_ready, desired),
                     None => Health::status("Unknown"),
@@ -306,16 +310,12 @@ fn container_issue<'a>(container: &ContainerStatus<'a>, failed_pod: bool) -> Opt
 }
 
 fn job_health(spec: &Value, status: &Value) -> Health {
-    let label = if condition(status, "Failed") == Some("True") {
-        "Failed"
-    } else if condition(status, "Complete") == Some("True") {
-        "Complete"
-    } else if spec["suspend"] == true {
-        "Suspended"
-    } else if status["active"].as_u64().unwrap_or_default() > 0 {
-        "Running"
-    } else {
-        "Pending"
+    let label = match crate::workload::job_status(spec, status) {
+        WorkloadStatus::Failed => "Failed",
+        WorkloadStatus::Succeeded => "Complete",
+        WorkloadStatus::Suspended => "Suspended",
+        WorkloadStatus::Running => "Running",
+        _ => "Pending",
     };
     Health {
         status: label.into(),
@@ -333,15 +333,4 @@ fn load_balancer_health(status: &Value) -> Health {
     } else {
         Health::status("Ready")
     }
-}
-
-fn condition<'a>(status: &'a Value, kind: &str) -> Option<&'a str> {
-    items(&status["conditions"])
-        .iter()
-        .find(|condition| condition["type"] == kind)
-        .and_then(|condition| text(&condition["status"]))
-}
-
-fn items(value: &Value) -> &[Value] {
-    value.as_array().map(Vec::as_slice).unwrap_or_default()
 }

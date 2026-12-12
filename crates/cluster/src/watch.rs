@@ -91,7 +91,7 @@ fn charge(remaining: &mut usize, value: &Value) -> KResult<()> {
     serde_json::to_writer(Budget(remaining), value).map_err(|_| too_large())
 }
 
-fn with_type(mut object: Value, kind: &Kind) -> KResult<Value> {
+pub(crate) fn with_type(mut object: Value, kind: &Kind) -> KResult<Value> {
     if !object.is_object() {
         return Err(invalid());
     }

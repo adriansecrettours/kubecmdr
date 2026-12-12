@@ -84,8 +84,42 @@ export type FileResult =
   | { type: "text"; text: string; truncated: boolean }
   | { type: "binary" }
   | { type: "usage"; kib: number };
+export type WorkloadStatus =
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "pending"
+  | "error"
+  | "notReady"
+  | "ready"
+  | "suspended"
+  | "scheduled"
+  | "terminating"
+  | "unknown";
+
+export type Allocation = {
+  requested: number | null;
+  limit: number | null;
+  missingLimits: number;
+  invalidLimit: boolean;
+};
+
+export type WorkloadChart = {
+  kind: string;
+  resource: string | null;
+  counts: Partial<Record<WorkloadStatus, number>>;
+  error: string | null;
+};
+
+export type WorkloadSnapshot = {
+  type: "workloads";
+  charts: WorkloadChart[];
+  allocations: Record<string, { cpu: Allocation; memory: Allocation }> | null;
+};
+
 export type Subscription =
   | { type: "podFiles"; object: ObjectRef; container: string; path: string; action: FileAction }
+  | { type: "workloads"; view: Pick<View, "connection" | "generation"> }
   | { type: "clusterHistory"; view: Pick<View, "connection" | "generation"> }
   | { type: "podHistory"; object: ObjectRef }
   | { type: "podMetrics"; object: ObjectRef }
@@ -134,6 +168,7 @@ export type Frame = {
     | MetricHistory
     | PodSnapshot
     | ClusterSnapshot
+    | WorkloadSnapshot
     | { type: "change"; change: Change }
     | { type: "log"; chunk: string }
     | { type: "status"; message: string }
@@ -155,7 +190,14 @@ export type State = {
 export type ModelInput = {
   state: State;
   change: Change | null;
-  query: { namespace: string | null; search: string; sort: Sort; descending: boolean; now: string };
+  query: {
+    namespace: string | null;
+    search: string;
+    workloadStatus?: WorkloadStatus;
+    sort: Sort;
+    descending: boolean;
+    now: string;
+  };
 };
 export type ModelResult = { state: State; rows: Row[] };
 export interface Host {

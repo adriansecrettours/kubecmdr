@@ -13,11 +13,13 @@ import {
   RefreshCw,
   Search,
   Server,
+  X,
 } from "lucide-react";
-import type { Host, Kind, Row, Sort, View } from "./host";
+import type { Host, Kind, Row, Sort, View, WorkloadStatus } from "./host";
 import type { Active } from "./App";
 import { message, request } from "./transport";
 import { Namespaces } from "./Namespaces";
+import { statusLabel } from "./Workloads";
 import { ClusterInfo } from "./ClusterInfo";
 import { Details } from "./Details";
 import { ResizeHandle } from "./ResizeHandle";
@@ -134,6 +136,7 @@ export function Explorer({
   const toggleLabel = open ? "Hide sidebar" : "Show sidebar";
   const [kinds, setKinds] = useState<Kind[]>();
   const [selected, setSelected] = useState<Kind>();
+  const [workloadStatus, setWorkloadStatus] = useState<WorkloadStatus>();
   const [namespaces, setNamespaces] = useState<string[]>([]);
   const [generation, setGeneration] = useState(1);
   const [error, setError] = useState("");
@@ -159,7 +162,8 @@ export function Explorer({
     );
   }
   useEffect(discover, [host, connection]);
-  function choose(k?: Kind, ns = namespaces) {
+  function choose(k?: Kind, ns = namespaces, status = k === selected ? workloadStatus : undefined) {
+    setWorkloadStatus(status);
     setOverlay(false);
     setSelected(k);
     setNamespaces(ns);
@@ -295,6 +299,8 @@ export function Explorer({
                 gke={active.selection.type === "google"}
                 view={view}
                 namespaces={selected.namespaced && namespaces.length > 1 ? namespaces : undefined}
+                workloadStatus={workloadStatus}
+                clearStatus={() => setWorkloadStatus(undefined)}
                 refresh={() => choose(selected)}
               >
                 {heading}
@@ -311,7 +317,14 @@ export function Explorer({
                 )}
               </Table>
             ) : (
-              <ClusterInfo host={host} active={active}>
+              <ClusterInfo
+                host={host}
+                active={active}
+                onSelect={(resource, status) => {
+                  const kind = kinds.find((k) => k.id === resource);
+                  if (kind) choose(kind, [], status);
+                }}
+              >
                 {heading}
               </ClusterInfo>
             )}
@@ -351,6 +364,8 @@ function Table({
   kind,
   view,
   refresh,
+  workloadStatus,
+  clearStatus,
   namespaces,
   children,
 }: {
@@ -361,6 +376,8 @@ function Table({
   kind: Kind;
   view: View;
   refresh: () => void;
+  workloadStatus?: WorkloadStatus;
+  clearStatus: () => void;
 }) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<Sort>("name");
@@ -368,17 +385,22 @@ function Table({
   const [selection, select] = useState<{ view: View; uid: string }>();
   const uid = selection?.view === view ? selection.uid : undefined;
   const query = useMemo(
-    () => ({ namespace: view.namespace, search, sort, descending }),
-    [view.namespace, search, sort, descending],
+    () => ({ namespace: view.namespace, search, sort, descending, workloadStatus }),
+    [view.namespace, search, sort, descending, workloadStatus],
   );
   const { result, status, error } = useRows(host, view, query, namespaces);
   const row = result?.rows.find((r) => r.uid === uid);
   const columns: Sort[] = ["name"];
   if (kind.namespaced) columns.push("namespace");
   if (
-    ["pods", "deployments.apps", "daemonsets.apps", "statefulsets.apps", "jobs.batch"].includes(
-      key(kind),
-    )
+    [
+      "pods",
+      "deployments.apps",
+      "daemonsets.apps",
+      "statefulsets.apps",
+      "replicasets.apps",
+      "jobs.batch",
+    ].includes(key(kind))
   )
     columns.push("ready");
   columns.push("status");
@@ -406,6 +428,15 @@ function Table({
           <span>Refresh</span>
         </button>
       </div>
+      {workloadStatus && (
+        <button
+          className="workload-filter"
+          aria-label={"Clear " + statusLabel(workloadStatus) + " filter"}
+          onClick={clearStatus}
+        >
+          Status · {statusLabel(workloadStatus)} <X />
+        </button>
+      )}
       {error && <p role="alert">{error}</p>}
       <div className="list">
         <table>
@@ -447,7 +478,7 @@ function Table({
         </table>
         {result && !result.rows.length && !error && (
           <p className="empty">
-            {search ? "No matching resources." : "No resources in this scope."}
+            {search || workloadStatus ? "No matching resources." : "No resources in this scope."}
           </p>
         )}
       </div>

@@ -114,6 +114,9 @@ Use the [Google setup guide](google.md) or [hosted configuration](hosted.md) wit
 
 1. Connect, switch namespaces and list Pods.
 2. Open **Cluster → Info** and check **Cloud Monitoring · 1h** for ready nodes, CPU and memory. Select **Live** and check the node table.
+   - Verify the [workload charts](../../README.md#find-workloads-by-status) cover all namespaces. Select a nonempty status by mouse and keyboard. Confirm the matching list opens, narrow it by namespace and name, refresh, then clear the status filter.
+   - Compare [node bars](../../README.md#read-node-cpu-and-memory-bars) with the requests and limits of assigned, nonterminal Pods. Check partial limits and values above capacity when present.
+   - With a restricted test identity, confirm that inaccessible kinds show **Unavailable** and permitted kinds remain visible. If Pod listing is denied, verify that node usage remains visible when permitted and allocation values show dashes.
 3. Open **Metrics** on a running Pod. Compare its history with the same namespace and Pod in Google Cloud Monitoring. Check that the graph excludes intervals before Pod creation.
 4. Repeat after credential renewal, switch accounts and confirm the previous view is cleared. Check local Keychain reopening where applicable.
 5. For hosted mode, use two users and separate tabs. Restart during streaming and verify that sign-in is required again.

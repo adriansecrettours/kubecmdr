@@ -1,8 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
+import { NodeAllocation } from "./NodeAllocation";
+import { Workloads } from "./Workloads";
+import { useWorkloads } from "./useWorkloads";
 import { fixtureHost } from "./fixtureHost.test-support";
 import type { ClusterSnapshot, Frame } from "./host";
 
@@ -230,6 +233,10 @@ test("GKE loads an hour of Cloud Monitoring independently of live metrics and st
   const original = host.subscribe.getMockImplementation()!;
   const queries: AbortSignal[] = [];
   host.subscribe.mockImplementation(async function* (req, signal) {
+    if (req.type === "workloads") {
+      await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+      return;
+    }
     if (req.type !== "clusterHistory") return yield* original(req, signal);
     queries.push(signal);
     const timestamp = Math.floor(Date.now() / 60000) * 60000;
@@ -250,6 +257,7 @@ test("GKE loads an hour of Cloud Monitoring independently of live metrics and st
   });
   await user.click(button("Info"));
   expect(await screen.findByText("5 cores")).toBeVisible();
+  expect(screen.getByText("Loading workloads…")).toBeVisible();
   expect(screen.getByText("Memory used")).toBeVisible();
   expect(screen.getByText(/Partial history/)).toBeVisible();
   expect(screen.getByText("worker-a")).toBeVisible();
@@ -295,4 +303,225 @@ test("kubeconfig clusters never request Google history", async () => {
   await screen.findByText("Kubeconfig context");
   expect(host.subscribe.mock.calls.some(([req]) => req.type.endsWith("History"))).toBe(false);
   expect(screen.queryByText(/Cloud Monitoring/)).toBeNull();
+});
+
+const allocation = {
+  requested: 6,
+  limit: 10,
+  invalidLimit: false,
+  missingLimits: 0,
+};
+
+test("node_bar_keeps_overcommit", () => {
+  render(
+    <>
+      <NodeAllocation usage={5.6} capacity={8} allocation={allocation} />
+      <NodeAllocation usage={null} capacity={16} allocation={{ ...allocation, missingLimits: 2 }} />
+    </>,
+  );
+  expect(screen.getByText(/125%/)).toBeVisible();
+  expect(screen.getByText(/2 pods missing some or all limits/)).toBeVisible();
+  expect(screen.getByText(/partial/i)).toBeVisible();
+  expect(screen.getByText("— / 16")).toBeVisible();
+});
+
+test("zero capacity and invalid limits do not imply a usable scale or an unset limit", () => {
+  const { container } = render(
+    <NodeAllocation
+      usage={1}
+      capacity={0}
+      allocation={{ ...allocation, invalidLimit: true, limit: null }}
+    />,
+  );
+  expect(screen.getByText("1 / 0")).toBeVisible();
+  expect(screen.getByText("Req 6")).toBeVisible();
+  expect(screen.getByText("Lim —")).toBeVisible();
+  expect(container.querySelector(".allocation-track")).toBeNull();
+});
+
+test("workloads supersede slow reads, ignore late allocations and isolate identical node names", async () => {
+  vi.useFakeTimers();
+  const host = fixtureHost();
+  const pending: Array<() => void> = [];
+  host.subscribe.mockImplementation(async function* (req): AsyncGenerator<Frame> {
+    if (req.type !== "workloads") return;
+    await new Promise<void>((resolve) => pending.push(resolve));
+    const cpu = {
+      ...allocation,
+      requested: req.view.connection === "a" ? 6 : 1,
+    };
+    yield {
+      sequence: 1,
+      generation: req.view.generation,
+      subscription: "s",
+      payload: {
+        type: "workloads",
+        charts: [],
+        allocations: { worker: { cpu, memory: allocation } },
+      },
+    };
+  });
+  const hook = renderHook((id) => useWorkloads(host, id), {
+    initialProps: "a",
+  });
+  await act(async () => pending[0]());
+  const requested = () => hook.result.current.data?.allocations?.worker.cpu.requested;
+  expect(requested()).toBe(6);
+  act(() => hook.result.current.refresh());
+  await act(async () => vi.advanceTimersByTimeAsync(30000));
+  expect(host.subscribe.mock.calls[1][1].aborted).toBe(true);
+  hook.rerender("b");
+  expect(requested()).toBeUndefined();
+  expect(host.subscribe.mock.calls[2][1].aborted).toBe(true);
+  await act(async () => pending[3]());
+  await act(async () => pending[2]());
+  expect(requested()).toBe(1);
+  const generations = host.subscribe.mock.calls.map(
+    ([req]) => "view" in req && req.view.generation,
+  );
+  expect(generations).toEqual([1, 2, 3, 4]);
+  act(() => hook.result.current.refresh());
+  hook.unmount();
+  expect(host.subscribe.mock.calls[4][1].aborted).toBe(true);
+});
+
+test("denied Pod reads preserve usage and remove zero defaults", async () => {
+  const { user, host } = await start();
+  await user.click(button("Info"));
+  const row = () => screen.getByRole("row", { name: /worker-a/ });
+  expect(row()).toHaveTextContent("Req 0");
+  expect(row()).toHaveTextContent("No limit");
+  const original = host.subscribe.getMockImplementation()!;
+  host.subscribe.mockImplementation(async function* (req, signal): AsyncGenerator<Frame> {
+    if (req.type !== "workloads") return yield* original(req, signal);
+    yield {
+      sequence: 1,
+      generation: req.view.generation,
+      subscription: "s",
+      payload: {
+        type: "workloads",
+        charts: [{ kind: "Pod", resource: "p", counts: {}, error: "forbidden" }],
+        allocations: null,
+      },
+    };
+  });
+  await user.click(button("Refresh"));
+  expect(row()).toHaveTextContent("1 / 2");
+  expect(row()).toHaveTextContent("Req —");
+  expect(row()).toHaveTextContent("Lim —");
+});
+
+test("tiny slices open built-in Pods by discovery ID even when node reads fail", async () => {
+  const host = fixtureHost();
+  const user = userEvent.setup();
+  const call = host.call.getMockImplementation()!;
+  host.call.mockImplementation(async (cmd) => {
+    const reply = await call(cmd);
+    if (reply.type === "kinds") {
+      reply.kinds.unshift({
+        ...reply.kinds[0],
+        id: "custom",
+        group: "example.org",
+        section: "Discovered",
+      });
+    }
+    return reply;
+  });
+  const subscribe = host.subscribe.getMockImplementation()!;
+  host.subscribe.mockImplementation(async function* (req, signal): AsyncGenerator<Frame> {
+    if (req.type === "clusterInfo") throw new Error("Node read failed");
+    if (req.type !== "workloads") return yield* subscribe(req, signal);
+    yield {
+      sequence: 1,
+      generation: req.view.generation,
+      subscription: "s",
+      payload: {
+        type: "workloads",
+        allocations: {},
+        charts: [
+          {
+            kind: "Pod",
+            resource: "p",
+            counts: { running: 9999, pending: 1 },
+            error: null,
+          },
+          { kind: "Deployment", resource: "d", counts: {}, error: null },
+          {
+            kind: "DaemonSet",
+            resource: "ds",
+            counts: {},
+            error: "forbidden",
+          },
+          ...["StatefulSet", "ReplicaSet", "Job", "CronJob"].map((kind) => ({
+            kind,
+            resource: null,
+            counts: {},
+            error: "notFound",
+          })),
+        ],
+      },
+    };
+  });
+  render(<App host={host} />);
+  await user.click(await screen.findByText("old-cluster"));
+  await user.click(await screen.findByRole("button", { name: "Info" }));
+  expect(await screen.findByText("Node read failed")).toBeVisible();
+  expect(screen.getAllByRole("article")).toHaveLength(7);
+  expect(screen.getByRole("img", { name: "Deployments, 0 total" })).toBeVisible();
+  const denied = within(screen.getByRole("article", { name: "DaemonSets" }));
+  expect(denied.getByText(/Access denied/)).toBeVisible();
+  expect(denied.queryByRole("img")).toBeNull();
+  expect(button("Pods, Pending, 1")).toBeEnabled();
+  const ring = screen.getByRole("img", { name: "Pods, 10000 total" });
+  expect(Number(within(ring).getByText("10000").getAttribute("font-size"))).toBeLessThan(24);
+  const slice = within(ring).getByText("Pending 1").closest("circle")!;
+  expect(slice).toHaveAttribute("stroke-dasharray", "0.01 100");
+  expect(slice).toHaveAttribute("stroke-dashoffset", "-99.99");
+  await user.click(slice);
+  expect(button("Clear Pending filter")).toBeVisible();
+  expect(host.subscribe.mock.calls.at(-1)?.[0]).toMatchObject({
+    view: { resource: "p" },
+  });
+  expect(await screen.findByText("worker")).toBeVisible();
+  expect(screen.queryByText("api")).toBeNull();
+  await user.click(button("Pod · example.org/v1"));
+  expect(screen.queryByLabelText("Clear Pending filter")).toBeNull();
+  await user.click(button("Pods"));
+  expect(await screen.findByText("api")).toBeVisible();
+});
+
+test.each([
+  [6, 6.01, true],
+  [7.95, 10, true],
+  [9, 10, true],
+  [6, 7, false],
+] as const)("request %s and limit %s split only when visually close", (requested, limit, split) => {
+  const { container } = render(
+    <NodeAllocation usage={0} capacity={8} allocation={{ ...allocation, requested, limit }} />,
+  );
+  expect(container.querySelector(".allocation-track")!.classList.contains("split")).toBe(split);
+});
+
+test("independently selectable workload statuses use distinct shades", () => {
+  const pods = { pending: 1, terminating: 2, failed: 3, error: 4, notReady: 5 };
+  const jobs = { pending: 1, terminating: 2, suspended: 3 };
+  render(
+    <Workloads
+      data={{
+        type: "workloads",
+        allocations: {},
+        charts: [
+          { kind: "Pod", resource: "p", counts: pods, error: null },
+          { kind: "Job", resource: "j", counts: jobs, error: null },
+        ],
+      }}
+      error={undefined}
+      refresh={vi.fn()}
+      onSelect={vi.fn()}
+    />,
+  );
+  for (const chart of screen.getAllByRole("article")) {
+    const shades = Array.from(chart.querySelectorAll("circle"), (c) => c.getAttribute("stroke"));
+    expect(new Set(shades).size).toBe(within(chart).getAllByRole("button").length);
+  }
 });
