@@ -179,3 +179,22 @@ test("historical releases keep their sequence even with reviewed corrections", (
   for (const options of [{}, { correction: "Correct spelling" }])
     assert.match(checkRelease(head, reordered, options).join("\n"), /order/);
 });
+
+test("structural CI defers prose authorization while enforcing historical dates", () => {
+  const options = { structureOnly: true };
+  assert.deepEqual(
+    checkRelease(
+      base,
+      { ...base, changelog: base.changelog.replace("Mac", "macOS") },
+      options,
+    ),
+    [],
+  );
+  assert.ok(
+    checkRelease(
+      base,
+      { ...base, changelog: base.changelog.replace("12-12", "12-11") },
+      options,
+    ).length,
+  );
+});

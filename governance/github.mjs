@@ -1,8 +1,8 @@
 // Inputs are normalized by a trusted installation client, never the webhook.
 const qualityDigest =
-  "23025152fdd5fb5eb6ebd3871909c6785edb824743f3f319b9daf45ce0379019";
+  "7d178e9ee86dfa0cf8660e373084b839bf5ba884f8f12d3de354fdc6928beb24";
 const dependencyDigest =
-  "ea4ba6c503a5adbc82b68760b4bd2c4bda81341cd899e4ef237acf5f08ba2294";
+  "aa50dee90e6111337210f0662e952b5a49c4735d9dc9cb26c77e75b9ec36f4b7";
 export const id = (n) => Number.isSafeInteger(n) && n > 0;
 export function revision({ repoId, sourceRepoId, prNumber, headSha, baseSha }) {
   if (

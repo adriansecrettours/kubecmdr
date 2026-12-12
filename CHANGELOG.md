@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added contributor guides and dependency checks that block unreviewed licenses.
+- Added contributor guides and dependency checks that block unreviewed licenses, including in the hosted image.
 - Search Routes by host, path or backend and compare Service addresses and ports.
 - Read the latest resource condition and restart a Deployment after a permission check and confirmation.
 - Sign in to Google with the Desktop OAuth client bundled in new Mac installers. Custom clients remain available under Advanced.

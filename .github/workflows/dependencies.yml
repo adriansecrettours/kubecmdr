@@ -11,7 +11,7 @@ permissions:
 jobs:
   dependencies:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -35,14 +35,20 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-audit
         working-directory: trusted
-      - name: Fetch locked packages for inventory
+      - name: Build hosted payload in Docker
         working-directory: candidate
+        run: docker build -t kubecmdr:test .
+      - name: Fetch locked packages for inventory
+        # Keep candidate Cargo configuration and npm hooks off the runner.
         run: |
-          npm ci --ignore-scripts --no-audit
-          cargo fetch --locked
+          cargo fetch --locked --manifest-path candidate/Cargo.toml
+          mkdir inventory
+          cp candidate/package{,-lock}.json inventory/
+          npm ci --prefix inventory --ignore-scripts --no-audit
+          mv -T inventory/node_modules candidate/node_modules
       - name: Apply base policy and scanner
         working-directory: candidate
-        run: node ../trusted/scripts/supply.mjs --policy ../trusted/policy/dependencies.json --out "$RUNNER_TEMP/supply"
+        run: node ../trusted/scripts/supply.mjs --policy ../trusted/policy/dependencies.json --out "$RUNNER_TEMP/supply" --hosted kubecmdr:test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

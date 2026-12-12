@@ -81,7 +81,7 @@ function entries(markdown, errors) {
 export function checkRelease(
   base,
   head,
-  { tag, onMain, visible, correction } = {},
+  { tag, onMain, visible, correction, structureOnly = false } = {},
 ) {
   const errors = [];
   const version = head.npm;
@@ -95,6 +95,14 @@ export function checkRelease(
     errors.push("npm version must increase");
   const previous = entries(base.changelog ?? "", errors);
   const current = entries(head.changelog ?? "", errors);
+  if (
+    !base.changelog &&
+    (base.npm !== "0.2.0" ||
+      version !== "0.2.0" ||
+      current.get("0.1.0")?.date !== "2026-12-12" ||
+      current.size !== 2)
+  )
+    errors.push("Expected initial 0.1.0 release history for 0.2.0 development");
   if (!current.has("Unreleased")) errors.push("Missing Unreleased section");
   if (bump && (!current.has(version) || previous.has(version)))
     errors.push("Version change needs a new dated entry for " + version);
@@ -108,6 +116,7 @@ export function checkRelease(
     if (next?.date !== old.date)
       errors.push("Keep historical release and date: " + key);
     else if (
+      !structureOnly &&
       old.body !== next.body &&
       !(typeof correction === "string" && hasNotes(correction))
     )
@@ -179,6 +188,7 @@ if (import.meta.main) {
       tag: { type: "string" },
       visible: { type: "boolean" },
       correction: { type: "string" },
+      "structure-only": { type: "boolean" },
     },
   });
   const { base, tag } = values;
@@ -193,6 +203,7 @@ if (import.meta.main) {
   }
   const errors = checkRelease(base ? snapshot(commit(base)) : head, head, {
     ...values,
+    structureOnly: values["structure-only"],
     onMain: Boolean(tag),
   });
   for (const error of errors) console.error(error);

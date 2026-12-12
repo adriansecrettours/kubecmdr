@@ -130,3 +130,64 @@ test("comments and dismissed objections allow solo review", () => {
     [],
   );
 });
+
+function initialHistory(revision = {}) {
+  const s = structuredClone(solo);
+  for (const item of [s, s.impact, s.automated, ...s.checks])
+    Object.assign(item, {
+      repoId: 1493706001,
+      sourceRepoId: 1493706001,
+      prNumber: 19,
+      ...revision,
+    });
+  s.release.base.changelog = "";
+  s.release.base.changelogAbsence = {
+    verified: true,
+    baseSha: s.baseSha,
+    path: "CHANGELOG.md",
+    source: "git-tree",
+  };
+  s.release.head.changelog += "\n## [0.1.0] - 2026-12-12\nFirst release.";
+  return s;
+}
+test("only PR 19 can establish verified initial release history", () => {
+  assert.deepEqual(decide(initialHistory()), []);
+  for (const rev of [{ repoId: 1 }, { sourceRepoId: 1 }, { prNumber: 20 }])
+    assert.ok(decide(initialHistory(rev)).length);
+});
+for (const [name, mutate] of Object.entries({
+  missingProof: (s) => delete s.release.base.changelogAbsence,
+  staleProof: (s) => (s.release.base.changelogAbsence.baseSha = s.headSha),
+  unverifiedProof: (s) => (s.release.base.changelogAbsence.verified = false),
+  wrongPath: (s) => (s.release.base.changelogAbsence.path = "README.md"),
+  wrongSource: (s) => (s.release.base.changelogAbsence.source = "http"),
+  missingHistory: (s) =>
+    (s.release.head.changelog = "## Unreleased\nNew controls"),
+  wrongDate: (s) =>
+    (s.release.head.changelog = s.release.head.changelog.replace(
+      "12-12",
+      "12-11",
+    )),
+  wrongVersion: (s) => {
+    for (const snap of Object.values(s.release))
+      for (const field of Object.keys(snap))
+        if (snap[field] === "0.2.0") snap[field] = "0.3.0";
+  },
+}))
+  deny("bootstrap rejects " + name, initialHistory(), mutate);
+deny(
+  "ordinary missing changelog",
+  solo,
+  (s) => (s.release.base.changelog = ""),
+);
+test("historical edits require a verified maintainer reason", () => {
+  const s = initialHistory();
+  s.release.base.changelog = s.release.head.changelog;
+  delete s.release.base.changelogAbsence;
+  s.release.head.changelog += " Updated text.";
+  assert.ok(decide(s).length);
+  s.impact.correction = "Correct platform details";
+  assert.deepEqual(decide(s), []);
+  s.impact.verified = false;
+  assert.ok(decide(s).length);
+});

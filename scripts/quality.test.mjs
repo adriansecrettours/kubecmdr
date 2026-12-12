@@ -190,6 +190,46 @@ test("only kubecmdr PR 19 can bootstrap a missing base scanner", () => {
   assert.equal(scan["working-directory"], "candidate");
   assert.equal(
     scan.run,
-    'node ../trusted/scripts/supply.mjs --policy ../trusted/policy/dependencies.json --out "$RUNNER_TEMP/supply"',
+    'node ../trusted/scripts/supply.mjs --policy ../trusted/policy/dependencies.json --out "$RUNNER_TEMP/supply" --hosted kubecmdr:test',
+  );
+});
+
+test("only the isolated dependency job authorizes the hosted inventory", () => {
+  const steps = jobs.get("dependencies").steps;
+  const build = steps.findIndex((s) =>
+    s.run?.includes("docker build -t kubecmdr:test ."),
+  );
+  const scan = steps.findIndex((s) =>
+    s.run?.includes("--hosted kubecmdr:test"),
+  );
+  assert.ok(build >= 0 && scan > build);
+  assert.equal(steps[build]["working-directory"], "candidate");
+  assert.equal(steps[scan].name, "Apply base policy and scanner");
+  assert.ok(
+    steps
+      .slice(scan + 1)
+      .some(
+        (s) =>
+          s.if === "always()" && s.with?.path === "${{ runner.temp }}/supply",
+      ),
+  );
+  assert.ok(
+    !jobs.get("hosted-image").steps.some((s) => s.run?.includes("supply.mjs")),
+  );
+  assert.ok(
+    jobs
+      .get("hosted-image")
+      .steps.some((s) => s.run?.includes("scripts/check-image.mjs")),
+  );
+});
+test("docs CI checks structure and leaves historical authorization to the App", () => {
+  assert.ok(
+    jobs
+      .get("docs-release")
+      .steps.some((s) =>
+        s.run?.includes(
+          'node scripts/release.mjs --base "$BASE" --structure-only',
+        ),
+      ),
   );
 });

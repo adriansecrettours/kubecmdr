@@ -43,6 +43,9 @@ test("complete handbook passes until a required page goes missing", (t) => {
     "docs/design-system.md",
     "docs/frontend-guide.md",
     "docs/open-source-policy.md",
+    "docs/guides/branch-protection.md",
+    "docs/guides/publication.md",
+    "docs/guides/review-operations.md",
     "docs/guides/acceptance.md",
     "docs/guides/cronjob-calendar.md",
     "docs/guides/fluxcd.md",
@@ -60,6 +63,28 @@ test("complete handbook passes until a required page goes missing", (t) => {
     write(file, "# Guide");
   write("README.md", guides.map((file) => "[guide](" + file + ")").join("\n"));
   assert.deepEqual(check(), []);
+  for (const name of [
+    "branch-protection",
+    "publication",
+    "review-operations",
+  ]) {
+    const path = "docs/guides/" + name + ".md";
+    write(path, "[broken](missing.md)");
+    assert.ok(check().some((line) => line.startsWith(path)));
+    write(path, "# Guide");
+    write(
+      "README.md",
+      guides
+        .filter((file) => file !== path)
+        .map((file) => "[guide](" + file + ")")
+        .join("\n"),
+    );
+    assert.ok(
+      check().some(
+        (line) => line.startsWith("README.md") && line.includes(path),
+      ),
+    );
+  }
   rmSync(join(root, "CHANGELOG.md"));
   assert.match(check().join("\n"), /^CHANGELOG\.md: ENOENT/m);
   rmSync(join(root, "ARCHITECTURE.md"));
