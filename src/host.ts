@@ -233,6 +233,13 @@ export type PodFields = {
   containers: ContainerIndicator[];
 };
 export type Row = Omit<ObjectRef, "view"> & {
+  node?: {
+    ipAddress: string | null;
+    kubeVersion: string | null;
+    schedulable: boolean;
+    readiness: string;
+    warnings: string[];
+  };
   pod?: PodFields;
   createdAt: string | null;
   ageSeconds: number | null;

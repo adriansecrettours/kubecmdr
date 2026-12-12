@@ -1156,6 +1156,66 @@ test("flux drill-down appears in both menus with only HelmRelease installed", as
   expect(await screen.findByText("api")).toBeVisible();
 });
 
+test("Nodes shows sortable live conditions and cordon state", async () => {
+  const host = fixtureHost();
+  const user = userEvent.setup();
+  await connectUnsaved(user, host);
+  const { readFile } = await import("node:fs/promises");
+  const { loadModel } = await import("./wasm");
+  host.evaluate.mockImplementation(await loadModel(await readFile("crates/wasm/pkg/kubecmdr_wasm_bg.wasm")));
+  const original = host.subscribe.getMockImplementation()!;
+  let clear!: () => void;
+  const cleared = new Promise<void>((resolve) => { clear = resolve; });
+  host.subscribe.mockImplementation(async function* (req, signal): AsyncGenerator<import("./host").Frame> {
+    if (req.type !== "view" || req.view.resource !== "n") return yield* original(req, signal);
+    const generation = req.view.generation;
+    const base = { generation, subscription: "nodes" };
+    const objects = ["alpha", "beta", "gamma"].map((name, i) => ({
+      apiVersion: "v1", kind: "Node", metadata: { name, uid: name, deletionTimestamp: i === 2 ? "2026-12-12T10:00:00Z" : null },
+      spec: { unschedulable: i === 0 },
+      status: i === 2 ? {} : {
+        addresses: [{ type: "InternalIP", address: i ? "10.0.0.2" : "10.0.0.10" }],
+        nodeInfo: { kubeletVersion: i ? "v1.9" : "v1.10" },
+        conditions: [
+          { type: "Ready", status: i ? "True" : "False" },
+          { type: "DiskPressure", status: i ? "False" : "True" },
+        ],
+      },
+    }));
+    yield { ...base, sequence: 1, payload: { type: "change", change: {
+      type: "snapshot", generation, resourceVersion: "1", objects,
+    } } };
+    await cleared;
+    const object = structuredClone(objects[0]);
+    object.status.conditions![1].status = "False";
+    yield { ...base, sequence: 2, payload: { type: "change", change: {
+      type: "upsert", generation, resourceVersion: "2", object,
+    } } };
+  });
+  await user.click(screen.getByRole("button", { name: "Nodes" }));
+  await screen.findByText("alpha");
+  expect(screen.getAllByRole("columnheader").map(h => h.textContent)).toEqual([
+    "Name", "IP Address", "Kube Version", "Schedulable", "Conditions", "Age",
+  ]);
+  const row = (name: string) => screen.getByText(name).closest("tr")!;
+  expect(row("alpha")).toHaveTextContent("10.0.0.10v1.10NoNotReadyDiskPressure");
+  expect(row("beta")).toHaveTextContent("10.0.0.2v1.9YesReady");
+  expect(row("gamma")).toHaveTextContent("——YesUnknownTerminating");
+  for (const header of ["IP Address", "Kube Version", "Schedulable", "Conditions"]) {
+    const button = screen.getByRole("button", { name: header });
+    await user.click(button);
+    const first = ["Schedulable", "Conditions"].includes(header) ? "alpha" : "beta";
+    const order = () => screen.getAllByRole("row").filter(r => /alpha|beta/.test(r.textContent!));
+    expect(order()[0]).toBe(row(first));
+    await user.click(button);
+    expect(order()[1]).toBe(row(first));
+  }
+  clear();
+  await waitFor(() => expect(row("alpha")).not.toHaveTextContent("DiskPressure"));
+  await user.click(screen.getByText("alpha"));
+  expect(await screen.findByLabelText("Close details")).toBeVisible();
+});
+
 test("pod health inspection preserves selection and usage sorts numerically with unknown last", async () => {
   const user = userEvent.setup();
   const host = fixtureHost();

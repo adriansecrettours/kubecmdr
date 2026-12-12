@@ -93,6 +93,14 @@ Open **Workloads → CronJobs → Calendar** to compare planned starts across a 
 
 **Green means no additional starts.** Jobs that repeat regularly every 15 minutes or more often appear above the grid and count toward the hourly total. Check the [CronJob calendar guide](docs/guides/cronjob-calendar.md) before choosing a maintenance window.
 
+### Nodes
+
+Open **Cluster → Nodes** to compare each node’s first internal IP address, kubelet version, scheduling state, conditions and age. Select a column heading to sort, or select a node name for details. A dash means the value is unavailable.
+
+**Schedulable** shows **No** for a cordoned node. **Yes** means the node is uncordoned. Taints, resource limits and Pod placement rules can still prevent scheduling.
+
+**Conditions** shows **Ready**, **NotReady** or **Unknown** alongside active conditions such as **DiskPressure**. During deletion, **Terminating** appears alongside readiness. For CPU and memory usage, open **Cluster → Info**.
+
 ### Cluster metrics
 
 Open **Cluster → Info** to check workload health, node readiness, CPU usage in cores and memory in GiB. Workloads and node metrics refresh independently every 30 seconds. Use **Refresh** for an immediate update. Sample times appear in your local time zone.

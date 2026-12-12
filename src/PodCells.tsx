@@ -1,7 +1,7 @@
 import { Check, CheckCheck, Circle, CircleHelp, Clock, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { ContainerIndicator, PodUsageSample, Row, Sort } from "./host";
+import type { ContainerIndicator, PodUsageSample, Row } from "./host";
 import { amount } from "./metrics";
 import { usageFor } from "./usePodUsage";
 
@@ -123,7 +123,7 @@ export const podHeaders = {
   controlledBy: "Controlled by",
 };
 export type PodSort = keyof typeof podHeaders;
-export function isPodSort(key: Sort | PodSort): key is PodSort {
+export function isPodSort(key: string): key is PodSort {
   return key in podHeaders;
 }
 

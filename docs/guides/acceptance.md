@@ -4,7 +4,7 @@
 
 - The [Pod list](../../README.md#pod-list) passed fixture checks for container states, keyboard and pointer inspection, controller and port display, numeric usage sorting, and selection across refreshes.
 - A simulated Kubernetes API exercised paginated PodMetrics lists, namespace isolation, denied requests and cancellation. The UI tests also covered unavailable readings and Pod replacement when metrics omit a UID.
-- The web and desktop UI builds, TypeScript checks, 194 frontend tests and 152 Rust tests across the model, core, cluster and engine crates passed on the isolated branch.
+- The web and desktop UI builds, TypeScript checks, 195 frontend tests and 153 Rust tests across the model, core, cluster and engine crates passed on the isolated branch.
 - Live cluster verification remains open. Compare CPU and memory with a recent Metrics API sample, switch namespaces and verify that a missing metrics permission leaves the Pod watch running.
 
 ## Live YAML editing · development checks on 12 December 2026
@@ -156,3 +156,10 @@ Repeat in hosted web and desktop at 375 CSS pixels and at a desktop width such a
 3. Tab to Expand checkout and press Enter. Expand Deployment `checkout-api` and ReplicaSet `checkout-api-74c9` to see Pod `checkout-api-74c9-r7k2p` in CrashLoopBackOff. Check wrapping, connectors, namespace and state without horizontal scrolling. Confirm the summary counts still match step 2.
 4. Open the Pod name. Verify the UID, condition message and transition time, YAML, Events, Metrics and Logs. Press Escape and verify focus, scroll and expansion. Refresh while details are open with a same-name replacement in the sample data. Confirm the old panel closes and opening the replacement requires a new selection.
 5. Expand the HelmRelease with a denied inventory resource and a successful sibling. Check the warning and sibling, then retry with an empty inventory. Compare with missing inventory and a remote cluster reference, which should show separate warnings. Simulate incomplete API discovery and check partial counts and the reconnect hint. Reconnect for fresh discovery.
+
+## Cluster → Nodes
+
+1. Compare **IP Address** and **Kube Version** with the first InternalIP and kubelet version in `kubectl get nodes -o wide`. Check that missing values show a dash.
+2. Select each heading twice to verify both sort directions. Check that 10.0.0.2 precedes 10.0.0.10 in ascending order.
+3. On a cluster with a cordoned node, verify **Schedulable** shows **No** even when the node is **Ready**. Compare active condition badges with `kubectl describe node <name>`. Verify cleared warnings disappear on the next watch update.
+4. Select a node name to open details. Confirm **Cluster → Info** still shows CPU and memory metrics.

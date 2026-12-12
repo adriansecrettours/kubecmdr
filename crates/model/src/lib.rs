@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 pub use flux::{flux_state, FluxState};
 pub use pod::{ContainerIndicator, PodFields};
-pub use rows::{resource_row, rows, Query, Row, Sort};
+pub use rows::{resource_row, rows, NodeFields, Query, Row, Sort};
 pub use workload::{workload_status, WorkloadStatus};
 
 /// A Kubernetes API object, including its type metadata and object metadata.

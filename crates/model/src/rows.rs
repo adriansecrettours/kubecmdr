@@ -30,7 +30,50 @@ pub enum Sort {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct NodeFields {
+    pub ip_address: Option<String>,
+    pub kube_version: Option<String>,
+    pub schedulable: bool,
+    pub readiness: String,
+    pub warnings: Vec<String>,
+}
+
+fn node_readiness(status: &Resource) -> &'static str {
+    match condition(status, "Ready") {
+        Some("True") => "Ready",
+        Some("False") => "NotReady",
+        _ => "Unknown",
+    }
+}
+
+fn node_fields(object: &Resource) -> Option<NodeFields> {
+    if object["kind"] != "Node" || object["apiVersion"] != "v1" {
+        return None;
+    }
+    let status = &object["status"];
+    let ip_address = items(&status["addresses"])
+        .iter()
+        .filter(|entry| entry["type"] == "InternalIP")
+        .find_map(|entry| text(&entry["address"]));
+    let warnings = items(&status["conditions"])
+        .iter()
+        .filter(|entry| entry["status"] == "True" && entry["type"] != "Ready")
+        .filter_map(|entry| text(&entry["type"]).map(str::to_owned))
+        .collect();
+    Some(NodeFields {
+        ip_address: ip_address.map(str::to_owned),
+        kube_version: text(&status["nodeInfo"]["kubeletVersion"]).map(str::to_owned),
+        readiness: node_readiness(status).to_owned(),
+        schedulable: object["spec"]["unschedulable"] != true,
+        warnings,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Row {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node: Option<NodeFields>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pod: Option<crate::PodFields>,
     pub uid: String,
@@ -111,6 +154,7 @@ fn project_row(object: &Resource, now: Option<DateTime<FixedOffset>>) -> (Row, O
     let health = health(object);
     (
         Row {
+            node: node_fields(object),
             pod: crate::pod::pod_fields(object),
             uid: text(&metadata["uid"]).unwrap_or_default().to_owned(),
             namespace: text(&metadata["namespace"]).map(str::to_owned),
@@ -236,11 +280,7 @@ fn health(object: &Resource) -> Health {
         ("", "Service") => Health::status(text(&spec["type"]).unwrap_or("ClusterIP")),
         ("networking.k8s.io", "Ingress") => load_balancer_health(status),
         ("", "ConfigMap") => Health::status("Available"),
-        ("", "Node") => Health::status(match condition(status, "Ready") {
-            Some("True") => "Ready",
-            Some("False") => "NotReady",
-            _ => "Unknown",
-        }),
+        ("", "Node") => Health::status(node_readiness(status)),
         ("" | "events.k8s.io", "Event") => {
             let kind = text(&object["type"]).unwrap_or("Event");
             Health::status(match text(&object["reason"]) {
