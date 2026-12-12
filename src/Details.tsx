@@ -22,12 +22,14 @@ function containers(resource: Resource) {
 }
 
 export function Details({
+  gke,
   host,
   kind,
   row,
   view,
   close,
 }: {
+  gke: boolean;
   host: Host;
   kind: Kind;
   row: Row;
@@ -69,7 +71,7 @@ export function Details({
         {tab === "Events" ? (
           <Events host={host} object={object} />
         ) : tab === "Metrics" ? (
-          <PodMetrics host={host} object={object} />
+          <PodMetrics gke={gke} host={host} object={object} />
         ) : error ? (
           <p role="alert">{error}</p>
         ) : !details ? (

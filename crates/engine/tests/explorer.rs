@@ -1,3 +1,5 @@
+mod history;
+
 use kubecmdr_core::*;
 use kubecmdr_engine::Engine;
 use std::sync::{Arc, Mutex};
@@ -20,15 +22,18 @@ struct Fake(
     Vec<u8>,
     AccountId,
     Arc<std::sync::atomic::AtomicBool>,
+    Option<Arc<dyn HistorySource>>,
 );
 #[async_trait::async_trait]
 impl Provider for Fake {
     async fn resolve(&self, _: &Selection) -> KResult<Target> {
-        Target::new(
+        let mut target = Target::new(
             &self.0,
             Trust::CaPem(self.1.clone()),
             Auth::Credential(Arc::new(AccessToken::new("fake"))),
-        )
+        )?;
+        target.history = self.4.clone();
+        Ok(target)
     }
     async fn accounts(&self) -> KResult<Vec<AccountRef>> {
         Ok(vec![AccountRef {
@@ -82,6 +87,7 @@ async fn server(script: Vec<(u16, &'static str)>) -> (Fake, Arc<Mutex<Vec<String
         cert.cert.pem().into_bytes(),
         AccountId::new(),
         Arc::default(),
+        None,
     );
     let trace = Arc::new(Mutex::new(Vec::new()));
     let requests = trace.clone();

@@ -63,6 +63,7 @@ impl CloudApi for CloudHttps {
         )
     }
 }
+#[derive(Clone)]
 pub struct GoogleProvider {
     pub(crate) account: AccountRef,
     pub(crate) policy: GooglePolicy,
@@ -125,6 +126,9 @@ impl GoogleProvider {
                 .get(url.clone(), &token, self.quota.as_deref())
                 .await
                 .map_err(|mut e| {
+                    if e.code == "insufficient_scope" {
+                        return scope_error(op);
+                    }
                     e.operation = op.into();
                     e
                 })?;
@@ -139,13 +143,16 @@ impl GoogleProvider {
                 401 => return Err(reauth(op)),
                 403 if has_reason("ACCESS_TOKEN_SCOPE_INSUFFICIENT") => return Err(scope_error(op)),
                 403 if has_reason("SERVICE_DISABLED") => {
-                    let message = if op == "projects" {
-                        "Enable the Cloud Resource Manager API in the consuming project, or enter the project ID manually."
-                    } else {
-                        "Enable the Kubernetes Engine API in the consuming project."
+                    let message = match op {
+                        "projects" => "Enable the Cloud Resource Manager API in the consuming project, or enter the project ID manually.",
+                        "monitoring" => "Enable the Cloud Monitoring API in the consuming project.",
+                        _ => "Enable the Kubernetes Engine API in the consuming project.",
                     };
                     return Err(AppError::new("api_disabled", op, message, false));
                 }
+                403 if op == "monitoring" => return Err(AppError::new(
+                    "forbidden", op, "Google denied access to Cloud Monitoring. Check the Monitoring Viewer role for this project.", false,
+                )),
                 403 => return Err(AppError::new(
                     "forbidden", op,
                     "Google denied access. Check IAM permissions or enter the project or cluster manually.",
@@ -197,7 +204,11 @@ fn scope_error(op: &str) -> AppError {
     AppError::new(
         "insufficient_scope",
         op,
-        "Google OAuth scopes are insufficient. Check consent or use another authorized account.",
+        if op == "monitoring" {
+            "Cloud Monitoring requires read access. Sign in again with the monitoring.read scope or use another authorized account."
+        } else {
+            "Google OAuth scopes are insufficient. Check consent or use another authorized account."
+        },
         false,
     )
 }

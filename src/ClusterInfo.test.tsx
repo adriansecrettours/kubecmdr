@@ -87,9 +87,10 @@ test("Cluster comes first with Info before Nodes, while Pods remains the default
   await screen.findByText("old log");
   await user.type(nav.getByLabelText("Filter kinds"), "iNf");
   expect(nav.getAllByRole("button")).toEqual([button("Info")]);
+  const previous = host.signals.slice();
   await user.click(button("Info"));
   expect(button("Info")).toHaveAttribute("aria-current", "true");
-  expect(host.signals.every((s) => s.aborted)).toBe(true);
+  expect(previous.every((s) => s.aborted)).toBe(true);
   expect(await screen.findByText("worker-a")).toBeVisible();
   expect(screen.getByText("prod · us")).toBeVisible();
   expect(screen.getByText("old")).toBeVisible();
@@ -222,4 +223,76 @@ test("graphs real cluster totals, breaks partial series and clears history when 
   await user.click(button("Info"));
   await screen.findByText("worker-a");
   expect(chart("CPU usage")).toHaveAttribute("aria-valuemax", "0");
+});
+
+test("GKE loads an hour of Cloud Monitoring independently of live metrics and stops on navigation", async () => {
+  const { user, host } = await start();
+  const original = host.subscribe.getMockImplementation()!;
+  const queries: AbortSignal[] = [];
+  host.subscribe.mockImplementation(async function* (req, signal) {
+    if (req.type !== "clusterHistory") return yield* original(req, signal);
+    queries.push(signal);
+    const timestamp = Math.floor(Date.now() / 60000) * 60000;
+    yield {
+      sequence: 1,
+      subscription: "history",
+      generation: req.view.generation,
+      payload: {
+        type: "metricHistory",
+        end: timestamp,
+        partial: true,
+        points: [
+          { timestamp: timestamp - 120000, cpu: 4, memory: 2, ready: null },
+          { timestamp, cpu: 5, memory: 3, ready: null },
+        ],
+      },
+    };
+  });
+  await user.click(button("Info"));
+  expect(await screen.findByText("5 cores")).toBeVisible();
+  expect(screen.getByText("Memory used")).toBeVisible();
+  expect(screen.getByText(/Partial history/)).toBeVisible();
+  expect(screen.getByText("worker-a")).toBeVisible();
+  const chart = screen.getByRole("slider", { name: "CPU usage history" });
+  expect(chart.querySelector("path")).toBeNull();
+  expect(chart.querySelector("circle")?.getAttribute("cx")).not.toBe("0%");
+  await user.click(button("Live"));
+  expect(screen.getByText("2 cores")).toBeVisible();
+  expect(screen.getByText("Memory working set")).toBeVisible();
+  vi.useFakeTimers();
+  fireEvent.click(button("Cloud Monitoring · 1h"));
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  expect(queries).toHaveLength(2);
+  await act(async () => vi.advanceTimersByTimeAsync(60000));
+  expect(queries).toHaveLength(3);
+  fireEvent.click(button("Pods"));
+  expect(queries.at(-1)?.aborted).toBe(true);
+  const count = queries.length;
+  await act(async () => vi.advanceTimersByTimeAsync(60000));
+  expect(queries).toHaveLength(count);
+});
+
+test("kubeconfig clusters never request Google history", async () => {
+  const host = fixtureHost();
+  const call = host.call.getMockImplementation()!;
+  host.call.mockImplementation(async (cmd) => {
+    const reply = await call(cmd);
+    if (reply.type === "localChoices")
+      reply.saved = [
+        {
+          label: "local-cluster",
+          selection: { type: "local", source: "file", context: "context" },
+        },
+      ];
+    return reply;
+  });
+  const user = userEvent.setup();
+  render(<App host={host} />);
+  await user.click(await screen.findByText("local-cluster"));
+  await user.click(await screen.findByText("api"));
+  await user.click(await screen.findByText("Metrics"));
+  await user.click(button("Info"));
+  await screen.findByText("Kubeconfig context");
+  expect(host.subscribe.mock.calls.some(([req]) => req.type.endsWith("History"))).toBe(false);
+  expect(screen.queryByText(/Cloud Monitoring/)).toBeNull();
 });

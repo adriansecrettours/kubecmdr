@@ -14,12 +14,14 @@ export function Trend({
   label,
   unit,
   factor = 1,
+  windowEnd,
 }: {
   history: Point[];
   field: "ready" | "cpu" | "memory";
   label: string;
   unit: string;
   factor?: number;
+  windowEnd?: number;
 }) {
   const id = useId();
   const [cursor, setCursor] = useState<number>();
@@ -27,8 +29,8 @@ export function Trend({
   const values = history.map((p) => (p[field] === null ? null : p[field] * factor));
   if (!values.some((v) => v !== null)) return null;
   const peak = Math.max(...values.map((v) => v ?? 0));
-  const end = history[last].checked;
-  const start = Math.min(history[0].checked, end - 30000);
+  const end = windowEnd ?? history[last].checked;
+  const start = windowEnd === undefined ? Math.min(history[0].checked, end - 30000) : end - 3600000;
   const x = (i: number) => (100 * (history[i].checked - start)) / (end - start);
   const y = (value: number) => 55 - (48 * value) / (peak || 1);
   const index =

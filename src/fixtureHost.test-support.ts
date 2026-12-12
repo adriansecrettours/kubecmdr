@@ -150,6 +150,10 @@ export function fixtureHost(mode: Mode = "desktop", saved = true) {
     signals.push(signal);
     const generation = ("object" in req ? req.object.view : req.view).generation;
     const base = { ...protocol.frame, generation };
+    if (req.type === "clusterHistory" || req.type === "podHistory") {
+      yield { ...base, payload: { type: "metricHistory", end: Date.now(), partial: false, points: [] } };
+      return;
+    }
     if (req.type === "podMetrics") {
       yield { ...base, payload: { type: "podMetrics", partial:false, timestamp: null, containers: [] } };
       return;

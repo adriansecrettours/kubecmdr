@@ -277,3 +277,31 @@ it("accepts only Pod metrics snapshots for the selected generation", async () =>
   expect((await valid.next()).value?.payload.type).toBe("podMetrics");
   await valid.return(undefined);
 });
+
+it("validates the history snapshot and generation for GKE cluster and Pod feeds", async () => {
+  const view = request.view;
+  const object = { view, name: "api", uid: "u", namespace: "dev" };
+  for (const req of [
+    { type: "clusterHistory", view },
+    { type: "podHistory", object },
+  ] as const) {
+    const read = (type: string, generation = view.generation as number) =>
+      subscribe(req, new AbortController().signal, async () =>
+        body(
+          encode(
+            JSON.stringify({
+              generation,
+              sequence: 1,
+              subscription: "s",
+              payload: { type, end: 60000, points: [], partial: false },
+            }) + "\n",
+          ),
+        ),
+      );
+    await expect(read("metricHistory", 8).next()).rejects.toThrow("resync");
+    await expect(read("podMetrics").next()).rejects.toThrow("resync");
+    const valid = read("metricHistory");
+    expect((await valid.next()).value?.payload.type).toBe("metricHistory");
+    await valid.return(undefined);
+  }
+});

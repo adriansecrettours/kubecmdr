@@ -292,6 +292,7 @@ export function Explorer({
                 key={selected.id}
                 host={host}
                 kind={selected}
+                gke={active.selection.type === "google"}
                 view={view}
                 namespaces={selected.namespaced && namespaces.length > 1 ? namespaces : undefined}
                 refresh={() => choose(selected)}
@@ -345,6 +346,7 @@ function cell(row: Row, key: Sort) {
   return row[key] ?? "—";
 }
 function Table({
+  gke,
   host,
   kind,
   view,
@@ -352,6 +354,7 @@ function Table({
   namespaces,
   children,
 }: {
+  gke: boolean;
   namespaces?: string[];
   children: ReactNode;
   host: Host;
@@ -450,6 +453,7 @@ function Table({
       </div>
       {row && (
         <Details
+          gke={gke}
           key={row.uid}
           host={host}
           kind={kind}

@@ -10,7 +10,7 @@ kubecmdr is a read-only Kubernetes explorer. Inspect workloads, events, YAML and
 | Local browser | Loopback server on your Mac | [Open a private launch link](docs/guides/local-web.md) |
 | Hosted browser | Linux server with individual Google sessions for GKE | [Configure private HTTPS access](docs/guides/hosted.md) |
 
-See the [acceptance record](docs/guides/acceptance.md) for what has been tested. Live Google and GKE verification remains blocked.
+See the [acceptance record](docs/guides/acceptance.md) for what has been tested. The read-only Cloud Monitoring check used a saved GKE connection with ADC. Full sign-in and Kubernetes access checks still depend on the target environment.
 
 ## License
 
@@ -65,7 +65,7 @@ Drag the sidebar’s right edge or the top edge of the details panel to resize i
 
 ### Cluster metrics
 
-Open **Cluster → Info** to check node readiness, CPU usage and memory working set. The view refreshes every 30 seconds while open. Use **Refresh** for an immediate update. Sample times appear in your local time zone. Usage totals exclude samples older than two minutes or without a valid timestamp. Percentages divide total usage by total allocatable capacity and appear only when all nodes have data.
+Open **Cluster → Info** to check node readiness, CPU usage and memory. Live readings refresh every 30 seconds while open. Use **Refresh** for an immediate update. Sample times appear in your local time zone. Usage totals exclude samples older than two minutes or without a valid timestamp. Percentages divide total usage by total allocatable capacity and appear only when all nodes have data.
 
 On GKE, [Metrics Server](https://docs.cloud.google.com/architecture/best-practices-for-running-cost-effective-kubernetes-applications-on-gke) collects data from kubelets and exposes it through the [Kubernetes Metrics API](https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/). CPU is the average number of cores used over the sampling window. Memory is the working set at sample time, shown in GiB. Info uses your existing cluster credentials.
 
@@ -75,9 +75,15 @@ If the Metrics API becomes available after you connect or API discovery failed t
 
 ### Pod metrics and graphs
 
-Select a Pod and open **Metrics** in the details panel. The graphs show CPU in millicores (mCPU) and memory in MiB. The table shows the individual containers returned by the [PodMetrics API](https://kubernetes.io/docs/reference/external-api/metrics.v1beta1/). The app needs `get` on that Pod in the core and `metrics.k8s.io` API groups. It checks the Pod UID before and after each metrics request.
+Select a Pod and open **Metrics** in the details panel. The graphs show CPU in millicores (mCPU) and memory in MiB. The table shows the individual containers returned by the [PodMetrics API](https://kubernetes.io/docs/reference/external-api/metrics.v1beta1/). The live view needs `get` on that Pod in the core and `metrics.k8s.io` API groups. It checks the Pod UID before and after each metrics request.
 
-Cluster and Pod graphs start with one point and refresh every 30 seconds while open. Hover, tap or focus a graph and use the arrow keys to inspect readings. Each point uses the local check time. Missing, stale or incomplete readings leave gaps. The app retains up to one hour or 240 checks in memory, whichever comes first. Leaving the view clears its history. No Google Cloud Monitoring access is required.
+### Graph sources
+
+On a GKE connection opened through Google Sign-In or ADC, **Cloud Monitoring · 1h** opens automatically in Cluster Info and Pod Metrics. The Rust host reads the last hour of [GKE system metrics](https://docs.cloud.google.com/monitoring/api/metrics_kubernetes) in one-minute intervals. It refreshes once a minute while the graph is open. CPU is the rate of CPU time. **Memory used** is the mean number of bytes used in each interval. Cluster graphs sum usage across reporting nodes and count nodes reporting Ready. Pod graphs sum usage across reporting containers for the selected namespace and Pod. The host checks the current Pod UID before and after the query and skips intervals that started before the Pod was created.
+
+Select **Live** for Kubernetes samples and memory working set. The node and container tables always use live data. When Google returns no history or denies access, live readings remain available. [Google setup](docs/guides/google.md) covers permissions and sign-in. Kubeconfig connections use only Live, including contexts pointing to GKE.
+
+Hover, tap or focus a graph and use the arrow keys to inspect readings. Missing samples leave gaps. Live graphs start with one point and keep up to one hour or 240 checks in memory, whichever comes first. Leaving the view clears the samples and stops polling.
 
 ## Filter resources by namespace
 

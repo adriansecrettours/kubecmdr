@@ -1,5 +1,6 @@
 mod client;
 mod discovery;
+mod history;
 mod info;
 mod pod_metrics;
 mod policy;

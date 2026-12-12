@@ -9,7 +9,7 @@ fn offline_pkce() {
     let pairs = url
         .query_pairs()
         .collect::<std::collections::HashMap<_, _>>();
-    assert_eq!(pairs["scope"],"openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/cloud-platform.read-only https://www.googleapis.com/auth/container.read-only");
+    assert_eq!(pairs["scope"],"openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/cloud-platform.read-only https://www.googleapis.com/auth/container.read-only https://www.googleapis.com/auth/monitoring.read");
     assert_eq!(pairs["access_type"], "offline");
     assert_eq!(pairs["code_challenge_method"], "S256");
     assert_eq!(

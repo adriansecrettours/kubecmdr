@@ -2,7 +2,9 @@
 
 ## 12 December 2026
 
-**Release verification is blocked.** No authorized Google clients, test accounts, ADC files or reachable test GKE cluster were supplied. The following fixture checks use isolated temporary profiles and synthetic credentials. No service was published.
+**Cloud Monitoring follow-up at 12:54 CET.** The Rust Google provider built on `bed14ea` used an existing authorized-user ADC profile, verified the saved identity, resolved the selected GKE cluster and read the last hour of Cloud Monitoring history. Each of CPU, memory and ready nodes returned 60 one-minute samples. A separate read-only API check confirmed container CPU and memory data. Pod identity checks used fixtures. This leaves the full interactive sign-in, renewal and live Kubernetes checks below outstanding.
+
+**Earlier release checks.** No authorized Google clients, test accounts, ADC files or reachable test GKE cluster were supplied for these runs. The following fixture checks use isolated temporary profiles and synthetic credentials. No service was published.
 
 All 13 automated checks passed on revision `b62bbe2` at 11:14 CET. The earlier run on `9e2f103` also passed. Its 10:45 CET rerun included the additional Node runtime check. Earlier interactive checks without exact times took place on the same date.
 

@@ -10,19 +10,7 @@ pub(crate) fn denied() -> AppError {
     )
 }
 
-pub(crate) fn segment(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 253
-        && value.split('.').all(|label| {
-            let bytes = label.as_bytes();
-            !bytes.is_empty()
-                && bytes[0] != b'-'
-                && !label.ends_with('-')
-                && bytes
-                    .iter()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
-        })
-}
+pub(crate) use kubecmdr_core::valid_resource_name as segment;
 
 pub(crate) fn pod(kind: &Kind, name: &str) -> KResult<()> {
     if kind.group.is_empty()

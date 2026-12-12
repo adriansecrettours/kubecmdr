@@ -153,10 +153,17 @@ impl Provider for GoogleProvider {
                 trust
             }
         };
-        Target::new(
+        let mut target = Target::new(
             &format!("https://{host}"),
             trust,
             Auth::Credential(self.credential.clone()),
-        )
+        )?;
+        target.history = Some(std::sync::Arc::new(crate::monitoring::Monitoring {
+            provider: self.clone(),
+            project: project.clone(),
+            location: location.clone(),
+            cluster: cluster.clone(),
+        }));
+        Ok(target)
     }
 }

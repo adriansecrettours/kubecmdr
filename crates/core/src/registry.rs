@@ -38,11 +38,34 @@ pub enum Auth {
         key_pem: Vec<u8>,
     },
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryPod {
+    pub namespace: String,
+    pub name: String,
+    pub created_ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MetricHistory {
+    /// End of the requested window in UTC milliseconds, even if the last bucket is missing.
+    pub end: i64,
+    pub points: Vec<HistoryPoint>,
+    pub partial: bool,
+}
+
+/// One hour of minute buckets for the cluster bound at connection time.
+#[async_trait]
+pub trait HistorySource: Send + Sync {
+    async fn history(&self, pod: Option<HistoryPod>) -> KResult<MetricHistory>;
+}
+
 pub struct Target {
     endpoint: Url,
     pub trust: Trust,
     pub auth: Auth,
     pub namespace: String,
+    pub history: Option<Arc<dyn HistorySource>>,
     pub(crate) cancel: CancellationToken,
 }
 impl Target {
@@ -77,6 +100,7 @@ impl Target {
             trust,
             auth,
             namespace: "default".into(),
+            history: None,
             cancel: CancellationToken::new(),
         })
     }
@@ -227,7 +251,11 @@ impl Registry {
             Selection::Local { .. } => self.provider(ProviderKind::Kubeconfig)?,
             Selection::Google { account, .. } => self.account(*account).await?,
         };
-        provider.resolve(selection).await
+        let mut target = provider.resolve(selection).await?;
+        if matches!(selection, Selection::Local { .. }) {
+            target.history = None;
+        }
+        Ok(target)
     }
     pub fn register_view(&mut self, group: &str, kind: &str, view: &str) {
         self.views.insert((group.into(), kind.into()), view.into());

@@ -1,6 +1,7 @@
 use kubecmdr_core::*;
 use std::net::Ipv4Addr;
 
+#[derive(Clone)]
 pub enum GooglePolicy {
     Local,
     /// Exact GCP project IDs and host names or IP literals, without scheme or port.

@@ -1,3 +1,4 @@
+import { CloudGraphs, useCloudHistory } from "./CloudGraphs";
 import type { ReactNode } from "react";
 import { Cpu, MemoryStick, RefreshCw, Server } from "lucide-react";
 import type { Active } from "./App";
@@ -90,7 +91,7 @@ function issue(code: string, metrics: boolean) {
   return metrics ? "Metrics API unavailable." : "Node inventory unavailable.";
 }
 
-function Dashboard({ summary, history }: { summary: ClusterSummary; history: Point[] }) {
+function Dashboard({ summary, history }: { summary: ClusterSummary; history?: Point[] }) {
   const { rows, ready, unknown, nodesError, metricsError } = summary;
   const count = rows.length;
   const warnings = [
@@ -107,28 +108,32 @@ function Dashboard({ summary, history }: { summary: ClusterSummary; history: Poi
   return (
     <>
       {warnings.length > 0 && <p role="alert">{warnings.join(" ")}</p>}
-      <div className="metrics">
-        <Metric
-          label="Ready nodes"
-          icon={<Server />}
-          value={nodesError ? "—" : (count > 0 && unknown === count ? "—" : ready) + " / " + count}
-          detail={
-            nodesError ? "Total unavailable" : unknown ? unknown + " unknown" : "Ready / total"
-          }
-          percent={!nodesError && count && !unknown ? (ready / count) * 100 : undefined}
-        >
-          <Trend field="ready" history={history} unit="nodes" label="Ready nodes" />
-        </Metric>
-        <Usage summary={summary} history={history} resource="cpu" />
-        <Usage summary={summary} history={history} resource="memory" />
-      </div>
+      {history && (
+        <div className="metrics">
+          <Metric
+            label="Ready nodes"
+            icon={<Server />}
+            value={
+              nodesError ? "—" : (count > 0 && unknown === count ? "—" : ready) + " / " + count
+            }
+            detail={
+              nodesError ? "Total unavailable" : unknown ? unknown + " unknown" : "Ready / total"
+            }
+            percent={!nodesError && count && !unknown ? (ready / count) * 100 : undefined}
+          >
+            <Trend field="ready" history={history} unit="nodes" label="Ready nodes" />
+          </Metric>
+          <Usage summary={summary} history={history} resource="cpu" />
+          <Usage summary={summary} history={history} resource="memory" />
+        </div>
+      )}
       {count === 0 ? (
         <p className="empty">{nodesError ? "No node data available." : "No nodes found."}</p>
       ) : (
         <>
           <div className="line node-heading">
             <h2>Nodes</h2>
-            <small>Usage / allocatable</small>
+            <small>Live usage / allocatable</small>
           </div>
           <div className="node-list">
             <table aria-label="Node metrics">
@@ -194,16 +199,23 @@ export function ClusterInfo({
   children: ReactNode;
 }) {
   const { selection, connection } = active;
+  const gke = selection.type === "google";
+  const cloud = useCloudHistory(host, connection, gke);
   const { result, history, error, pending, refresh } = useMetrics(host, connection);
   return (
     <>
       <div className="line toolbar info-toolbar">
         {children}
-        <span role="status">{pending ? "Refreshing…" : "Auto-refresh · 30s"}</span>
+        <span role="status">
+          {pending ? "Refreshing…" : cloud.data ? "Nodes · 30s" : "Auto-refresh · 30s"}
+        </span>
         <button
           className="action"
           disabled={pending}
-          onClick={refresh}
+          onClick={() => {
+            refresh();
+            cloud.refresh();
+          }}
           title="Refresh"
           aria-label="Refresh"
         >
@@ -223,8 +235,11 @@ export function ClusterInfo({
           </div>
           {result && <small>Checked {new Date(result.point.checked).toLocaleTimeString()}</small>}
         </div>
+        {gke && <CloudGraphs cloud={cloud} />}
         {error && <p role="alert">{error}</p>}
-        {result?.type === "clusterInfo" && <Dashboard summary={result} history={history} />}
+        {result?.type === "clusterInfo" && (
+          <Dashboard summary={result} history={cloud.data ? undefined : history} />
+        )}
       </div>
     </>
   );

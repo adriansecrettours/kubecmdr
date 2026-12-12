@@ -197,6 +197,12 @@ pub enum Reply {
     deny_unknown_fields
 )]
 pub enum Subscription {
+    ClusterHistory {
+        view: ClusterView,
+    },
+    PodHistory {
+        object: ObjectRef,
+    },
     ClusterInfo {
         view: ClusterView,
     },
@@ -224,6 +230,11 @@ pub enum Subscription {
     deny_unknown_fields
 )]
 pub enum Payload {
+    MetricHistory {
+        end: i64,
+        points: Vec<HistoryPoint>,
+        partial: bool,
+    },
     PodMetrics {
         timestamp: Option<String>,
         containers: Vec<ContainerUsage>,
@@ -250,6 +261,16 @@ pub enum Payload {
 pub struct ClusterView {
     pub connection: ConnectionId,
     pub generation: u64,
+}
+
+/// Minute bucket end in UTC milliseconds, CPU cores, used GiB and count of ready nodes.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HistoryPoint {
+    pub timestamp: i64,
+    pub cpu: Option<f64>,
+    pub memory: Option<f64>,
+    pub ready: Option<u32>,
 }
 
 /// CPU in cores and memory in GiB. Unknown quantities stay absent.

@@ -890,6 +890,31 @@ nav button[aria-current="true"]:hover {
 .cluster-identity p {
   font-size: 13px;
 }
+.graph-source {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px;
+}
+.cluster-info .graph-source {
+  margin-bottom: 8px;
+}
+.graph-source button {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.graph-source [aria-pressed="true"] {
+  color: var(--blue);
+  border-color: #bacff9;
+  background: var(--tint);
+}
+.graph-source small {
+  margin-left: 4px;
+}
+.metric > strong + small {
+  display: block;
+  clear: both;
+}
 .metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -995,7 +1020,7 @@ nav button[aria-current="true"]:hover {
   gap: 6px;
   container-type: inline-size;
 }
-.pod-metrics > .line {
+.pod-metrics > .line:first-child {
   justify-content: space-between;
 }
 .pod-metrics .metrics {

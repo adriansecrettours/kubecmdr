@@ -63,7 +63,7 @@ test("Metrics reads only the selected Pod, charts summed container usage and can
   expect(
     within(screen.getByRole("table", { name: "Container metrics" })).getByText("first"),
   ).toBeVisible();
-  expect(host.subscribe).toHaveBeenLastCalledWith(
+  expect(host.subscribe).toHaveBeenCalledWith(
     expect.objectContaining({
       type: "podMetrics",
       object: expect.objectContaining({ uid: "uid", name: "api", namespace: "default" }),
@@ -100,4 +100,52 @@ test("handles forbidden, unavailable and stale Pod metrics without drawing false
   await user.click(screen.getByLabelText("Refresh pod metrics"));
   expect(screen.getByRole("alert")).toHaveTextContent(/older than 2 minutes/i);
   expect(screen.queryByRole("slider")).toBeNull();
+});
+
+test("GKE Pod history uses the selected UID, keeps live readings on denial and converts cloud units", async () => {
+  const { user, host, fail } = await start();
+  const original = host.subscribe.getMockImplementation()!;
+  let denial = "forbidden";
+  host.subscribe.mockImplementation(async function* (req, signal) {
+    if (req.type !== "podHistory") return yield* original(req, signal);
+    if (denial) throw { code: denial, retryable: false };
+    yield {
+      sequence: 1,
+      generation: req.object.view.generation,
+      subscription: "c",
+      payload: {
+        type: "metricHistory",
+        end: Math.floor(Date.now() / 60000) * 60000,
+        partial: false,
+        points: [
+          {
+            timestamp: Math.floor(Date.now() / 60000) * 60000,
+            cpu: 0.01,
+            memory: 0.125,
+            ready: null,
+          },
+        ],
+      },
+    };
+  });
+  await user.click(tab());
+  expect(await screen.findByText(/monitoring.timeSeries.list/)).toBeVisible();
+  expect(screen.getByText("150 mCPU")).toBeVisible();
+  expect(host.subscribe).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: "podHistory",
+      object: expect.objectContaining({ uid: "uid", namespace: "default", name: "api" }),
+    }),
+    expect.any(AbortSignal),
+  );
+  denial = "reauthenticate";
+  await user.click(screen.getByLabelText("Refresh pod metrics"));
+  expect(await screen.findByText(/Sign in again/)).toBeVisible();
+  denial = "";
+  fail("forbidden");
+  await user.click(screen.getByLabelText("Refresh pod metrics"));
+  expect(await screen.findByText("10 mCPU")).toBeVisible();
+  expect(screen.getByText("128 MiB")).toBeVisible();
+  expect(graph("Memory used")).toBeVisible();
+  expect(screen.queryByText(/monitoring.timeSeries.list/)).toBeNull();
 });

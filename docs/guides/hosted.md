@@ -52,6 +52,7 @@ Allow browser access to Google sign-in at `accounts.google.com`. Allow server DN
 
 - `oauth2.googleapis.com`, `www.googleapis.com` and `openidconnect.googleapis.com` for token exchange, signing keys and identity checks
 - `cloudresourcemanager.googleapis.com` and `container.googleapis.com` for discovery
+- `monitoring.googleapis.com` for one-hour GKE graphs
 - the approved GKE control plane endpoints for Kubernetes reads
 
 For private clusters verify DNS, routes, firewall rules and authorized source ranges from the server network. A route from the user's laptop alone is insufficient. Preserve TLS verification.

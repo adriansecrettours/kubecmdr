@@ -3,6 +3,7 @@ mod oauth;
 pub use identity::*;
 pub use oauth::*;
 mod gke;
+mod monitoring;
 mod policy;
 mod projects;
 mod refresh;

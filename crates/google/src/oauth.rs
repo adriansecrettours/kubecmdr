@@ -14,7 +14,8 @@ use url::Url;
 const SCOPES: &str = concat!(
     "openid https://www.googleapis.com/auth/userinfo.email ",
     "https://www.googleapis.com/auth/cloud-platform.read-only ",
-    "https://www.googleapis.com/auth/container.read-only"
+    "https://www.googleapis.com/auth/container.read-only ",
+    "https://www.googleapis.com/auth/monitoring.read"
 );
 pub struct Authorization {
     pub url: String,

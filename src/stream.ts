@@ -90,6 +90,12 @@ export async function* subscribe(
   const view = "object" in request ? request.object.view : request.view;
   const generation = view.generation;
   const resources = request.type === "view" || request.type === "namespaces";
+  const snapshot =
+    request.type === "clusterHistory" || request.type === "podHistory"
+      ? "metricHistory"
+      : request.type === "clusterInfo" || request.type === "podMetrics"
+        ? request.type
+        : undefined;
   let delivered = 0;
   let retries = 0;
   while (!signal.aborted) {
@@ -121,10 +127,7 @@ export async function* subscribe(
           (payload.type !== "change" || payload.change?.type !== "snapshot")
         )
           throw new Interrupted();
-        if (
-          (request.type === "clusterInfo" || request.type === "podMetrics") &&
-          payload.type !== (expected === 1 ? request.type : "end")
-        )
+        if (snapshot && payload.type !== (expected === 1 ? snapshot : "end"))
           throw new Interrupted();
         if (
           payload.type === "change" &&

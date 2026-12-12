@@ -18,6 +18,7 @@ struct Fake {
     refresh: AtomicUsize,
     calls: Mutex<Vec<String>>,
     responses: Mutex<Vec<(u16, Value)>>,
+    monitoring_delay: Duration,
     blocked: bool,
     hosted: bool,
 }
@@ -63,7 +64,11 @@ impl CloudApi for Fake {
     ) -> KResult<(u16, Value)> {
         assert!(matches!(token.expose(), "fresh" | "initial"));
         assert_eq!(quota, (!self.hosted).then_some("billing"));
+        let monitoring = url.host_str() == Some("monitoring.googleapis.com");
         self.calls.lock().unwrap().push(url.into());
+        if monitoring && !self.monitoring_delay.is_zero() {
+            tokio::time::sleep(self.monitoring_delay).await;
+        }
         Ok(self.responses.lock().unwrap().remove(0))
     }
     async fn private_route(&self, _: Ipv4Addr) -> bool {
@@ -331,3 +336,6 @@ async fn disabled_api_guidance_is_operation_specific() {
         assert!(!error.retryable);
     }
 }
+
+#[path = "discovery/history.rs"]
+mod history;

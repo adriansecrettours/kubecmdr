@@ -1,9 +1,11 @@
+import { CloudGraphs, useCloudHistory } from "./CloudGraphs";
 import { Cpu, MemoryStick, RefreshCw } from "lucide-react";
 import type { Host, ObjectRef } from "./host";
 import { amount, useMetrics } from "./metrics";
 import { Trend } from "./Trend";
 
-export function PodMetrics({ host, object }: { host: Host; object: ObjectRef }) {
+export function PodMetrics({ host, object, gke }: { host: Host; object: ObjectRef; gke: boolean }) {
+  const cloud = useCloudHistory(host, object, gke);
   const { result, history, pending, error, refresh } = useMetrics(host, object);
   const pod = result?.type === "podMetrics" ? result : undefined;
   const warning =
@@ -25,15 +27,23 @@ export function PodMetrics({ host, object }: { host: Host; object: ObjectRef }) 
       <div className="line">
         <small>
           {pod?.reading && "Sampled " + new Date(pod.reading.time).toLocaleTimeString() + " · "}
-          {pending ? "Refreshing…" : "Auto-refresh · 30s"}
+          {pending ? "Refreshing…" : cloud.data ? "Containers · 30s" : "Auto-refresh · 30s"}
         </small>
-        <button disabled={pending} onClick={refresh} aria-label="Refresh pod metrics">
+        <button
+          disabled={pending}
+          onClick={() => {
+            refresh();
+            cloud.refresh();
+          }}
+          aria-label="Refresh pod metrics"
+        >
           <RefreshCw />
           Refresh
         </button>
       </div>
+      {gke && <CloudGraphs cloud={cloud} />}
       {warning && <p role="alert">{warning}</p>}
-      {history.length > 0 && (
+      {!cloud.data && history.length > 0 && (
         <div className="metrics pod-charts">
           {(["cpu", "memory"] as const).map((field) => {
             const cpu = field === "cpu";
@@ -61,7 +71,7 @@ export function PodMetrics({ host, object }: { host: Host; object: ObjectRef }) 
               <tr>
                 <th>Container</th>
                 <th>CPU (mCPU)</th>
-                <th>Memory (MiB)</th>
+                <th>Working set (MiB)</th>
               </tr>
             </thead>
             <tbody>

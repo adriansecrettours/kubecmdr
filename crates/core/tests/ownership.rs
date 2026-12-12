@@ -141,3 +141,29 @@ fn pod_metrics_contract_is_closed_and_nullable() {
     response["containers"][0]["raw"] = "private".into();
     assert!(from_value::<Payload>(response).is_err());
 }
+
+#[test]
+fn history_uses_connection_scoped_requests_and_nullable_samples() {
+    use serde_json::json;
+    let view = json!({"connection": ConnectionId::new(), "generation": 7});
+    let request = json!({"type":"clusterHistory", "view":view});
+    let decoded: Subscription = serde_json::from_value(request.clone()).unwrap();
+    assert_eq!(serde_json::to_value(decoded).unwrap(), request);
+    assert!(serde_json::from_value::<Subscription>(json!({
+        "type":"clusterHistory","view":view,"project":"untrusted"
+    }))
+    .is_err());
+    let mut pod = json!({"type":"podHistory","object":{
+        "view":{"connection":ConnectionId::new(),"resource":ResourceId::new(),"namespace":null,"generation":7},
+        "namespace":"prod","name":"api","uid":"old"
+    }});
+    let decoded: Subscription = serde_json::from_value(pod.clone()).unwrap();
+    assert_eq!(serde_json::to_value(decoded).unwrap(), pod);
+    pod["object"]["createdMs"] = 0.into();
+    assert!(serde_json::from_value::<Subscription>(pod).is_err());
+    let payload = json!({"type":"metricHistory","end":120000,"points":[
+        {"timestamp":60000,"cpu":0.0,"memory":null,"ready":null}
+    ],"partial":true});
+    let decoded: Payload = serde_json::from_value(payload.clone()).unwrap();
+    assert_eq!(serde_json::to_value(decoded).unwrap(), payload);
+}
