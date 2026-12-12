@@ -167,6 +167,28 @@ test("drops late frames and clears logs on account switch", async () => {
 const sidebarHandle = () => screen.getByRole("separator", { name: /sidebar/i });
 const detailsHandle = () => screen.getByRole("separator", { name: /details/i });
 
+test.each([true, false])("shows one Events entry with events.k8s.io available=%s", async (modern) => {
+  const user = userEvent.setup();
+  const host = fixtureHost();
+  const call = host.call.getMockImplementation()!;
+  host.call.mockImplementation(async (cmd) => {
+    const reply = await call(cmd);
+    if (reply.type === "kinds") {
+      const event = { ...reply.kinds[0], section: "Cluster", kind: "Event", plural: "events" };
+      reply.kinds.push({ ...event, id: "legacy" });
+      if (modern) reply.kinds.push({ ...event, group: "events.k8s.io", id: "modern" });
+    }
+    return reply;
+  });
+  await connectUnsaved(user, host);
+  const nav = within(screen.getByRole("navigation"));
+  expect(nav.getAllByRole("button", { name: /^Events/ })).toHaveLength(1);
+  await user.click(nav.getByRole("button", { name: "Events" }));
+  await user.click(screen.getByLabelText("Hide sidebar"));
+  expect(screen.getAllByRole("option", { name: /^Events/ })).toHaveLength(1);
+  expect(screen.getByLabelText("Resource kind")).toHaveValue(modern ? "modern" : "legacy");
+});
+
 function discoveryHost() {
   const host = fixtureHost();
   const call = host.call.getMockImplementation()!;
