@@ -12,7 +12,7 @@ jobs:
   dmg:
     name: Build and verify Apple Silicon DMG
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -21,12 +21,14 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
+          package-manager-cache: false
       - name: Prepare Rust and npm
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
           npm ci
+          cargo fetch --locked
+          cargo install cargo-auditable --locked --version '=0.7.8'
       - name: Check release metadata
         id: release
         shell: bash
@@ -39,11 +41,21 @@ jobs:
           echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Check desktop UI and native host
         run: |
+          rustup target add wasm32-unknown-unknown
+          cargo install wasm-bindgen-cli --version '=0.2.130' --locked --bin wasm-bindgen
+          npm run build:web
+          npm run build:desktop
           npm run typecheck
           npm test -- --run src/About.test.tsx src/desktop.test.ts src/Explorer.test.tsx src/Connections.test.tsx src/ClusterInfo.test.tsx src/PodMetrics.test.tsx src/Trend.test.tsx src/Metadata.test.tsx src/Yaml.test.tsx
           cargo test --locked -p kubecmdr-desktop -p kubecmdr-engine -p kubecmdr-cluster -p kubecmdr-google -p kubecmdr-core
       - name: Build and inspect installer
-        run: npm run build:dmg
+        run: |
+          # Tauri appends configured runner arguments after "build".
+          runner="$RUNNER_TEMP/audit-runner"
+          printf '%s\n' '#!/bin/sh' 'exec cargo auditable "$@"' > "$runner"
+          chmod +x "$runner"
+          npm run build:dmg -- --runner "$runner"
+      - run: node scripts/supply.mjs --out target/supply --desktop target/release/bundle/macos/kubecmdr.app
       - name: Upload DMG and checksum
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -51,5 +63,6 @@ jobs:
           path: |
             target/release/bundle/dmg/kubecmdr_${{ steps.release.outputs.version }}_aarch64.dmg
             target/release/bundle/dmg/kubecmdr_${{ steps.release.outputs.version }}_aarch64.dmg.sha256
+            target/supply/
           if-no-files-found: error
           compression-level: 0

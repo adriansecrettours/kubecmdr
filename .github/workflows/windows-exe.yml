@@ -12,7 +12,7 @@ jobs:
   windows:
     name: Build and verify Windows x64 portable app and installer
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -21,13 +21,15 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
+          package-manager-cache: false
       - name: Prepare Rust and npm
         shell: bash
         run: |
           rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
           rustup default stable-x86_64-pc-windows-msvc
           npm ci
+          cargo fetch --locked
+          cargo install cargo-auditable --locked --version '=0.7.8'
       - name: Check release metadata
         id: release
         shell: bash
@@ -41,26 +43,40 @@ jobs:
       - name: Check desktop UI and native host
         shell: bash
         run: |
+          rustup target add wasm32-unknown-unknown
+          cargo install wasm-bindgen-cli --version '=0.2.130' --locked --bin wasm-bindgen
+          npm run build:web
+          npm run build:desktop
           npm run typecheck
           npm test -- --run src/About.test.tsx src/desktop.test.ts src/Explorer.test.tsx src/Connections.test.tsx src/ClusterInfo.test.tsx src/PodMetrics.test.tsx src/Trend.test.tsx src/Metadata.test.tsx src/Yaml.test.tsx
           cargo test --locked -p kubecmdr-desktop -p kubecmdr-local -p kubecmdr-engine -p kubecmdr-cluster -p kubecmdr-google -p kubecmdr-core
       - name: Build Windows app and NSIS installer
-        run: npm run tauri build -- --bundles nsis -- --locked
+        shell: pwsh
+        run: |
+          # Tauri appends configured runner arguments after "build".
+          $runner = Join-Path $env:RUNNER_TEMP 'audit-runner.cmd'
+          Set-Content -Path $runner -Value '@cargo auditable %*' -Encoding ascii
+          npm run tauri build -- --runner "$runner" --bundles nsis -- --locked
       - name: Verify startup, installation and removal
         timeout-minutes: 5
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: ./scripts/verify-windows.ps1 -Version $env:VERSION
+      - run: node scripts/supply.mjs --out target/supply --desktop target/windows
       - name: Upload portable app and checksum
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kubecmdr-${{ steps.release.outputs.version }}-windows-x64-portable
-          path: target/windows/portable/
+          path: |
+            target/windows/portable/
+            target/supply/
           if-no-files-found: error
       - name: Upload installer and checksum
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kubecmdr-${{ steps.release.outputs.version }}-windows-x64-installer
-          path: target/windows/installer/
+          path: |
+            target/windows/installer/
+            target/supply/
           if-no-files-found: error
           compression-level: 0

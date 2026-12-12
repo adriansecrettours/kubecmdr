@@ -3,6 +3,9 @@
 !Cargo.lock
 !crates/cluster/Cargo.toml
 !crates/cluster/src/*.rs
+!crates/cluster/src/edit/*.rs
+!crates/cluster/src/files/*.rs
+!crates/cluster/src/flux/*.rs
 !crates/core/Cargo.toml
 !crates/core/src/*.rs
 !crates/engine/Cargo.toml
@@ -13,6 +16,7 @@
 !crates/local/src/*.rs
 !crates/model/Cargo.toml
 !crates/model/src/*.rs
+!crates/model/src/routes/*.rs
 !crates/server/Cargo.toml
 !crates/server/src/*.rs
 !crates/wasm/Cargo.toml

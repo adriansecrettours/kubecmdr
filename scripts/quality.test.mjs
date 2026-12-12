@@ -1,0 +1,121 @@
+import { posix } from "node:path";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { parse } from "yaml";
+
+const directory = ".github/workflows/";
+const workflows = readdirSync(directory)
+  .filter((name) => /\.ya?ml$/.test(name))
+  .map((name) => parse(readFileSync(directory + name, "utf8")));
+const jobs = new Map();
+
+for (const workflow of workflows) {
+  test(
+    workflow.name + " runs without elevated permissions or mutable actions",
+    () => {
+      assert.deepEqual(workflow.permissions, { contents: "read" });
+      assert.equal(Object.hasOwn(workflow.on, "pull_request_target"), false);
+      assert.doesNotMatch(JSON.stringify(workflow), /secrets\s*[.[]/i);
+      for (const job of Object.values(workflow.jobs)) {
+        assert.equal(job.permissions, undefined);
+        assert.match(job["runs-on"], /^(ubuntu-24\.04|macos-15|windows-2022)$/);
+        for (const step of job.steps) {
+          if (!step.uses) continue;
+          assert.match(step.uses, /@[a-f0-9]{40}$/);
+          if (step.uses.startsWith("actions/checkout@"))
+            assert.equal(step.with["persist-credentials"], false);
+        }
+      }
+    },
+  );
+  if (Object.hasOwn(workflow.on, "pull_request")) {
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      jobs.set(job.name ?? id, job);
+    }
+    test(workflow.name + " runs on every PR", () => {
+      assert.equal(workflow.on.pull_request, null);
+      for (const job of Object.values(workflow.jobs)) {
+        assert.equal(job.if, undefined);
+        assert.equal(job.needs, undefined);
+        assert.ok(!job["continue-on-error"]);
+      }
+    });
+  } else {
+    test(
+      workflow.name + " includes reviewed inventory with each download",
+      () => {
+        for (const job of Object.values(workflow.jobs)) {
+          const scan = job.steps.findIndex(
+            (s) =>
+              s.run?.includes("scripts/supply.mjs") &&
+              s.run.includes("--desktop"),
+          );
+          assert.ok(scan > 0);
+          const uploads = job.steps.filter((s) =>
+            s.uses?.startsWith("actions/upload-artifact@"),
+          );
+          assert.ok(uploads.length);
+          for (const upload of uploads) {
+            assert.ok(job.steps.indexOf(upload) > scan);
+            assert.equal(upload.if, undefined);
+            assert.match(upload.with.path, /target\/supply/);
+          }
+        }
+      },
+    );
+  }
+}
+
+test("all required checks run", () => {
+  const required = [
+    "docs-release",
+    "frontend",
+    "rust-desktop",
+    "hosted-image",
+    "dependencies",
+  ];
+  assert.deepEqual(
+    required.filter((name) => !jobs.has(name)),
+    [],
+  );
+  assert.equal(jobs.get("rust-desktop")["runs-on"], "macos-15");
+  assert.equal(jobs.get("windows-desktop")["runs-on"], "windows-2022");
+});
+
+test("builds web assets before consumers in clean runners", () => {
+  for (const workflow of workflows) {
+    for (const job of Object.values(workflow.jobs)) {
+      let built = false;
+      for (const step of job.steps) {
+        for (const command of step.run?.split("\n") ?? []) {
+          if (command.includes("npm run build:web")) built = true;
+          if (
+            /npm test|npm run typecheck|scripts\/check-image|cargo test --workspace/.test(
+              command,
+            )
+          )
+            assert.ok(
+              built,
+              workflow.name + " needs web assets for " + command,
+            );
+        }
+      }
+    }
+  }
+});
+
+test("Docker context includes nested Rust source for web and hosted builds", () => {
+  // The legacy Docker builder prunes ignored directories without a literal allowlist prefix.
+  const included = readFileSync(".dockerignore", "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("!"))
+    .map((line) => line.slice(1));
+  const sources = readdirSync("crates", { recursive: true })
+    .map((path) => "crates/" + path.replaceAll("\\", "/"))
+    .filter((path) => /^crates\/[^/]+\/src\/.*\.rs$/.test(path));
+  assert.deepEqual(
+    sources.filter((path) => !included.includes(posix.dirname(path) + "/*.rs")),
+    [],
+  );
+});

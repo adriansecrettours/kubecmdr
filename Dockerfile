@@ -19,10 +19,11 @@ COPY index.html vite.config.ts tsconfig.json LICENSE ./
 RUN npm run build:web
 
 FROM workspace AS server
+RUN cargo install cargo-auditable --locked --version '=0.7.8'
 COPY crates crates
 COPY src-tauri src-tauri
 COPY --from=web /app/dist/web dist/web
-RUN cargo build --locked --release -p kubecmdr-server --bin kubecmdr-server
+RUN cargo auditable build --locked --release -p kubecmdr-server --bin kubecmdr-server
 
 FROM debian:bookworm-slim
 COPY --from=server /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
