@@ -143,6 +143,20 @@ impl Engine {
                 }
                 Reply::Kinds { kinds }
             }
+            Command::RevealSecret {
+                object,
+                resource_version,
+                key,
+            } => {
+                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let (value, encoding) = cluster
+                    .reveal_secret(&object, &resource_version, &key)
+                    .await?;
+                Reply::SecretValue {
+                    value: value.into(),
+                    encoding,
+                }
+            }
             Command::Details { object } => {
                 let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
                 let (yaml, object) = cluster.details(&object).await?;

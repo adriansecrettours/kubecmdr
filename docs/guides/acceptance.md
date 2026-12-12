@@ -170,3 +170,15 @@ Repeat in hosted web and desktop at 375 CSS pixels and at a desktop width such a
 2. Select each heading twice to verify both sort directions. Check that 10.0.0.2 precedes 10.0.0.10 in ascending order.
 3. On a cluster with a cordoned node, verify **Schedulable** shows **No** even when the node is **Ready**. Compare active condition badges with `kubectl describe node <name>`. Verify cleared warnings disappear on the next watch update.
 4. Select a node name to open details. Confirm **Cluster → Info** still shows CPU and memory metrics.
+
+## Configuration and masked Secrets
+
+Repeat on desktop, local web and hosted web with synthetic data. Use a disposable clipboard and a test namespace. Keep the sentinel values out of reports, screenshots and recorded traffic.
+
+1. With only Secrets discoverable, verify that Info opens without a Secret list, watch or GET. Select **Configuration → Secrets** explicitly. Check type and key count, namespace filtering, name search and sorting. A custom Secret in another group should still open ordinary details.
+2. Use unique markers in a multiline UTF-8 key, a binary key and an annotation. Check the sanitized snapshot, live change and replacement snapshot after an expired watch. Only identity, creation time, type and key names should reach the explorer. Check errors, logs, storage and caches for the markers and their encoded forms.
+3. Select a row and check masked keys, resize, Escape and focus return. Expect no YAML, Events or generic object requests. Reveal one key and verify one fresh GET. Confirm web responses use no-store. Copy and compare the entire string including the final newline. Reveal the binary key and verify labeled base64 and immediate masking of the first key.
+4. Repeat with a delayed GET. Hide or cancel, blur, hide the tab, switch rows, rotate the object, replace it under the same name, disconnect the stream, close or sign out. Verify late results stay hidden. Check automatic masking after 30 seconds and that the clipboard remains unchanged.
+5. Deny GET while allowing list/watch. Check that the table remains usable and Reveal gives a safe error. Deny watch alone and check manual refresh. Deny list and verify the table cannot open a Secret. In hosted mode, check that a second session cannot reveal through the first connection.
+
+On 2026-12-12, the synthetic hosted HTTPS check passed through the production handler. It verified a single binary key response, cross-user denial and no-store headers. Rust tests covered watch recovery, redaction and YAML denial. Component tests covered masking, key rotation, focus, clipboard behavior and stale replies. These checks used synthetic data. Live cluster and native window behavior remain unverified.

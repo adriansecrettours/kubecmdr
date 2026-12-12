@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readFile } from "node:fs/promises";
 import { expect, test } from "vitest";
+import configurationCases from "../fixtures/configuration.json";
 import fixture from "../fixtures/parity.json";
 import type { Change, ModelInput, ModelResult } from "./host";
 import { loadModel } from "./wasm";
@@ -26,4 +27,35 @@ test("matches native view results for the same change sequence", async () => {
     query: { ...query, namespace: "tools" },
   });
   expect(filtered.rows).toEqual(fixture.expectedRows.slice(1));
+});
+
+test("projects configuration columns from the native fixtures", async () => {
+  const evaluate = await loadModel(
+    await readFile("crates/wasm/pkg/kubecmdr_wasm_bg.wasm"),
+  );
+  for (const { object, cells, secret } of configurationCases) {
+    const result = await evaluate({
+      state: { generation: null, resourceVersion: null, objects: {} },
+      change: {
+        type: "snapshot",
+        generation: 1,
+        resourceVersion: "1",
+        objects: [
+          {
+            ...object,
+            metadata: {
+              ...("metadata" in object ? object.metadata : {}),
+              uid: "1",
+              name: "api",
+            },
+          },
+        ],
+      },
+      query: fixture.query as ModelInput["query"],
+    });
+    expect(result.rows[0]?.configuration).toEqual({
+      cells: cells.map(([label, value]) => ({ label, value })),
+      secret,
+    });
+  }
 });

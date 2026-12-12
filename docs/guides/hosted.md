@@ -31,7 +31,11 @@ The check then launches a separate Rust test build of the hosted router behind a
 
 Hosted YAML editing is disabled by default, including after an upgrade. To enable it, set `allow_yaml_edits = true` in the top level of `hosted.toml` and restart the server. Each patch uses the signed-in user’s existing Kubernetes permissions. Grant `get` and `patch` on the intended resources through your cluster’s access controls. Some resource types also require `get` on a specific APIService. See the [YAML editing guide](yaml-editing.md) for details.
 
-Patching a workload can restart or rescale it, change the code it runs and change what mounted data or workload credentials that code can read. The core Secret API remains excluded. Enable editing only for deployments where these consequences are acceptable.
+Patching a workload can restart or rescale it, change the code it runs and change what mounted data or workload credentials that code can read. Core Secrets cannot be edited. Enable editing only for deployments where these consequences are acceptable.
+
+## Secret access
+
+[Configuration → Secrets](../../README.md#inspect-a-secret) uses the signed-in user’s Kubernetes permissions independently of YAML editing and Pod Files. Restrict `list`, `watch` and `get` on Secrets by namespace. Even list and watch responses can contain full values. The host sends only summaries to the explorer and requires a separate authorized GET for each revealed key. Keep request and response body logging disabled at the proxy. The reveal response uses `Cache-Control: no-store`. Masking does not remove copies from the clipboard.
 
 ## Pod Files
 

@@ -73,6 +73,8 @@ fn node_fields(object: &Resource) -> Option<NodeFields> {
 #[serde(rename_all = "camelCase")]
 pub struct Row {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub configuration: Option<crate::Configuration>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub node: Option<NodeFields>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pod: Option<crate::PodFields>,
@@ -154,6 +156,7 @@ fn project_row(object: &Resource, now: Option<DateTime<FixedOffset>>) -> (Row, O
     let health = health(object);
     (
         Row {
+            configuration: crate::configuration(object),
             node: node_fields(object),
             pod: crate::pod::pod_fields(object),
             uid: text(&metadata["uid"]).unwrap_or_default().to_owned(),

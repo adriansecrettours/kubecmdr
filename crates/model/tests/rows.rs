@@ -745,3 +745,75 @@ fn pod_fields_follow_spec_order() {
     assert_eq!(pod.ports, ["8080/TCP", "8080/UDP"]);
     assert_eq!(pod.controlled_by.as_deref(), Some("ReplicaSet/api-7d8f"));
 }
+
+#[test]
+fn configuration_rows() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("../../../fixtures/configuration.json")).unwrap();
+    for case in cases {
+        let object = &case["object"];
+        let configuration = resource_row(object, None).configuration.unwrap();
+        let cells: Vec<_> = configuration
+            .cells
+            .iter()
+            .map(|cell| [&cell.label, &cell.value])
+            .collect();
+        assert_eq!(json!(cells), case["cells"], "{object}");
+        assert_eq!(json!(configuration.secret), case["secret"], "{object}");
+        if object["kind"] == "Secret" {
+            for api in ["custom.io/v1", "v2"] {
+                let mut other = object.clone();
+                other["apiVersion"] = json!(api);
+                assert!(resource_row(&other, None).configuration.is_none());
+            }
+        }
+    }
+}
+
+#[test]
+fn configuration_rows_disambiguate_metrics() {
+    for (kind, source, first, second) in [
+        (
+            "Object",
+            "object",
+            json!({"describedObject":{"name":"api"}}),
+            json!({"describedObject":{"name":"worker"}}),
+        ),
+        (
+            "ContainerResource",
+            "containerResource",
+            json!({"container":"api"}),
+            json!({"container":"worker"}),
+        ),
+        (
+            "External",
+            "external",
+            json!({"metric":{"name":"q","selector":{"matchLabels":{"app":"api"}}}}),
+            json!({"metric":{"name":"q","selector":{"matchLabels":{"app":"worker"}}}}),
+        ),
+    ] {
+        let metric = |mut identity: Value, field: &str, value: &str| {
+            if kind == "ContainerResource" {
+                identity["name"] = json!("cpu");
+            }
+            if kind == "Object" {
+                identity["metric"] = json!({"name":"requests"});
+            }
+            identity[field] = json!({"value":value});
+            json!({"type":kind, (source):identity})
+        };
+        let row = resource_row(
+            &json!({
+                "kind":"HorizontalPodAutoscaler","apiVersion":"autoscaling/v2",
+                "spec":{"metrics":[metric(first.clone(),"target","10"),metric(second.clone(),"target","20")]},
+                "status":{"currentMetrics":[metric(second,"current","2"),metric(first,"current","1")]}
+            }),
+            None,
+        );
+        let cells = row.configuration.unwrap().cells;
+        assert!(
+            cells[1].value.contains(" 1 / 10, ") && cells[1].value.ends_with(" 2 / 20"),
+            "{kind}"
+        );
+    }
+}
