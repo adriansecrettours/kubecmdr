@@ -7,6 +7,8 @@ fn main() {
             "advance",
             "cancel",
             "open_sign_in",
+            "oauth_status",
+            "reset_oauth_client",
             "pick_file",
         ]),
     ))

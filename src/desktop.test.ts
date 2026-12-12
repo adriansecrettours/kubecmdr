@@ -211,3 +211,11 @@ it("routes lifecycle forwards exact scope and snapshot over IPC", async () => {
   expect((await next).value).toEqual(routesFrame);
   await stream.return!();
 });
+
+it("requests client status and reset without passing credentials", async () => {
+  const host = desktopHost();
+  await host.oauthStatus!();
+  expect(invoke).toHaveBeenLastCalledWith("oauth_status");
+  await host.resetOAuthClient!();
+  expect(invoke).toHaveBeenLastCalledWith("reset_oauth_client");
+});

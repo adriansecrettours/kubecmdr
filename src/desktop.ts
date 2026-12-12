@@ -34,6 +34,8 @@ export function desktopHost(): Host {
     call: (command) => invoke("call", { command }),
     evaluate: (input) => invoke("evaluate", { input }),
     openSignIn: ({ id }) => invoke("open_sign_in", { attempt: id }),
+    oauthStatus: () => invoke("oauth_status"),
+    resetOAuthClient: () => invoke("reset_oauth_client"),
     pickFile: (file) => invoke("pick_file", { file }),
     subscribe,
     async onCloseRequest(prevent) {

@@ -299,6 +299,8 @@ export interface Host {
   evaluate(input: ModelInput): Promise<ModelResult>;
   /** Only open an authorization request issued by this host. */
   openSignIn?(attempt: LoginAttempt): Promise<void>;
+  oauthStatus?(): Promise<[custom: boolean, valid: boolean, bundled: boolean]>;
+  resetOAuthClient?(): Promise<void>;
   pickFile?(file: LocalFile): Promise<void>;
   onCloseRequest?(prevent: () => boolean): Promise<() => void>;
   closeWindow?(): Promise<void>;
