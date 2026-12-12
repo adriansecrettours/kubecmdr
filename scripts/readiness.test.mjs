@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { blockers } from "./readiness.mjs";
 
 const clean = {
@@ -96,3 +96,28 @@ test("review requires a timestamp, reviewer and scope", () =>
     }),
     ["timestamp", "reviewer", "history"],
   ));
+
+test("CLI rejects duplicate evidence keys without exposing values", () => {
+  const json = JSON.stringify(clean);
+  for (const input of [
+    json.replace("{", '{"logs":"sentinel-expired",'),
+    json.replace(
+      '"findings":[]',
+      '"findings":[{"id":"sentinel-open"}],"findings":[]',
+    ),
+  ]) {
+    const result = spawnSync(process.execPath, ["scripts/readiness.mjs"], {
+      input,
+      encoding: "utf8",
+    });
+    assert.doesNotMatch(result.stdout + result.stderr, /sentinel/);
+    assert.equal(result.status, 2);
+  }
+});
+test("CLI accepts clean JSON", () => {
+  const result = spawnSync(process.execPath, ["scripts/readiness.mjs"], {
+    input: JSON.stringify(clean),
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0);
+});

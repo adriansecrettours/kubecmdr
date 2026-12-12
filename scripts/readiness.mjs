@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { parseDocument } from "yaml";
 import { readFileSync } from "node:fs";
 
 const categories = [
@@ -68,7 +69,12 @@ export function blockers(evidence) {
 
 if (import.meta.main) {
   try {
-    const unresolved = blockers(JSON.parse(readFileSync(0, "utf8")));
+    const input = readFileSync(0, "utf8");
+    const evidence = JSON.parse(input);
+    // JSON.parse silently discards earlier entries when a key repeats.
+    const document = parseDocument(input, { schema: "json", uniqueKeys: true });
+    if (document.errors.length) throw new Error("Ambiguous evidence");
+    const unresolved = blockers(evidence);
     console.log(JSON.stringify({ unresolved }));
     if (unresolved.length) process.exitCode = 1;
   } catch {
