@@ -291,3 +291,11 @@ npm run verify
 ```
 
 This runs the automated checks with synthetic data, rebuilds both frontends, the Mac app and the server, and replaces the local `kubecmdr:test` image. It exits successfully when all automated checks pass. A failure or blocked automated check returns a nonzero exit code. Record interactive checks and authorized live tests separately in the [acceptance record](docs/guides/acceptance.md). A successful automated run alone leaves `liveGke` blocked and `releaseVerified` false.
+
+## Contributor handbook
+
+Start with [Contributing](CONTRIBUTING.md) or the [agent instructions](AGENTS.md) ([Claude entry point](CLAUDE.md)). External merges are on hold pending [contributor agreement review](CLA.md) and verification.
+
+- Trace a request in the [architecture guide](ARCHITECTURE.md).
+- Build a view with the [frontend guide](docs/frontend-guide.md) and [design system](docs/design-system.md). For packaging on Windows, see the [Windows guide](docs/guides/windows.md).
+- Review the [third-party software policy](docs/open-source-policy.md) before adding dependencies. Follow [private security reporting](SECURITY.md) for sensitive findings.
