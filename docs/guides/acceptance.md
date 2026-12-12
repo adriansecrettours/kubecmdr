@@ -149,3 +149,10 @@ Repeat in hosted web and desktop at 375 CSS pixels and at a desktop width such a
 3. Tab to Expand checkout and press Enter. Expand Deployment `checkout-api` and ReplicaSet `checkout-api-74c9` to see Pod `checkout-api-74c9-r7k2p` in CrashLoopBackOff. Check wrapping, connectors, namespace and state without horizontal scrolling. Confirm the summary counts still match step 2.
 4. Open the Pod name. Verify the UID, condition message and transition time, YAML, Events, Metrics and Logs. Press Escape and verify focus, scroll and expansion. Refresh while details are open with a same-name replacement in the sample data. Confirm the old panel closes and opening the replacement requires a new selection.
 5. Expand the HelmRelease with a denied inventory resource and a successful sibling. Check the warning and sibling, then retry with an empty inventory. Compare with missing inventory and a remote cluster reference, which should show separate warnings. Simulate incomplete API discovery and check partial counts and the reconnect hint. Reconnect for fresh discovery.
+
+## Cluster → Nodes
+
+1. Compare **IP Address** and **Kube Version** with the first InternalIP and kubelet version in `kubectl get nodes -o wide`. Check that missing values show a dash.
+2. Select each heading twice to verify both sort directions. Check that 10.0.0.2 precedes 10.0.0.10 in ascending order.
+3. On a cluster with a cordoned node, verify **Schedulable** shows **No** even when the node is **Ready**. Compare active condition badges with `kubectl describe node <name>`. Verify cleared warnings disappear on the next watch update.
+4. Select a node name to open details. Confirm **Cluster → Info** still shows CPU and memory metrics.

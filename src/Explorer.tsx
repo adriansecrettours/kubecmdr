@@ -25,6 +25,7 @@ import { CronCalendar } from "./CronCalendar";
 import { ClusterInfo } from "./ClusterInfo";
 import { Details } from "./Details";
 import { ResizeHandle } from "./ResizeHandle";
+import { compareNodes, isNodeSort, nodeCell, nodeHeaders, type NodeSort } from "./NodeCells";
 import { useRows } from "./useRows";
 import { YamlEditor } from "./YamlEditor";
 
@@ -422,7 +423,7 @@ function Table({
 }) {
   const [search, setSearch] = useState("");
   const [calendar, setCalendar] = useState(false);
-  const [sort, setSort] = useState<Sort>("name");
+  const [sort, setSort] = useState<Sort | NodeSort>("name");
   const [descending, setDescending] = useState(false);
   const [selection, select] = useState<{ view: View; uid: string }>();
   const [edit, setEdit] = useState<{
@@ -442,9 +443,11 @@ function Table({
   const editButton = useRef<HTMLButtonElement>(null);
   const table = useRef<HTMLTableElement>(null);
   const restoreFocus = useRef(false);
+  const modelSort = isNodeSort(sort) ? "name" : sort;
+  const modelDescending = !isNodeSort(sort) && descending;
   const query = useMemo(
-    () => ({ namespace: view.namespace, search, sort, descending, workloadStatus }),
-    [view.namespace, search, sort, descending, workloadStatus],
+    () => ({ namespace: view.namespace, search, sort: modelSort, descending: modelDescending, workloadStatus }),
+    [view.namespace, search, modelSort, modelDescending, workloadStatus],
   );
   const { result, status, error } = useRows(host, view, query, namespaces);
   const applied = completed?.generation === view.generation ? completed : undefined;
@@ -506,7 +509,11 @@ function Table({
     });
   }
 
-  const columns: Sort[] = ["name"];
+  const visible = useMemo(() => {
+    if (!result || !isNodeSort(sort)) return result?.rows;
+    return [...result.rows].sort((a, b) => compareNodes(a, b, sort) * (descending ? -1 : 1));
+  }, [result, sort, descending]);
+  const columns: (Sort | NodeSort)[] = ["name"];
   if (kind.namespaced) columns.push("namespace");
   if (
     [
@@ -519,7 +526,9 @@ function Table({
     ].includes(key(kind))
   )
     columns.push("ready");
-  columns.push("status");
+  if (key(kind) === "nodes")
+    columns.push("ipAddress", "kubeVersion", "schedulable", "conditions");
+  else columns.push("status");
   if (key(kind) === "pods") columns.push("restarts");
   columns.push("age");
   return (
@@ -595,7 +604,7 @@ function Table({
                         setSort(c);
                       }}
                     >
-                      {c[0].toUpperCase() + c.slice(1)}
+                      {isNodeSort(c) ? nodeHeaders[c] : c[0].toUpperCase() + c.slice(1)}
                       {c === sort && (descending ? <ArrowDown /> : <ArrowUp />)}
                     </button>
                   </th>
@@ -603,7 +612,7 @@ function Table({
               </tr>
             </thead>
             <tbody>
-              {result?.rows.map((r) => (
+              {visible?.map((r) => (
                 <tr
                   key={r.uid}
                   aria-selected={r.uid === uid}
@@ -611,7 +620,8 @@ function Table({
                 >
                   {columns.map((c) => (
                     <td key={c}>
-                      {c === "name" ? <button className="plain">{r.name}</button> : cell(r, c)}
+                      {c === "name" ? <button className="plain">{r.name}</button>
+                        : isNodeSort(c) ? nodeCell(r, c) : cell(r, c)}
                     </td>
                   ))}
                 </tr>
