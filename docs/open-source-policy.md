@@ -8,17 +8,29 @@ In the PR record the purpose, upstream source, pinned resolution and integrity e
 
 ## Inventory each distribution
 
-| Input | Evidence to reconcile |
-| --- | --- |
-| npm | Compare package-lock.json and `npm ls --all` with shipped desktop and web bundles, separating development tools. |
-| Cargo | Compare Cargo.lock and `cargo metadata --locked` with target features, linked Rust dependencies, native libraries and WASM. |
-| Desktop | Inspect macOS app and DMG contents and Windows portable and installer payloads, including bundled runtimes and assets. |
-| Server | Identify the final image by digest. Inventory base OS packages, linked libraries, server executable and embedded browser assets. Track build stages separately. |
+| Input   | Evidence to reconcile                                                                                                                                           |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| npm     | Compare package-lock.json and `npm ls --all` with shipped desktop and web bundles, separating development tools.                                                |
+| Cargo   | Compare Cargo.lock and `cargo metadata --locked` with target features, linked Rust dependencies, native libraries and WASM.                                     |
+| Desktop | Inspect macOS app and DMG contents and Windows portable and installer payloads, including bundled runtimes and assets.                                          |
+| Server  | Identify the final image by digest. Inventory base OS packages, linked libraries, server executable and embedded browser assets. Track build stages separately. |
 
 For each artifact produce a software bill of materials with versions, provenance, licenses and hashes. Reconcile it against the actual payload. Package required copyright notices, licenses, attributions and any required source or offers with the distribution. Archive the reviewed inventory, notices and sign-off beside release evidence. Block distribution when obligations remain unresolved.
+
+## Run and interpret the checks
+
+Run `npm ci --ignore-scripts --no-audit`, `cargo fetch --locked` and `node scripts/supply.mjs` from the repository root. The [workflow](../.github/workflows/dependencies.yml) uses the base commit’s checker and [policy](../policy/dependencies.json) on PRs and the default branch daily. Until those files are on the trusted base, the bootstrap check is blocked. Run the proposed checker separately for review. Never use a candidate policy to authorize that candidate.
+
+The checker inventories all locked npm and registry Cargo packages, including build tools and platform variants. This conservative list covers bundled JavaScript and WASM inputs. It does not prove which inputs survived bundling. Compare the lockfile changes with build inputs and review assets, native libraries and installer payloads manually. Record excluded components and the reason in release evidence. Inspect any newly copied or modified upstream files and add them to `vendored` with versioned package URL `id`, repository-relative file `path`, SHA-256 hex `digest` and `changes` describing modifications or unchanged status.
+
+The initial allowlist is empty. Dadasco must review each complete license expression, including alternatives and exceptions, before recording it verbatim in `allowed` and identifying the reviewer in `reviewedBy`. Never infer approval from usage. Verify extracted texts and attribution against upstream, including separate NOTICE files. For packages without complete files, including OS packages, record reviewed `license`, `attribution` and full `notice` text under the exact versioned package URL in `evidence`. Missing optional npm packages also need the exact lockfile `integrity` after inspecting that archive. Resolve conflicts at the source. Keep private assessment details outside Git.
+
+Syft 1.38.0 inspects built payloads. Grype 0.104.1 scans CycloneDX reports locally using a downloaded advisory database. The script checks scanner downloads against pinned SHA-256 digests on Linux x64, macOS arm64 and Windows x64. Investigate unavailable or incomplete scans before proceeding. Recheck tool versions and hashes during routine policy review.
 
 ## Findings and review
 
 Review advisories on dependency changes and daily under the planned checks. Triage scope and reachability, assign an owner, update or mitigate, retest and document closure. Use [private reporting](../SECURITY.md) for sensitive findings. Block unreviewed licenses and high or critical findings. A maintainer exception must record the specific component and versions, rationale, mitigation, approver, owner, expiry and follow-up. Reassess on changes or expiry. Exceptions cannot waive legal obligations.
+
+For a security exception, record the versioned package URL in `id`, advisory identifier in `finding`, `owner`, `reason` including mitigation and follow-up, maintainer `approvedBy` and exclusive UTC date `expires` (YYYY-MM-DD) in `exceptions`. Verify approval in the trusted review record. Coordinate disclosure and patch timing privately with upstream and affected operators.
 
 Dadasco maintainers review this policy at least annually and after material distribution changes. Record the date, owner, inventory gaps, exceptions and corrective work in the review PR.

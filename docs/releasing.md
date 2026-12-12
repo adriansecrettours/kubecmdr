@@ -19,6 +19,12 @@ Both desktop workflows fetch full history and run `node scripts/release.mjs --ta
 - For [Windows](guides/windows.md), verify both checksums, portable launch, installer version, installed launch and removal on x64.
 - Build the [hosted image](guides/hosted.md) from the same commit using `docker build -t kubecmdr:test .`. Record the image ID, scan results and deployment digest before promotion. Verify proxy HTTPS, allowlists, session isolation and sign-out. Repeat local browser and authorized live GKE checks, recording blocked results separately. Never include credentials in evidence.
 
+## Attach dependency evidence
+
+Follow the [third-party policy](open-source-policy.md). Install `cargo install cargo-auditable --locked --version '=0.7.8'` on desktop builders and in the server build stage. Use `cargo auditable build` for the server and configure the Tauri build runner as `{"cmd":"cargo","args":["auditable"]}` to embed Rust package metadata. Fetch locked dependencies for the scanner on each runner.
+
+Run `node scripts/supply.mjs --desktop target/release/bundle/macos/kubecmdr.app` on macOS, `node scripts/supply.mjs --desktop target/windows` on Windows and `node scripts/supply.mjs --hosted kubecmdr:test` against the final local image. Keep the results separate using `--out DIRECTORY` if sharing a workspace. Include the successful output directory (default `target/supply`) with each matching distribution, including both Windows downloads. Check the dependency and artifact CycloneDX files, THIRD-PARTY-NOTICES.txt and report.json. Bind them to the verified payload checksums or image digest. Retain failures privately and stop the release on any missing evidence or unresolved blocker.
+
 ## Recover
 
 Stop distribution on any mismatch. Preserve failing runs and checksums, notify maintainers and use [private reporting](../SECURITY.md) for suspected compromise. Restore the last verified image by digest or reinstall a verified prior desktop build. Recheck startup and access. Fix through a fresh reviewed PR and issue a higher version for a tagged defect. Never move or delete an existing tag.

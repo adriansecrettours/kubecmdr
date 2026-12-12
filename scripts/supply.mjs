@@ -1,0 +1,419 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { parse } from "smol-toml";
+
+const text = (s) => typeof s === "string" && s.trim().length > 0;
+const json = (path) => JSON.parse(readFileSync(path, "utf8"));
+const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const validDate = (date) =>
+  /^\d{4}-\d\d-\d\d$/.test(date) &&
+  Number.isFinite(Date.parse(date)) &&
+  new Date(date).toISOString().startsWith(date);
+
+export function findings(inventory, advisories, policy, today) {
+  const errors = [];
+  if (
+    !text(policy.reviewedBy) ||
+    !Array.isArray(policy.allowed) ||
+    !policy.allowed.length
+  )
+    errors.push("Initial allowlist requires review");
+  if (!inventory.length) errors.push("Empty inventory");
+  const ids = new Set();
+  for (const { id, license, notice, attribution, coverage } of inventory) {
+    ids.add(id);
+    if (!/^pkg:[^/]+\/.+@.+$/.test(id) || coverage)
+      errors.push(id + " incomplete coverage: " + (coverage || "identity"));
+    if (
+      !text(license) ||
+      /^(UNKNOWN|NONE|NOASSERTION)$/i.test(license) ||
+      !Array.isArray(policy.allowed) ||
+      !policy.allowed.includes(license)
+    )
+      errors.push(id + " unreviewed license: " + (license || "unknown"));
+    if (!text(notice) || !text(attribution))
+      errors.push(id + " missing license text or attribution");
+  }
+  if (!Array.isArray(advisories))
+    return [...errors, "Advisory scanner unavailable"];
+  for (const { id, finding, severity } of advisories) {
+    if (
+      !ids.has(id) ||
+      !text(finding) ||
+      !["Negligible", "Low", "Medium", "High", "Critical"].includes(severity)
+    ) {
+      errors.push(id + " unresolved advisory " + finding);
+      continue;
+    }
+    if (
+      ["High", "Critical"].includes(severity) &&
+      !policy.exceptions.some(
+        (e) =>
+          e.id === id &&
+          e.finding === finding &&
+          [e.owner, e.reason, e.approvedBy].every(text) &&
+          validDate(e.expires) &&
+          validDate(today) &&
+          e.expires > today,
+      )
+    )
+      errors.push(id + " " + severity + " " + finding);
+  }
+  return errors;
+}
+
+function component(id, dir, lock, manifest) {
+  const row = { id, license: lock.license };
+  try {
+    const pkg = manifest();
+    if (
+      pkg.name !== lock.name ||
+      pkg.version !== lock.version ||
+      (lock.license && pkg.license !== lock.license)
+    )
+      throw Error("manifest mismatch");
+    row.license = pkg.license;
+    const files = readdirSync(dir, { withFileTypes: true }).filter(
+      (f) =>
+        f.isFile() &&
+        /^(licen[cs]e|copying|notice|copyright)([-_.]|$)/i.test(f.name),
+    );
+    if (files.some((f) => /^(licen[cs]e|copying)/i.test(f.name)))
+      row.notice = files
+        .map((f) => readFileSync(join(dir, f.name), "utf8"))
+        .join("\n");
+    row.attribution =
+      row.notice?.match(/^.*(?:copyright|\(c\)|©).*$/im)?.[0] ||
+      pkg.authors?.join(", ") ||
+      pkg.author?.name ||
+      pkg.author;
+  } catch {
+    row.coverage = "missing or inconsistent package metadata";
+  }
+  return row;
+}
+
+const internal = new Set(
+  parse(readFileSync("Cargo.lock", "utf8"))
+    .package.filter(
+      (p) =>
+        !p.source &&
+        /^kubecmdr-(cluster|core|desktop|engine|google|local|model|server|wasm)$/.test(
+          p.name,
+        ),
+    )
+    .map((p) => "pkg:cargo/" + p.name + "@" + p.version),
+);
+
+export function inventoryFromLocks(evidence = {}) {
+  const rows = [];
+  for (const [path, pkg] of Object.entries(
+    json("package-lock.json").packages,
+  )) {
+    if (!path) continue;
+    const name = pkg.name || path.split("node_modules/").at(-1);
+    const id =
+      "pkg:npm/" +
+      name.replace("@", "%40") +
+      "@" +
+      encodeURIComponent(pkg.version);
+    if (
+      !path.startsWith("node_modules/") ||
+      path.includes("..") ||
+      !pkg.integrity
+    ) {
+      rows.push({ id, coverage: "unsupported npm source" });
+      continue;
+    }
+    const row = component(id, path, { ...pkg, name }, () =>
+      json(join(path, "package.json")),
+    );
+    row.integrity = pkg.integrity;
+    const reviewed = evidence[id];
+    if (
+      pkg.optional &&
+      !existsSync(path) &&
+      reviewed?.integrity === pkg.integrity &&
+      text(reviewed.license) &&
+      (!pkg.license || pkg.license === reviewed.license) &&
+      text(reviewed.notice) &&
+      text(reviewed.attribution)
+    ) {
+      row.coverage = undefined;
+      row.license = reviewed.license;
+      row.notice = reviewed.notice;
+      row.attribution = reviewed.attribution;
+    }
+    rows.push(row);
+  }
+  const home = process.env.CARGO_HOME || join(homedir(), ".cargo");
+  for (const pkg of parse(readFileSync("Cargo.lock", "utf8")).package) {
+    const id = "pkg:cargo/" + pkg.name + "@" + encodeURIComponent(pkg.version);
+    if (!pkg.source && internal.has(id)) continue;
+    if (
+      pkg.source !== "registry+https://github.com/rust-lang/crates.io-index" ||
+      !pkg.checksum
+    ) {
+      rows.push({ id, coverage: "unsupported Cargo source" });
+      continue;
+    }
+    const dir = join(
+      home,
+      "registry/src/index.crates.io-1949cf8c6b5b557f",
+      pkg.name + "-" + pkg.version,
+    );
+    rows.push(
+      component(
+        id,
+        dir,
+        pkg,
+        () => parse(readFileSync(join(dir, "Cargo.toml"), "utf8")).package,
+      ),
+    );
+  }
+  for (const kind of ["npm", "cargo"])
+    if (!rows.some((row) => row.id.startsWith("pkg:" + kind + "/")))
+      throw Error("Missing " + kind + " coverage");
+  return rows;
+}
+
+export function reconcile(components, inventory, target) {
+  if (!components?.length) throw Error("No artifact packages detected");
+  const known = new Map(inventory.map((row) => [row.id, row]));
+  if (
+    target &&
+    !components.some(
+      (c) =>
+        known.has(c.purl) &&
+        c.purl.startsWith("pkg:cargo/") &&
+        c.properties?.some(
+          (p) =>
+            p.name === "syft:package:foundBy" &&
+            p.value === "cargo-auditable-binary-cataloger",
+        ),
+    )
+  )
+    throw Error("Rust binary lacks auditable package metadata");
+  if (
+    target === "hosted" &&
+    !components.some((c) => c.purl?.startsWith("pkg:deb/"))
+  )
+    throw Error("Missing Debian OS coverage");
+  return components
+    .filter((c) => c.type !== "file" && !internal.has(c.purl))
+    .map(({ purl, name, version, licenses }) => {
+      const license = licenses
+        ?.map((l) => l.expression || l.license?.id || l.license?.name)
+        .join(" AND ");
+      const row = known.get(purl);
+      if (row && (!license || row.license === license)) return row;
+      return {
+        id: purl || name + "@" + version,
+        license,
+        coverage: row ? "license conflict" : !purl ? "missing purl" : undefined,
+      };
+    });
+}
+
+const pins = {
+  grype: [
+    "0.104.1",
+    {
+      darwin_arm64:
+        "8d6e3f677e923965c782582760b43b9691bc2e1ce9d55459ba304402b056d600",
+      linux_amd64:
+        "2cb820b6c81f88fd6aff3fb4ca5a7161e9ab70af0f27fc5e99cd16deb987cd5f",
+      windows_amd64:
+        "e3086b6131a5313d357dd68d69b740b5a4a39e75e561ede53ccbda93073d2f97",
+    },
+  ],
+  syft: [
+    "1.38.0",
+    {
+      darwin_arm64:
+        "e2a02cf6786e420d8fa7d7907dac86f59ecc011c014b08ef521e8ed4f4ed2cda",
+      linux_amd64:
+        "bc664debb00db1b9b4b9dae4ba1a29d99621e33b641b94b78b9048374b812a3d",
+      windows_amd64:
+        "11a3de4c82b001dae3b69e336f1b89391b676b3e74cead73790c97ff57445941",
+    },
+  ],
+};
+
+function execute(cmd, args, cwd) {
+  return execFileSync(cmd, args, {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 128 * 1024 * 1024,
+    env: {
+      ...process.env,
+      GRYPE_CHECK_FOR_APP_UPDATE: "false",
+      SYFT_CHECK_FOR_APP_UPDATE: "false",
+    },
+  });
+}
+
+async function install(name, dir) {
+  const [version, hashes] = pins[name];
+  const win = process.platform === "win32";
+  const platform =
+    (win ? "windows" : process.platform) +
+    "_" +
+    (process.arch === "x64" ? "amd64" : process.arch);
+  if (!hashes[platform]) throw Error("Unsupported scanner platform");
+  const archive =
+    [name, version, platform].join("_") + (win ? ".zip" : ".tar.gz");
+  const url =
+    "https://github.com/anchore/" +
+    name +
+    "/releases/download/v" +
+    version +
+    "/" +
+    archive;
+  const response = await fetch(url, { signal: AbortSignal.timeout(120000) });
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!response.ok || sha(bytes) !== hashes[platform])
+    throw Error("Download or checksum failure: " + archive);
+  writeFileSync(join(dir, archive), bytes);
+  const exe = name + (win ? ".exe" : "");
+  execute("tar", ["-xf", archive, exe], dir);
+  return join(dir, exe);
+}
+
+function bill(rows) {
+  const components = rows.map(({ id, license }) => {
+    const [name, version] = id
+      .split(/[?#]/)[0]
+      .split("/")
+      .slice(1)
+      .join("/")
+      .split("@");
+    const item = {
+      type: "library",
+      name: decodeURIComponent(name),
+      version: decodeURIComponent(version),
+      purl: id,
+    };
+    if (text(license)) item.licenses = [{ license: { name: license } }];
+    return item;
+  });
+  return { bomFormat: "CycloneDX", specVersion: "1.5", version: 1, components };
+}
+
+async function main() {
+  const {
+    values: { out, desktop, hosted, policy: policyPath },
+  } = parseArgs({
+    options: {
+      out: { type: "string", default: "target/supply" },
+      desktop: { type: "string" },
+      hosted: { type: "string" },
+      policy: { type: "string", default: "policy/dependencies.json" },
+    },
+  });
+  const policy = json(policyPath);
+  const dir = mkdtempSync(join(tmpdir(), "kubecmdr-scan-"));
+  mkdirSync(out, { recursive: true });
+  function save(file, data) {
+    const path = resolve(out, file);
+    writeFileSync(path, JSON.stringify(data, null, 2));
+    return path;
+  }
+  const inventory = inventoryFromLocks(policy.evidence);
+  const errors = [];
+  const scans = [];
+  for (const [name, target] of [
+    ["desktop", desktop && "dir:" + resolve(desktop)],
+    ["hosted", hosted && "docker:" + hosted],
+  ]) {
+    if (!target) continue;
+    try {
+      const syft = await install("syft", dir);
+      const result = JSON.parse(
+        execute(syft, [target, "-o", "cyclonedx-json"], dir),
+      );
+      scans.push(save(name + ".cdx.json", result));
+      inventory.push(
+        ...reconcile(result.components, inventory, name).filter(
+          (row) => !inventory.includes(row),
+        ),
+      );
+    } catch (e) {
+      errors.push(name + " inventory failed: " + e.message);
+    }
+  }
+  for (const { id, path, changes, digest } of policy.vendored) {
+    inventory.push({
+      id,
+      coverage:
+        text(changes) && sha(readFileSync(path)) === digest
+          ? undefined
+          : "unverified vendored changes",
+    });
+  }
+  for (const row of inventory) {
+    const evidence = policy.evidence[row.id];
+    if (!evidence) continue;
+    row.license ??= evidence.license;
+    row.attribution ||= evidence.attribution;
+    row.notice ||= evidence.notice;
+  }
+  const unique = [...new Map(inventory.map((row) => [row.id, row])).values()];
+  scans.unshift(save("dependencies.cdx.json", bill(unique)));
+  writeFileSync(
+    join(out, "THIRD-PARTY-NOTICES.txt"),
+    unique
+      .map((r) => [r.id, r.license, r.attribution, r.notice].join("\n"))
+      .join("\n\n"),
+  );
+  let advisories = null;
+  try {
+    const grype = await install("grype", dir);
+    const results = [];
+    for (const path of scans) {
+      const report = JSON.parse(
+        execute(grype, ["sbom:" + path, "-o", "json"], dir),
+      );
+      if (!Array.isArray(report.matches) || report.ignoredMatches?.length)
+        throw Error("Incomplete scanner results");
+      for (const { artifact, vulnerability } of report.matches)
+        results.push({
+          id: artifact.purl,
+          finding: vulnerability.id,
+          severity: vulnerability.severity,
+        });
+    }
+    advisories = results;
+  } catch (e) {
+    errors.push(e.message);
+  }
+  errors.push(
+    ...findings(
+      inventory,
+      advisories,
+      policy,
+      new Date().toISOString().slice(0, 10),
+    ),
+  );
+  save("report.json", { advisories, errors });
+  console.log(
+    unique.length +
+      " components, " +
+      errors.length +
+      " blockers. See " +
+      join(out, "report.json"),
+  );
+  if (errors.length) process.exitCode = 1;
+}
+if (import.meta.main) await main();
