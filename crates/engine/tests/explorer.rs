@@ -1076,3 +1076,52 @@ async fn files_bad_ca() {
     wait_for_marker(&trace, "rejected").await;
     assert!(!trace.lock().unwrap().iter().any(|r| r.contains("/exec?")));
 }
+
+#[tokio::test]
+async fn flux_summary_checks_ownership_and_skips_unsupported_kinds() {
+    let (p, trace) = server(vec![(200, CORE), (200, "{}"), (200, "follow")]).await;
+    let e = Engine::default();
+    let id = p.register(&e);
+    let object = select(&e, &p, id).await;
+    let view = ClusterView {
+        connection: object.view.connection,
+        generation: 1,
+    };
+    let request = Subscription::Flux {
+        view: view.clone(),
+        parent: None,
+    };
+    assert!(e.subscribe(p.register(&e), request.clone()).await.is_err());
+    assert!(e
+        .subscribe(
+            id,
+            Subscription::Flux {
+                view,
+                parent: Some(object.clone())
+            }
+        )
+        .await
+        .is_err());
+    let mut branch = e
+        .subscribe(
+            id,
+            Subscription::Flux {
+                view: ClusterView {
+                    connection: object.view.connection,
+                    generation: object.view.generation,
+                },
+                parent: Some(object),
+            },
+        )
+        .await
+        .unwrap();
+    // A Pod has no supported branch. Reject it before fetching its manifest.
+    assert!(branch.recv().await.unwrap().is_err());
+    assert_eq!(trace.lock().unwrap().len(), 2);
+    let mut feed = e.subscribe(id, request).await.unwrap();
+    assert!(matches!(
+        feed.recv().await.unwrap().unwrap().payload,
+        Payload::Flux { .. }
+    ));
+    assert_eq!(trace.lock().unwrap().len(), 2);
+}

@@ -1,5 +1,6 @@
 //! Portable Kubernetes list state and deterministic row projection.
 
+mod flux;
 mod rows;
 mod workload;
 
@@ -7,7 +8,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-pub use rows::{rows, Query, Row, Sort};
+pub use flux::{flux_state, FluxState};
+pub use rows::{resource_row, rows, Query, Row, Sort};
 pub use workload::{workload_status, WorkloadStatus};
 
 /// A Kubernetes API object, including its type metadata and object metadata.

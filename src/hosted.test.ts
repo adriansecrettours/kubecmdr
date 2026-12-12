@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import { fixtureHost } from "./fixtureHost.test-support";
+import { fixtureHost, fluxRequest, fluxFrame } from "./fixtureHost.test-support";
 import {
   render,
   screen,
@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { App } from "./App";
 import { test, vi, expect, afterEach } from "vitest";
-import { createHost } from "./web";
+import { createHost, webHost } from "./web";
 vi.mock("./wasm", () => ({ loadModel: async () => vi.fn() }));
 afterEach(() => {
   cleanup();
@@ -90,4 +90,27 @@ test("signed-out hosted bootstrap exposes only delegated Google sign-in", async 
   await expect(
     host.openSignIn!({ id: "redirect", url: "https://example.org" }),
   ).rejects.toThrow();
+});
+
+test("flux lifecycle sends exact parent and reads hosted NDJSON", async () => {
+  const end = { ...fluxFrame, sequence: 2, payload: { type: "end" } };
+  const fetch = vi.fn(
+    async (_url: string, _init: RequestInit) =>
+      new Response(
+        JSON.stringify(fluxFrame) + "\n" + JSON.stringify(end) + "\n",
+      ),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const host = await webHost({
+    headers: { "x-kubecmdr-tab": "tab" },
+    expired: vi.fn(),
+  });
+  const frames = [];
+  for await (const frame of host.subscribe(
+    fluxRequest,
+    new AbortController().signal,
+  ))
+    frames.push(frame);
+  expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toEqual(fluxRequest);
+  expect(frames).toEqual([fluxFrame, end]);
 });

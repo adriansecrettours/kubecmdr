@@ -32,6 +32,7 @@ export function Details({
   applied,
   editButton,
   editYaml,
+  focusOnOpen,
 }: {
   gke: boolean;
   host: Host;
@@ -40,8 +41,9 @@ export function Details({
   view: View;
   close: () => void;
   applied?: ResultOf<"yamlResult">;
-  editButton: RefObject<HTMLButtonElement | null>;
+  editButton?: RefObject<HTMLButtonElement | null>;
   editYaml?: (object: ObjectRef) => void;
+  focusOnOpen?: boolean;
 }) {
   const { uid, name, namespace } = row;
   const object = useMemo(() => ({ view, uid, name, namespace }), [view, uid, name, namespace]);
@@ -94,7 +96,7 @@ export function Details({
       <div className="line tabs">
         <strong>{name}</strong>
         {tabs.map((t) => (
-          <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
+          <button autoFocus={focusOnOpen && t === "Overview"} key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
             {t}
           </button>
         ))}
@@ -139,7 +141,8 @@ export function Details({
               )}
               {copyStatus && <span role="status">{copyStatus}</span>}
             </div>
-            {!editYaml && <p>YAML editing is unavailable in this session.</p>}
+            {focusOnOpen ? <p>YAML is a snapshot from when you opened this panel.</p> :
+              !editYaml && <p>YAML editing is unavailable in this session.</p>}
             {details ? (
               <div ref={yaml}>
                 <Yaml text={details.yaml} />
@@ -175,11 +178,34 @@ export function Details({
                   ),
               )}
             </dl>
+            {focusOnOpen && <p>Conditions and metadata are a snapshot from when you opened this panel.</p>}
+            <Conditions resource={details.object} />
             <Metadata metadata={record(details.object.metadata)} />
           </>
         )}
       </div>
     </aside>
+  );
+}
+
+function Conditions({ resource }: { resource: Resource }) {
+  const conditions = record(resource.status).conditions;
+  if (!Array.isArray(conditions)) return null;
+  return (
+    <dl>
+      {conditions.map((value, i) => {
+        const { type, status, message, reason, lastTransitionTime } = record(value);
+        return (
+          <div key={i}>
+            <dt>{text(type)} · {text(status)}</dt>
+            <dd>
+              {[text(reason), text(message)].filter(Boolean).join(" · ")}
+              {text(lastTransitionTime) && <p>Condition transition · {text(lastTransitionTime)}</p>}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
   );
 }
 

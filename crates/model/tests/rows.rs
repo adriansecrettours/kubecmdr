@@ -1,4 +1,6 @@
-use kubecmdr_model::{reduce, rows, Change, Query, Resource, Sort, State};
+use kubecmdr_model::{
+    flux_state, reduce, resource_row, rows, Change, Query, Resource, Sort, State,
+};
 use serde_json::{json, Value};
 
 fn fixture() -> Value {
@@ -421,6 +423,85 @@ fn daemon_set_distinguishes_missing_scheduling_data_from_zero() {
     let visible = rows(&state, &Query::default());
     assert_eq!(visible[0].status, "Ready");
     assert_eq!(visible[0].ready.as_deref(), Some("0/0"));
+}
+
+#[test]
+fn flux_priority() {
+    let condition = |kind, status| json!({"type": kind, "status": status, "observedGeneration": 2});
+    let cases = [
+        (true, json!([condition("Stalled", "True")])),
+        (
+            false,
+            json!([
+                condition("Reconciling", "True"),
+                condition("Stalled", "True")
+            ]),
+        ),
+        (
+            false,
+            json!([
+                condition("Ready", "False"),
+                condition("Reconciling", "True")
+            ]),
+        ),
+        (false, json!([condition("Ready", "False")])),
+        (false, json!([condition("Ready", "True")])),
+        (false, Value::Null),
+        (
+            false,
+            json!([{"type":"Ready", "status":"True", "observedGeneration":1}]),
+        ),
+    ];
+    let mut state = State::default();
+    let states = cases.map(|(suspend, conditions)| {
+        let object = json!({
+            "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+            "kind": "Kustomization",
+            "metadata": {"name": "app", "uid": "app", "generation": 2},
+            "spec": {"suspend": suspend},
+            "status": {"observedGeneration": 2, "conditions": conditions},
+        });
+        let projected = resource_row(&object, None);
+        assert_eq!(json!(projected.status), json!(flux_state(&object).unwrap()));
+        reduce(&mut state, snapshot(1, vec![object]));
+        let ordinary = rows(&state, &Query::default()).remove(0);
+        assert_eq!(projected, ordinary);
+        ordinary.status
+    });
+    assert_eq!(
+        states,
+        [
+            "Suspended",
+            "Failed",
+            "Reconciling",
+            "Failed",
+            "Ready",
+            "Unknown",
+            "Unknown"
+        ]
+    );
+    let foreign_group = flux_state(&json!({
+        "apiVersion": "example.invalid/v1", "kind": "Kustomization", "spec": {"suspend": true},
+    }));
+    assert_eq!(foreign_group, None);
+    let pod = resource_row(&fixture()["replacement"], None);
+    assert_eq!(pod.status, "CrashLoopBackOff");
+}
+
+#[test]
+fn flux_conditions_without_generation_use_status_freshness() {
+    let mut object = json!({
+        "apiVersion": "source.toolkit.fluxcd.io/v1",
+        "kind": "GitRepository",
+        "metadata": {"generation": 2},
+        "status": {"observedGeneration": 1, "conditions": [{"type":"Ready", "status":"True"}]},
+    });
+    assert_eq!(resource_row(&object, None).status, "Unknown");
+    object["status"]["conditions"][0]["observedGeneration"] = json!(2);
+    assert_eq!(resource_row(&object, None).status, "Ready");
+    object["status"]["conditions"][0]["observedGeneration"] = Value::Null;
+    object["status"]["observedGeneration"] = json!(2);
+    assert_eq!(resource_row(&object, None).status, "Ready");
 }
 
 #[test]

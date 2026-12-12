@@ -1,8 +1,8 @@
-use chrono::DateTime;
+use chrono::{DateTime, FixedOffset};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{condition, items, text, workload_status, Resource, State, WorkloadStatus};
+use crate::{condition, flux_state, items, text, workload_status, Resource, State, WorkloadStatus};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -43,10 +43,7 @@ pub struct Row {
 
 pub fn rows(state: &State, query: &Query) -> Vec<Row> {
     let search = query.search.trim().to_ascii_lowercase();
-    let now = query
-        .now
-        .as_deref()
-        .and_then(|now| DateTime::parse_from_rfc3339(now).ok());
+    let now = parse_timestamp(query.now.as_deref());
     let mut visible: Vec<_> = state
         .objects
         .values()
@@ -67,27 +64,8 @@ pub fn rows(state: &State, query: &Query) -> Vec<Row> {
                 return None;
             }
 
-            let created_at = text(&metadata["creationTimestamp"]);
-            let age_seconds = created_at
-                .and_then(|date| DateTime::parse_from_rfc3339(date).ok())
-                .zip(now)
-                .map(|(created, now)| (now - created).num_seconds().max(0) as u64);
-            let health = health(object);
-            Some((
-                Row {
-                    uid: text(&metadata["uid"])?.to_owned(),
-                    namespace: namespace.map(str::to_owned),
-                    name: name.to_owned(),
-                    created_at: created_at.map(str::to_owned),
-                    age_seconds,
-                    ready: health
-                        .ready
-                        .map(|(ready, desired)| format!("{ready}/{desired}")),
-                    status: health.status,
-                    restarts: health.restarts,
-                },
-                health.ready,
-            ))
+            text(&metadata["uid"])?;
+            Some(project_row(object, now))
         })
         .collect();
 
@@ -111,6 +89,39 @@ pub fn rows(state: &State, query: &Query) -> Vec<Row> {
             .then_with(|| left.uid.cmp(&right.uid))
     });
     visible.into_iter().map(|(row, _)| row).collect()
+}
+
+/// Project one Kubernetes object using the same display fields as list rows.
+pub fn resource_row(object: &Resource, now: Option<&str>) -> Row {
+    project_row(object, parse_timestamp(now)).0
+}
+
+fn parse_timestamp(value: Option<&str>) -> Option<DateTime<FixedOffset>> {
+    value.and_then(|date| DateTime::parse_from_rfc3339(date).ok())
+}
+
+fn project_row(object: &Resource, now: Option<DateTime<FixedOffset>>) -> (Row, Option<(u64, u64)>) {
+    let metadata = &object["metadata"];
+    let created_at = text(&metadata["creationTimestamp"]);
+    let age_seconds = parse_timestamp(created_at)
+        .zip(now)
+        .map(|(created, now)| (now - created).num_seconds().max(0) as u64);
+    let health = health(object);
+    (
+        Row {
+            uid: text(&metadata["uid"]).unwrap_or_default().to_owned(),
+            namespace: text(&metadata["namespace"]).map(str::to_owned),
+            name: text(&metadata["name"]).unwrap_or_default().to_owned(),
+            created_at: created_at.map(str::to_owned),
+            age_seconds,
+            ready: health
+                .ready
+                .map(|(ready, desired)| format!("{ready}/{desired}")),
+            status: health.status,
+            restarts: health.restarts,
+        },
+        health.ready,
+    )
 }
 
 #[derive(Default)]
@@ -188,6 +199,10 @@ struct Reason<'a> {
 }
 
 fn health(object: &Resource) -> Health {
+    if let Some(state) = flux_state(object) {
+        return Health::status(state.as_str());
+    }
+
     let spec = &object["spec"];
     let status = &object["status"];
     let version = object["apiVersion"].as_str().unwrap_or_default();

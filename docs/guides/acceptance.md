@@ -136,3 +136,15 @@ Use the [Google setup guide](google.md) or [hosted configuration](hosted.md) wit
 | Hosted browser | Individual Google Sign-In | **Blocked**. No configured test Web client, authorized users or private GKE test environment. |
 
 The successful ADC check covers the selected account and cluster. For each additional check, record the revision, time, environment, credential type, expected result and observed outcome. Record the operation that failed without expanding consent. Omit identifiers, credentials, manifests and raw logs.
+
+## FluxCD manual checks
+
+See [Trace a FluxCD failure](fluxcd.md) for expected states and read permissions.
+
+Repeat in hosted web and desktop at 375 CSS pixels and at a desktop width such as 1280 pixels. Use sample data on a test connection with the following objects across two namespaces.
+
+1. With Flux APIs absent, confirm Cluster and the compact resource selector omit FluxCD. Connect to the sample cluster and choose Cluster → FluxCD beside Info. At 375 px use the compact selector. Confirm both show all namespaces and a connection change resets the selection.
+2. Start with a Ready GitRepository named `platform` at revision `main@abcd`, a Failed Kustomization named `checkout` and a Ready HelmRelease referencing the repository. Expect Ready 2 and Failed 1, the source open and the two inventories closed.
+3. Tab to Expand checkout and press Enter. Expand Deployment `checkout-api` and ReplicaSet `checkout-api-74c9` to see Pod `checkout-api-74c9-r7k2p` in CrashLoopBackOff. Check wrapping, connectors, namespace and state without horizontal scrolling. Confirm the summary counts still match step 2.
+4. Open the Pod name. Verify the UID, condition message and transition time, YAML, Events, Metrics and Logs. Press Escape and verify focus, scroll and expansion. Refresh while details are open with a same-name replacement in the sample data. Confirm the old panel closes and opening the replacement requires a new selection.
+5. Expand the HelmRelease with a denied inventory resource and a successful sibling. Check the warning and sibling, then retry with an empty inventory. Compare with missing inventory and a remote cluster reference, which should show separate warnings. Simulate incomplete API discovery and check partial counts and the reconnect hint. Reconnect for fresh discovery.

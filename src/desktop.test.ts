@@ -1,3 +1,4 @@
+import { fluxRequest, fluxFrame } from "./fixtureHost.test-support";
 import { expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -146,4 +147,26 @@ it("forwards the workloads view and aggregate snapshot through IPC", async () =>
   expect((await next).value).toEqual(frame);
   await stream.return!();
   expect(invoke).toHaveBeenCalledWith("cancel", { id: "nodes" });
+});
+
+it("flux lifecycle forwards exact parent and snapshot over IPC", async () => {
+  vi.mocked(invoke).mockResolvedValue("flux");
+  const stream = desktopHost()
+    .subscribe(fluxRequest, new AbortController().signal)
+    [Symbol.asyncIterator]();
+  const next = stream.next();
+  await vi.waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith("advance", { id: "flux" }),
+  );
+  const args = vi
+    .mocked(invoke)
+    .mock.calls.filter(([cmd]) => cmd === "subscribe")
+    .at(-1)![1] as {
+    subscription: unknown;
+    channel: { onmessage: (value: unknown) => void };
+  };
+  expect(args.subscription).toEqual(fluxRequest);
+  args.channel.onmessage({ frame: fluxFrame });
+  expect((await next).value).toEqual(fluxFrame);
+  await stream.return!();
 });

@@ -63,6 +63,12 @@ Drag the sidebar’s right edge or the top edge of the details panel to resize i
 
 **Discovered** groups resources by API group, such as `apps` or `monitoring.coreos.com`. Search by kind, group or version. Hover over a kind to see its complete name. Select a row to inspect labels and annotations in **Overview**. Expand long values with **Show value**. The **YAML** tab highlights syntax and preserves the original text for copying. Large or densely tokenized documents display as plain text.
 
+### FluxCD
+
+Open **Cluster → FluxCD** to see reconciliation health across all namespaces. Select a Kustomization or HelmRelease name for details, or expand its arrow to inspect managed resources down to individual Pods. The menu appears when kubecmdr discovers a supported Flux API.
+
+See [Trace a FluxCD failure](docs/guides/fluxcd.md) for state definitions, refresh behavior, read permissions and missing inventory troubleshooting.
+
 ### Edit resource YAML
 
 Select an existing resource, open **YAML** and choose **Edit YAML**. **Review changes** previews the patch with Kubernetes. Check the target and proposed field changes, then select **Apply** to send the patch. Mac and local browser sessions support editing by default. Hosted deployments require operator opt-in. See the [YAML editing guide](docs/guides/yaml-editing.md) for permissions, conflicts and limits.
