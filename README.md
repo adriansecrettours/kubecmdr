@@ -338,4 +338,5 @@ Start with [Contributing](CONTRIBUTING.md) or the [agent instructions](AGENTS.md
 - Trace a request in the [architecture guide](ARCHITECTURE.md).
 - Build a view with the [frontend guide](docs/frontend-guide.md) and [design system](docs/design-system.md). For packaging on Windows, see the [Windows guide](docs/guides/windows.md).
 - Review the [third-party software policy](docs/open-source-policy.md) before adding dependencies. Follow [private security reporting](SECURITY.md) for sensitive findings.
+- Check [branch protection](docs/guides/branch-protection.md), [review operations](docs/guides/review-operations.md) and [publication clearance](docs/guides/publication.md).
 - Read the [changelog](CHANGELOG.md) and [release procedure](docs/releasing.md).

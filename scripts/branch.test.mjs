@@ -104,9 +104,14 @@ test("starts at fresh main without tracking, permits signed topic and blocks pus
   const tip = git("rev-parse", "HEAD");
   git("push", join(root, "remote"), "HEAD:refs/heads/main");
   git("switch", "main");
-  assert.notEqual(git("rev-parse", "origin/main"), tip);
+  // Some Git versions refresh origin/main even when pushing by URL.
+  const old = git("rev-parse", "main");
+  assert.notEqual(old, tip);
+  git("update-ref", "refs/remotes/origin/main", old);
+  assert.equal(git("rev-parse", "origin/main"), old);
   start(valid.name);
   assert.equal(git("branch", "--show-current"), valid.name);
+  assert.equal(git("rev-parse", "origin/main"), tip);
   assert.equal(git("rev-parse", "HEAD"), tip);
   assert.equal(
     git("for-each-ref", "--format=%(upstream)", "refs/heads/docs/topic"),

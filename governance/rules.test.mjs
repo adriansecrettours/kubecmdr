@@ -55,3 +55,14 @@ test("reject wildcard, invalid and shared App IDs", () => {
     assert.throws(() => desiredRules(id, 20));
   assert.throws(() => desiredRules(10, -1));
 });
+
+test("protect exactly main and both release tag rulesets", () => {
+  for (const [rule, target, ref] of [
+    [expected.main, "branch", "refs/heads/main"],
+    [expected.creation, "tag", "refs/tags/v*"],
+    [expected.immutable, "tag", "refs/tags/v*"],
+  ]) {
+    assert.equal(rule.target, target);
+    assert.deepEqual(rule.conditions.ref_name, { include: [ref], exclude: [] });
+  }
+});

@@ -168,3 +168,28 @@ test("Docker context includes nested Rust source for web and hosted builds", () 
     [],
   );
 });
+
+test("only kubecmdr PR 19 can bootstrap a missing base scanner", () => {
+  const { steps } = jobs.get("dependencies");
+  const [, base, bootstrap] = steps;
+  assert.equal(base.with.path, "trusted");
+  assert.equal(
+    base.with.ref,
+    "${{ github.event.pull_request.base.sha || github.sha }}",
+  );
+  assert.equal(bootstrap.uses, base.uses);
+  assert.equal(
+    bootstrap.if,
+    "github.event_name == 'pull_request' && github.repository == 'dadasco/kubecmdr' && github.event.pull_request.number == 19 && hashFiles('trusted/scripts/supply.mjs') == ''",
+  );
+  assert.equal(bootstrap.with.path, "trusted");
+  assert.equal(bootstrap.with.ref, "869f7f3043e70523ba2b5f2d568c24fcecef9534");
+  const scan = steps.find(
+    (step) => step.name === "Apply base policy and scanner",
+  );
+  assert.equal(scan["working-directory"], "candidate");
+  assert.equal(
+    scan.run,
+    'node ../trusted/scripts/supply.mjs --policy ../trusted/policy/dependencies.json --out "$RUNNER_TEMP/supply"',
+  );
+});

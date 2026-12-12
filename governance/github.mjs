@@ -2,7 +2,7 @@
 const qualityDigest =
   "23025152fdd5fb5eb6ebd3871909c6785edb824743f3f319b9daf45ce0379019";
 const dependencyDigest =
-  "a03c45dc05affb43146a92b85350ef78a52fb568046a01e60f0429bf80735028";
+  "ea4ba6c503a5adbc82b68760b4bd2c4bda81341cd899e4ef237acf5f08ba2294";
 export const id = (n) => Number.isSafeInteger(n) && n > 0;
 export function revision({ repoId, sourceRepoId, prNumber, headSha, baseSha }) {
   if (
