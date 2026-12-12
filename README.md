@@ -20,13 +20,13 @@ The [license](LICENSE) permits non-production use and includes a personal-use gr
 
 ## Install on an Apple Silicon Mac
 
-Use macOS 13 or later. Sign in to GitHub with access to the private repository and download the DMG and checksum from the [0.1.0 release](https://github.com/dadasco/kubecmdr/releases/tag/v0.1.0) into the same folder. This build includes GKE history.
+Use macOS 13 or later. Sign in to GitHub with access to the private repository and open the [macOS DMG workflow](https://github.com/dadasco/kubecmdr/actions/workflows/macos-dmg.yml). Choose a successful run on `main` that includes the bundled Google client. Download the `kubecmdr-0.2.0-macOS-arm64` artifact and extract the ZIP. The [0.1.0 release](https://github.com/dadasco/kubecmdr/releases/tag/v0.1.0) includes GKE history and requires a custom Google client.
 
-1. In Terminal, go to the download folder and run `shasum -a 256 -c kubecmdr_0.1.0_aarch64.dmg.sha256`. Continue only if it reports `OK`.
+1. In Terminal, go to the extracted folder and run `shasum -a 256 -c kubecmdr_0.2.0_aarch64.dmg.sha256`. Continue only if it reports `OK`.
 2. Open the DMG, drag **kubecmdr** to **Applications**, eject the image and open the app from Applications.
 3. This private build uses an ad hoc signature and lacks Apple notarization. If macOS blocks first launch and you trust this build, follow [Apple’s instructions](https://support.apple.com/en-us/102445) for **System Settings → Privacy & Security → Open Anyway**.
 
-For a development installer, choose **Run workflow** on a branch in the [macOS DMG workflow](https://github.com/dadasco/kubecmdr/actions/workflows/macos-dmg.yml) and download `kubecmdr-<version>-macOS-arm64` under **Artifacts**. The current development version is 0.2.0. A matching [release tag](docs/releasing.md) also starts the workflow. It checks the desktop UI and native host, mounts the DMG read-only and verifies the app’s identity, version, architecture and signature. The installer and checksum stay in private Actions artifacts.
+To build a new installer on GitHub, [configure the Desktop OAuth client](docs/guides/google.md#configure-a-desktop-client) and choose **Run workflow** on `main`. A [release tag](docs/releasing.md) matching the package version, such as `v0.2.0`, also starts the workflow. It checks the desktop UI and native host, mounts the DMG read-only and verifies the app’s identity, version, architecture and signature. The installer and checksum stay in private Actions artifacts.
 
 ## Build the Mac app
 
@@ -34,7 +34,7 @@ Use macOS 13 or later with Apple Command Line Tools, stable Rust and Cargo, Node
 
 ```sh
 npm ci
-npm run build:dmg
+KUBECMDR_DESKTOP_OAUTH_JSON="$(cat /path/to/desktop-client.json)" npm run build:dmg
 ```
 
 Find the installer and checksum in `target/release/bundle/dmg/`. To build only `target/release/bundle/macos/kubecmdr.app`, run `npm run tauri build -- --bundles app`. The app embeds the desktop UI and runs independently of the web server, WASM, Node, kubectl and gcloud.
@@ -43,7 +43,7 @@ Find the installer and checksum in `target/release/bundle/dmg/`. To build only `
 
 On **Connections**, choose a saved cluster or a connection method under **Add cluster**. To use **Kubeconfig**, pick a trusted file or select a context from `~/.kube/config`. Use a static bearer token or a client certificate with verified HTTPS. Executable credential plugins are unsupported.
 
-For GKE, choose a local authorized-user ADC file or import a Google Desktop OAuth client JSON file and sign in through your default browser. Follow the [Google setup guide](docs/guides/google.md). Keep credential files outside this repository. Missing Google configuration leaves kubeconfig available.
+For GKE in a configured Mac build, select **Google Sign-In → Sign in with Google** and choose your account in the default browser. You can also use a local authorized-user ADC file. Follow the [Google setup guide](docs/guides/google.md). Keep credential files outside this repository. Missing Google configuration leaves kubeconfig available.
 
 ## Switch and manage clusters
 
@@ -62,6 +62,24 @@ Use **Hide sidebar** at the left of the resource toolbar to make more room for t
 Drag the sidebar’s right edge or the top edge of the details panel to resize it. You can also focus a divider with Tab and use the arrow keys, Home or End. Double-click a divider to reset it. The app remembers the sizes for the current session, with a separate width for the narrow-screen sidebar.
 
 **Discovered** groups resources by API group, such as `apps` or `monitoring.coreos.com`. Search by kind, group or version. Hover over a kind to see its complete name. Select a row to inspect labels and annotations in **Overview**. Expand long values with **Show value**. The **YAML** tab highlights syntax and preserves the original text for copying. Large or densely tokenized documents display as plain text.
+
+### Restart a Deployment
+
+1. Open **Workloads → Deployments**. In the **Actions** column, select **⋮** for the Deployment and choose **Restart**.
+2. Check the cluster, namespace and Deployment name. Choose **Cancel** to leave it unchanged or **Restart** to submit the request.
+3. Watch the ready replica count and Pod status. **Restart requested** means Kubernetes accepted the change. If the result is uncertain, check the rollout and the pod template’s `kubectl.kubernetes.io/restartedAt` annotation before trying again.
+
+Restart updates that annotation using the connected identity. Kubernetes follows the Deployment’s rollout strategy, which may interrupt service. Paused Deployments wait until resumed.
+
+The menu checks permission to `patch` the named `deployments.apps` resource in its namespace. Restart stays disabled if the check fails or access is denied. Stale rows cannot be restarted. This action works independently of YAML editing in desktop, local browser and [hosted sessions](docs/guides/hosted.md#deployment-restarts).
+
+### Read resource status
+
+For resources without a dedicated status summary, **Status** shows the condition type with the most recent `lastTransitionTime`. If timestamps tie or none are valid, the first matching condition in API order wins. When no condition has a usable type, the table shows `status.phase`.
+
+Hover over a condition to see its reported value. Green means `True` and red means `False`, except for **Degraded**, **Failed** and **Stalled**, where the colors reverse. For example, a green **Failed** means the controller reported `Failed: False`. Gray indicates an unknown, missing or unrecognized condition value.
+
+A dash means the resource has no status to display. If every row in the current results lacks a status, the column disappears. An explicit `Unknown` remains visible. Searching or receiving a live update can bring the column back.
 
 ### Services
 
@@ -248,17 +266,18 @@ If you cannot list namespaces, type an exact namespace name and press Enter. Up 
 
 ## Develop
 
-After `npm ci`, run `npm run tauri dev`. This starts Vite on loopback port 1420 and opens the native development window. The release build runs `npm run build:desktop` automatically to produce `dist/desktop`. No browser assets or WASM tools are required for native Rust tests.
+After `npm ci`, run `npm run tauri dev`. This starts Vite on loopback port 1420 and opens the native development window. The release build runs `npm run build:desktop` automatically to produce `dist/desktop`. Native Rust tests run independently of the browser build. The Explorer UI tests use the shared WebAssembly model. [Install the WASM tools](#build-the-browser-ui) before running them on a fresh checkout.
 
 ```sh
 cargo test --locked -p kubecmdr-desktop
+node scripts/build-wasm.mjs
 npm test -- --run src/desktop.test.ts src/Connections.test.tsx src/Explorer.test.tsx
 npm run typecheck
 ```
 
 ## Build the browser UI
 
-The browser runs the shared Rust resource model as WebAssembly. Both browser modes use the Rust server for authentication, cluster reads, streaming and eligible YAML edits. The server embeds the web assets at build time.
+The browser runs the shared Rust resource model as WebAssembly. Both browser modes use the Rust server for authentication, cluster reads, streaming, Deployment restarts and eligible YAML edits. The server embeds the web assets at build time.
 
 With `npm ci` complete, bootstrap the web tools once from the repository root on Apple Silicon. This installs a separate stable compiler and matching WASM standard library under `target/tools`, leaving Homebrew Rust and your shell profile unchanged. Repeat after `cargo clean`.
 

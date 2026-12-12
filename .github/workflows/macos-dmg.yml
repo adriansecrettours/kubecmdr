@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   dmg:
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     name: Build and verify Apple Silicon DMG
     runs-on: macos-15
     timeout-minutes: 90
@@ -42,13 +43,16 @@ jobs:
       - name: Check desktop UI and native host
         run: |
           rustup target add wasm32-unknown-unknown
-          cargo install wasm-bindgen-cli --version '=0.2.130' --locked --bin wasm-bindgen
+          cargo install wasm-bindgen-cli --version '=0.2.130' --locked --root target/tools --bin wasm-bindgen
           npm run build:web
           npm run build:desktop
+          node --test scripts/check-desktop-oauth.test.mjs
           npm run typecheck
           npm test -- --run src/About.test.tsx src/desktop.test.ts src/Explorer.test.tsx src/Connections.test.tsx src/ClusterInfo.test.tsx src/PodMetrics.test.tsx src/Trend.test.tsx src/Metadata.test.tsx src/Yaml.test.tsx
-          cargo test --locked -p kubecmdr-desktop -p kubecmdr-engine -p kubecmdr-cluster -p kubecmdr-google -p kubecmdr-core
+          cargo test --locked -p kubecmdr-local -p kubecmdr-desktop -p kubecmdr-engine -p kubecmdr-cluster -p kubecmdr-google -p kubecmdr-core
       - name: Build and inspect installer
+        env:
+          KUBECMDR_DESKTOP_OAUTH_JSON: ${{ secrets.KUBECMDR_DESKTOP_OAUTH_JSON }}
         run: |
           # Tauri appends configured runner arguments after "build".
           runner="$RUNNER_TEMP/audit-runner"

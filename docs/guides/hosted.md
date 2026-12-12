@@ -33,6 +33,14 @@ Hosted YAML editing is disabled by default, including after an upgrade. To enabl
 
 Patching a workload can restart or rescale it, change the code it runs and change what mounted data or workload credentials that code can read. Core Secrets cannot be edited. Enable editing only for deployments where these consequences are acceptable.
 
+## Deployment restarts
+
+**Before upgrading**, review which users can patch Deployments. The [Restart action](../../README.md#restart-a-deployment) uses the signed-in user’s Kubernetes identity even when `allow_yaml_edits` is false. No additional privileges are granted by the application.
+
+The menu requests a Kubernetes `SelfSubjectAccessReview` for `patch` on the specific Deployment name and namespace. If the review is unavailable or denied, Restart stays disabled. On confirmation, the server repeats the permission check and sends one merge patch with the original UID and the pod template restart annotation. A replacement with the same name rejects the old UID. Kubernetes authorizes the patch itself.
+
+If a user should only inspect Deployments, keep their cluster permissions read-only. Kubernetes permission to patch a Deployment also allows changes beyond restarting it.
+
 ## Secret access
 
 [Configuration → Secrets](../../README.md#inspect-a-secret) uses the signed-in user’s Kubernetes permissions independently of YAML editing and Pod Files. Restrict `list`, `watch` and `get` on Secrets by namespace. Even list and watch responses can contain full values. The host sends only summaries to the explorer and requires a separate authorized GET for each revealed key. Keep request and response body logging disabled at the proxy. The reveal response uses `Cache-Control: no-store`. Masking does not remove copies from the clipboard.
@@ -73,7 +81,7 @@ Allow browser access to Google sign-in at `accounts.google.com`. Allow server DN
 - `oauth2.googleapis.com`, `www.googleapis.com` and `openidconnect.googleapis.com` for token exchange, signing keys and identity checks
 - `cloudresourcemanager.googleapis.com` and `container.googleapis.com` for discovery
 - `monitoring.googleapis.com` for one-hour GKE graphs
-- the approved GKE control plane endpoints for Kubernetes reads and optional YAML edits
+- the approved GKE control plane endpoints for Kubernetes reads, permission checks, Deployment restarts and optional YAML edits
 
 For private clusters verify DNS, routes, firewall rules and authorized source ranges from the server network. A route from the user's laptop alone is insufficient. Preserve TLS verification.
 

@@ -1,5 +1,10 @@
 # kubecmdr acceptance record
 
+## Resource status · development checks on 12 December 2026
+
+- [Resource status](../../README.md#read-resource-status) model tests cover time zone offsets, ties, missing or invalid timestamps, phase fallback, deletion and sorting by the displayed label.
+- The Explorer test uses simulated updates to check column visibility, mixed rows, search, condition colors and accessible labels. No live cluster is required.
+
 ## Services list · development checks on 12 December 2026
 
 - [Network → Services](../../README.md#services) tests verified sorting by type, dual-stack and headless addresses, ExternalName targets, duplicate external IPs, mixed protocols and NodePort mappings.

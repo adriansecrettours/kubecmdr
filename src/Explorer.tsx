@@ -1,3 +1,4 @@
+import { DeploymentActions } from "./DeploymentActions";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Routes, supportsRoutes } from "./Routes";
 import {
@@ -413,6 +414,12 @@ export function Explorer({
   );
 }
 
+function statusLabelForRow(row: Row) {
+  return row.listStatus?.label ?? row.status;
+}
+
+const negativeConditions = new Set(["Degraded", "Failed", "Stalled"]);
+
 function cell(row: Row, key: Sort) {
   if (key === "age") {
     const t = row.ageSeconds;
@@ -427,12 +434,26 @@ function cell(row: Row, key: Sort) {
             : Math.floor(t / 86400) + "d";
   }
   if (key === "status") {
-    const tone = /^(Running|Ready|Active|Bound|Available|Succeeded|Complete)$/.test(row.status)
+    const label = statusLabelForRow(row);
+    if (!label) return "—";
+    const value = row.listStatus?.conditionStatus;
+    if (value !== undefined) {
+      const description = label + ": " + (value || "Unknown");
+      const known = value === "True" || value === "False";
+      const good = (value === "True") !== negativeConditions.has(label);
+      const tone = known ? (good ? "good" : "bad") : "";
+      return (
+        <span className={"health " + tone} role="img" aria-label={description} title={description}>
+          {label}
+        </span>
+      );
+    }
+    const tone = /^(Running|Ready|Active|Bound|Available|Succeeded|Complete)$/.test(label)
       ? "good"
-      : /Failed|BackOff|Error|Warning|NotReady|Lost/.test(row.status)
+      : /Failed|BackOff|Error|Warning|NotReady|Lost/.test(label)
         ? "bad"
         : "";
-    return <span className={"health " + tone}>{row.status}</span>;
+    return <span className={"health " + tone}>{label}</span>;
   }
   return row[key] ?? "—";
 }
@@ -501,6 +522,9 @@ function Table({
   const uid = applied?.pending ? applied.row.uid : selectedUid;
   // Keep the host result visible until the refresh delivers the next snapshot.
   const row = result ? result.rows.find((r) => r.uid === uid) : applied?.pending ? applied.row : undefined;
+  const deployments = key(kind) === "deployments.apps" && kind.version === "v1" &&
+    kind.kind === "Deployment" && kind.namespaced;
+  const [notice, setNotice] = useState<{ text: string; error: boolean }>();
   const secret = isCoreSecret(kind);
   const stale = !!error || /stale|disconnected|reconnecting/i.test(status);
   const selectedButton = useRef<HTMLButtonElement>(null);
@@ -592,7 +616,7 @@ function Table({
   }));
   else if (key(kind) === "nodes")
     columns.push("ipAddress", "kubeVersion", "schedulable", "conditions");
-  else columns.push("status");
+  else if (result?.rows.some(statusLabelForRow)) columns.push("status");
   if (pods) columns.push("restarts", "cpu", "memory", "ports", "controlledBy");
   if (key(kind) === "services") {
     columns.push(
@@ -641,6 +665,10 @@ function Table({
             : "No changes needed"}
         </p>
       )}
+      {notice && <div className="restart-notice" role={notice.error ? "alert" : "status"}>
+        {notice.text}
+        <button aria-label="Dismiss notification" onClick={() => setNotice(undefined)}><X /></button>
+      </div>}
       {key(kind) === "cronjobs.batch" && (
         <div className="cron-mode" role="group" aria-label="CronJobs view">
           <button aria-pressed={!calendar} onClick={() => setCalendar(false)}>List</button>
@@ -682,6 +710,7 @@ function Table({
                     </button>
                   </th>
                 ))}
+                {deployments && <th className="deployment-actions">Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -701,6 +730,13 @@ function Table({
                       : isNodeSort(c) ? nodeCell(r, c) : cell(r, c)}
                     </td>
                   ))}
+                  {deployments && (
+                    <td className="deployment-actions" onClick={event => event.stopPropagation()}>
+                      <DeploymentActions key={view.generation} host={host} cluster={cluster}
+                        object={{ view, name: r.name, namespace: r.namespace, uid: r.uid }}
+                        stale={stale} notify={setNotice} />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

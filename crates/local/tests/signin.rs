@@ -193,3 +193,35 @@ async fn idle_preconnection_does_not_claim_callback() {
     assert_eq!(fake.exchanges.load(Ordering::SeqCst), 1);
     assert!(TcpStream::connect(address(&a)).await.is_err());
 }
+
+#[tokio::test]
+async fn bundle_is_desktop_only_and_never_replaces_a_broken_override() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Arc::new(Fake::default());
+    let login = |profile| {
+        GoogleLogin::new(profile, dir.path(), fake.clone(), fake.clone()).with_desktop_client(
+            r#"{"installed":{"client_id":"bundled","client_secret":"example"}}"#,
+        )
+    };
+    assert!(login(Profile::LocalServer).begin().await.is_err());
+    let desktop = login(Profile::Desktop);
+    let a = desktop.begin().await.unwrap();
+    assert_eq!(param(&a, "client_id"), "bundled");
+    callback(&a, &param(&a, "state")).await;
+    desktop.finish(a.id).await.unwrap();
+    let mut refs = Profile::Desktop.load(dir.path()).unwrap();
+    assert!(refs.accounts[0].path.is_none());
+    let file = dir.path().join("custom.json");
+    std::fs::write(
+        &file,
+        r#"{"installed":{"client_id":"custom","client_secret":"example"}}"#,
+    )
+    .unwrap();
+    refs.oauth_client = Some(file.clone());
+    Profile::Desktop.save(dir.path(), &refs).unwrap();
+    let a = desktop.begin().await.unwrap();
+    assert_eq!(param(&a, "client_id"), "custom");
+    desktop.cancel(a.id).await;
+    std::fs::remove_file(file).unwrap();
+    assert!(desktop.begin().await.is_err());
+}

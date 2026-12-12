@@ -75,6 +75,7 @@ export type Command =
   | { type: "connect"; selection: Selection }
   | { type: "fileAccess"; connection: string; enable: boolean }
   | { type: "disconnect" | "kinds"; connection: string }
+  | { type: "checkDeploymentRestart" | "restartDeployment"; object: ObjectRef }
   | { type: "revealSecret"; object: ObjectRef; resourceVersion: string; key: string }
   | { type: "details" | "events"; object: ObjectRef };
 export type Reply =
@@ -98,6 +99,8 @@ export type Reply =
   | { type: "connected"; connection: string; namespace: string }
   | { type: "fileAccess"; allowed: boolean; enabled: boolean }
   | { type: "kinds"; kinds: Kind[]; routeDiscoveryIncomplete?: boolean }
+  | { type: "deploymentRestartAccess"; allowed: boolean }
+  | { type: "deploymentRestarted" }
   | { type: "secretValue"; value: string; encoding: "utf8" | "base64" }
   | { type: "details"; yaml: string; object: Resource }
   | { type: "events"; events: Resource[] }
@@ -272,6 +275,7 @@ export type Row = Omit<ObjectRef, "view"> & {
   ageSeconds: number | null;
   ready: string | null;
   status: string;
+  listStatus?: { label: string; conditionStatus?: string };
   restarts: number | null;
 };
 export type State = {
@@ -299,6 +303,8 @@ export interface Host {
   evaluate(input: ModelInput): Promise<ModelResult>;
   /** Only open an authorization request issued by this host. */
   openSignIn?(attempt: LoginAttempt): Promise<void>;
+  oauthStatus?(): Promise<[custom: boolean, valid: boolean, bundled: boolean]>;
+  resetOAuthClient?(): Promise<void>;
   pickFile?(file: LocalFile): Promise<void>;
   onCloseRequest?(prevent: () => boolean): Promise<() => void>;
   closeWindow?(): Promise<void>;

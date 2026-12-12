@@ -211,3 +211,22 @@ it("routes lifecycle forwards exact scope and snapshot over IPC", async () => {
   expect((await next).value).toEqual(routesFrame);
   await stream.return!();
 });
+
+it("requests client status and reset without passing credentials", async () => {
+  const host = desktopHost();
+  await host.oauthStatus!();
+  expect(invoke).toHaveBeenLastCalledWith("oauth_status");
+  await host.resetOAuthClient!();
+  expect(invoke).toHaveBeenLastCalledWith("reset_oauth_client");
+});
+
+it("forwards a deployment restart once", async () => {
+  const command = { type: "restartDeployment", object: {
+    view: { connection: "c", resource: "deploy", namespace: null, generation: 1 },
+    name: "api", namespace: "prod", uid: "old",
+  } } as const;
+  const reply = { type: "deploymentRestarted" };
+  vi.mocked(invoke).mockResolvedValueOnce(reply);
+  await expect(desktopHost().call(command)).resolves.toEqual(reply);
+  expect(invoke).toHaveBeenLastCalledWith("call", { command });
+});

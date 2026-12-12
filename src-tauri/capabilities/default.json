@@ -8,6 +8,8 @@
     "allow-advance",
     "allow-cancel",
     "allow-open-sign-in",
+    "allow-oauth-status",
+    "allow-reset-oauth-client",
     "allow-pick-file",
     "core:event:allow-listen",
     "core:event:allow-unlisten",

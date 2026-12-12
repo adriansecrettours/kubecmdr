@@ -899,3 +899,48 @@ fn service_ingress_updates() {
     object["metadata"] = json!({"deletionTimestamp":"2026-12-12T10:00:00Z"});
     assert_eq!(resource_row(&object, None).status, "LoadBalancer");
 }
+
+#[test]
+fn generic_list_status() {
+    let ready =
+        json!({"type":"Ready","status":"False","lastTransitionTime":"2026-01-01T10:00:00Z"});
+    let failed = json!({"type":"Failed","lastTransitionTime":"2026-01-01T11:00:00+02:00"});
+    let mut object = json!({"kind":"Widget","metadata":{"name":"a","uid":"a"}});
+    let project = |o: &Value| json!(resource_row(o, None))["listStatus"].clone();
+    assert_eq!(project(&object), json!({"label":""}));
+    for conditions in [
+        json!([ready, failed]),
+        json!([{"type":"Failed"},ready]),
+        json!([ready,{"type":"Failed","lastTransitionTime":ready["lastTransitionTime"]}]),
+        json!([{"type":"Ready","status":"False","lastTransitionTime":"invalid"},{"type":"Failed"}]),
+    ] {
+        object["status"] = json!({"phase":"Active","conditions":conditions});
+        assert_eq!(
+            project(&object),
+            json!({"label":"Ready","conditionStatus":"False"})
+        );
+        assert_eq!(resource_row(&object, None).status, "Active");
+    }
+    let mut second = object.clone();
+    second["metadata"] = json!({"name":"z","uid":"z"});
+    second["status"] = json!({"conditions":[failed]});
+    assert_eq!(
+        project(&second),
+        json!({"label":"Failed","conditionStatus":""})
+    );
+    let mut state = State::default();
+    reduce(&mut state, snapshot(1, vec![object.clone(), second]));
+    let query = Query {
+        sort: Sort::Status,
+        ..Query::default()
+    };
+    assert_eq!(rows(&state, &query)[0].name, "z");
+    object["metadata"]["deletionTimestamp"] = json!("2026-02-01T00:00:00Z");
+    assert!(project(&object).is_null());
+    assert_eq!(resource_row(&object, None).status, "Terminating");
+    object["metadata"]["deletionTimestamp"] = Value::Null;
+    object["status"] = json!({"phase":"Unknown","conditions":[{"type":" "}]});
+    assert_eq!(project(&object), json!({"label":"Unknown"}));
+    object["status"]["phase"] = json!(" ");
+    assert_eq!(project(&object), json!({"label":""}));
+}

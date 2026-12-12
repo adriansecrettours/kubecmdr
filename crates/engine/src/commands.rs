@@ -146,6 +146,16 @@ impl Engine {
                     route_discovery_incomplete: cluster.route_discovery_incomplete(),
                 }
             }
+            Command::CheckDeploymentRestart { object } => {
+                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let allowed = cluster.check_deployment_restart(&object).await?;
+                Reply::DeploymentRestartAccess { allowed }
+            }
+            Command::RestartDeployment { object } => {
+                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                cluster.restart_deployment(&object).await?;
+                Reply::DeploymentRestarted
+            }
             Command::RevealSecret {
                 object,
                 resource_version,

@@ -40,6 +40,8 @@ export function Connections({
   const pick = caps.mode === "desktop" && host.pickFile;
   const { sources, accounts } = catalog;
   const [local, setLocal] = useState<ResultOf<"localChoices">>();
+  const [oauth, setOAuth] = useState<[boolean, boolean, boolean]>();
+  const [custom, valid, bundled] = oauth ?? [];
   const [panel, setPanel] = useState<Provider | undefined>(hosted ? "google" : undefined);
   const [account, setAccount] = useState<Account>();
   const [forget, setForget] = useState<Account>();
@@ -64,7 +66,9 @@ export function Connections({
     const choices = hosted
       ? undefined
       : await request(host, { type: "localChoices" }, "localChoices");
+    const status = await host.oauthStatus?.();
     if (!mounted.current) return;
+    setOAuth(status);
     setLocal(choices);
     update({
       sources: hosted ? [] : result.sources,
@@ -91,7 +95,18 @@ export function Connections({
   function signIn() {
     cancel.current = false;
     void run("Waiting for Google…", async () => {
-      const { attempt } = await request(host, { type: "signInStart" }, "signInStart");
+      let start: ResultOf<"signInStart">;
+      try {
+        start = await request(host, { type: "signInStart" }, "signInStart");
+      } catch (error) {
+        const status = await host.oauthStatus?.().catch(() => undefined);
+        if (status && !status[1] && mounted.current) {
+          setOAuth(status);
+          return;
+        }
+        throw error;
+      }
+      const { attempt } = start;
       if (cancel.current) {
         await host.call({ type: "signInCancel", attempt: attempt.id });
         return;
@@ -283,19 +298,58 @@ export function Connections({
                       <div className="panel">
                         {id === "google" ? (
                           <>
-                            {!hosted && (
+                            {!hosted && !pick && (
                               <p>
-                                {pick
-                                  ? "For first use, import a Desktop OAuth client JSON from Google Cloud."
-                                  : "Start the server with --oauth-client FILE. Google Sign-In opens in a separate tab."}
+                                Start the server with --oauth-client FILE. Google Sign-In opens in a
+                                separate tab.
+                              </p>
+                            )}
+                            {valid === false && (
+                              <p role="alert">
+                                {custom
+                                  ? "Custom client unavailable."
+                                  : "No built-in client in this build."}{" "}
+                                {custom && bundled
+                                  ? "Switch to the built-in client or import a replacement under Advanced."
+                                  : "Import a Google Desktop OAuth client JSON under Advanced."}
                               </p>
                             )}
                             <div className="line">
-                              <button className="primary" onClick={signIn}>
+                              <button
+                                className="primary"
+                                disabled={valid === false}
+                                onClick={signIn}
+                              >
                                 Sign in with Google <ArrowRight />
                               </button>
-                              {file("oauth", "Import client")}
                             </div>
+                            {pick && (
+                              <details>
+                                <summary>Advanced</summary>
+                                {valid && (
+                                  <p>
+                                    {custom
+                                      ? "Using a custom client."
+                                      : "Using the built-in client."}
+                                  </p>
+                                )}
+                                <div className="line">
+                                  {file("oauth", "Import client")}
+                                  {custom && bundled && host.resetOAuthClient && (
+                                    <button
+                                      onClick={() =>
+                                        run("Switching client…", async () => {
+                                          await host.resetOAuthClient!();
+                                          await load();
+                                        })
+                                      }
+                                    >
+                                      Use built-in client
+                                    </button>
+                                  )}
+                                </div>
+                              </details>
+                            )}
                           </>
                         ) : id === "adc" ? (
                           <>
