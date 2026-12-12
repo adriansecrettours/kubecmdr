@@ -1,3 +1,4 @@
+import { routesFrame,routesRequest } from "./fixtureHost.test-support";
 import { fluxRequest, fluxFrame } from "./fixtureHost.test-support";
 import { expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
@@ -187,4 +188,26 @@ it("forwards a single Secret key request through IPC", async () => {
   vi.mocked(invoke).mockResolvedValueOnce(reply);
   await expect(desktopHost().call(command)).resolves.toEqual(reply);
   expect(invoke).toHaveBeenLastCalledWith("call", { command });
+});
+
+it("routes lifecycle forwards exact scope and snapshot over IPC", async () => {
+  vi.mocked(invoke).mockResolvedValue("routes");
+  const stream = desktopHost()
+    .subscribe(routesRequest, new AbortController().signal)
+    [Symbol.asyncIterator]();
+  const next = stream.next();
+  await vi.waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith("advance", { id: "routes" }),
+  );
+  const args = vi
+    .mocked(invoke)
+    .mock.calls.filter(([cmd]) => cmd === "subscribe")
+    .at(-1)![1] as {
+    subscription: unknown;
+    channel: { onmessage: (value: unknown) => void };
+  };
+  expect(args.subscription).toEqual(routesRequest);
+  args.channel.onmessage({ frame: routesFrame });
+  expect((await next).value).toEqual(routesFrame);
+  await stream.return!();
 });

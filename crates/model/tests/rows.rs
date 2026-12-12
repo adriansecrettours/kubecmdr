@@ -289,7 +289,7 @@ fn dedicated_kinds_show_relevant_status() {
             "Service",
             json!({"type": "LoadBalancer"}),
             json!({}),
-            "Pending",
+            "LoadBalancer",
             None,
         ),
         (
@@ -816,4 +816,86 @@ fn configuration_rows_disambiguate_metrics() {
             "{kind}"
         );
     }
+}
+
+#[test]
+fn service_network_rows() {
+    let service = |name: &str, spec: Value| {
+        json!({
+            "apiVersion":"v1","kind":"Service","metadata":{"name":name,"uid":name},"spec":spec
+        })
+    };
+    let mut state = State::default();
+    reduce(
+        &mut state,
+        snapshot(
+            1,
+            vec![
+                service(
+                    "a",
+                    json!({"type":"NodePort","clusterIP":"10.96.0.34","ports":[{"port":6379,"nodePort":30679}]}),
+                ),
+                service(
+                    "b",
+                    json!({"type":"LoadBalancer","clusterIP":"10.96.0.23","ports":[{"port":80},{"port":443}]}),
+                ),
+                service(
+                    "c",
+                    json!({"clusterIP":"10.96.0.12","ports":[{"port":8080}]}),
+                ),
+            ],
+        ),
+    );
+    let sorted = rows(
+        &state,
+        &Query {
+            sort: Sort::Status,
+            ..Query::default()
+        },
+    );
+    assert_eq!(
+        sorted.iter().map(|r| r.status.as_str()).collect::<Vec<_>>(),
+        ["ClusterIP", "LoadBalancer", "NodePort"]
+    );
+    for (row, (ip, external, ports)) in sorted.iter().zip([
+        ("10.96.0.12", "—", "8080/TCP"),
+        ("10.96.0.23", "Pending", "80, 443/TCP"),
+        ("10.96.0.34", "—", "6379:30679/TCP"),
+    ]) {
+        assert_eq!(
+            json!(row)["service"],
+            json!({"clusterIp":ip,"externalIp":external,"ports":ports})
+        );
+    }
+    let fields = |spec| json!(resource_row(&service("test", spec), None))["service"].clone();
+    let dual = fields(
+        json!({"clusterIPs":["10.0.0.1","fd00::1"],"ports":[{"port":80},{"port":53,"protocol":"UDP"},{"port":443,"protocol":"TCP"}]}),
+    );
+    assert_eq!(dual["clusterIp"], "10.0.0.1, fd00::1");
+    assert_eq!(dual["ports"], "80, 443/TCP, 53/UDP");
+    assert_eq!(
+        fields(json!({"clusterIPs":[],"clusterIP":"None"}))["clusterIp"],
+        "None"
+    );
+    assert_eq!(
+        fields(json!({"type":"ExternalName","externalName":"db.example.org"})),
+        json!({"clusterIp":"—","externalIp":"db.example.org","ports":"—"})
+    );
+    let mut custom = service("custom", json!({}));
+    custom["apiVersion"] = json!("example.org/v1");
+    assert!(json!(resource_row(&custom, None)).get("service").is_none());
+}
+
+#[test]
+fn service_ingress_updates() {
+    let mut object = json!({"apiVersion":"v1","kind":"Service","spec":{"type":"LoadBalancer","externalIPs":["192.0.2.1"]},"status":{"loadBalancer":{"ingress":[{}]}}});
+    for expected in ["192.0.2.1, Pending", "192.0.2.1, lb.example.org"] {
+        let row = resource_row(&object, None);
+        assert_eq!(json!(row)["service"]["externalIp"], expected);
+        assert_eq!(row.status, "LoadBalancer");
+        object["status"]["loadBalancer"]["ingress"] =
+            json!([{"ip":"192.0.2.1"},{"hostname":"lb.example.org"}]);
+    }
+    object["metadata"] = json!({"deletionTimestamp":"2026-12-12T10:00:00Z"});
+    assert_eq!(resource_row(&object, None).status, "LoadBalancer");
 }

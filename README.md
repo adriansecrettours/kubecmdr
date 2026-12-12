@@ -63,6 +63,18 @@ Drag the sidebar’s right edge or the top edge of the details panel to resize i
 
 **Discovered** groups resources by API group, such as `apps` or `monitoring.coreos.com`. Search by kind, group or version. Hover over a kind to see its complete name. Select a row to inspect labels and annotations in **Overview**. Expand long values with **Show value**. The **YAML** tab highlights syntax and preserves the original text for copying. Large or densely tokenized documents display as plain text.
 
+### Services
+
+Open **Network → Services** to compare addresses and ports. Select **Status** to sort by Service type. A load balancer keeps the **LoadBalancer** label while it waits for an address.
+
+| Column | How to read it |
+| --- | --- |
+| Cluster IP | Lists internal addresses, including both IPv4 and IPv6 on dual-stack Services. A headless Service shows `None`. |
+| External IP | Shows configured external IPs and assigned load balancer addresses or hostnames. `Pending` means the load balancer is awaiting an address. An ExternalName Service shows its DNS target. |
+| Ports | `80, 443/TCP` groups two TCP ports. In `6379:30679/TCP`, the Service port is 6379 and the node port is 30679. |
+
+A dash (—) means the field has no value. When a watch is active, assigned addresses appear automatically.
+
 ### Configuration
 
 Choose **Configuration** to compare ConfigMaps, Secrets, resource quotas, limit ranges, horizontal and vertical Pod autoscalers, Pod disruption budgets, priority classes, runtime classes and leases. You can also inspect mutating and validating webhook configurations, admission policies and their bindings. Only resources advertised by the cluster appear. Storage classes are under **Storage** and ingress classes under **Network**.
@@ -116,6 +128,14 @@ Open **Cluster → Nodes** to compare each node’s first internal IP address, k
 **Schedulable** shows **No** for a cordoned node. **Yes** means the node is uncordoned. Taints, resource limits and Pod placement rules can still prevent scheduling.
 
 **Conditions** shows **Ready**, **NotReady** or **Unknown** alongside active conditions such as **DiskPressure**. During deletion, **Terminating** appears alongside readiness. For CPU and memory usage, open **Cluster → Info**.
+
+### Find a route
+
+Open **Network → Routes** when Ingress, HTTPRoute or GRPCRoute is available. Search by host, HTTP path, RPC, backend, source, namespace or gateway. Search treats patterns literally. The namespace picker filters the resource declaring the rule. **Gateway → Host** groups matches by Gateway or Ingress class, then by declared host. Large inventories initially display 250 matches. Search covers all loaded matches.
+
+Select a row or press Enter to inspect conditions, listener hostnames, filters and weighted destinations. **Open source** opens the declaring resource. Header values are hidden in the inventory. **Refresh** reloads the snapshot.
+
+Parent status reflects controller reports for the route attachment. Accepted does not guarantee a response. Ingress acceptance stays Unknown. kubecmdr sends no requests to application URLs. It uses Kubernetes list permissions on the visible routing resources and may need get on referenced Gateways in other namespaces. A partial inventory preserves readable results and flags missing evidence. Narrow the namespace selection if you reach the 64,000 match limit.
 
 ### Cluster metrics
 

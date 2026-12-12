@@ -78,7 +78,8 @@ async fn select(e: &Engine, p: &Fake, id: SessionId) -> ObjectRef {
     let Reply::Connected { connection, .. } = e.call(id, p.connect()).await.unwrap() else {
         panic!()
     };
-    let Reply::Kinds { kinds } = e.call(id, Command::Kinds { connection }).await.unwrap() else {
+    let Reply::Kinds { kinds, .. } = e.call(id, Command::Kinds { connection }).await.unwrap()
+    else {
         panic!()
     };
     assert_eq!(kinds[0].section, "Workloads");
@@ -639,7 +640,7 @@ async fn pod_metrics_get_only_is_a_scoped_one_shot() {
     let id = p.register(&e);
     let mut pod = select(&e, &p, id).await;
     assert!(e.subscribe(p.register(&e), metrics(&pod)).await.is_err());
-    let Reply::Kinds { kinds } = e
+    let Reply::Kinds { kinds, .. } = e
         .call(
             id,
             Command::Kinds {
@@ -1150,7 +1151,7 @@ async fn scoped_usage_lists_once_per_page() {
     let view = select(&e, &p, id).await.view;
     let req = || Subscription::PodUsage { view: view.clone() };
     assert!(e.subscribe(p.register(&e), req()).await.is_err());
-    let Reply::Kinds { kinds } = e
+    let Reply::Kinds { kinds, .. } = e
         .call(
             id,
             Command::Kinds {
@@ -1245,7 +1246,7 @@ async fn secret_stream_discovery_never_fetches_values_or_enables_generic_reads()
     let e = Engine::default();
     let id = p.register(&e);
     let mut object = select(&e, &p, id).await;
-    let Reply::Kinds { kinds } = e
+    let Reply::Kinds { kinds, .. } = e
         .call(
             id,
             Command::Kinds {
@@ -1345,7 +1346,8 @@ async fn configuration_navigation() {
     let Reply::Connected { connection, .. } = e.call(id, p.connect()).await.unwrap() else {
         panic!()
     };
-    let Reply::Kinds { kinds } = e.call(id, Command::Kinds { connection }).await.unwrap() else {
+    let Reply::Kinds { kinds, .. } = e.call(id, Command::Kinds { connection }).await.unwrap()
+    else {
         panic!()
     };
     assert!(!kinds.iter().any(|k| k.kind == "VerticalPodAutoscaler"));
@@ -1375,7 +1377,7 @@ async fn secret_reveal_authorizes_and_checks_each_fresh_get() {
         .call(id, reveal(&object, "7", "token"))
         .await
         .is_err());
-    let Reply::Kinds { kinds } = engine
+    let Reply::Kinds { kinds, .. } = engine
         .call(
             id,
             Command::Kinds {
@@ -1455,4 +1457,28 @@ async fn secret_reveal_authorizes_and_checks_each_fresh_get() {
     assert!(trace[2..]
         .iter()
         .all(|line| line.starts_with("GET /api/v1/namespaces/prod/secrets/")));
+}
+#[tokio::test]
+async fn routes_ownership() {
+    let (p, trace) = server(vec![(200, CORE), (200, "{}")]).await;
+    let e = Engine::default();
+    let id = p.register(&e);
+    let object = select(&e, &p, id).await;
+    let req = Subscription::Routes {
+        view: ClusterView {
+            connection: object.view.connection,
+            generation: 7,
+        },
+        namespaces: vec![],
+    };
+    assert!(e.subscribe(p.register(&e), req.clone()).await.is_err());
+    let mut feed = e.subscribe(id, req).await.unwrap();
+    let first = feed.recv().await.unwrap().unwrap();
+    assert_eq!(first.generation, 7);
+    assert!(matches!(first.payload, Payload::Routes { .. }));
+    assert!(matches!(
+        feed.recv().await.unwrap().unwrap().payload,
+        Payload::End
+    ));
+    assert_eq!(trace.lock().unwrap().len(), 2);
 }

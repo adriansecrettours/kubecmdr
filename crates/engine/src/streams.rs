@@ -4,7 +4,8 @@ impl Engine {
     pub async fn subscribe(&self, id: SessionId, request: Subscription) -> KResult<Feed> {
         let owner = self.owner(id)?;
         let connection = match &request {
-            Subscription::Flux { view, .. }
+            Subscription::Routes { view, .. }
+            | Subscription::Flux { view, .. }
             | Subscription::Workloads { view }
             | Subscription::ClusterInfo { view }
             | Subscription::ClusterHistory { view } => view.connection,
@@ -56,6 +57,9 @@ impl Engine {
             }
             Subscription::PodHistory { object } => {
                 cluster.history(object.view.generation, Some(object), cancel)
+            }
+            Subscription::Routes { view, namespaces } => {
+                Ok(cluster.routes(view.generation, namespaces, cancel))
             }
             Subscription::Flux { view, parent } => {
                 if let Some(object) = &parent {

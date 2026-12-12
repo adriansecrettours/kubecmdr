@@ -1,0 +1,88 @@
+.toolbar.routes-bar {
+  flex-wrap: wrap;
+}
+.route-modes {
+  display: flex;
+}
+.route-modes button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.route-modes button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+.route-modes [aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--blue);
+  border-color: #abc1ef;
+}
+.route-scroll {
+  overflow: auto;
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+.route-scroll td {
+  height: 32px;
+}
+.route-scroll code {
+  color: var(--blue);
+}
+.route-scroll tr:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+.route-group td {
+  background: #f1f5fb;
+}
+.route-group button {
+  justify-content: flex-start;
+  background: none;
+  border: 0;
+  width: 100%;
+  font-weight: 600;
+}
+.route-group small {
+  color: var(--muted);
+}
+.route-status {
+  color: var(--muted);
+}
+.route-status[data-status="Accepted"] {
+  color: #116849;
+}
+.route-status[data-status="Rejected"] {
+  color: #ab3028;
+}
+.route-status:is([data-status="Mixed"], [data-status="Unresolved"]) {
+  color: #965600;
+}
+.route-info td {
+  background: #f6f9ff;
+  padding: 12px;
+  cursor: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+}
+.route-info .line {
+  float: right;
+}
+.route-scroll [role="alert"] {
+  padding: 8px 12px;
+  color: #8e5100;
+}
+.route-host td {
+  background: white;
+  padding-left: 32px;
+}
+.route-host button {
+  font-weight: 500;
+}
+.route-scroll td code {
+  display: inline;
+  background: transparent;
+  padding: 0;
+  white-space: nowrap;
+}
+.route-scroll tfoot td {
+  padding: 8px 12px;
+}

@@ -1,3 +1,4 @@
+import { routesFrame,routesRequest } from "./fixtureHost.test-support";
 import { fluxRequest, fluxFrame } from "./fixtureHost.test-support";
 // @vitest-environment node
 import { readFile } from "node:fs/promises";
@@ -394,4 +395,23 @@ it("validates pod usage snapshots against the active generation", async () => {
   await expect(read(6).next()).rejects.toThrow("resync");
   await expect(read(7, "podMetrics").next()).rejects.toThrow("resync");
   expect((await read(7).next()).value?.payload.type).toBe("podUsage");
+});
+
+it("routes lifecycle checks generation, snapshot type and terminal frame", async () => {
+  const read = (first: unknown, second: unknown) =>
+    subscribe(routesRequest, new AbortController().signal, async () =>
+      body(
+        encode([first, second].map((x) => JSON.stringify(x) + "\n").join("")),
+      ),
+    );
+  const end = { ...routesFrame, sequence: 2, payload: { type: "end" } };
+  await expect(
+    read({ ...routesFrame, generation: 6 }, end).next(),
+  ).rejects.toThrow("resync");
+  await expect(
+    read({ ...routesFrame, payload: { type: "end" } }, end).next(),
+  ).rejects.toThrow("resync");
+  const duplicate = read(routesFrame, { ...routesFrame, sequence: 2 });
+  await duplicate.next();
+  await expect(duplicate.next()).rejects.toThrow("resync");
 });

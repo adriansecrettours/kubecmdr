@@ -1385,3 +1385,78 @@ test("uses masked details without a generic request and closes them on stream lo
   expect(screen.queryByText("temporary")).toBeNull();
   expect(screen.queryByLabelText("Secret details")).toBeNull();
 });
+
+test.each(["Ingress","HTTPRoute","GRPCRoute","Gateway"])("routes navigation with %s",async kind=>{
+ const host=fixtureHost()
+ const call=host.call.getMockImplementation()!
+ host.call.mockImplementation(async cmd=>{
+ const reply=await call(cmd)
+ if(reply.type==="kinds"){
+ reply.kinds.push({...reply.kinds[0],id:"http",namespaced:true,kind,group:kind==="Ingress"?"networking.k8s.io":"gateway.networking.k8s.io",plural:kind==="Ingress"?"ingresses":kind.toLowerCase()+"s",section:"Discovered"})
+ reply.routeDiscoveryIncomplete=kind==="Gateway"
+ }
+ return reply
+ })
+ const user=userEvent.setup()
+ await connectUnsaved(user,host)
+ const entry=screen.queryByRole("button",{name:"Routes"})
+ if(kind==="Gateway"){expect(entry).toBeNull();expect(screen.getByText(/Route discovery incomplete/)).toBeVisible();return}
+ await user.click(entry!)
+ expect(await screen.findByText("No routing rules found.")).toBeVisible()
+ await user.click(screen.getByLabelText("Hide sidebar"))
+ expect(screen.getByLabelText("Resource kind")).toHaveDisplayValue("Routes")
+ await user.selectOptions(screen.getByLabelText("Resource kind"),"p")
+ expect(await screen.findByText("api")).toBeVisible()
+})
+
+test("Services shows network columns and updates assigned addresses", async () => {
+  const host = fixtureHost();
+  const user = userEvent.setup();
+  const kind = { version: "v1", watchable: true, namespaced: true, kind: "Service", plural: "services" };
+  host.extraKinds.push(
+    { ...kind, group: "", section: "Network", id: "svc" },
+    { ...kind, group: "example.org", section: "generic", id: "custom" },
+  );
+  await connectUnsaved(user, host);
+  const { readFile } = await import("node:fs/promises");
+  const { loadModel } = await import("./wasm");
+  host.evaluate.mockImplementation(await loadModel(await readFile("crates/wasm/pkg/kubecmdr_wasm_bg.wasm")));
+  const original = host.subscribe.getMockImplementation()!;
+  let assign!: () => void;
+  const assigned = new Promise<void>((resolve) => { assign = resolve; });
+  host.subscribe.mockImplementation(async function* (req, signal): AsyncGenerator<import("./host").Frame> {
+    if (req.type !== "view" || req.view.resource !== "svc") return yield* original(req, signal);
+    const generation = req.view.generation;
+    const base = { generation, subscription: "services" };
+    const service = (name: string, spec: Record<string, unknown>) => ({
+      apiVersion: "v1", kind: "Service", metadata: { name, uid: name, namespace: "prod" }, spec,
+    });
+    const web = service("web", { type: "LoadBalancer", ports: [{ port: 443 }] });
+    const redis = service("redis", {
+      type: "NodePort", clusterIP: "10.96.0.34", ports: [{ port: 6379, nodePort: 30679 }],
+    });
+    yield { ...base, sequence: 1, payload: { type: "change", change: {
+      type: "snapshot", generation, resourceVersion: "1", objects: [redis, web],
+    } } };
+    await assigned;
+    const object = { ...web, status: { loadBalancer: { ingress: [{ hostname: "lb.example.org" }] } } };
+    yield { ...base, sequence: 2, payload: { type: "change", change: {
+      type: "upsert", generation, resourceVersion: "2", object,
+    } } };
+  });
+  await user.click(screen.getByRole("button", { name: "Services" }));
+  await screen.findByText("redis");
+  expect(screen.getAllByRole("columnheader").map(h => h.textContent)).toEqual([
+    "Name", "Namespace", "Status", "Cluster IP", "External IP", "Ports", "Age",
+  ]);
+  const cells = (name: string) => within(screen.getByText(name).closest("tr")!).getAllByRole("cell").map(c => c.textContent);
+  expect(cells("redis").slice(0, 6)).toEqual(["redis", "prod", "NodePort", "10.96.0.34", "—", "6379:30679/TCP"]);
+  expect(cells("web")[4]).toBe("Pending");
+  await user.click(screen.getByRole("button", { name: "Status" }));
+  await waitFor(() => expect(screen.getAllByRole("row")[1]).toHaveTextContent("web"));
+  assign();
+  await screen.findByText("lb.example.org");
+  expect(cells("web").slice(2, 5)).toEqual(["LoadBalancer", "—", "lb.example.org"]);
+  await user.click(screen.getByRole("button", { name: "Service · example.org/v1" }));
+  expect(screen.queryByRole("columnheader", { name: "Cluster IP" })).toBeNull();
+});

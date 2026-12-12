@@ -1381,3 +1381,137 @@ async fn flux_branch_keeps_cluster_scoped_sibling_when_another_times_out() {
     assert_eq!(snapshot.nodes[0].row.status, "Unknown");
     assert_eq!(snapshot.issues[0].reason, "timeout");
 }
+const ROUTE_GROUP: &str =
+    r#"{"groups":[{"name":"gateway.networking.k8s.io","preferredVersion":{"version":"v1"}}]}"#;
+const ROUTE_API: &str = r#"{"resources":[{"name":"httproutes","kind":"HTTPRoute","namespaced":true,"verbs":["list"]},{"name":"gateways","kind":"Gateway","namespaced":true,"verbs":["list"]}]}"#;
+#[tokio::test]
+async fn routes_partial() {
+    let (cluster,trace)=routed_server(false,|path|Some(match path.split('?').next().unwrap(){
+"/api/v1"=>(200,CORE),"/apis"=>(200,ROUTE_GROUP),"/apis/gateway.networking.k8s.io/v1"=>(200,ROUTE_API),
+p if p.ends_with("/shop/httproutes")&&path.contains("continue=")=>(200,r#"{"items":[{"metadata":{"namespace":"shop","name":"b","uid":"b"},"spec":{"parentRefs":[{"namespace":"edge","name":"public"}],"rules":[{}]}}]}"#),
+p if p.ends_with("/shop/httproutes")=>(200,r#"{"metadata":{"continue":"next"},"items":[{"metadata":{"namespace":"shop","name":"a","uid":"a"},"spec":{"parentRefs":[{"namespace":"edge","name":"public"}],"rules":[{}]}}]}"#),
+p if p.ends_with("/shop/gateways")=>(200,r#"{"items":[]}"#),
+p if p.ends_with("/edge/gateways/public")=>(403,"private"),
+_=>panic!("unexpected {path}")
+})).await;
+    let mut feed = cluster.routes(7, vec!["shop".into()], CancellationToken::new());
+    let Payload::Routes { snapshot } = next(&mut feed).await.unwrap() else {
+        panic!()
+    };
+    assert_eq!(snapshot.sources.len(), 2);
+    assert_eq!(snapshot.issues.len(), 1);
+    assert_eq!(
+        trace
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.path.contains("gateways/public"))
+            .count(),
+        1
+    );
+}
+#[tokio::test]
+async fn routes_scope() {
+    for size in [8, 9] {
+        let (cluster, trace) = routed_server(false, |path| {
+            Some(match path.split('?').next().unwrap() {
+                "/api/v1" => (200, CORE),
+                "/apis" => (200, ROUTE_GROUP),
+                "/apis/gateway.networking.k8s.io/v1" => (200, ROUTE_API),
+                _ => (200, r#"{"items":[]}"#),
+            })
+        })
+        .await;
+        let mut feed = cluster.routes(
+            7,
+            (0..size).map(|i| format!("ns{i}")).collect(),
+            CancellationToken::new(),
+        );
+        let Payload::Routes { snapshot } = next(&mut feed).await.unwrap() else {
+            panic!()
+        };
+        assert_eq!(snapshot.match_limit, 64000);
+        assert_eq!(
+            trace
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|r| r.path.contains("/httproutes"))
+                .count(),
+            if size == 8 { 8 } else { 1 }
+        );
+    }
+}
+#[tokio::test]
+async fn routes_cancels_pending_discovery() {
+    let (cluster, trace) = server(vec![(0, "")]).await;
+    let cancel = CancellationToken::new();
+    let mut feed = cluster.routes(7, vec![], cancel.clone());
+    timeout(Duration::from_secs(2), async {
+        while trace.lock().unwrap().is_empty() {
+            tokio::task::yield_now().await;
+        }
+        cancel.cancel();
+        assert!(feed.recv().await.is_none());
+    })
+    .await
+    .unwrap();
+}
+#[tokio::test]
+async fn routes_truncated() {
+    let hosts = (0..257)
+        .map(|i| format!("{i}.example.com"))
+        .collect::<Vec<_>>();
+    let matches = vec![json!({}); 250];
+    let body:&'static str=Box::leak(json!({"items":[{},{"metadata":{"namespace":"other","name":"ignore","uid":"ignore"},"spec":{"rules":[{}]}},{"metadata":{"namespace":"ns1","name":"orders","uid":"uid"},"spec":{"hostnames":hosts,"rules":[{"matches":matches}]}}]}).to_string().into_boxed_str());
+    let (cluster, _) = routed_server(false, move |path| {
+        Some(match path.split('?').next().unwrap() {
+            "/api/v1" => (200, CORE),
+            "/apis" => (200, ROUTE_GROUP),
+            "/apis/gateway.networking.k8s.io/v1" => (200, ROUTE_API),
+            p if p.ends_with("/httproutes") => (200, body),
+            _ => (403, "denied"),
+        })
+    })
+    .await;
+    let mut feed = cluster.routes(
+        7,
+        (0..9).map(|i| format!("ns{i}")).collect(),
+        CancellationToken::new(),
+    );
+    let Payload::Routes { snapshot } = next(&mut feed).await.unwrap() else {
+        panic!()
+    };
+    assert!(snapshot.truncated);
+    assert_eq!(snapshot.sources.len(), 1);
+    assert_eq!(snapshot.issues.len(), 2);
+}
+#[tokio::test]
+async fn routes_discovery_error() {
+    let (cluster, _) = server(vec![(200, CORE), (403, "private")]).await;
+    let mut feed = cluster.routes(7, vec![], CancellationToken::new());
+    let Payload::Routes { snapshot } = next(&mut feed).await.unwrap() else {
+        panic!()
+    };
+    assert!(cluster.route_discovery_incomplete());
+    assert!(!snapshot.issues.is_empty());
+}
+#[tokio::test]
+async fn routes_large_selection_keeps_external_gateway() {
+    let (cluster,_)=routed_server(false,|path|Some(match path.split('?').next().unwrap(){
+"/api/v1"=>(200,CORE),"/apis"=>(200,ROUTE_GROUP),"/apis/gateway.networking.k8s.io/v1"=>(200,ROUTE_API),
+p if p.ends_with("/httproutes")=>(200,r#"{"items":[{"metadata":{"namespace":"ns1","name":"orders","uid":"uid"},"spec":{"parentRefs":[{"namespace":"edge","name":"public"}],"rules":[{}]}}]}"#),
+p if p.ends_with("/gateways")=>(200,r#"{"items":[{"metadata":{"namespace":"edge","name":"public","uid":"edge"},"spec":{"listeners":[{"name":"web","port":443,"protocol":"HTTPS"}]}}]}"#),
+_=>panic!("unexpected {path}")
+})).await;
+    let mut feed = cluster.routes(
+        7,
+        (0..9).map(|i| format!("ns{i}")).collect(),
+        CancellationToken::new(),
+    );
+    let Payload::Routes { snapshot } = next(&mut feed).await.unwrap() else {
+        panic!()
+    };
+    assert!(snapshot.issues.is_empty());
+    assert!(snapshot.sources[0].parents[0].gateway_known);
+}

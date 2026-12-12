@@ -1,5 +1,11 @@
 # kubecmdr acceptance record
 
+## Services list · development checks on 12 December 2026
+
+- [Network → Services](../../README.md#services) tests verified sorting by type, dual-stack and headless addresses, ExternalName targets, duplicate external IPs, mixed protocols and NodePort mappings.
+- A simulated watch using the WASM model replaced Pending with an assigned hostname while Status stayed LoadBalancer. A custom Service in another API group kept its generic columns.
+- The branch passed 240 Rust tests, 254 frontend tests, six Node checks, Rust formatting, TypeScript and both web and desktop UI builds. The hosted image test requires a separate HTTPS harness and was skipped. No live cluster was used.
+
 ## Pod inspector · development checks on 12 December 2026
 
 - The [Pod inspector](../../README.md#pod-details) passed tests for container state matching, failed scheduling, delayed refreshes, replacement UIDs, environment masking, projected volume filtering and keyboard focus.
