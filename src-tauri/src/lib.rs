@@ -116,3 +116,96 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("Could not run kubecmdr");
 }
+
+#[cfg(test)]
+#[path = "../../crates/engine/tests/support/files.rs"]
+mod files;
+
+#[cfg(test)]
+#[tokio::test]
+async fn files_desktop_forwarding() {
+    use tauri::ipc::Channel;
+    use tokio::time::{timeout, Duration};
+    let home = tempfile::tempdir().unwrap();
+    let cluster = files::start().await;
+    cluster.kubeconfig(home.path());
+    let app = Desktop::new(home.path()).unwrap();
+    let Reply::Sources { sources, .. } = app.call(Command::Sources).await.unwrap() else {
+        panic!()
+    };
+    let Reply::Connected { connection, .. } = app
+        .call(Command::Connect {
+            selection: Selection::Local {
+                source: sources[0].id,
+                context: "demo".into(),
+            },
+        })
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    let Reply::Kinds { kinds } = app.call(Command::Kinds { connection }).await.unwrap() else {
+        panic!()
+    };
+    let subscribe = || {
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<serde_json::Value>();
+        let channel = Channel::new(move |body| {
+            tx.send(body.deserialize().unwrap()).unwrap();
+            Ok(())
+        });
+        let id = app.subscribe(
+            Subscription::PodFiles {
+                object: ObjectRef {
+                    view: View {
+                        connection,
+                        resource: kinds[0].id,
+                        namespace: Some("prod".into()),
+                        generation: 1,
+                    },
+                    name: "api".into(),
+                    namespace: Some("prod".into()),
+                    uid: "old".into(),
+                },
+                container: "worker".into(),
+                path: "/private".into(),
+                action: FileAction::List,
+            },
+            channel,
+        );
+        (id, rx)
+    };
+    let check_error = async |code: &str| {
+        let (id, mut rx) = subscribe();
+        assert!(rx.try_recv().is_err());
+        app.advance(id).unwrap();
+        let packet = timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(packet["error"]["code"], code);
+        assert!(!packet.to_string().contains("private"));
+        app.cancel(id);
+    };
+    check_error("filesDisabled").await;
+    assert_eq!(cluster.exec_count(), 0);
+    assert!(matches!(
+        app.call(Command::FileAccess {
+            connection,
+            enable: true
+        })
+        .await
+        .unwrap(),
+        Reply::FileAccess { enabled: true, .. }
+    ));
+    check_error("filesExecDenied").await;
+    let (id, mut rx) = subscribe();
+    app.advance(id).unwrap();
+    files::wait_for_marker(&cluster.trace, "pending").await;
+    assert_eq!(cluster.exec_count(), 2);
+    app.cancel(id);
+    files::wait_for_marker(&cluster.trace, "closed").await;
+    assert!(rx.recv().await.is_none());
+    assert_eq!(app.advance(id).unwrap_err().code, "closed");
+    app.close();
+}

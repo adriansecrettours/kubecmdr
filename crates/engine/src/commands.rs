@@ -117,6 +117,17 @@ impl Engine {
                 }
             }
             Command::Connect { selection } => return self.connect(id, owner, selection).await,
+            Command::FileAccess { connection, enable } => {
+                let mut state = owner.state.lock().unwrap();
+                self.sessions.get(id, connection)?;
+                if enable && owner.files_allowed {
+                    state.files_enabled = Some(connection);
+                }
+                Reply::FileAccess {
+                    allowed: owner.files_allowed,
+                    enabled: state.files_enabled == Some(connection),
+                }
+            }
             Command::Disconnect { connection } => {
                 let mut state = owner.state.lock().unwrap();
                 self.sessions.get(id, connection)?;

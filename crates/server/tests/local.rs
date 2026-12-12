@@ -13,29 +13,32 @@ use tower::ServiceExt;
 
 const ORIGIN: &str = "http://127.0.0.1:23456";
 async fn post(app: &Router, auth: &Value, body: Value) -> (StatusCode, Value) {
-    let mut req = Request::post(if auth.is_null() {
+    let path = if auth.is_null() {
         "/api/v1/launch"
     } else {
         "/api/v1/call"
-    })
-    .header("host", "127.0.0.1:23456")
-    .header("origin", ORIGIN)
-    .header("content-type", "application/json");
-    if let Some(token) = auth["token"].as_str() {
-        req = req
-            .header("authorization", format!("Bearer {token}"))
-            .header("x-kubecmdr-csrf", auth["csrf"].as_str().unwrap());
-    }
-    let res = app
-        .clone()
-        .oneshot(req.body(Body::from(body.to_string())).unwrap())
-        .await
-        .unwrap();
+    };
+    let res = send(app, path, auth, body).await;
     (
         res.status(),
         serde_json::from_slice(&to_bytes(res.into_body(), 65536).await.unwrap())
             .unwrap_or_default(),
     )
+}
+async fn send(app: &Router, path: &str, auth: &Value, body: Value) -> axum::response::Response {
+    let mut req = Request::post(path)
+        .header("host", "127.0.0.1:23456")
+        .header("origin", ORIGIN)
+        .header("content-type", "application/json");
+    if let Some(token) = auth["token"].as_str() {
+        req = req
+            .header("authorization", format!("Bearer {token}"))
+            .header("x-kubecmdr-csrf", auth["csrf"].as_str().unwrap());
+    }
+    app.clone()
+        .oneshot(req.body(Body::from(body.to_string())).unwrap())
+        .await
+        .unwrap()
 }
 #[tokio::test(start_paused = true)]
 async fn link_is_single_use_and_forget_clears_all_tabs() {
@@ -121,4 +124,75 @@ async fn link_is_single_use_and_forget_clears_all_tabs() {
     }
     local.shutdown();
     assert_eq!(post(&app, &b, sources).await.0, 401);
+}
+
+#[path = "../../engine/tests/support/files.rs"]
+mod files;
+
+#[tokio::test]
+async fn files_web_gate() {
+    let cluster = files::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    cluster.kubeconfig(dir.path());
+    let local = Local::new(dir.path(), ORIGIN, LocalOptions::default()).unwrap();
+    let app = local.router();
+    let auth = post(&app, &Value::Null, json!({"link":local.issue().unwrap()}))
+        .await
+        .1;
+    let call = |cmd| post(&app, &auth, cmd);
+    let list = call(json!({"type":"sources"})).await.1;
+    let connection = call(json!({"type":"connect","selection":{"type":"local","source":list["sources"][0]["id"],"context":"demo"}})).await.1["connection"].clone();
+    let kinds = call(json!({"type":"kinds","connection":connection}))
+        .await
+        .1;
+    let subscribe = || {
+        send(
+            &app,
+            "/api/v1/subscribe",
+            &auth,
+            json!({
+                "type":"podFiles","action":"preview","container":"worker","path":"/private",
+                "object":{"view":{"connection":connection,"resource":kinds["kinds"][0]["id"],"generation":1},"name":"api","uid":"old","namespace":"prod"}
+            }),
+        )
+    };
+    let denied = subscribe().await;
+    assert_eq!(denied.status(), 403);
+    let body = to_bytes(denied.into_body(), 1024).await.unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap()["code"],
+        "filesDisabled"
+    );
+    let exec_before_enable = cluster.exec_count();
+    assert_eq!(exec_before_enable, 0);
+    assert_eq!(
+        call(json!({"type":"fileAccess","connection":connection,"enable":true}))
+            .await
+            .1["enabled"],
+        true
+    );
+    let stream = subscribe().await;
+    assert_eq!(stream.status(), 200);
+    let body = to_bytes(stream.into_body(), 1024).await.unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap()["error"]["code"],
+        "filesExecDenied"
+    );
+    assert!(!String::from_utf8_lossy(&body).contains("private"));
+    let pending = subscribe().await;
+    assert_eq!(pending.status(), 200);
+    files::wait_for_marker(&cluster.trace, "pending").await;
+    assert_eq!(cluster.exec_count(), 2);
+    assert_eq!(
+        call(json!({"type":"disconnect","connection":connection}))
+            .await
+            .0,
+        200
+    );
+    assert_eq!(
+        to_bytes(pending.into_body(), 1024).await.unwrap(),
+        "{\"resync\":true}\n"
+    );
+    files::wait_for_marker(&cluster.trace, "closed").await;
+    assert_eq!(subscribe().await.status(), 403);
 }

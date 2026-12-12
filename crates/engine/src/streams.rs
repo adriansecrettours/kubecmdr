@@ -9,12 +9,48 @@ impl Engine {
             }
             Subscription::View { view } | Subscription::Namespaces { view, .. } => view.connection,
             Subscription::PodLogs { object, .. }
+            | Subscription::PodFiles { object, .. }
             | Subscription::PodMetrics { object }
             | Subscription::PodHistory { object } => object.view.connection,
         };
         let (cluster, cancel) = self.cluster(id, &owner, connection)?;
         match request {
             Subscription::ClusterHistory { view } => cluster.history(view.generation, None, cancel),
+            Subscription::PodFiles {
+                object,
+                container,
+                path,
+                action,
+            } => {
+                if !owner.files_allowed
+                    || owner.state.lock().unwrap().files_enabled != Some(connection)
+                {
+                    return Err(AppError::new(
+                        "filesDisabled",
+                        "files",
+                        "Files are disabled for this connection.",
+                        false,
+                    ));
+                }
+                let permit = owner.file_slots.clone().try_acquire_owned().map_err(|_| {
+                    AppError::new(
+                        "filesBusy",
+                        "files",
+                        "Two file operations are already in progress.",
+                        true,
+                    )
+                })?;
+                let reader = cluster.clone();
+                Ok(
+                    cluster.snapshot_feed(object.view.generation, cancel.clone(), async move {
+                        let _permit = permit;
+                        let result = reader
+                            .read_file_action(&object, &container, &path, action, cancel)
+                            .await?;
+                        Ok(Payload::PodFiles { result })
+                    }),
+                )
+            }
             Subscription::PodHistory { object } => {
                 cluster.history(object.view.generation, Some(object), cancel)
             }

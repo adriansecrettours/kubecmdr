@@ -3,6 +3,8 @@ import protocol from "../fixtures/protocol.json";
 import type {
   Account,
   Command,
+  FileEntry,
+  FileResult,
   Frame,
   Host,
   Mode,
@@ -13,7 +15,27 @@ import type {
   Subscription,
 } from "./host";
 
+function fileResult({ path, action, container }: Extract<Subscription, { type: "podFiles" }>): FileResult {
+  const entry = (name: string, kind: FileEntry["kind"] = "directory", bytes = 0): FileEntry =>
+    ({ name, kind, bytes, modified: 1797033600 });
+  if (path === "/denied") throw { code: "filesPathDenied", message: "Permission denied." };
+  if (action === "usage") return { type: "usage", kib: 999 };
+  if (action === "preview") {
+    if (path === "/data.bin") return { type: "binary" };
+    return { type: "text", text: "# " + container + "\n<script>alert(1)</script>", truncated: false };
+  }
+  const folders: Record<string, FileEntry[]> = {
+    "/": [entry("data.bin", "regular", 8), entry("etc"), entry(".hidden", "regular", 10), entry("denied")],
+    "/etc": [entry("nginx"), entry("current", "link"), entry("socket", "special")],
+    "/etc/nginx": [entry("nginx.conf", "regular", 2048), entry("conf.d")],
+    "/etc/nginx/conf.d": [],
+  };
+  if (!folders[path]) throw { code: "filesNotFound", message: "File unavailable." };
+  return { type: "listing", entries: folders[path], partial: false };
+}
+
 export function fixtureHost(mode: Mode = "desktop", saved = true) {
+  let filesConnection: string | undefined;
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -83,9 +105,16 @@ export function fixtureHost(mode: Mode = "desktop", saved = true) {
             ],
           },
         };
+      case "fileAccess": {
+        const allowed = mode !== "hosted";
+        if (cmd.enable && allowed) filesConnection = cmd.connection;
+        return { type: "fileAccess", enabled: filesConnection === cmd.connection, allowed };
+      }
       case "connect":
+        filesConnection = undefined;
         return { ...protocol.reply, type: "connected" };
       case "disconnect":
+        filesConnection = undefined;
         return { type: "disconnected" };
       case "kinds":
         return {
@@ -152,6 +181,14 @@ export function fixtureHost(mode: Mode = "desktop", saved = true) {
     const base = { ...protocol.frame, generation };
     if (req.type === "clusterHistory" || req.type === "podHistory") {
       yield { ...base, payload: { type: "metricHistory", end: Date.now(), partial: false, points: [] } };
+      return;
+    }
+    if (req.type === "podFiles") {
+      if (signal.aborted) return;
+      if (filesConnection !== req.object.view.connection)
+        throw { code: "filesDisabled", message: "Files are disabled." };
+      yield { ...base, payload: { type: "podFiles", result: fileResult(req) } };
+      if (!signal.aborted) yield { ...base, sequence: 2, payload: { type: "end" } };
       return;
     }
     if (req.type === "podMetrics") {

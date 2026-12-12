@@ -3,16 +3,10 @@ mod history;
 use kubecmdr_core::*;
 use kubecmdr_engine::Engine;
 use std::sync::{Arc, Mutex};
-use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    net::TcpListener,
-    time::{timeout, Duration},
-};
-use tokio_rustls::{
-    rustls::{self, pki_types::PrivatePkcs8KeyDer, ServerConfig},
-    TlsAcceptor,
-};
-const CORE: &str = include_str!("../../../fixtures/cluster/core.json");
+use tokio::time::{timeout, Duration};
+#[path = "support/cluster.rs"]
+mod cluster;
+use cluster::{wait_for_marker, CORE, RUNNING};
 const POD: &str = r#"{"kind":"Pod","metadata":{"name":"api","namespace":"prod","uid":"old"},"spec":{"containers":[{"name":"sidecar"},{"name":"worker"}]}}"#;
 const EVENTS: &str =
     r#"{"items":[{"involvedObject":{"uid":"old"}},{"involvedObject":{"uid":"new"}}]}"#;
@@ -68,61 +62,16 @@ impl Fake {
         }
     }
 }
-async fn server(script: Vec<(u16, &'static str)>) -> (Fake, Arc<Mutex<Vec<String>>>) {
-    let cert = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
-    #[allow(deprecated)] // Test server uses the same ring provider as kube-rs.
-    let tls =
-        ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_no_client_auth()
-            .with_single_cert(
-                vec![cert.cert.der().clone()],
-                PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der()).into(),
-            )
-            .unwrap();
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+async fn server(script: Vec<(u16, &str)>) -> (Fake, Arc<Mutex<Vec<String>>>) {
+    let cluster = cluster::server(script).await;
     let provider = Fake(
-        format!("https://{}", listener.local_addr().unwrap()),
-        cert.cert.pem().into_bytes(),
+        cluster.endpoint,
+        cluster.ca,
         AccountId::new(),
         Arc::default(),
         None,
     );
-    let trace = Arc::new(Mutex::new(Vec::new()));
-    let requests = trace.clone();
-    tokio::spawn(async move {
-        let tls = TlsAcceptor::from(Arc::new(tls));
-        for (status, body) in script {
-            let (socket, _) = listener.accept().await.unwrap();
-            let mut stream = BufReader::new(tls.accept(socket).await.unwrap());
-            let mut line = String::new();
-            stream.read_line(&mut line).await.unwrap();
-            requests.lock().unwrap().push(line.clone());
-            loop {
-                line.clear();
-                if stream.read_line(&mut line).await.unwrap() == 0 || line == "\r\n" {
-                    break;
-                }
-            }
-            if body == "follow" {
-                stream
-                    .write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n")
-                    .await
-                    .unwrap();
-                let observed = requests.clone();
-                tokio::spawn(async move {
-                    if !matches!(stream.read_line(&mut line).await, Ok(n) if n>0) {
-                        observed.lock().unwrap().push("closed".into());
-                    }
-                });
-                continue;
-            }
-            stream.write_all(format!("HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await.unwrap();
-            let _ = stream.shutdown().await;
-        }
-    });
-    (provider, trace)
+    (provider, cluster.trace)
 }
 async fn select(e: &Engine, p: &Fake, id: SessionId) -> ObjectRef {
     let Reply::Connected { connection, .. } = e.call(id, p.connect()).await.unwrap() else {
@@ -201,6 +150,7 @@ async fn logs_and_events_follow_selected_uid() {
     assert!(events
         .iter()
         .all(|v| v["involvedObject"]["uid"] == object.uid));
+    enable_files(&e, id, &object).await;
     let mut feed = e.subscribe(id, logs(&object, "worker")).await.unwrap();
     let output = timeout(Duration::from_secs(2), async {
         let mut output = String::new();
@@ -218,6 +168,7 @@ async fn logs_and_events_follow_selected_uid() {
     .await
     .unwrap();
     assert_eq!(output, "hello 🌱");
+    assert!(!trace.lock().unwrap().iter().any(|r| r.contains("/exec?")));
     e.call(id, p.connect()).await.unwrap();
     stopped(&mut feed).await;
     let t = trace.lock().unwrap();
@@ -881,4 +832,239 @@ async fn pod_metrics_v1_rejects_uidless_data_older_than_the_pod() {
     assert!(partial);
     assert!(trace.lock().unwrap()[6]
         .starts_with("GET /apis/metrics.k8s.io/v1/namespaces/prod/pods/api "));
+}
+
+#[tokio::test]
+async fn files_consent_is_connection_scoped() {
+    let (p, _) = server(vec![]).await;
+    let e = Engine::default();
+    let a = p.register(&e);
+    let b = p.register(&e);
+    let connect = async |id| {
+        let Reply::Connected { connection, .. } = e.call(id, p.connect()).await.unwrap() else {
+            panic!()
+        };
+        connection
+    };
+    struct Access {
+        enabled: bool,
+    }
+    let access = async |id, connection, enable| {
+        let Reply::FileAccess { allowed, enabled } = e
+            .call(id, Command::FileAccess { connection, enable })
+            .await
+            .unwrap()
+        else {
+            panic!()
+        };
+        assert!(allowed);
+        Access { enabled }
+    };
+    let first = connect(a).await;
+    assert!(!access(a, first, false).await.enabled);
+    assert!(access(a, first, true).await.enabled);
+    assert!(access(a, first, false).await.enabled);
+    let second_session = access(b, connect(b).await, false).await;
+    assert!(!second_session.enabled);
+    let query = Command::FileAccess {
+        connection: first,
+        enable: false,
+    };
+    assert!(e.call(b, query.clone()).await.is_err());
+    let reconnected = access(a, connect(a).await, false).await;
+    assert!(!reconnected.enabled);
+    assert!(e.call(a, query).await.is_err());
+}
+
+fn files(object: &ObjectRef) -> Subscription {
+    Subscription::PodFiles {
+        object: object.clone(),
+        container: "worker".into(),
+        path: "/".into(),
+        action: FileAction::List,
+    }
+}
+
+async fn enable_files(e: &Engine, id: SessionId, object: &ObjectRef) {
+    assert!(matches!(
+        e.call(
+            id,
+            Command::FileAccess {
+                connection: object.view.connection,
+                enable: true
+            }
+        )
+        .await
+        .unwrap(),
+        Reply::FileAccess { enabled: true, .. }
+    ));
+}
+
+async fn listing_result(current: &str) -> KResult<()> {
+    let (p, trace) = server(vec![
+        (200, CORE),
+        (200, "{}"),
+        (200, RUNNING),
+        (101, "41ed\n"),
+        (101, "81a4\x0012\x0017\x00/-a\nb\0"),
+        (200, current),
+    ])
+    .await;
+    let e = Engine::default();
+    let id = p.register(&e);
+    let obj = select(&e, &p, id).await;
+    enable_files(&e, id, &obj).await;
+    let mut feed = e.subscribe(id, files(&obj)).await.unwrap();
+    let frame = feed.recv().await.unwrap()?;
+    assert_eq!((frame.sequence, frame.generation), (1, 9));
+    assert!(
+        matches!(frame.payload,Payload::PodFiles{result:FileResult::Listing{entries,partial:false}} if entries.len()==1 && entries[0].name=="-a\nb")
+    );
+    let end = feed.recv().await.unwrap().unwrap();
+    assert_eq!(
+        (end.sequence, end.generation, end.subscription),
+        (2, 9, frame.subscription)
+    );
+    assert!(matches!(end.payload, Payload::End));
+    stopped(&mut feed).await;
+    let requests = trace.lock().unwrap();
+    assert!(
+        requests[3].contains("/pods/api/exec?container=worker")
+            && requests[3].contains("command=stat")
+    );
+    assert!(requests[4].contains("command=find"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn files_replacement() {
+    listing_result(RUNNING).await.unwrap();
+    let changed_uid = listing_result(&RUNNING.replace("old", "new")).await;
+    let changed_id = listing_result(&RUNNING.replace("id1", "id2")).await;
+    let changed_restart_count = listing_result(&RUNNING.replace(":0", ":1")).await;
+    assert!(changed_uid.is_err());
+    assert!(changed_id.is_err());
+    assert!(changed_restart_count.is_err());
+    assert_eq!(changed_uid.unwrap_err().code, "notFound");
+    assert_eq!(changed_id.unwrap_err().code, "filesChanged");
+    assert_eq!(changed_restart_count.unwrap_err().code, "filesChanged");
+}
+
+#[tokio::test]
+async fn files_access() {
+    let (p, trace) = server(vec![
+        (200, CORE),
+        (200, "{}"),
+        (200, CORE),
+        (200, "{}"),
+        (200, POD),
+        (200, RUNNING),
+        (403, "private"),
+    ])
+    .await;
+    let e = Engine::default();
+    let id = p.register(&e);
+    let other = p.register(&e);
+    let obj = select(&e, &p, id).await;
+    let tab = select(&e, &p, other).await;
+    let count = || {
+        trace
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.contains("/exec?"))
+            .count()
+    };
+    assert!(e.subscribe(id, files(&obj)).await.is_err());
+    let disabled_exec_count = count();
+    assert_eq!(disabled_exec_count, 0);
+    enable_files(&e, id, &obj).await;
+    assert!(e.subscribe(other, files(&tab)).await.is_err());
+    enable_files(&e, other, &tab).await;
+    assert!(e.subscribe(other, files(&obj)).await.is_err());
+    let other_session_exec_count = count();
+    assert_eq!(other_session_exec_count, 0);
+    for code in ["filesStopped", "filesExecDenied"] {
+        let mut feed = e.subscribe(id, files(&obj)).await.unwrap();
+        let err = feed.recv().await.unwrap().unwrap_err();
+        assert_eq!(err.code, code);
+        assert!(!err.message.contains("private"));
+        stopped(&mut feed).await;
+        assert_eq!(count(), usize::from(code == "filesExecDenied"));
+    }
+}
+
+#[tokio::test]
+async fn files_cancel() {
+    for drop_feed in [true, false] {
+        let (p, trace) = server(vec![
+            (200, CORE),
+            (200, "{}"),
+            (200, RUNNING),
+            (101, "pending"),
+        ])
+        .await;
+        let e = Engine::default();
+        let id = p.register(&e);
+        let obj = select(&e, &p, id).await;
+        enable_files(&e, id, &obj).await;
+        let mut feed = e.subscribe(id, files(&obj)).await.unwrap();
+        wait_for_marker(&trace, "pending").await;
+        if drop_feed {
+            drop(feed);
+        } else {
+            e.expire(id);
+            let late_frames = usize::from(feed.recv().await.is_some());
+            assert_eq!(late_frames, 0);
+        }
+        wait_for_marker(&trace, "closed").await;
+        let closed = trace.lock().unwrap().iter().any(|r| r == "closed");
+        assert!(closed);
+    }
+}
+
+#[tokio::test]
+async fn files_deadline_and_limit() {
+    let (p, trace) = server(vec![
+        (200, CORE),
+        (200, "{}"),
+        (200, RUNNING),
+        (101, "pending"),
+        (200, POD),
+    ])
+    .await;
+    let e = Engine::default();
+    let id = p.register(&e);
+    let obj = select(&e, &p, id).await;
+    enable_files(&e, id, &obj).await;
+    let mut feed = e.subscribe(id, files(&obj)).await.unwrap();
+    wait_for_marker(&trace, "pending").await;
+    let second = e.subscribe(id, files(&obj)).await.unwrap();
+    assert!(e.subscribe(id, files(&obj)).await.is_err());
+    drop(second);
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(11)).await;
+    assert_eq!(feed.recv().await.unwrap().unwrap_err().code, "filesTimeout");
+    tokio::time::resume();
+    wait_for_marker(&trace, "closed").await;
+    assert!(e.subscribe(id, files(&obj)).await.is_ok());
+}
+
+#[tokio::test]
+async fn files_bad_ca() {
+    let (p, trace) = server(vec![
+        (200, CORE),
+        (200, "{}"),
+        (200, RUNNING),
+        (101, "bad-ca"),
+    ])
+    .await;
+    let e = Engine::default();
+    let id = p.register(&e);
+    let obj = select(&e, &p, id).await;
+    enable_files(&e, id, &obj).await;
+    let mut feed = e.subscribe(id, files(&obj)).await.unwrap();
+    assert_eq!(feed.recv().await.unwrap().unwrap_err().code, "tls");
+    wait_for_marker(&trace, "rejected").await;
+    assert!(!trace.lock().unwrap().iter().any(|r| r.contains("/exec?")));
 }

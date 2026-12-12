@@ -27,6 +27,12 @@ The check then launches a separate Rust test build of the hosted router behind a
 4. Set `trusted_proxy` to the single stable source IP the server actually sees on the proxy connection. Check routing and source NAT. Avoid any shared address through which other clients could impersonate the proxy. Keep the listener on port 8080.
 5. Supply this configuration as key `hosted.toml` in ConfigMap `kubecmdr`. Have your secret manager populate key `client-secret` in Secret `kubecmdr-google` with the raw Web client secret only. The Deployment mounts these read-only at `/etc/kubecmdr/hosted.toml` and `/run/secrets/google/client-secret`. Confirm UID and group 65532 can read them. Keep secrets out of the build context, command line, browser and logs. Leave service account token mounting disabled. Never supply host credentials, ADC or kubeconfig.
 
+## Pod Files
+
+Files is disabled by default. To permit it, set `allow_pod_files = true` at the top level of `hosted.toml` and restart the service. Each user must still enable Files for each active connection. Only allow access for trusted workloads. Image utilities execute inside the container and can expose mounted Secrets and service account tokens to the server and browser.
+
+The server uses the signed-in user’s existing credentials and unchanged OAuth scopes. Review [Kubernetes permissions and container requirements](../../README.md#pod-files) before enabling. Allow WebSocket upgrades from the **server to Kubernetes** for `pods/exec`. The browser continues to use the normal HTTP subscription route. Keep exec query strings, paths and response bodies out of logs. Forward disconnects promptly. Cancellation closes the transport but the remote process may continue.
+
 ## Network and proxy
 
 Use the [Deployment](../../deploy/deployment.yaml) and [ClusterIP Service](../../deploy/service.yaml) as examples. The local tag and pull policy require a preloaded image on the target node. For a managed environment use an approved image digest and the appropriate pull policy. Restrict inbound traffic with network policy to the dedicated proxy. Route requests to `http://kubecmdr:80` within the same namespace over a protected private network. Use TCP readiness checks since HTTP requests require the trusted proxy.
