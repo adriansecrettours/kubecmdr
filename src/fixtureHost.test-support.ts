@@ -258,6 +258,11 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
       yield { ...base, payload: { type: "podMetrics", partial:false, timestamp: null, containers: [] } };
       return;
     }
+    if (req.type === "routes") {
+      yield { ...routesFrame, generation };
+      yield { ...base, sequence: 2, payload: { type: "end" } };
+      return;
+    }
     if (req.type === "flux") {
       yield { ...base, sequence: 1, payload: { type: "flux", snapshot: {nodes:[],edges:[],issues:[]} } };
       yield { ...base, sequence: 2, payload: { type: "end" } };
@@ -431,3 +436,5 @@ export const fluxFrame = {
     },
   },
 } satisfies Frame;
+export const routesRequest = {type:"routes" as const,view:{connection:"demo",generation:7},namespaces:["shop"]};
+export const routesFrame = {generation:7,sequence:1,subscription:"s",payload:{type:"routes",snapshot:{sources:[],issues:[],truncated:false,matchLimit:64000}}} satisfies Frame;

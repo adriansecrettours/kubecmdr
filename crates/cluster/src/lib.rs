@@ -8,6 +8,7 @@ mod info;
 mod pod_metrics;
 mod pod_usage;
 mod policy;
+mod routes;
 mod secrets;
 mod watch;
 mod workloads;

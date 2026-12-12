@@ -40,7 +40,7 @@ fn string(value: &Value) -> Option<&str> {
     value.as_str().filter(|s| !s.is_empty())
 }
 
-fn typed(item: Value, kind: &Kind) -> KResult<Value> {
+pub(crate) fn typed(item: Value, kind: &Kind) -> KResult<Value> {
     let version = if kind.group.is_empty() {
         kind.version.clone()
     } else {
@@ -161,7 +161,7 @@ impl Cluster {
         })
     }
 
-    async fn flux_list<T>(
+    pub(crate) async fn flux_list<T>(
         &self,
         kind: &Kind,
         namespace: Option<&str>,

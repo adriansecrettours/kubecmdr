@@ -145,7 +145,7 @@ async fn files_desktop_forwarding() {
     else {
         panic!()
     };
-    let Reply::Kinds { kinds } = app.call(Command::Kinds { connection }).await.unwrap() else {
+    let Reply::Kinds { kinds, .. } = app.call(Command::Kinds { connection }).await.unwrap() else {
         panic!()
     };
     let subscribe = || {

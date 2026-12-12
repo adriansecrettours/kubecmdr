@@ -4,6 +4,7 @@ mod configuration;
 mod flux;
 mod pod;
 mod rows;
+pub mod routes;
 mod workload;
 
 use std::collections::BTreeMap;
