@@ -81,6 +81,12 @@ Choose a running Linux container. Files tries `stat`, `find`, `head` and `du` di
 - Select a regular file to preview up to 1 MiB of UTF-8 text. One additional byte checks for truncation. Links and special files show metadata only.
 - **Calculate total size** requests recursive disk usage once, including hidden entries and nested mounts, without following symlinks. **Cancel** stops waiting. Browsing times out after 10 seconds and disk usage after 30 seconds. Closing the transport cannot guarantee the remote process stops.
 
+### CronJob calendar
+
+Open **Workloads → CronJobs → Calendar** to compare planned starts across a week in your local time zone. The calendar keeps your namespace, name and status filters. Select any hour to see job names, namespaces and start times.
+
+**Green means no additional starts.** Jobs that repeat regularly every 15 minutes or more often appear above the grid and count toward the hourly total. Check the [CronJob calendar guide](docs/guides/cronjob-calendar.md) before choosing a maintenance window.
+
 ### Cluster metrics
 
 Open **Cluster → Info** to check workload health, node readiness, CPU usage in cores and memory in GiB. Workloads and node metrics refresh independently every 30 seconds. Use **Refresh** for an immediate update. Sample times appear in your local time zone.
