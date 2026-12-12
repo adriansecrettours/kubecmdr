@@ -250,6 +250,11 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
       yield { ...base, payload: { type: "podMetrics", partial:false, timestamp: null, containers: [] } };
       return;
     }
+    if (req.type === "flux") {
+      yield { ...base, sequence: 1, payload: { type: "flux", snapshot: {nodes:[],edges:[],issues:[]} } };
+      yield { ...base, sequence: 2, payload: { type: "end" } };
+      return;
+    }
     if (req.type === "workloads") {
       const unavailable = ["Deployment", "DaemonSet", "StatefulSet", "ReplicaSet", "Job", "CronJob"];
       yield {
@@ -347,3 +352,54 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
     openSignIn: vi.fn<NonNullable<Host["openSignIn"]>>(),
   };
 }
+
+export function fluxNode(
+  uid: string,
+  expandable = false,
+  status = "Ready",
+): import("./host").FluxNode {
+  return {
+    resource: expandable ? "k" : "git",
+    row: {
+      uid,
+      name: uid,
+      namespace: "default",
+      status,
+      createdAt: null,
+      ageSeconds: null,
+      ready: null,
+      restarts: null,
+    },
+    revision: null,
+    reason: null,
+    expandable,
+  };
+}
+export const fluxRequest = {
+  type: "flux",
+  view: { generation: 7, connection: "a" },
+  parent: {
+    uid: "app",
+    name: "app",
+    namespace: "default",
+    view: {
+      generation: 7,
+      connection: "a",
+      namespace: "default",
+      resource: "k",
+    },
+  },
+} as const;
+export const fluxFrame = {
+  generation: 7,
+  sequence: 1,
+  subscription: "s",
+  payload: {
+    type: "flux",
+    snapshot: {
+      nodes: [{ ...fluxNode("demo"), resource: "deploy" }],
+      edges: [{ from: "app", to: "demo", relation: "inventory" }],
+      issues: [],
+    },
+  },
+} satisfies Frame;

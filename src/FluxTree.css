@@ -1,0 +1,156 @@
+.flux-toolbar .action {
+  margin-left: auto;
+}
+.flux-list {
+  --indent: 24px;
+  container-type: inline-size;
+  flex: 1;
+  min-height: 110px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  padding: 0 var(--inset) 24px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.flux-counts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 12px;
+  margin: 0 calc(-1 * var(--inset)) 4px;
+  background: #f6f8fb;
+  border-bottom: 1px solid var(--line);
+}
+.flux-counts b {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.flux-list .good {
+  color: #116950;
+}
+.flux-list [data-state="Reconciling"] {
+  color: var(--blue);
+}
+.flux-list [data-state="Reconciling"]:before {
+  background: var(--blue);
+}
+.flux-list [data-state="Suspended"]:before {
+  background: #d79020;
+}
+.flux-list p {
+  padding: 5px 8px;
+  color: var(--muted);
+}
+.flux-list .flux-warning {
+  color: #884109;
+  background: #fff7e6;
+}
+.flux-list h2 {
+  margin-top: 16px;
+  font-size: 15px;
+}
+.flux-list ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.flux-list li {
+  position: relative;
+}
+.flux-list li ul {
+  margin-left: var(--indent);
+}
+.flux-list li li:before,
+.flux-list li li:after {
+  content: "";
+  position: absolute;
+  left: calc(14px - var(--indent));
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid #cbd6e6;
+  pointer-events: none;
+}
+.flux-list li li:after {
+  height: 24px;
+  width: calc(var(--indent) - 10px);
+  border-bottom: 1px solid #cbd6e6;
+  border-radius: 0 0 0 5px;
+}
+.flux-list li li:last-child:before {
+  display: none;
+}
+.flux-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  padding: 5px 0;
+  border-bottom: 1px solid #edf1f7;
+  min-height: 50px;
+}
+.flux-row:hover,
+.flux-row:focus-within,
+.flux-row:has([aria-controls]) {
+  background: var(--tint);
+}
+.flux-row button.plain {
+  padding: 0;
+  width: 28px;
+}
+.flux-row [aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.flux-id,
+.flux-meta,
+.flux-health {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 0 6px;
+}
+.flux-id span,
+.flux-meta span + span,
+.flux-health span + span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.flux-id button.plain {
+  width: auto;
+  max-width: 100%;
+  text-align: left;
+  color: var(--blue);
+  font-weight: 600;
+  min-height: 21px;
+}
+.flux-id button:hover {
+  text-decoration: underline;
+}
+.flux-health .health {
+  display: flex;
+  align-items: baseline;
+}
+@container (max-width:590px) {
+  .flux-list ul {
+    --indent: 14px;
+  }
+  .flux-row {
+    grid-template-columns: 28px minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+  .flux-meta {
+    grid-area: 2/2/3/4;
+    flex-direction: row;
+    gap: 8px;
+    flex-wrap: wrap;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .flux-health {
+    font-size: 12px;
+    padding: 0;
+  }
+  .flux-counts {
+    gap: 5px 12px;
+    font-size: 12px;
+  }
+}

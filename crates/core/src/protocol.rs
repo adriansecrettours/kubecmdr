@@ -298,6 +298,10 @@ pub enum Subscription {
     PodHistory {
         object: ObjectRef,
     },
+    Flux {
+        view: ClusterView,
+        parent: Option<ObjectRef>,
+    },
     Workloads {
         view: ClusterView,
     },
@@ -347,6 +351,9 @@ pub enum Payload {
         containers: Vec<ContainerUsage>,
         partial: bool,
     },
+    Flux {
+        snapshot: FluxSnapshot,
+    },
     Workloads {
         charts: Vec<WorkloadChart>,
         allocations: Option<BTreeMap<String, NodeAllocation>>,
@@ -372,6 +379,48 @@ pub enum Payload {
 pub struct ClusterView {
     pub connection: ConnectionId,
     pub generation: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FluxSnapshot {
+    pub nodes: Vec<FluxNode>,
+    pub edges: Vec<FluxEdge>,
+    pub issues: Vec<FluxIssue>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FluxNode {
+    pub resource: ResourceId,
+    pub row: Row,
+    pub revision: Option<String>,
+    pub reason: Option<String>,
+    pub expandable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FluxEdge {
+    pub from: String,
+    pub to: String,
+    pub relation: FluxRelation,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FluxRelation {
+    Source,
+    Inventory,
+    Owner,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FluxIssue {
+    pub parent: Option<String>,
+    pub label: String,
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

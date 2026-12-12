@@ -138,8 +138,21 @@ export type WorkloadSnapshot = {
   allocations: Record<string, { cpu: Allocation; memory: Allocation }> | null;
 };
 
+export type FluxNode = {
+  resource: string;
+  row: Row;
+  revision: string | null;
+  reason: string | null;
+  expandable: boolean;
+};
+export type FluxEdge = { from: string; to: string; relation: "source" | "inventory" | "owner" };
+export type FluxIssue = { parent: string | null; label: string; reason: string };
+export type FluxSnapshot = { nodes: FluxNode[]; edges: FluxEdge[]; issues: FluxIssue[] };
+export type FluxView = Pick<View, "connection" | "generation">;
+
 export type Subscription =
   | { type: "podFiles"; object: ObjectRef; container: string; path: string; action: FileAction }
+  | { type: "flux"; view: FluxView; parent: ObjectRef | null }
   | { type: "workloads"; view: Pick<View, "connection" | "generation"> }
   | { type: "clusterHistory"; view: Pick<View, "connection" | "generation"> }
   | { type: "podHistory"; object: ObjectRef }
@@ -186,6 +199,7 @@ export type Frame = {
   sequence: number;
   payload:
     | { type: "podFiles"; result: FileResult }
+    | { type: "flux"; snapshot: FluxSnapshot }
     | MetricHistory
     | PodSnapshot
     | ClusterSnapshot

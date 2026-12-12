@@ -119,7 +119,12 @@ async fn routed_server(
                 break;
             };
             if status == 0 {
-                std::future::pending::<()>().await;
+                // Keep the stalled socket open without blocking sibling requests.
+                tokio::spawn(async move {
+                    let mut line = String::new();
+                    let _ = stream.read_line(&mut line).await;
+                });
+                continue;
             }
             let location = if status == 302 {
                 "Location: /forbidden\r\n"
@@ -857,4 +862,380 @@ async fn workloads_never_fall_back_to_custom_pods() {
     );
     assert!(body["allocations"].is_null());
     assert_eq!(trace.lock().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn flux_summary_resolves_sources_and_isolates_incomplete_lists() {
+    let (cluster,trace)=routed_server(false, |path| Some(match path.split('?').next().unwrap(){
+        "/api/v1" => (200,CORE),
+        "/apis" => (200,r#"{"groups":[
+            {"name":"source.toolkit.fluxcd.io","preferredVersion":{"version":"v1"}},
+            {"name":"kustomize.toolkit.fluxcd.io","preferredVersion":{"version":"v1"}},
+            {"name":"helm.toolkit.fluxcd.io","preferredVersion":{"version":"v2"}}]}"#),
+        "/apis/source.toolkit.fluxcd.io/v1" => (200,r#"{"resources":[
+            {"name":"gitrepositories","kind":"GitRepository","namespaced":true,"verbs":["list"]},
+            {"name":"helmrepositories","kind":"HelmRepository","namespaced":true,"verbs":["list"]},
+            {"name":"ocirepositories","kind":"OCIRepository","namespaced":true,"verbs":["list"]},
+            {"name":"buckets","kind":"Bucket","namespaced":true,"verbs":["list"]},
+            {"name":"helmcharts","kind":"HelmChart","namespaced":true,"verbs":["list"]}]}"#),
+        "/apis/kustomize.toolkit.fluxcd.io/v1" => (200,r#"{"resources":[{"name":"kustomizations","kind":"Kustomization","namespaced":true,"verbs":["list"]}]}"#),
+        "/apis/helm.toolkit.fluxcd.io/v2" => (200,r#"{"resources":[{"name":"helmreleases","kind":"HelmRelease","namespaced":true,"verbs":["list"]}]}"#),
+        "/apis/source.toolkit.fluxcd.io/v1/gitrepositories" => (200,r#"{"items":[
+            {"metadata":{"namespace":"app","name":"git","uid":"local"}},
+            {"metadata":{"namespace":"other","name":"git","uid":"other-ns-git"},"status":{"artifact":{"revision":"main"}}},
+            {"metadata":{"namespace":"app","name":"git","uid":"local"}}]}"#),
+        "/apis/source.toolkit.fluxcd.io/v1/helmrepositories" => (200,r#"{"items":[{"metadata":{"namespace":"app","name":"charts","uid":"repo"}}]}"#),
+        "/apis/source.toolkit.fluxcd.io/v1/ocirepositories" => (200,r#"{"items":[{"metadata":{"namespace":"app","name":"oci","uid":"oci"}}]}"#),
+        "/apis/source.toolkit.fluxcd.io/v1/buckets" => (403,"private"),
+        "/apis/source.toolkit.fluxcd.io/v1/helmcharts" => (200,r#"{"items":[],"metadata":{"continue":"loop"}}"#),
+        "/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations" => (200,r#"{"items":[
+            {"metadata":{"namespace":"app","name":"sync","uid":"sync"},"spec":{"sourceRef":{"kind":"GitRepository","name":"git","namespace":"other"}},"status":{"lastAppliedRevision":"abc"}},
+            {"metadata":{"namespace":"app","name":"missing","uid":"missing"},"spec":{"sourceRef":{"kind":"Bucket","name":"bucket"}}}]}"#),
+        "/apis/helm.toolkit.fluxcd.io/v2/helmreleases" => (200,r#"{"items":[
+            {"metadata":{"namespace":"app","name":"release","uid":"release"},"spec":{"suspend":true,"chart":{"spec":{"sourceRef":{"kind":"HelmRepository","name":"charts"}}},"chartRef":{"kind":"OCIRepository","name":"oci"}},"status":{"lastAttemptedRevision":"42"}}]}"#),
+        _ => (404,"{}")
+    })).await;
+    let mut feed = cluster.flux(7, None, CancellationToken::new());
+    let Payload::Flux { snapshot } = next(&mut feed).await.unwrap() else {
+        panic!()
+    };
+    let source_uid = &snapshot.edges.iter().find(|e| e.to == "sync").unwrap().from;
+    assert_eq!(source_uid, "other-ns-git");
+    let chart_parents = snapshot
+        .edges
+        .iter()
+        .filter(|e| e.to == "release")
+        .map(|e| e.from.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(chart_parents, ["repo", "oci"]);
+    let unique_count = snapshot.nodes.len();
+    assert_eq!(unique_count, 7);
+    let partial = snapshot.issues.iter().any(|i| i.reason == "forbidden");
+    assert!(partial);
+    assert!(snapshot.issues.iter().any(|i| i.label == "HelmChart"));
+    assert!(snapshot
+        .issues
+        .iter()
+        .any(|i| i.parent.as_deref() == Some("missing")));
+    let node = |uid: &str| snapshot.nodes.iter().find(|n| n.row.uid == uid).unwrap();
+    assert_eq!(node("release").row.status, "Suspended");
+    assert_eq!(node("release").revision.as_deref(), Some("Attempted: 42"));
+    assert_eq!(node("sync").revision.as_deref(), Some("Applied: abc"));
+    assert_eq!(
+        node("other-ns-git").revision.as_deref(),
+        Some("Artifact: main")
+    );
+    let requests = trace.lock().unwrap();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|r| r.path.contains("/helmcharts"))
+            .count(),
+        2
+    );
+    let child_reads = requests
+        .iter()
+        .filter(|r| r.path.contains("/pods") || r.path.contains("/namespaces/"))
+        .count();
+    assert_eq!(child_reads, 0);
+}
+
+#[tokio::test]
+async fn flux_summary_cancels_pending_discovery() {
+    let (cluster, trace) = server(vec![(0, "")]).await;
+    let cancel = CancellationToken::new();
+    let mut feed = cluster.flux(7, None, cancel.clone());
+    timeout(Duration::from_secs(2), async {
+        while trace.lock().unwrap().is_empty() {
+            tokio::task::yield_now().await;
+        }
+        cancel.cancel();
+        assert!(feed.recv().await.is_none());
+    })
+    .await
+    .unwrap();
+}
+
+const FLUX_GROUP: &str =
+    r#"{"groups":[{"name":"source.toolkit.fluxcd.io","preferredVersion":{"version":"v1"}}]}"#;
+
+#[tokio::test]
+async fn flux_summary_preserves_completed_siblings_at_deadline() {
+    let (cluster, trace) = routed_server(false, |path| Some(match path.split('?').next().unwrap() {
+        "/api/v1" => (200, CORE),
+        "/apis" => (200, FLUX_GROUP),
+        "/apis/source.toolkit.fluxcd.io/v1" => (200, r#"{"resources":[
+            {"name":"buckets","kind":"Bucket","namespaced":true,"verbs":["list"]},
+            {"name":"gitrepositories","kind":"GitRepository","namespaced":true,"verbs":["list"]}]}"#),
+        "/apis/source.toolkit.fluxcd.io/v1/buckets" => (0, ""),
+        "/apis/source.toolkit.fluxcd.io/v1/gitrepositories" => (200, r#"{"items":[{"metadata":{"namespace":"app","name":"git","uid":"git"}}]}"#),
+        _ => (404, "{}"),
+    })).await;
+    let mut feed = cluster.flux(7, None, CancellationToken::new());
+    timeout(Duration::from_secs(2), async {
+        while trace.lock().unwrap().len() < 5 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_millis(25)).await;
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(20)).await;
+    let Payload::Flux { snapshot } = next(&mut feed).await.unwrap() else {
+        panic!()
+    };
+    assert_eq!(snapshot.nodes[0].row.uid, "git");
+    assert_eq!(snapshot.issues.len(), 1);
+    assert_eq!(snapshot.issues[0].label, "Bucket");
+    assert_eq!(snapshot.issues[0].reason, "timeout");
+}
+
+#[tokio::test]
+async fn flux_summary_reports_failed_group_discovery_even_when_cached() {
+    for cached in [false, true] {
+        let (cluster, _) = server(vec![(200, CORE), (200, FLUX_GROUP), (403, "private")]).await;
+        if cached {
+            cluster.kinds().await.unwrap();
+        }
+        let mut feed = cluster.flux(7, None, CancellationToken::new());
+        let Payload::Flux { snapshot } = next(&mut feed).await.unwrap() else {
+            panic!()
+        };
+        assert_eq!(snapshot.issues.len(), 1);
+        assert_eq!(snapshot.issues[0].label, "source.toolkit.fluxcd.io");
+        assert_eq!(snapshot.issues[0].reason, "forbidden");
+    }
+}
+
+#[tokio::test]
+async fn flux_summary_caps_cold_discovery_without_changing_normal_discovery() {
+    const GROUPS: &str = r#"{"groups":[
+        {"name":"one","preferredVersion":{"version":"v1"}},
+        {"name":"two","preferredVersion":{"version":"v1"}},
+        {"name":"three","preferredVersion":{"version":"v1"}},
+        {"name":"four","preferredVersion":{"version":"v1"}},
+        {"name":"five","preferredVersion":{"version":"v1"}},
+        {"name":"six","preferredVersion":{"version":"v1"}}]}"#;
+    for (flux, limit) in [(true, 4), (false, 6)] {
+        let (cluster, trace) = routed_server(false, |path| {
+            Some(match path {
+                "/api/v1" => (200, CORE),
+                "/apis" => (200, GROUPS),
+                _ => (0, ""),
+            })
+        })
+        .await;
+        let pending = tokio::spawn(async move {
+            if flux {
+                let mut feed = cluster.flux(7, None, CancellationToken::new());
+                let _ = feed.recv().await;
+            } else {
+                let _ = cluster.kinds().await;
+            }
+        });
+        let count = || {
+            trace
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|r| r.path.starts_with("/apis/"))
+                .count()
+        };
+        timeout(Duration::from_secs(2), async {
+            while count() < limit {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(count(), limit);
+        pending.abort();
+    }
+}
+
+async fn branch_server() -> (Cluster, Trace) {
+    routed_server(false, |path| Some(match path.split('?').next().unwrap(){
+        "/api/v1" => (200,r#"{"resources":[
+            {"name":"pods","kind":"Pod","namespaced":true,"verbs":["list"]},
+            {"name":"services","kind":"Service","namespaced":true,"verbs":["list"]},
+            {"name":"nodes","kind":"Node","namespaced":false,"verbs":["list"]},
+            {"name":"secrets","kind":"Secret","namespaced":true,"verbs":["list"]}]}"#),
+        "/apis" => (200,r#"{"groups":[
+            {"name":"apps","preferredVersion":{"version":"v1"}},
+            {"name":"batch","preferredVersion":{"version":"v1"}},
+            {"name":"kustomize.toolkit.fluxcd.io","preferredVersion":{"version":"v1"}},
+            {"name":"helm.toolkit.fluxcd.io","preferredVersion":{"version":"v2"}}]}"#),
+        "/apis/apps/v1" => (200,r#"{"resources":[
+            {"name":"deployments","kind":"Deployment","namespaced":true,"verbs":["list"]},
+            {"name":"statefulsets","kind":"StatefulSet","namespaced":true,"verbs":["list"]},
+            {"name":"daemonsets","kind":"DaemonSet","namespaced":true,"verbs":["list"]},
+            {"name":"replicasets","kind":"ReplicaSet","namespaced":true,"verbs":["list"]}]}"#),
+        "/apis/batch/v1" => (200,r#"{"resources":[
+            {"name":"jobs","kind":"Job","namespaced":true,"verbs":["list"]},
+            {"name":"cronjobs","kind":"CronJob","namespaced":true,"verbs":["list"]}]}"#),
+        "/apis/kustomize.toolkit.fluxcd.io/v1" => (200,r#"{"resources":[{"name":"kustomizations","kind":"Kustomization","namespaced":true,"verbs":["list"]}]}"#),
+        "/apis/helm.toolkit.fluxcd.io/v2" => (200,r#"{"resources":[{"name":"helmreleases","kind":"HelmRelease","namespaced":true,"verbs":["list"]}]}"#),
+        "/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/app/kustomizations/root" |
+        "/apis/helm.toolkit.fluxcd.io/v2/namespaces/app/helmreleases/root" => (200,r#"{"metadata":{"namespace":"app","uid":"current","name":"root"},"status":{"inventory":{"entries":[
+            {"id":"app_deploy_apps_Deployment","v":"v1beta1"},{"id":"app_service__Service"},{"id":"app_service__Service"},
+            {"id":"app_private__Secret"},{"id":"app_missing__Service"},{"id":"app_denied__Service"},
+            {"id":"app_bad__Service"},{"id":"app_nouid__Service"},{"id":"app_node__Node"},{"id":"_wrong__Service"},{"id":"malformed"}]}}}"#),
+        "/apis/apps/v1/namespaces/app/deployments/deploy" => (200,r#"{"metadata":{"name":"deploy","uid":"d","namespace":"app"}}"#),
+        "/api/v1/namespaces/app/services/service" => (200,r#"{"metadata":{"name":"service","uid":"s","namespace":"app"}}"#),
+        "/api/v1/namespaces/app/services/denied" => (403,"private"),
+        "/api/v1/namespaces/app/services/bad" => (200,r#"{"metadata":{"name":"bad","uid":"b","namespace":"wrong"}}"#),
+        "/api/v1/namespaces/app/services/nouid" => (200,r#"{"metadata":{"name":"nouid","namespace":"app"}}"#),
+        "/api/v1/nodes/node" => (200,r#"{"metadata":{"name":"node","uid":"n","generation":2},"status":{"conditions":[{"type":"Ready","status":"True","observedGeneration":1}]}}"#),
+        "/api/v1/namespaces/app/services/slow" => (0,""),
+        p if p.ends_with("/cluster") => (200,r#"{"metadata":{"namespace":"app","uid":"current","name":"cluster"},"status":{"inventory":{"entries":[{"id":"_node__Node"},{"id":"app_slow__Service"}]}}}"#),
+        p if p.ends_with("/absent") => (200,r#"{"metadata":{"namespace":"app","uid":"current","name":"absent"}}"#),
+        p if p.ends_with("/empty") => (200,r#"{"metadata":{"namespace":"app","uid":"current","name":"empty"},"status":{"inventory":{"entries":[]}}}"#),
+        p if p.ends_with("/remote") => (200,r#"{"metadata":{"namespace":"app","uid":"current","name":"remote"},"spec":{"kubeConfig":{}},"status":{"inventory":{"entries":[{"id":"app_remote__Service"}]}}}"#),
+        p if p.ends_with("/root") => (200,r#"{"metadata":{"namespace":"app","uid":"current","name":"root"}}"#),
+        "/api/v1/namespaces/app/pods" | "/apis/apps/v1/namespaces/app/replicasets" | "/apis/batch/v1/namespaces/app/jobs" => (200,r#"{"items":[
+            {"metadata":{"namespace":"app","name":"missing-uid"}},
+            {"metadata":{"namespace":"other","name":"foreign","uid":"foreign","ownerReferences":[{"uid":"current","controller":true}]}},
+            {"metadata":{"namespace":"app","name":"pod-a","uid":"a","ownerReferences":[{"name":"root","uid":"current","controller":true}]}},
+            {"metadata":{"namespace":"app","name":"old","uid":"b","ownerReferences":[{"name":"root","uid":"previous","controller":true}]}},
+            {"metadata":{"namespace":"app","name":"other","uid":"c","ownerReferences":[{"uid":"current","controller":false}]}}]}"#),
+        _ => (404,"missing"),
+    })).await
+}
+
+async fn branch_feed(cluster: &Cluster, kind: &str, name: &str, uid: &str) -> Feed {
+    let resource = cluster
+        .kinds()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|k| k.kind == kind)
+        .unwrap()
+        .id;
+    cluster.flux(
+        7,
+        Some(ObjectRef {
+            view: view(resource),
+            name: name.into(),
+            namespace: Some("app".into()),
+            uid: uid.into(),
+        }),
+        CancellationToken::new(),
+    )
+}
+
+async fn branch_snapshot(cluster: &Cluster, kind: &str, name: &str) -> FluxSnapshot {
+    let mut feed = branch_feed(cluster, kind, name, "current").await;
+    let Payload::Flux { snapshot } = next(&mut feed).await.unwrap() else {
+        panic!()
+    };
+    snapshot
+}
+
+#[tokio::test]
+async fn flux_branch_validates_both_inventories_and_keeps_successes() {
+    for kind in ["Kustomization", "HelmRelease"] {
+        let (cluster, trace) = branch_server().await;
+        let snapshot = branch_snapshot(&cluster, kind, "root").await;
+        let inventory_children = snapshot
+            .nodes
+            .iter()
+            .map(|n| n.row.name.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(inventory_children, ["deploy", "service"]);
+        assert!(snapshot.nodes[0].expandable);
+        assert_eq!(snapshot.nodes[1].row.status, "Unknown");
+        assert_eq!(snapshot.edges.len(), 2);
+        assert!(snapshot
+            .edges
+            .iter()
+            .all(|e| e.from == "current" && e.relation == FluxRelation::Inventory));
+        assert_eq!(snapshot.issues.len(), 8);
+        for code in ["notFound", "forbidden", "invalidResponse"] {
+            assert!(snapshot
+                .issues
+                .iter()
+                .any(|i| i.reason == code && i.parent.as_deref() == Some("current")));
+        }
+        assert_eq!(
+            branch_snapshot(&cluster, kind, "absent").await.issues[0].reason,
+            "unavailable"
+        );
+        let remote = branch_snapshot(&cluster, kind, "remote").await;
+        assert_eq!(remote.issues[0].reason, "remote");
+        assert!(branch_snapshot(&cluster, kind, "empty")
+            .await
+            .issues
+            .is_empty());
+        let trace = trace.lock().unwrap();
+        let count = |s: &str| trace.iter().filter(|r| r.path.contains(s)).count();
+        let secret_reads = count("/secrets");
+        let remote_reads = count("/services/remote");
+        let wrong_namespace_reads = count("/app/nodes") + count("/v1/services");
+        assert_eq!(secret_reads + remote_reads + wrong_namespace_reads, 0);
+        assert_eq!(count("/services/service"), 1);
+    }
+}
+
+#[tokio::test]
+async fn flux_branch_checks_controller_uid_for_each_workload() {
+    for (kind, child) in [
+        ("Deployment", "/replicasets"),
+        ("CronJob", "/jobs"),
+        ("ReplicaSet", "/pods"),
+        ("DaemonSet", "/pods"),
+        ("StatefulSet", "/pods"),
+        ("Job", "/pods"),
+    ] {
+        let (cluster, trace) = branch_server().await;
+        let snapshot = branch_snapshot(&cluster, kind, "root").await;
+        let owned_pods = snapshot
+            .nodes
+            .iter()
+            .map(|n| n.row.name.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(owned_pods, ["pod-a"]);
+        assert_eq!(snapshot.issues.len(), 2);
+        assert!(snapshot
+            .issues
+            .iter()
+            .all(|issue| issue.parent.as_deref() == Some("current")
+                && issue.reason == "invalidResponse"));
+        assert_eq!(snapshot.edges[0].relation, FluxRelation::Owner);
+        assert_eq!(snapshot.nodes[0].expandable, child != "/pods");
+        assert!(trace
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .path
+            .contains(&format!("/namespaces/app{child}?")));
+        let replaced_parent =
+            next(&mut branch_feed(&cluster, kind, "root", "previous").await).await;
+        assert!(replaced_parent.is_err());
+        assert_eq!(trace.lock().unwrap().len(), 9);
+    }
+}
+
+#[tokio::test]
+async fn flux_branch_keeps_cluster_scoped_sibling_when_another_times_out() {
+    let (cluster, trace) = branch_server().await;
+    let mut feed = branch_feed(&cluster, "HelmRelease", "cluster", "current").await;
+    timeout(Duration::from_secs(2), async {
+        while trace.lock().unwrap().len() < 9 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_millis(25)).await;
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(20)).await;
+    let Payload::Flux { snapshot } = next(&mut feed).await.unwrap() else {
+        panic!()
+    };
+    assert_eq!(snapshot.nodes[0].row.uid, "n");
+    assert_eq!(snapshot.nodes[0].row.status, "Unknown");
+    assert_eq!(snapshot.issues[0].reason, "timeout");
 }

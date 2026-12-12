@@ -20,6 +20,7 @@ import type { Active } from "./App";
 import { message, request } from "./transport";
 import { Namespaces } from "./Namespaces";
 import { statusLabel } from "./Workloads";
+import { FluxTree, supportsFlux } from "./FluxTree";
 import { CronCalendar } from "./CronCalendar";
 import { ClusterInfo } from "./ClusterInfo";
 import { Details } from "./Details";
@@ -147,6 +148,9 @@ export function Explorer({
   const toggleLabel = open ? "Hide sidebar" : "Show sidebar";
   const [kinds, setKinds] = useState<Kind[]>();
   const [selected, setSelected] = useState<Kind>();
+  const [flux, setFlux] = useState(false);
+  const available = kinds?.some(supportsFlux);
+  const caption = flux ? "FluxCD" : title(selected);
   const [workloadStatus, setWorkloadStatus] = useState<WorkloadStatus>();
   const [namespaces, setNamespaces] = useState<string[]>([]);
   const [generation, setGeneration] = useState(1);
@@ -175,11 +179,12 @@ export function Explorer({
     );
   }
   useEffect(discover, [host, connection]);
-  function choose(k?: Kind, ns = namespaces, status = k === selected ? workloadStatus : undefined) {
+  function choose(target?: Kind | "flux", ns = namespaces, status = target === selected ? workloadStatus : undefined) {
     navigate(() => {
+      setFlux(target === "flux");
       setWorkloadStatus(status);
       setOverlay(false);
-      setSelected(k);
+      setSelected(target === "flux" ? undefined : target);
       setNamespaces(ns);
       setGeneration((n) => n + 1);
     });
@@ -211,11 +216,12 @@ export function Explorer({
         <label className="kind-select">
           <select
             aria-label="Resource kind"
-            title={title(selected)}
-            value={selected?.id ?? "info"}
-            onChange={(e) => choose(kinds?.find((k) => k.id === e.target.value))}
+            title={caption}
+            value={flux ? "flux" : selected?.id ?? "info"}
+            onChange={(e) => e.target.value === "flux" ? choose("flux") : choose(kinds?.find((k) => k.id === e.target.value))}
           >
             <option value="info">Info</option>
+            {available && <option value="flux">FluxCD</option>}
             {menu.map(({ groups }) =>
               groups.map(({ name, entries }) => {
                 const options = entries.map(({ k, label, full }) => (
@@ -236,7 +242,7 @@ export function Explorer({
           <ChevronDown />
         </label>
       ) : (
-        <h1 title={title(selected)}>{title(selected)}</h1>
+        <h1 title={caption}>{caption}</h1>
       )}
     </>
   );
@@ -285,18 +291,22 @@ export function Explorer({
                     </div>
                   );
                 });
+                const showFlux = section === sections[0] && available && "fluxcd".includes(search);
                 const info = section === sections[0] && "info".includes(search);
                 return (
-                  (info || matches.length > 0) && (
+                  (info || showFlux || matches.length > 0) && (
                     <div key={label}>
                       <h2>
                         <Icon />
                         {label}
                       </h2>
                       {info && (
-                        <button aria-current={!selected} onClick={() => choose()}>
+                        <button aria-current={!selected && !flux} onClick={() => choose()}>
                           Info
                         </button>
+                      )}
+                      {showFlux && (
+                        <button aria-current={flux} onClick={() => choose("flux")}>FluxCD</button>
                       )}
                       {matches}
                     </div>
@@ -306,7 +316,11 @@ export function Explorer({
             </div>
           </nav>
           <div className="resources">
-            {selected && view ? (
+            {flux ? (
+              <FluxTree host={host} connection={connection} kinds={kinds} gke={active.selection.type === "google"}>
+                {heading}
+              </FluxTree>
+            ) : selected && view ? (
               <Table
                 key={selected.id}
                 host={host}

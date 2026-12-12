@@ -15,15 +15,22 @@ struct Discovered {
 
 pub(crate) struct Catalog {
     discovered: Discovered,
+    pub group_errors: Vec<(String, String)>,
     pub nodes: KResult<Kind>,
     pub metrics: KResult<Kind>,
     pub pod_metrics: KResult<Kind>,
 }
 
+impl Catalog {
+    pub(crate) fn kinds(&self) -> &[Kind] {
+        &self.discovered.kinds
+    }
+}
+
 impl Cluster {
     pub async fn kinds(&self) -> KResult<Vec<Kind>> {
         self.catalog
-            .get_or_try_init(|| self.discover())
+            .get_or_try_init(|| self.discover(6))
             .await
             .map(|catalog| catalog.discovered.kinds.clone())
     }
@@ -50,7 +57,7 @@ impl Cluster {
             .is_some_and(|catalog| catalog.discovered.edit_candidates.contains(&id))
     }
 
-    async fn discover(&self) -> KResult<Catalog> {
+    pub(crate) async fn discover(&self, concurrency: usize) -> KResult<Catalog> {
         let core = self.resources("", "v1").await;
         let groups = self.json(Read::Groups).await;
         let (discovered, nodes) = match core {
@@ -68,6 +75,7 @@ impl Cluster {
         };
         let mut catalog = Catalog {
             discovered,
+            group_errors: Vec::new(),
             nodes,
             metrics: Err(failure(404)),
             pod_metrics: Err(failure(404)),
@@ -75,6 +83,9 @@ impl Cluster {
         let groups = match groups {
             Ok(value) => value,
             Err(err) if !catalog.discovered.kinds.is_empty() => {
+                catalog
+                    .group_errors
+                    .push(("API groups".into(), err.code.clone()));
                 catalog.metrics = Err(err.clone());
                 catalog.pod_metrics = Err(err);
                 return Ok(catalog);
@@ -97,7 +108,7 @@ impl Cluster {
                 let resources = self.resources(&group, &version).await;
                 (group, resources)
             })
-            .buffered(6);
+            .buffered(concurrency);
         while let Some((group, result)) = results.next().await {
             // Metrics objects lack stable UIDs and resource versions for normal views.
             if group == "metrics.k8s.io" {
@@ -126,6 +137,8 @@ impl Cluster {
                         })
                         .ok_or_else(|| failure(404))
                 });
+            } else if let Err(err) = result {
+                catalog.group_errors.push((group, err.code));
             } else if let Ok(mut extra) = result {
                 catalog.discovered.kinds.append(&mut extra.kinds);
                 catalog

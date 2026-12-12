@@ -1,3 +1,4 @@
+import { fluxRequest, fluxFrame } from "./fixtureHost.test-support";
 // @vitest-environment node
 import { readFile } from "node:fs/promises";
 import { loadModel } from "./wasm";
@@ -361,4 +362,23 @@ it("accepts one workloads snapshot for the requested generation followed by end"
   expect((await valid.next()).value?.payload.type).toBe("workloads");
   expect((await valid.next()).value?.payload.type).toBe("end");
   expect((await valid.next()).done).toBe(true);
+});
+
+it("flux lifecycle checks generation, snapshot type and terminal frame", async () => {
+  const read = (first: unknown, second: unknown) =>
+    subscribe(fluxRequest, new AbortController().signal, async () =>
+      body(
+        encode([first, second].map((x) => JSON.stringify(x) + "\n").join("")),
+      ),
+    );
+  const end = { ...fluxFrame, sequence: 2, payload: { type: "end" } };
+  await expect(
+    read({ ...fluxFrame, generation: 6 }, end).next(),
+  ).rejects.toThrow("resync");
+  await expect(
+    read({ ...fluxFrame, payload: { type: "end" } }, end).next(),
+  ).rejects.toThrow("resync");
+  const duplicate = read(fluxFrame, { ...fluxFrame, sequence: 2 });
+  await duplicate.next();
+  await expect(duplicate.next()).rejects.toThrow("resync");
 });

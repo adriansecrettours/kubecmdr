@@ -1124,3 +1124,34 @@ test("CronJob calendar respects a suspended workload filter until cleared", asyn
   await screen.findByText(/infra\/heartbeat/);
   expect(screen.queryByText(/paused/)).toBeNull();
 });
+
+test("flux drill-down is absent without matching APIs", async () => {
+  await connectUnsaved(userEvent.setup(), fixtureHost());
+  expect(screen.queryByRole("button",{name:"FluxCD"})).toBeNull();
+});
+
+test("flux drill-down appears in both menus with only HelmRelease installed", async () => {
+  const host = fixtureHost();
+  const call = host.call.getMockImplementation()!;
+  host.call.mockImplementation(async cmd => {
+    const reply = await call(cmd);
+    if (reply.type === "kinds") reply.kinds.push({
+      ...reply.kinds[0], id:"hr", kind:"HelmRelease", group:"helm.toolkit.fluxcd.io",
+      plural:"helmreleases", section:"Discovered",
+    });
+    return reply;
+  });
+  const user = userEvent.setup();
+  await connectUnsaved(user, host);
+  await user.click(screen.getByRole("button", {name:"FluxCD"}));
+  expect(await screen.findByText("No Flux objects found.")).toBeVisible();
+  await user.click(screen.getByLabelText("Hide sidebar"));
+  const menu = screen.getByLabelText("Resource kind");
+  expect(menu).toHaveDisplayValue("FluxCD");
+  await user.selectOptions(menu,"p");
+  await user.selectOptions(screen.getByLabelText("Resource kind"),"FluxCD");
+  expect(await screen.findByText("No Flux objects found.")).toBeVisible();
+  await user.click(picker());
+  await user.click(screen.getByRole("menuitemradio",{name:/new-cluster/}));
+  expect(await screen.findByText("api")).toBeVisible();
+});

@@ -4,7 +4,8 @@ impl Engine {
     pub async fn subscribe(&self, id: SessionId, request: Subscription) -> KResult<Feed> {
         let owner = self.owner(id)?;
         let connection = match &request {
-            Subscription::Workloads { view }
+            Subscription::Flux { view, .. }
+            | Subscription::Workloads { view }
             | Subscription::ClusterInfo { view }
             | Subscription::ClusterHistory { view } => view.connection,
             Subscription::View { view } | Subscription::Namespaces { view, .. } => view.connection,
@@ -53,6 +54,21 @@ impl Engine {
             }
             Subscription::PodHistory { object } => {
                 cluster.history(object.view.generation, Some(object), cancel)
+            }
+            Subscription::Flux { view, parent } => {
+                if let Some(object) = &parent {
+                    if object.view.connection != view.connection
+                        || object.view.generation != view.generation
+                    {
+                        return Err(AppError::new(
+                            "invalidResource",
+                            "kubernetes",
+                            "Mismatched Flux parent.",
+                            false,
+                        ));
+                    }
+                }
+                Ok(cluster.flux(view.generation, parent, cancel))
             }
             Subscription::Workloads { view } => Ok(cluster.workloads(view.generation, cancel)),
             Subscription::ClusterInfo { view } => Ok(cluster.cluster_info(view.generation, cancel)),
