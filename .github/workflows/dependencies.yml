@@ -1,0 +1,74 @@
+name: Dependencies
+
+on:
+  pull_request:
+  schedule:
+    - cron: "18 4 * * *"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: candidate
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: trusted
+      - name: Bootstrap scanner and policy for PR 19
+        if: github.event_name == 'pull_request' && github.repository == 'dadasco/kubecmdr' && github.event.pull_request.number == 19 && hashFiles('trusted/scripts/supply.mjs') == ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: d1bce837ad7b5431fabe2db2eb18409e73a82c63
+          path: trusted
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit
+        working-directory: trusted
+      - name: Build hosted payload in Docker
+        working-directory: candidate
+        run: |
+          docker build -t kubecmdr:test .
+          docker build --target evidence -t kubecmdr:evidence .
+          id=$(docker create kubecmdr:evidence /bin/false)
+          trap 'docker rm "$id"' EXIT
+          mkdir "$RUNNER_TEMP/compiler"
+          for name in server wasm; do
+            docker cp "$id:/$name.json" "$RUNNER_TEMP/compiler/$name.json"
+          done
+      - name: Fetch locked packages for inventory
+        # Keep candidate Cargo configuration and npm hooks off the runner.
+        run: |
+          cargo fetch --locked --manifest-path candidate/Cargo.toml
+          mkdir inventory
+          cp candidate/package{,-lock}.json inventory/
+          npm ci --prefix inventory --ignore-scripts --no-audit
+          mv -T inventory/node_modules candidate/node_modules
+      - name: Apply base policy and scanner
+        working-directory: candidate
+        run: node ../trusted/scripts/supply.mjs --policy ../trusted/policy/dependencies.json --out "$RUNNER_TEMP/supply" --hosted kubecmdr:test --evidence "$RUNNER_TEMP/compiler"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: dependency-review
+          path: ${{ runner.temp }}/supply
+          if-no-files-found: error
+      # Run the base probe only after recording the scan. The candidate runs
+      # inside a disposable container with no external network or host mounts.
+      - name: Check HTTPS and authentication on the scanned image
+        working-directory: trusted
+        run: node scripts/check-image.mjs --image-only kubecmdr:test

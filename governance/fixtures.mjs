@@ -1,0 +1,87 @@
+// Synthetic identities and attestations for offline tests only.
+function release() {
+  return {
+    npm: "0.2.0",
+    lock: "0.2.0",
+    lockRoot: "0.2.0",
+    cargo: "0.2.0",
+    cargoLock: "0.2.0",
+    tauri: "0.2.0",
+    changelog: "## Unreleased\nNew controls",
+  };
+}
+function snapshot(authorId, prNumber, sourceRepoId) {
+  const revision = {
+    repoId: 1,
+    sourceRepoId,
+    prNumber,
+    baseSha: "a".repeat(40),
+    headSha: "b".repeat(40),
+  };
+  const success = { ...revision, verified: true, conclusion: "success" };
+  return {
+    ...revision,
+    complete: true,
+    now: 1800000000000,
+    maintainerId: 10,
+    base: "main",
+    name: "feature/docs",
+    merged: [],
+    current: true,
+    competing: [],
+    identities: [10, 42, 43].map((id) => ({
+      id,
+      verified: true,
+      type: "human",
+    })),
+    approvedBots: [],
+    authorId,
+    externalCoauthors: [],
+    commits: [
+      {
+        sha: revision.headSha,
+        inherited: false,
+        verified: true,
+        authorId,
+        coauthors: [],
+      },
+    ],
+    checks: [
+      "docs-release",
+      "frontend",
+      "rust-desktop",
+      "windows-tests",
+      "windows-desktop",
+      "hosted-image",
+      "dependencies",
+    ].map((name) => ({ ...success, name })),
+    automated: { ...success, expiresAt: 1800000060000 },
+    objections: [],
+    reviews: [],
+    cla: { enabled: false, revision: "fixture-v1", receipts: [] },
+    impact: {
+      ...revision,
+      maintainerId: 10,
+      verified: true,
+      documentation: "The existing guide covers this change.",
+      visible: false,
+    },
+    release: { base: release(), head: release() },
+  };
+}
+export const solo = snapshot(10, 12, 1);
+export const externalApproved = snapshot(42, 13, 2);
+externalApproved.reviews.push({
+  ...externalApproved.automated,
+  reviewerId: 10,
+  state: "APPROVED",
+  dismissed: false,
+});
+externalApproved.cla.enabled = true;
+externalApproved.cla.receipts.push({
+  id: 42,
+  revision: "fixture-v1",
+  verified: true,
+  revoked: false,
+  authorized: true,
+});

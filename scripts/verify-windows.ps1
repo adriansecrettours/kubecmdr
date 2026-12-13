@@ -66,6 +66,10 @@ try {
     if ($result.ExitCode -ne 0) { throw "Setup failed ($($result.ExitCode))" }
     $installed = Join-Path $install 'kubecmdr.exe'
     try {
+        $payload = @(Get-ChildItem -LiteralPath $install -Force)
+        if ($payload.Count -ne 2 -or @($payload | Where-Object {
+            $_.PSIsContainer -or $_.LinkType -or $_.Name -notin @('kubecmdr.exe', 'uninstall.exe')
+        }).Count) { throw 'Unexpected installer payload' }
         if ($RequireSignature) { Assert-ReleaseSignature $installed $TestThumbprint }
         node "$PSScriptRoot/check-windows-binary.mjs" $portable $installed @comparisonArgs
         if ($LASTEXITCODE -ne 0) { throw 'Installed binary verification failed' }

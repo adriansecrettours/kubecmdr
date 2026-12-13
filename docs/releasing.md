@@ -1,0 +1,60 @@
+# Releasing kubecmdr
+
+The [changelog](../CHANGELOG.md) records v0.1.0 and v0.2.0. Preserve the [Windows rebuild history](guides/windows.md) separately from the original tag. Packaging produces Actions artifacts. Publication requires a separate authorized decision.
+
+## Prepare a reviewed PR
+
+1. Follow [Contributing](../CONTRIBUTING.md). Explain visibility in the PR and update Unreleased for user-facing changes. Add or revise a note with at least one new word or number in the rendered Unreleased text, or supply a new dated entry for this version. Reviewers check that the note explains the actual change. Record the maintainer’s decision and any correction reason for automated review. Only correct prior prose with documented review. Preserve the order of historical releases, every version and date, and the [acceptance record](guides/acceptance.md).
+2. For a version bump, increase the SemVer in package.json, both package-lock.json versions (top level and root package), src-tauri/Cargo.toml, the kubecmdr-desktop entry in Cargo.lock and src-tauri/tauri.conf.json together. Leave internal crate versions independent. Review lock diffs for unintended dependency changes.
+3. In that PR, move the relevant notes to a new unique heading like `## [0.2.1] - YYYY-MM-DD` with the actual release date and concrete changes. Keep `## Unreleased` for later work.
+4. Fetch main, install with `npm ci` and compare committed Git objects with `node scripts/release.mjs --base origin/main`. Add `--visible` for user-facing changes and `--correction "reason for reviewed correction"` for historical prose. These inputs model declarations locally and grant no approval. PR CI uses `--structure-only` to validate dates, entries and versions. The planned review App requires a verified maintainer declaration for historical corrections. Until it is active, block merge without documented review. Run `node --test scripts/*.test.mjs`, the [build checks](../README.md#verify-the-three-builds) and required CI. Resolve failures before merge.
+
+## Collect release evidence
+
+**macOS distribution is on hold.** The DMG workflow checks the [ten Apple holds](open-source-policy.md#cargo-inventory-restrictions) before installing build tools or using the packaging credentials. Keep running unsigned or ad hoc development tests in Quality. Once reviewed and cleared, dispatch the workflow on `main`. This workflow checks the exact ref before checkout. Only manual runs on `main` and matching release tag pushes can use the [Desktop OAuth client](guides/google.md#configure-a-desktop-client) during packaging.
+
+**Pending protection for Mac distribution.** A modified workflow on another branch could bypass these checks for a repository secret. Before distributing a release, have an administrator configure a protected release environment with required reviewers and deployment rules for the exact `main` branch and protected `v*` tags. After approval, bind the DMG job to that environment, move `KUBECMDR_DESKTOP_OAUTH_JSON` there and remove any repository or organization fallback. Verify approval and ref restrictions before relying on them. This workflow does not yet request an environment.
+
+Windows development builds can run on a branch. A branch run checks the current snapshot and does not qualify as a release. Before tagging, confirm review, signatures, passing checks and the exact merged commit on protected main. Verify rules restrict creation of v* tags to the release actor and block updates and deletion. Stop if protections or evidence are missing. After maintainer authorization, only the [release App](guides/branch-protection.md) may create the signed annotated tag named v followed by the exact product version.
+
+Both desktop workflows fetch full history and run `node scripts/release.mjs --tag "$GITHUB_REF_NAME"` for tags. The check verifies the tag resolves to HEAD, main ancestry, matching versions and dated notes. Ancestry alone cannot prove review. Retain the PR, decision, SHA, tag verification, run links, tool versions, dependency reports, notices, SBOMs and hashes privately with the release record.
+
+- For Apple Silicon, verify the checksum and mounted app identity, version, architecture and signature. Test installation and first launch on a clean Mac and disclose signing and notarization limits.
+- For [Windows](guides/windows.md), verify both checksums, portable launch, installer version, installed launch and removal on x64.
+- Build the [hosted image](guides/hosted.md) from the same commit using `docker build -t kubecmdr:test .`. Record the image ID, scan results and deployment digest before promotion. Verify proxy HTTPS, allowlists, session isolation and sign-out. Repeat local browser and authorized live GKE checks, recording blocked results separately. Never include credentials in evidence.
+
+## Attach dependency evidence
+
+Follow the [third-party policy](open-source-policy.md). Use `cargo install cargo-auditable --locked --version '=0.7.8'` on local desktop builders and in the server build stage. Windows CI uses the [checksum-pinned upstream executable](../scripts/ci-tool.mjs) at that version. The self-signed branch preview records the SHA-256 of its generated public certificate and verifies both copies during the payload scan. Tag builds reject these extra files. Use `cargo auditable build` for the server and pass a wrapper path to Tauri with `--runner` to embed Rust package metadata. The [Mac wrapper](../.github/workflows/macos-dmg.yml) and [Windows wrapper](../.github/workflows/windows-exe.yml) invoke `node scripts/compiler.mjs runner` with Tauri’s Cargo arguments. This runs the auditable build, checks Cargo JSON messages and records the executable code hash. After packaging, run `node scripts/compiler.mjs finish BINARY` with the actual staged executable to bind the final file and write `target/compiler/desktop.json`. Fetch locked dependencies for the scanner on each runner. Windows preview and tag builds use the same audit wrapper. The Windows job has OIDC token permission for Microsoft Artifact Signing. Keep Azure federation restricted to the protected `windows-signing` environment and release tags. Never authorize `windows-preview` for trusted signing.
+
+For hosted verification and script tests install Python 3.11 or later as `python3`. Allow temporary space for a Docker image archive. Check `runtime.json` against the immutable image ID, platform manifest and server checksum. Retain the report with the release evidence.
+
+Build the hosted image and export its compiler records from the same checkout and Docker build cache. Repeat separately for arm64 and amd64. Use fresh directories and keep each immutable image paired with its evidence. For example, run the following in a shell that stops on errors.
+
+```sh
+docker build -t kubecmdr:test .
+docker build --target evidence -t kubecmdr:evidence .
+mkdir target/hosted-compiler
+id=$(docker create kubecmdr:evidence /bin/false)
+docker cp "$id:/server.json" target/hosted-compiler/server.json
+docker cp "$id:/wasm.json" target/hosted-compiler/wasm.json
+docker rm "$id"
+node scripts/check-image.mjs kubecmdr:test
+```
+
+Check the [filtered root](open-source-policy.md#exclude-media-types), graph checksums and compiler inventories. Verify the mounted DMG contains the same app as the staged directory and inspect the installed Windows payload as well as both downloads. Never attach build caches, raw compiler logs, SDK contents or dependency source exports outside the reviewed source kits.
+
+Use a fresh output directory for each scan. Ship the complete `MPL-SOURCES` folder alongside the notices. Verify its SHA256SUMS against the archives after downloading each release bundle. If any covered source differs from the original crate, stop and prepare the actual corresponding source before distribution.
+
+Run `node scripts/supply.mjs --evidence target/compiler --desktop target/release/bundle/macos/kubecmdr.app` on macOS, `node scripts/supply.mjs --evidence target/compiler --desktop target/windows` on Windows and `node scripts/supply.mjs --evidence target/hosted-compiler --hosted kubecmdr:test` against the final local image. Keep the results separate using `--out DIRECTORY` if sharing a workspace. Include the successful output directory (default `target/supply`) with each matching distribution, including both Windows downloads. Check the dependency and artifact CycloneDX files, THIRD-PARTY-NOTICES.txt and report.json. Bind them to the verified payload checksums or image digest. Retain failures privately and stop the release on any missing evidence or unresolved blocker.
+
+## Verify hosted downloads
+
+1. From a clean, trusted release checkout, run `node scripts/supply.mjs --evidence target/hosted-compiler --hosted kubecmdr:test --prepare --out target/hosted-release` using a new directory per platform. This command requires the default reviewed policy. A scan with blockers cannot produce a release manifest. An ordinary scan or CI artifact alone cannot authorize release.
+2. Record the printed manifest SHA-256 and the immutable image ID from `runtime.json` in the signed release evidence before staging. Inspect the complete source, build and installation instructions. Confirm that the independent Debian components remain separate from the application. Check the [distribution terms](open-source-policy.md#hosted-debian-source-and-notice-requirements). Verify that `DEBIAN-SOURCES`, `MPL-SOURCES`, notices, inventories, checksums and `image.tar` are all present.
+3. With authorization, stage the entire directory unchanged at one HTTPS location. Provide recipients direct access to the manifest, notices and source instructions alongside the image. Run `node scripts/hosted-delivery.mjs --url "$DOWNLOAD_DIRECTORY/" --sha256 "$RECORDED_SHA256" --image "$IMAGE_ID"` against the recipient path before promotion. Use the independently recorded values. The checker rejects redirects, inaccessible files, changed bytes and mismatched platforms. Keep the download path immutable and retain the verification result.
+4. Stop on any failure. A registry-only or other delivery method needs its own approved verification before use. This process performs no upload. Publication still needs separate authorization.
+
+## Recover
+
+Stop distribution on any mismatch. Preserve failing runs and checksums, notify maintainers and use [private reporting](../SECURITY.md) for suspected compromise. Restore the last verified image by digest or reinstall a verified prior desktop build. Recheck startup and access. Fix through a fresh reviewed PR and issue a higher version for a tagged defect. Never move or delete an existing tag.

@@ -27,4 +27,6 @@ try {
 foreach ($kind in 'portable','installer') {
     Copy-Item $public "$PSScriptRoot/../target/windows/$kind/"
 }
-"Preview certificate SHA-256: $((Get-FileHash $public).Hash)" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+$digest = (Get-FileHash $public -Algorithm SHA256).Hash.ToLowerInvariant()
+"KUBECMDR_PREVIEW_CERT_SHA256=$digest" | Out-File $env:GITHUB_ENV -Append
+"Preview certificate SHA-256: $digest" | Out-File $env:GITHUB_STEP_SUMMARY -Append

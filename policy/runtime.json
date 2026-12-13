@@ -1,0 +1,83 @@
+{
+  "index": "sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
+  "platforms": {
+    "arm64": {
+      "manifest": "sha256:1bc76f0b74a48a40fc9856f2d412d6dded9c796c5bd36d7a3f4381f24b5f6bd3",
+      "config": "sha256:ac92d9868371c6749e68665c314fbd13775f1404cfde5d85395e809ca0c7822a",
+      "diffIDs": [
+        "sha256:f9f7f169c90e2326a763092d913d29f2d983777345874be17a0f86703085ecd7",
+        "sha256:621c35e751a51a9a9dc3e80aa0b7fe8be2a93402ea6ccd307d30852cd7776cda",
+        "sha256:b64fe4bb89ff075efc03878811052cbaf4f9dd891aed968e9ed6993fedf1f4a7",
+        "sha256:b5764396d8d3f88c6c91b8e97022f147ec721afcf85710d96775922e0df881af",
+        "sha256:275a30dd8ce958b21daa9ad962c6fbc09f98306ee2f486b65c9075dc257b1412",
+        "sha256:4d049f83d9cf21d1f5cc0e11deaf36df02790d0e60c1a3829538fb4b61685368",
+        "sha256:af5aa97ebe6ce1604747ec1e21af7136ded391bcabe4acef882e718a87c86bcc",
+        "sha256:6f1cdceb6a3146f0ccb986521156bef8a422cdbb0863396f7f751f575ba308f4",
+        "sha256:bd3cdfae1d3fdd83a2231d608969b38b82349777c2fff9a7c12d54f8ac5c9b38",
+        "sha256:4cde6b0bb6f50a5f255eef7b2a42162c661cf776b803225dcac9a659e396bb6b",
+        "sha256:ad51d0769d16ba578106a177987dfe3d2e02c1668c852b795b2f6b024068242a",
+        "sha256:f0e42608573850bddc6e1dcabb8a6ea34676a336964b3dbf006a4451f448be9f",
+        "sha256:0762a1f6557d1e88a761ab05aa7f65a10dc0e559913ea13befb873d907e1a396"
+      ],
+      "debian": {
+        "pkg:deb/debian/netbase@6.5?arch=all&distro=debian-13": {
+          "debSHA256": "76bafa92947ebd37b0a6f9ec6570412041f56edebc1c66d323731216d318471e",
+          "approvalSHA256": "1cb281f02248ca31ce002eba32615c88b752847fb171ee1cd8d51a57de0284db"
+        },
+        "pkg:deb/debian/base-files@13.8%2Bdeb13u8?arch=arm64&distro=debian-13": {
+          "debSHA256": "893616b7ce203a05a0528652f7d754cc5e3de7e8eff3b396f95383a5b8b1c668",
+          "approvalSHA256": "58fa82682aa2610700dbcb6fe312a61a34a95c84fee3bbab03b7cf9f72c9d6b4"
+        },
+        "pkg:deb/debian/ca-certificates@20250419%2Bdeb13u1?arch=all&distro=debian-13": {
+          "debSHA256": "c10585ac22c7f617a73d394eea29ba71d0356f350ae973b19043d1b017f80f54",
+          "approvalSHA256": "95e33c637956ff51c276f33bc9770260ddd7383f2381ccb27f33055f4f5e9e3e"
+        }
+      },
+      "filteredRoot": "sha256:953f04d4381f1504e188517e670f47875fff7300c64507e94ee9ea0ce35d3c46"
+    },
+    "amd64": {
+      "manifest": "sha256:89e00a7e78df216bcbf495e7f43135f03ddbd3e98024a4104731872d6c8cf3c6",
+      "config": "sha256:8f5251a103b7492d72ce3438f7ff389eca16d780fcf65d3c50c821a38d647497",
+      "diffIDs": [
+        "sha256:a840dc2895e4fad2818f1924cbc18b764eedb5ef8e014ac085b9f70532578c48",
+        "sha256:621c35e751a51a9a9dc3e80aa0b7fe8be2a93402ea6ccd307d30852cd7776cda",
+        "sha256:b64fe4bb89ff075efc03878811052cbaf4f9dd891aed968e9ed6993fedf1f4a7",
+        "sha256:b5764396d8d3f88c6c91b8e97022f147ec721afcf85710d96775922e0df881af",
+        "sha256:275a30dd8ce958b21daa9ad962c6fbc09f98306ee2f486b65c9075dc257b1412",
+        "sha256:4d049f83d9cf21d1f5cc0e11deaf36df02790d0e60c1a3829538fb4b61685368",
+        "sha256:af5aa97ebe6ce1604747ec1e21af7136ded391bcabe4acef882e718a87c86bcc",
+        "sha256:6f1cdceb6a3146f0ccb986521156bef8a422cdbb0863396f7f751f575ba308f4",
+        "sha256:bd3cdfae1d3fdd83a2231d608969b38b82349777c2fff9a7c12d54f8ac5c9b38",
+        "sha256:4cde6b0bb6f50a5f255eef7b2a42162c661cf776b803225dcac9a659e396bb6b",
+        "sha256:ad51d0769d16ba578106a177987dfe3d2e02c1668c852b795b2f6b024068242a",
+        "sha256:f0e42608573850bddc6e1dcabb8a6ea34676a336964b3dbf006a4451f448be9f",
+        "sha256:0762a1f6557d1e88a761ab05aa7f65a10dc0e559913ea13befb873d907e1a396"
+      ],
+      "debian": {
+        "pkg:deb/debian/netbase@6.5?arch=all&distro=debian-13": {
+          "debSHA256": "76bafa92947ebd37b0a6f9ec6570412041f56edebc1c66d323731216d318471e",
+          "approvalSHA256": "1cb281f02248ca31ce002eba32615c88b752847fb171ee1cd8d51a57de0284db"
+        },
+        "pkg:deb/debian/ca-certificates@20250419%2Bdeb13u1?arch=all&distro=debian-13": {
+          "debSHA256": "c10585ac22c7f617a73d394eea29ba71d0356f350ae973b19043d1b017f80f54",
+          "approvalSHA256": "95e33c637956ff51c276f33bc9770260ddd7383f2381ccb27f33055f4f5e9e3e"
+        },
+        "pkg:deb/debian/base-files@13.8%2Bdeb13u8?arch=amd64&distro=debian-13": {
+          "debSHA256": "f5a0546098f38bad5843380521781fe7214e5a283d3bed63f79c505545f262af",
+          "approvalSHA256": "8e05f29c3b7a67736f81d3dfa60da511d5db6caeb2f93336a6145eb9d6454446"
+        }
+      },
+      "filteredRoot": "sha256:d6e05efddc71c3f11d06b65894d0549803a8920cb22344476aa10e82302cb578"
+    }
+  },
+  "packages": {
+    "pkg:deb/debian/tzdata-legacy@2026f-0%2Bdeb13u1?arch=all&distro=debian-13&upstream=tzdata": "92bb8f5ee8f87e6ee641ec3b24876d2d83b64dd1d7fe864b1cceac4cea7f1549",
+    "pkg:deb/debian/tzdata@2026f-0%2Bdeb13u1?arch=all&distro=debian-13": "2c1c561091402883430d0d47c57a3c0aa00b44afc8a6239265065a87211a5c11"
+  },
+  "caBundle": "e9c7b63ee2623386e9b0a3ee32f499d01a8ea23dc83b8383ddff9f8e749543b7",
+  "excludedLayer": {
+    "position": 5,
+    "blob": "sha256:d6b1b89eccacc15c2420b2776d72c1dae334a00805ed9af54bf2f71e4d536f28",
+    "diffID": "sha256:275a30dd8ce958b21daa9ad962c6fbc09f98306ee2f486b65c9075dc257b1412"
+  }
+}

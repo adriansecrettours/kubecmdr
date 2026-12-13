@@ -15,7 +15,7 @@ version=$(node -p "require('./package.json').version")
 }
 
 # Use Tauri's unattended bundler even on a developer Mac.
-CI=true npm run tauri build -- --ci --bundles app,dmg -- --locked
+CI=true npm run tauri build -- --ci "$@" --bundles app,dmg -- --locked
 image="kubecmdr_${version}_aarch64.dmg"
 (
   cd target/release/bundle/dmg

@@ -27,7 +27,7 @@ Use macOS 13 or later. Sign in to GitHub with access to the private repository. 
 2. Open the DMG, drag **kubecmdr** to **Applications**, eject the image and open the app from Applications.
 3. This private build uses an ad hoc signature and lacks Apple notarization. If macOS blocks first launch and you trust this build, follow [Apple’s instructions](https://support.apple.com/en-us/102445) for **System Settings → Privacy & Security → Open Anyway**.
 
-To build a new installer on GitHub, [configure the Desktop OAuth client](docs/guides/google.md#configure-a-desktop-client) and choose **Run workflow** in the [macOS DMG workflow](https://github.com/dadasco/kubecmdr/actions/workflows/macos-dmg.yml). A version tag matching the package version, such as `v0.2.0`, also starts the workflow. It checks the desktop UI and native host, mounts the DMG read-only and verifies the app’s identity, version, architecture and signature. The workflow uploads the installer and checksum as a private Actions artifact. Publishing them to a GitHub release is a separate step.
+To build a new installer on GitHub, [configure the Desktop OAuth client](docs/guides/google.md#configure-a-desktop-client) and choose **Run workflow** in the [macOS DMG workflow](https://github.com/dadasco/kubecmdr/actions/workflows/macos-dmg.yml). A [release tag](docs/releasing.md) matching the package version, such as `v0.2.0`, also starts the workflow. It checks the desktop UI and native host, mounts the DMG read-only and verifies the app’s identity, version, architecture and signature. The workflow uploads the installer and checksum as a private Actions artifact. Publishing them to a GitHub release is a separate step.
 
 ## Build the Mac app
 
@@ -345,3 +345,13 @@ npm run verify
 ```
 
 This runs the automated checks with synthetic data, rebuilds both frontends, the Mac app and the server, and replaces the local `kubecmdr:test` image. It exits successfully when all automated checks pass. A failure or blocked automated check returns a nonzero exit code. Record interactive checks and authorized live tests separately in the [acceptance record](docs/guides/acceptance.md). A successful automated run alone leaves `liveGke` blocked and `releaseVerified` false.
+
+## Contributor handbook
+
+Start with [Contributing](CONTRIBUTING.md) or the [agent instructions](AGENTS.md) ([Claude entry point](CLAUDE.md)). External merges are on hold pending [contributor agreement review](CLA.md) and verification.
+
+- Trace a request in the [architecture guide](ARCHITECTURE.md).
+- Build a view with the [frontend guide](docs/frontend-guide.md) and [design system](docs/design-system.md). For packaging on Windows, see the [Windows guide](docs/guides/windows.md).
+- Review the [third-party software policy](docs/open-source-policy.md) before adding dependencies. Follow [private security reporting](SECURITY.md) for sensitive findings.
+- Check [branch protection](docs/guides/branch-protection.md), [review operations](docs/guides/review-operations.md) and [publication clearance](docs/guides/publication.md).
+- Read the [changelog](CHANGELOG.md) and [release procedure](docs/releasing.md).

@@ -18,14 +18,19 @@ export function verify(execute = run) {
     checks[name] = execute(command) ? "pass" : "fail";
   }
 
-  check("node", "node --test scripts/verify.test.mjs scripts/image.test.mjs");
+  check("node", "npm run test:scripts");
+  check("formatScripts", "npm run format:check");
+  check("docs", "node scripts/docs.mjs");
+  check("release", "node scripts/release.mjs --base origin/main");
   check("format", "cargo fmt --all -- --check");
   check("desktop", "npm run build:desktop");
   check("web", "npm run build:web");
   check("workspace", "cargo test --workspace --locked", ["desktop", "web"]);
-  check("typescript", "npm run typecheck");
+  check("typescript", "npm run typecheck", ["web"]);
   check("vitest", "npm test -- --run", ["web"]);
-  check("bundle", "npm run tauri build -- --bundles app", ["desktop"]);
+  check("bundle", "npm run tauri build -- --bundles app -- --locked", [
+    "desktop",
+  ]);
   check(
     "signature",
     "codesign --verify --deep --strict target/release/bundle/macos/kubecmdr.app",

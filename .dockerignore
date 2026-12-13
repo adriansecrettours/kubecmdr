@@ -35,3 +35,6 @@
 !src/**/*.tsx
 !src/**/*.css
 !scripts/build-wasm.mjs
+!scripts/compiler.mjs
+!policy/dependencies.json
+!scripts/ci-tool.mjs

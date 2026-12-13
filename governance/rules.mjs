@@ -1,0 +1,101 @@
+function ruleset(name, target, ref, rules, bypass_actors = []) {
+  return {
+    name,
+    target,
+    enforcement: "active",
+    bypass_actors,
+    conditions: { ref_name: { include: [ref], exclude: [] } },
+    rules,
+  };
+}
+
+export function desiredRules(appId, releaseActorId) {
+  if (
+    ![appId, releaseActorId].every(
+      (id) => Number.isSafeInteger(id) && id > 0,
+    ) ||
+    appId === releaseActorId
+  )
+    throw new TypeError("Supply distinct positive policy and release App IDs");
+  return {
+    repository: { allow_merge_commit: true, delete_branch_on_merge: true },
+    main: ruleset("Protected main", "branch", "refs/heads/main", [
+      { type: "deletion" },
+      { type: "non_fast_forward" },
+      { type: "required_signatures" },
+      {
+        type: "pull_request",
+        parameters: {
+          allowed_merge_methods: ["merge"],
+          dismiss_stale_reviews_on_push: true,
+          require_code_owner_review: false,
+          require_last_push_approval: false,
+          required_approving_review_count: 0,
+          required_review_thread_resolution: true,
+        },
+      },
+      {
+        type: "required_status_checks",
+        parameters: {
+          strict_required_status_checks_policy: true,
+          required_status_checks: [
+            { context: "kubecmdr-policy", integration_id: appId },
+          ],
+        },
+      },
+    ]),
+    creation: ruleset(
+      "Release tag creation",
+      "tag",
+      "refs/tags/v*",
+      [{ type: "creation" }],
+      [
+        {
+          actor_type: "Integration",
+          actor_id: releaseActorId,
+          bypass_mode: "always",
+        },
+      ],
+    ),
+    immutable: ruleset("Immutable release tags", "tag", "refs/tags/v*", [
+      { type: "update" },
+      { type: "deletion" },
+    ]),
+  };
+}
+
+// Compare owned fields only. Missing bypass data is not proof of an empty list.
+export function drift(expected, actual) {
+  const issues = [];
+  function compare(want, seen, path) {
+    if (Array.isArray(want)) {
+      if (!Array.isArray(seen) || seen.length !== want.length)
+        return issues.push(path);
+      want.forEach((value, i) => {
+        if (path.endsWith(".rules"))
+          compare(
+            value,
+            seen.find((rule) => rule?.type === value.type),
+            path + "." + value.type,
+          );
+        else compare(value, seen[i], path + "[" + i + "]");
+      });
+    } else if (want && typeof want === "object") {
+      if (!seen || typeof seen !== "object" || Array.isArray(seen))
+        return issues.push(path);
+      for (const [key, value] of Object.entries(want))
+        compare(value, seen[key], path + "." + key);
+    } else if (want !== seen) issues.push(path);
+  }
+  compare(expected, actual, "settings");
+  return issues;
+}
+
+if (import.meta.main)
+  console.log(
+    JSON.stringify(
+      desiredRules(Number(process.argv[2]), Number(process.argv[3])),
+      null,
+      2,
+    ),
+  );
