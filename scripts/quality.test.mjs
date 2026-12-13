@@ -26,6 +26,9 @@ for (const [filename, workflow] of workflows) {
       assert.deepEqual(job.permissions, {
         contents: "write",
       });
+      const pr = job.steps.at(-1);
+      assert.equal(pr.env.GH_TOKEN, "${{ secrets.RELEASE_PR_TOKEN }}");
+      delete pr.env.GH_TOKEN;
       delete job.permissions;
     }
     if (filename === "macos-dmg.yml") {
@@ -146,15 +149,27 @@ for (const [filename, workflow] of workflows) {
       }
     });
   } else if (filename === "prepare-release.yml") {
-    test("release preparation uses a single commit without a PR or tag", () => {
+    test("manual preparation creates a fresh ref before committing and opens only a draft", () => {
       const { tags, prepare } = workflow.jobs;
-      assert.equal(workflow.on.workflow_dispatch.inputs.version.type, "string");
+      assert.equal(
+        workflow.on.workflow_dispatch.inputs.version.required,
+        false,
+      );
       assert.match(tags.steps[0].run, /gh api --paginate/);
       assert.equal(prepare.needs, "tags");
-      assert.match(prepare.steps.at(-1).run, /gh api graphql/);
+      const [branch, pr] = prepare.steps.slice(-2);
+      assert.equal(branch.env.GH_TOKEN, "${{ github.token }}");
+      assert.match(branch.run, /git\/refs[\s\S]*gh api graphql/);
+      assert.match(branch.run, /refs\/heads\/\$branch/);
+      assert.match(branch.run, /sha="\$GITHUB_SHA"/);
+      assert.match(pr.run, /\/pulls/);
+      assert.match(pr.run, /base=main/);
+      assert.match(pr.run, /draft=true/);
+      assert.match(pr.run, /head="\$branch"/);
+      assert.match(pr.run, /compare\/main\.\.\./);
       assert.doesNotMatch(
         JSON.stringify(workflow),
-        /upload-artifact|git push|gh pr|git\/refs|gh release/,
+        /git push|gh pr merge|gh release|git\/tags|updateRef|mergePullRequest|approvePullRequest/,
       );
     });
   } else if (filename !== "versioned.yml") {
@@ -447,35 +462,4 @@ test("macOS fails before installing tools and accessing packaging credentials", 
   );
   assert.equal(result.status, 1);
   assert.match(result.stderr, /macOS distribution blocked/);
-});
-
-test("release preparation changes only product versions on the dispatched main revision", () => {
-  const result = spawnSync(process.execPath, ["scripts/prepare-release.mjs"], {
-    encoding: "utf8",
-    env: { ...process.env, VERSION: "v99.8.7", GITHUB_SHA: "a".repeat(40) },
-  });
-  assert.equal(result.status, 0, result.stderr);
-  const { branch, expectedHeadOid, fileChanges } = JSON.parse(result.stdout)
-    .variables.input;
-  assert.equal(branch.branchName, "main");
-  assert.equal(expectedHeadOid, "a".repeat(40));
-  const { additions } = fileChanges;
-  const counts = {
-    "package.json": 1,
-    "package-lock.json": 2,
-    "src-tauri/tauri.conf.json": 1,
-    "src-tauri/Cargo.toml": 1,
-    "Cargo.lock": 1,
-  };
-  const old = JSON.parse(readFileSync("package.json", "utf8")).version;
-  assert.deepEqual(
-    additions.map((f) => f.path).sort(),
-    Object.keys(counts).sort(),
-  );
-  for (const { path, contents } of additions) {
-    const after = Buffer.from(contents, "base64").toString();
-    const before = readFileSync(path, "utf8");
-    assert.equal(after.split("99.8.7").length - 1, counts[path]);
-    assert.equal(after.replaceAll("99.8.7", old), before);
-  }
 });

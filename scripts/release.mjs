@@ -150,7 +150,9 @@ function commit(ref) {
   ).trim();
 }
 function snapshot(sha) {
-  const read = (path) => git("cat-file", "blob", sha + ":" + path);
+  return releaseSnapshot((path) => git("cat-file", "blob", sha + ":" + path));
+}
+export function releaseSnapshot(read) {
   const lock = JSON.parse(read("package-lock.json"));
   const desktop = parse(read("src-tauri/Cargo.toml")).package;
   const packages = parse(read("Cargo.lock")).package.filter(

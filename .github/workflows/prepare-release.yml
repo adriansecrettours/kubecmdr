@@ -35,11 +35,48 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Set build version on main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit
+      - name: Validate version and prepare dated release notes
+        env:
+          VERSION: ${{ inputs.version }}
+        run: node scripts/prepare-release.mjs > "$RUNNER_TEMP/commit.json"
+      - name: Create a fresh branch and commit the proposal
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
         run: |
-          node scripts/prepare-release.mjs > "$RUNNER_TEMP/commit.json"
-          gh api graphql --input "$RUNNER_TEMP/commit.json" --jq '.data.createCommitOnBranch.commit.url' |
+          set -euo pipefail
+          payload="$RUNNER_TEMP/commit.json"
+          branch=$(jq -er '.variables.input.branch.branchName' "$payload")
+          test "$branch" = "release/version-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA" || {
+            echo "::error::main has advanced. Dispatch a new run from main."
+            exit 1
+          }
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="refs/heads/$branch" -f sha="$GITHUB_SHA" --silent
+          echo "Created $branch from $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          gh api graphql --input "$payload" --jq '.data.createCommitOnBranch.commit.url' |
             tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Open a draft release PR against main
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN }}
+        run: |
+          set -euo pipefail
+          payload="$RUNNER_TEMP/commit.json"
+          branch=$(jq -er '.variables.input.branch.branchName' "$payload")
+          title=$(jq -er '.variables.input.message.headline' "$payload")
+          compare="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1"
+          echo "[Review changes or open the draft manually]($compare)" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::RELEASE_PR_TOKEN is missing. Use the summary link to open a draft PR."
+            echo "No PR was opened. Select Create draft pull request using the link above." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pulls" \
+            -f base=main -f head="$branch" -F draft=true -f title="$title" \
+            -f body="Review the version fields and dated CHANGELOG.md entry for this release. Confirm the date, release scope and PR checks before merging. Tagging is a separate step." \
+            --jq .html_url | tee -a "$GITHUB_STEP_SUMMARY"
