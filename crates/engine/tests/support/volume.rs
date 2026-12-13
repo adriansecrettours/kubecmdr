@@ -877,15 +877,17 @@ async fn web_volume_lease_requires_child_even_with_open_feed() {
         })
         .await
         .unwrap();
+        let ack: Command =
+            serde_json::from_value(json!({"type":"ackVolume","handle":handle})).unwrap();
+        assert!(e.call(f.provider.register(e), ack.clone()).await.is_err());
+        // This fixture uses real TLS sockets. Advancing virtual time by five
+        // seconds can expire an in-flight five-second relist or helper pulse.
+        let mut last_ack = time::Instant::now();
+        e.call(f.id, ack.clone()).await.unwrap();
         if mode == Mode::Hosted {
-            let ack: Command =
-                serde_json::from_value(json!({"type":"ackVolume","handle":handle})).unwrap();
-            assert!(e.call(f.provider.register(e), ack.clone()).await.is_err());
             for _ in 0..5 {
-                time::pause();
-                time::advance(Duration::from_secs(5)).await;
-                time::resume();
-                time::sleep(Duration::from_millis(50)).await;
+                time::sleep(Duration::from_secs(5)).await;
+                last_ack = time::Instant::now();
                 e.call(f.id, ack.clone()).await.unwrap();
             }
             e.call(
@@ -897,18 +899,18 @@ async fn web_volume_lease_requires_child_even_with_open_feed() {
             .await
             .unwrap();
         }
-        time::pause();
-        time::advance(Duration::from_secs(21)).await;
-        time::resume();
-        timeout(Duration::from_secs(2), async {
+        // Keep the feed connected while the child stops acknowledging.
+        time::timeout_at(last_ack + Duration::from_secs(25), async {
             while !f.trace.lock().unwrap().iter().any(|r| r.method == "DELETE") {
-                time::sleep(Duration::from_millis(5)).await;
+                time::sleep(Duration::from_millis(50)).await;
             }
         })
         .await
         .expect("silent web client kept the Job alive");
-        let ack: Command =
-            serde_json::from_value(json!({"type":"ackVolume","handle":handle})).unwrap();
+        assert!(
+            last_ack.elapsed() >= Duration::from_secs(20),
+            "premature helper deletion"
+        );
         assert!(e.call(f.id, ack).await.is_err());
         drop(feed);
     }
