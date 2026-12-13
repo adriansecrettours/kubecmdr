@@ -186,6 +186,18 @@
       "license": "Apache-2.0 OR MIT",
       "source": "Cargo.toml repository"
     },
+    "pkg:cargo/brotli-decompressor@6.4.2": {
+      "attribution": "Copyright 2013 Google Inc. All Rights Reserved.",
+      "documents": [
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "968e28b51837a735d00f25c8d10cca6ab376cec4813a65bb8eab1bbce97502c2",
+      "license": "BSD-3-Clause/MIT",
+      "source": "src/context.rs lines 5–8"
+    },
     "pkg:cargo/cairo-rs@0.22.11": {
       "attribution": "Package authors: The gtk-rs Project Developers",
       "integrity": "62bf7f026ae17fe688938438ec1da2b69f69832f1428a17258f6ee9a7f6e1815",

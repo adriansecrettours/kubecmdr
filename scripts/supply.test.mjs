@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { parse } from "smol-toml";
@@ -20,10 +26,22 @@ const id = "pkg:npm/sample@1.2.3";
 const sample = {
   id,
   license: "MIT",
+  integrity: "sha512-test",
   notice: "Copyright Example\nPermission is hereby granted...",
   attribution: "Example",
 };
-const policy = { reviewedBy: "reviewer", allowed: ["MIT"], exceptions: [] };
+const approval = {
+  license: "MIT",
+  integrity: sample.integrity,
+  selected: "MIT",
+};
+const policy = {
+  reviewedBy: "reviewer",
+  reviewedOn: today,
+  allowed: ["MIT"],
+  approvals: { [id]: approval },
+  exceptions: [],
+};
 const high = { id, finding: "CVE-123", severity: "High" };
 const exception = {
   ...high,
@@ -212,6 +230,7 @@ test("a generic copyright reference or a NOTICE alone cannot satisfy license rev
     version: "1.2.3",
     license: "MIT",
     author: "Publisher",
+    checksum: sample.integrity,
   };
   const inspect = () => component(id, dir, pkg, () => pkg);
   writeFileSync(
@@ -289,4 +308,92 @@ test("only the hosted Debian descriptor is separate from package checks", () => 
     assert.ok(!isDistribution({ ...os, ...change }));
   const [missing] = reconcile([{ ...os, type: "library" }], [sample]);
   assert.equal(missing.coverage, "missing purl");
+});
+
+test("approved terms require an exact package, version, checksum and expression", () => {
+  for (const item of [
+    { id: "pkg:npm/other@1.2.3" },
+    { id: "pkg:npm/sample@1.2.4" },
+    { integrity: "sha512-changed" },
+    { integrity: undefined },
+    { license: "ISC" },
+  ]) {
+    assert.match(
+      check(item, [], { allowed: ["MIT", "ISC"] }).join(" "),
+      /package approval/,
+    );
+  }
+  for (const overrides of [
+    { approvals: undefined },
+    { approvals: { [id]: { ...approval, selected: "" } } },
+    { reviewedOn: "2026-02-31" },
+    { reviewedOn: "2026-12-13" },
+  ])
+    assert.ok(check({}, [], overrides).length);
+  assert.ok(check({}, [], { allowed: ["ISC"] }).length);
+});
+test("nested notices stay with their package and cannot replace root evidence", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "notice-tree-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const pkg = {
+    name: "sample",
+    version: "1.2.3",
+    license: "MIT",
+    checksum: sample.integrity,
+  };
+  for (const folder of ["vendor", "node_modules"]) mkdirSync(join(dir, folder));
+  writeFileSync(join(dir, "vendor/LICENSE-MIT"), "Copyright 2024 Nested");
+  writeFileSync(join(dir, "node_modules/LICENSE"), "Another package");
+  writeFileSync(join(dir, "vendor/copyright.mjs"), "JS source");
+  const inspect = () => component(id, dir, pkg, () => pkg);
+  assert.equal(inspect().notice, undefined);
+  writeFileSync(join(dir, "LICENSE"), "Terms only");
+  assert.equal(inspect().attribution, undefined);
+  assert.match(inspect().notice, /vendor\/LICENSE-MIT/);
+  assert.match(inspect().notice, /Copyright 2024 Nested/);
+  assert.doesNotMatch(inspect().notice, /Another package|JS source/);
+});
+
+test("license selection preserves AND clauses and WITH exceptions", () => {
+  const attempt = (license, selected) =>
+    check({ license }, [], {
+      allowed: [license],
+      approvals: { [id]: { ...approval, license, selected } },
+    });
+  for (const [license, selected] of [
+    ["MIT AND BSD-3-Clause", "MIT"],
+    ["Apache-2.0 WITH LLVM-exception", "Apache-2.0"],
+    ["(MIT OR Apache-2.0) AND Unicode-3.0", "MIT"],
+    ["MIT OR Apache-2.0", "ISC"],
+  ])
+    assert.ok(attempt(license, selected).length);
+  assert.deepEqual(
+    attempt("(MIT OR Apache-2.0) AND Unicode-3.0", "MIT AND Unicode-3.0"),
+    [],
+  );
+});
+test("recorded package approvals match the lockfiles and allowed terms", () => {
+  const current = JSON.parse(readFileSync("policy/dependencies.json", "utf8"));
+  const locked = new Map(inventoryFromLocks().map((r) => [r.id, r]));
+  assert.ok(Object.keys(current.approvals).length);
+  for (const [id, entry] of Object.entries(current.approvals)) {
+    const row = locked.get(id);
+    assert.equal(row?.integrity, entry.integrity, id);
+    if (row.license) assert.equal(row.license, entry.license, id);
+    assert.deepEqual(
+      findings(
+        [{ ...sample, id, integrity: row.integrity, license: entry.license }],
+        [],
+        current,
+        current.reviewedOn,
+      ),
+      [],
+      id,
+    );
+  }
+});
+test("secondary copyright credits supplement the root holder", () => {
+  const row = { ...sample };
+  supplement(row, { ...sample, attribution: "Other author" });
+  assert.equal(row.attribution, "Example\nOther author");
 });

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Restricted dependency approvals to reviewed versions, checksums and license choices. Generated notices now include nested license files.
 - Added checksum-verified license texts and attribution records for locked dependencies and the hosted Debian image.
 - Updated Tauri to 2.13.1 and switched the hosted image to a statically linked server on Distroless Debian 13. The runtime no longer includes a shell or package manager.
 - Added contributor guides and dependency checks that block unreviewed licenses, including in the hosted image.

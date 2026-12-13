@@ -21,19 +21,46 @@ const validDate = (date) =>
   Number.isFinite(Date.parse(date)) &&
   new Date(date).toISOString().startsWith(date);
 
+// Permit a whole grant or an explicit alternative. Keep all conjuncts and
+// exceptions intact. Unrecognized syntax requires separate review.
+function validSelection(expression, selected) {
+  if (!text(selected)) return false;
+  if (selected === expression) return true;
+  const group = expression.match(/^\(([^()]+)\) AND ([^()]+)$/);
+  if (group)
+    return group[1]
+      .split(" OR ")
+      .some((choice) => selected === choice + " AND " + group[2]);
+  return (
+    !/[()]/.test(expression) &&
+    !expression.includes(" AND ") &&
+    expression.split(" OR ").includes(selected)
+  );
+}
+
 export function findings(inventory, advisories, policy, today) {
   const errors = [];
   for (const row of consolidate(inventory))
     if (row.conflict) errors.push(row.id + " conflicting package identity");
   if (
     !text(policy.reviewedBy) ||
+    !validDate(policy.reviewedOn) ||
+    !validDate(today) ||
+    policy.reviewedOn > today ||
     !Array.isArray(policy.allowed) ||
     !policy.allowed.length
   )
-    errors.push("Initial allowlist requires review");
+    errors.push("License allowlist requires dated review");
   if (!inventory.length) errors.push("Empty inventory");
   const ids = new Set();
-  for (const { id, license, notice, attribution, coverage } of inventory) {
+  for (const {
+    id,
+    license,
+    notice,
+    attribution,
+    coverage,
+    integrity,
+  } of inventory) {
     ids.add(id);
     if (!/^pkg:[^/]+\/.+@.+$/.test(id) || coverage)
       errors.push(id + " incomplete coverage: " + (coverage || "identity"));
@@ -44,6 +71,16 @@ export function findings(inventory, advisories, policy, today) {
       !policy.allowed.includes(license)
     )
       errors.push(id + " unreviewed license: " + (license || "unknown"));
+    else {
+      const approval = policy.approvals?.[id];
+      if (
+        !text(integrity) ||
+        approval?.integrity !== integrity ||
+        approval.license !== license ||
+        !validSelection(license, approval.selected)
+      )
+        errors.push(id + " missing or mismatched package approval");
+    }
     if (!text(notice) || !text(attribution))
       errors.push(id + " missing license text or attribution");
   }
@@ -93,6 +130,31 @@ export function consolidate(inventory) {
   return [...grouped.values()];
 }
 
+const noticeName = /^(licen[cs]e|copying|notice|copyright)([-_.]|$)/i;
+
+// Keep nested terms associated with their files. Only root documents can
+// satisfy the package's own license and attribution requirements.
+function nestedNotices(dir, prefix = "") {
+  const results = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    const relative = prefix + entry.name;
+    if (entry.isDirectory() && !["node_modules", ".git"].includes(entry.name))
+      results.push(...nestedNotices(path, relative + "/"));
+    else if (
+      prefix &&
+      entry.isFile() &&
+      noticeName.test(entry.name) &&
+      !/\.(?:[cm]?[jt]sx?|rs|map)$/i.test(entry.name)
+    ) {
+      const body = readFileSync(path, "utf8");
+      if (!text(body)) throw Error("Empty nested notice");
+      results.push(relative + "\n" + body);
+    }
+  }
+  return results;
+}
+
 export function component(id, dir, lock, manifest) {
   const row = { id, license: lock.license, integrity: lock.checksum };
   try {
@@ -105,9 +167,7 @@ export function component(id, dir, lock, manifest) {
       throw Error("manifest mismatch");
     row.license = pkg.license;
     const files = readdirSync(dir, { withFileTypes: true }).filter(
-      (f) =>
-        f.isFile() &&
-        /^(licen[cs]e|copying|notice|copyright)([-_.]|$)/i.test(f.name),
+      (f) => f.isFile() && noticeName.test(f.name),
     );
     const parts = files.map((f) => ({
       name: f.name,
@@ -115,9 +175,12 @@ export function component(id, dir, lock, manifest) {
     }));
     const licenses = parts.filter((p) => /^(licen[cs]e|copying)/i.test(p.name));
     const combined = parts.map((p) => p.body).join("\n");
+    const complete = [combined, ...nestedNotices(dir).sort()]
+      .filter(text)
+      .join("\n");
     if (licenses.length && licenses.every((p) => text(p.body)))
-      row.notice = combined;
-    else row.supplement = combined;
+      row.notice = complete;
+    else row.supplement = complete;
     row.attribution = combined.match(
       /^[ \t]*(?:copyright[ \t]*(?:\(c\)|©)?|\(c\)|©)[ \t]*\d{4}(?:[ \t,–-]+\d{4})*[ \t]+[\p{L}][^\n\r]+$/imu,
     )?.[0];
@@ -191,7 +254,15 @@ export function supplement(row, evidence, runtime) {
     return;
   }
   row.license ??= evidence.license;
-  row.attribution ||= evidence.attribution;
+  if (
+    text(evidence.attribution) &&
+    row.attribution !== evidence.attribution &&
+    !row.notice?.includes(evidence.attribution)
+  )
+    row.attribution = [row.attribution, evidence.attribution]
+      .filter(text)
+      .join("\n");
+  else row.attribution ||= evidence.attribution;
   if (text(evidence.notice) && !row.notice?.includes(evidence.notice.trim()))
     row.notice = [row.notice || row.supplement, evidence.notice]
       .filter(text)
