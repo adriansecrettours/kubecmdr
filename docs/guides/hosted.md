@@ -39,13 +39,19 @@ Hosted YAML editing is disabled by default, including after an upgrade. To enabl
 
 Patching a workload can restart or rescale it, change the code it runs and change what mounted data or workload credentials that code can read. Core Secrets cannot be edited. Enable editing only for deployments where these consequences are acceptable.
 
-## Deployment restarts
+## Deployment actions
 
-**Before upgrading**, review which users can patch Deployments. The [Restart action](../../README.md#restart-a-deployment) uses the signed-in user’s Kubernetes identity even when `allow_yaml_edits` is false. No additional privileges are granted by the application.
+**Before upgrading**, review existing Kubernetes grants. [Restart, Scale and Delete](../../README.md#deployment-actions) use the signed-in user’s permissions even when `allow_yaml_edits` is false. No additional privileges are granted by the application. Keep permissions read-only for users who should only inspect workloads.
 
-The menu requests a Kubernetes `SelfSubjectAccessReview` for `patch` on the specific Deployment name and namespace. If the review is unavailable or denied, Restart stays disabled. On confirmation, the server repeats the permission check and sends one merge patch with the original UID and the pod template restart annotation. A replacement with the same name rejects the old UID. Kubernetes authorizes the patch itself.
+| Action | Required verbs | Resource in the `apps` API group |
+| --- | --- | --- |
+| Restart | `patch` | `deployments` |
+| Scale | `get`, `update` | `deployments/scale` |
+| Delete | `delete` | `deployments` |
 
-If a user should only inspect Deployments, keep their cluster permissions read-only. Kubernetes permission to patch a Deployment also allows changes beyond restarting it.
+The menu checks each action separately using Kubernetes `SelfSubjectAccessReview` for the specific name and namespace. A denied or unavailable check disables that action. The server repeats the write permission check on confirmation. Kubernetes authorizes each request.
+
+Restart patches the pod template annotation. Scale updates the scale subresource with the version read when the dialog opened. Delete requires exact name confirmation in the UI and requests background cascading deletion. All three writes include the original UID to protect a replacement with the same name.
 
 ## Secret access
 

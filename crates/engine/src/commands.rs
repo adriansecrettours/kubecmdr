@@ -146,6 +146,40 @@ impl Engine {
                     route_discovery_incomplete: cluster.route_discovery_incomplete(),
                 }
             }
+            Command::CheckDeploymentScale { object } => {
+                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let allowed = cluster.check_deployment_scale(&object).await?;
+                Reply::DeploymentScaleAccess { allowed }
+            }
+            Command::CheckDeploymentDelete { object } => {
+                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let allowed = cluster.check_deployment_delete(&object).await?;
+                Reply::DeploymentDeleteAccess { allowed }
+            }
+            Command::ReadDeploymentScale { object } => {
+                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let (replicas, resource_version) = cluster.read_deployment_scale(&object).await?;
+                Reply::DeploymentScale {
+                    replicas,
+                    resource_version,
+                }
+            }
+            Command::ScaleDeployment {
+                object,
+                replicas,
+                resource_version,
+            } => {
+                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                cluster
+                    .scale_deployment(&object, replicas, &resource_version)
+                    .await?;
+                Reply::DeploymentScaled
+            }
+            Command::DeleteDeployment { object } => {
+                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                cluster.delete_deployment(&object).await?;
+                Reply::DeploymentDeleted
+            }
             Command::CheckDeploymentRestart { object } => {
                 let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
                 let allowed = cluster.check_deployment_restart(&object).await?;

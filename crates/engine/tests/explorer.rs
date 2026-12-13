@@ -1606,3 +1606,116 @@ async fn restart_access_and_request() {
         }
     }
 }
+
+#[tokio::test]
+async fn deployment_actions() {
+    const YES: &str = r#"{"status":{"allowed":true}}"#;
+    const NO: &str = r#"{"status":{"allowed":false}}"#;
+    const SCALE: &str = r#"{"metadata":{"name":"api","namespace":"prod","uid":"old","resourceVersion":"42"},"spec":{"replicas":3}}"#;
+    let (p, trace) = server(vec![
+        (200, CORE),
+        (200, r#"{"groups":[{"name":"apps","preferredVersion":{"version":"v1"}}]}"#),
+        (200, r#"{"resources":[{"name":"deployments","kind":"Deployment","namespaced":true,"verbs":["list","watch"]}]}"#),
+        (200, YES), (200, NO), (200, YES),
+        (200, SCALE), (200, SCALE),
+        (200, YES), (409, "{}"),
+        (200, YES), (200, r#"{"metadata":{"name":"api","namespace":"prod","uid":"old","resourceVersion":"43"},"spec":{}}"#),
+        (200, NO), (200, YES), (202, r#"{"kind":"Status","status":"Success"}"#),
+    ]).await;
+    let e = Engine::default();
+    let id = p.register(&e);
+    let mut object = select(&e, &p, id).await;
+    let Reply::Kinds { kinds, .. } = e
+        .call(
+            id,
+            Command::Kinds {
+                connection: object.view.connection,
+            },
+        )
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    object.view.resource = kinds.iter().find(|k| k.kind == "Deployment").unwrap().id;
+    assert!(matches!(
+        e.call(
+            id,
+            Command::CheckDeploymentScale {
+                object: object.clone()
+            }
+        )
+        .await,
+        Ok(Reply::DeploymentScaleAccess { allowed: false })
+    ));
+    assert!(matches!(
+        e.call(
+            id,
+            Command::CheckDeploymentDelete {
+                object: object.clone()
+            }
+        )
+        .await,
+        Ok(Reply::DeploymentDeleteAccess { allowed: true })
+    ));
+    let mut wrong = object.clone();
+    wrong.uid = "other".into();
+    assert!(e
+        .call(id, Command::ReadDeploymentScale { object: wrong })
+        .await
+        .is_err());
+    let Reply::DeploymentScale {
+        replicas,
+        resource_version,
+    } = e
+        .call(
+            id,
+            Command::ReadDeploymentScale {
+                object: object.clone(),
+            },
+        )
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!((replicas, resource_version.as_str()), (3, "42"));
+    let scale = |replicas| Command::ScaleDeployment {
+        object: object.clone(),
+        replicas,
+        resource_version: resource_version.clone(),
+    };
+    assert!(e.call(id, scale(-1)).await.is_err());
+    assert_eq!(e.call(id, scale(0)).await.unwrap_err().code, "rejected");
+    assert!(matches!(
+        e.call(id, scale(0)).await,
+        Ok(Reply::DeploymentScaled)
+    ));
+    let delete = || Command::DeleteDeployment {
+        object: object.clone(),
+    };
+    assert_eq!(e.call(id, delete()).await.unwrap_err().code, "forbidden");
+    assert!(matches!(
+        e.call(id, delete()).await,
+        Ok(Reply::DeploymentDeleted)
+    ));
+    let log = trace.lock().unwrap();
+    assert!(log[4].contains(r#""verb":"get""#));
+    assert!(log[6].contains(r#""verb":"update""#));
+    for i in [4, 6, 12, 16] {
+        assert!(log[i].contains(r#""subresource":"scale""#));
+    }
+    assert!(log[9].starts_with("GET /apis/apps/v1/namespaces/prod/deployments/api/scale "));
+    assert!(log[13].starts_with("PUT /apis/apps/v1/namespaces/prod/deployments/api/scale "));
+    for field in [
+        r#""uid":"old""#,
+        r#""resourceVersion":"42""#,
+        r#""replicas":0"#,
+    ] {
+        assert!(log[14].contains(field));
+    }
+    assert!(log[22].contains(r#""verb":"delete""#));
+    assert!(log[23].starts_with("DELETE /apis/apps/v1/namespaces/prod/deployments/api "));
+    assert!(log[24].contains(r#""preconditions":{"uid":"old"}"#));
+    assert!(log[24].contains(r#""propagationPolicy":"Background""#));
+}
