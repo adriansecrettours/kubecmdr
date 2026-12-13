@@ -1,6 +1,6 @@
 {
   "productName": "kubecmdr",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "identifier": "app.kubecmdr.desktop",
   "build": {
     "beforeDevCommand": "npm run dev -- --host 127.0.0.1 --port 1420",
