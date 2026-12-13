@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Removed the one-time setup exceptions. Every PR now requires the trusted scanner and changelog from its base commit.
 - Kept macOS distribution on hold while allowing verified Windows and hosted builds without Apple dependencies.
 - Reused the scanned hosted image for HTTPS checks, parallelized Windows tests and packaging, and cancelled superseded PR runs.
 

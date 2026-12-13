@@ -35,21 +35,6 @@ function unique(items, predicate) {
   return found.length === 1 ? found[0] : undefined;
 }
 
-function verifiedBootstrap(s) {
-  const base = s.release?.base;
-  const proof = base?.changelogAbsence;
-  return (
-    s.repoId === 1493706001 &&
-    s.sourceRepoId === s.repoId &&
-    s.prNumber === 19 &&
-    base?.changelog === "" &&
-    proof?.verified === true &&
-    proof.source === "git-tree" &&
-    proof.path === "CHANGELOG.md" &&
-    proof.baseSha === s.baseSha
-  );
-}
-
 // Only the trusted adapter may assemble this snapshot. It resolves astachowiak's
 // ID, authenticates attestations, verifies ancestry and exhausts pagination.
 // Reviews and receipts are current effective records, never event history.
@@ -99,10 +84,7 @@ export function preflight(s) {
       typeof impact.visible !== "boolean"
     )
       errors.push("Verified maintainer impact declaration required.");
-    if (
-      (!text(s.release?.base?.changelog) && !verifiedBootstrap(s)) ||
-      !text(s.release?.head?.changelog)
-    )
+    if (!text(s.release?.base?.changelog) || !text(s.release?.head?.changelog))
       errors.push("Missing changelog.");
     else
       errors.push(

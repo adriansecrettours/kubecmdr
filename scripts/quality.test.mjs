@@ -203,21 +203,44 @@ test("Docker context includes nested Rust source for web and hosted builds", () 
   );
 });
 
-test("only kubecmdr PR 19 can bootstrap a missing base scanner", () => {
-  const { steps } = jobs.get("dependencies");
-  const [, base, bootstrap] = steps;
-  assert.equal(base.with.path, "trusted");
-  assert.equal(
-    base.with.ref,
-    "${{ github.event.pull_request.base.sha || github.sha }}",
+test("only the base or scheduled commit supplies the trusted scanner", () => {
+  const { steps, env } = jobs.get("dependencies");
+  const checkouts = steps.filter((s) =>
+    s.uses?.startsWith("actions/checkout@"),
   );
-  assert.equal(bootstrap.uses, base.uses);
-  assert.equal(
-    bootstrap.if,
-    "github.event_name == 'pull_request' && github.repository == 'dadasco/kubecmdr' && github.event.pull_request.number == 19 && hashFiles('trusted/scripts/supply.mjs') == ''",
+  assert.deepEqual(
+    checkouts.map((s) => s.with.path),
+    ["candidate", "trusted"],
   );
-  assert.equal(bootstrap.with.path, "trusted");
-  assert.equal(bootstrap.with.ref, "d1bce837ad7b5431fabe2db2eb18409e73a82c63");
+  assert.equal(
+    env.TRUSTED_SHA,
+    "${{ github.event_name == 'schedule' && github.sha || github.event.pull_request.base.sha }}",
+  );
+  const [, base, guard] = steps;
+  assert.equal(base.with.ref, "${{ env.TRUSTED_SHA }}");
+  assert.equal(guard["working-directory"], "trusted");
+  assert.equal(guard.if, undefined);
+  assert.equal(guard["continue-on-error"], undefined);
+  const head = spawnSync("git", ["rev-parse", "HEAD"], {
+    encoding: "utf8",
+  }).stdout.trim();
+  assert.match(head, /^[a-f0-9]{40}$/);
+  for (const [sha, ok] of [
+    [head, true],
+    ["", false],
+    ["0".repeat(40), false],
+  ]) {
+    const result = spawnSync("bash", ["-ec", guard.run], {
+      env: { ...process.env, TRUSTED_SHA: sha },
+    });
+    assert.equal(result.status === 0, ok);
+  }
+  for (const file of [
+    "scripts/supply.mjs",
+    "scripts/check-image.mjs",
+    "policy/dependencies.json",
+  ])
+    assert.ok(guard.run.includes("test -s " + file));
   const scan = steps.find(
     (step) => step.name === "Apply base policy and scanner",
   );

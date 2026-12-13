@@ -95,15 +95,8 @@ export function checkRelease(
     errors.push("npm version must increase");
   const previous = entries(base.changelog ?? "", errors);
   const current = entries(head.changelog ?? "", errors);
-  if (
-    !base.changelog &&
-    (base.npm !== "0.2.0" ||
-      version !== "0.2.0" ||
-      current.get("0.1.0")?.date !== "2026-12-12" ||
-      current.get("0.2.0")?.date !== "2026-12-13" ||
-      current.size !== 3)
-  )
-    errors.push("Expected initial release history for 0.1.0 and 0.2.0");
+  if (!previous.has("Unreleased"))
+    errors.push("Missing Unreleased section in base changelog");
   if (!current.has("Unreleased")) errors.push("Missing Unreleased section");
   if (bump && (!current.has(version) || previous.has(version)))
     errors.push("Version change needs a new dated entry for " + version);
@@ -125,14 +118,10 @@ export function checkRelease(
   }
   for (const [key, item] of current) {
     if (!item.date || previous.has(key)) continue;
-    // The initial handbook also records the earlier release.
-    if (!base.changelog && key === "0.1.0" && item.date === "2026-12-12")
-      continue;
     if (key !== version) errors.push("Unexpected release entry: " + key);
   }
   const pending = current.get("Unreleased")?.body ?? "";
-  const newlyDated =
-    Boolean(base.changelog) && current.has(version) && !previous.has(version);
+  const newlyDated = current.has(version) && !previous.has(version);
   if (
     visible &&
     !newlyDated &&
@@ -176,9 +165,7 @@ function snapshot(sha) {
     cargo: desktop.version,
     cargoLock: packages[0].version,
     tauri: JSON.parse(read("src-tauri/tauri.conf.json")).version,
-    changelog: git("ls-tree", "--name-only", sha, "--", "CHANGELOG.md")
-      ? read("CHANGELOG.md")
-      : "",
+    changelog: read("CHANGELOG.md"),
   };
 }
 

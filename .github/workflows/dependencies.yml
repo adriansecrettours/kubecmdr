@@ -16,6 +16,8 @@ jobs:
   dependencies:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      TRUSTED_SHA: ${{ github.event_name == 'schedule' && github.sha || github.event.pull_request.base.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -24,15 +26,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          ref: ${{ env.TRUSTED_SHA }}
           path: trusted
-      - name: Bootstrap scanner and policy for PR 19
-        if: github.event_name == 'pull_request' && github.repository == 'dadasco/kubecmdr' && github.event.pull_request.number == 19 && hashFiles('trusted/scripts/supply.mjs') == ''
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          ref: d1bce837ad7b5431fabe2db2eb18409e73a82c63
-          path: trusted
+      - name: Verify the trusted revision and inputs before building
+        working-directory: trusted
+        run: |
+          test "$(git rev-parse HEAD)" = "$TRUSTED_SHA"
+          test -s scripts/supply.mjs
+          test -s scripts/check-image.mjs
+          test -s policy/dependencies.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
