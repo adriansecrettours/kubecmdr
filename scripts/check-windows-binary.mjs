@@ -18,6 +18,6 @@ export function checkWindowsBinary(portable, installed) {
   }
 }
 
-if (import.meta.main) {
+if (import.meta.main !== false) {
   checkWindowsBinary(readFileSync(process.argv[2]), readFileSync(process.argv[3]));
 }
