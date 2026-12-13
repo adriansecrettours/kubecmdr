@@ -15,6 +15,10 @@ To add a Configuration column, trace the discovered kind through [configuration.
 
 Use [shared styles](design-system.md) for layout and controls. Scope feature rules to the component as in [PodFiles.css](../src/PodFiles.css). Check focus order, accessible names, Escape handling, resizing, loading and failures at desktop and narrow browser widths.
 
+## Display timestamps
+
+Use [formatTimestamp](../src/timestamp.ts) for local timestamps. Pass an ISO timestamp or epoch milliseconds. Convert Unix seconds to milliseconds first. Keep the original value for sorting and calculations. In table cells, wrap the formatted text in a `<time>` element with an ISO `dateTime` so the shared table style keeps it on one line. Preserve raw payloads and relative durations.
+
 ## Host lifecycle
 
 For a single operation use `request(host, command, expectedType)` from [transport](../src/transport.ts). For a view follow [useRows](../src/useRows.ts). Keep view and query references stable. Use one AbortController per subscription effect, iterate payloads serially and abort on cleanup. Check cancellation after awaits. Treat late projections and stale generations as obsolete. Leave web retries to [stream.ts](../src/stream.ts). Keep native cancellation and browser session expiry covered separately.

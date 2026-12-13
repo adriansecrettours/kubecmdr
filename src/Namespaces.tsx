@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ChevronDown, Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ToolbarPicker } from "./ToolbarPicker";
+import { Search } from "lucide-react";
 import type { Host, Kind } from "./host";
 import { payloads } from "./transport";
 
@@ -13,57 +14,20 @@ type Props = {
 
 export function Namespaces(props: Props) {
   const { value } = props;
-  const [open, setOpen] = useState(false);
-  const container = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
   const summary = !value.length
     ? "All namespaces"
     : value.length === 1
       ? value[0]
       : value.length + " namespaces";
 
-  useEffect(() => {
-    if (!open) return;
-    function outside(e: Event) {
-      if (!container.current?.contains(e.target as Node)) setOpen(false);
-    }
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("focusin", outside);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("focusin", outside);
-    };
-  }, [open]);
-
-  function navigate(e: KeyboardEvent) {
-    if (e.key === "Escape" && open) {
-      e.preventDefault();
-      setOpen(false);
-      trigger.current?.focus();
-    }
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    e.preventDefault();
-    if (!open) return setOpen(true);
-    const items = Array.from(e.currentTarget.querySelectorAll("input"));
-    const next = items.indexOf(e.target as HTMLInputElement) + (e.key === "ArrowDown" ? 1 : -1);
-    items[(next + items.length) % items.length].focus();
-  }
-
   return (
-    <div className="namespaces" ref={container} onKeyDown={navigate}>
-      <button
-        ref={trigger}
-        title={value.join(", ") || summary}
-        aria-label={"Namespaces " + summary}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <span>{summary}</span>
-        <ChevronDown />
-      </button>
-      {open && <Options {...props} />}
-    </div>
+    <ToolbarPicker
+      label={"Namespaces " + summary}
+      summary={summary}
+      title={value.join(", ") || summary}
+    >
+      {() => <Options {...props} />}
+    </ToolbarPicker>
   );
 }
 
@@ -133,7 +97,7 @@ function Options({ host, connection, kind, value, choose }: Props) {
   }
 
   return (
-    <div className="namespace-picker" role="dialog" aria-label="Choose namespaces">
+    <div className="picker-dialog" role="dialog" aria-label="Choose namespaces">
       <label className="search">
         <Search />
         <input
@@ -156,7 +120,7 @@ function Options({ host, connection, kind, value, choose }: Props) {
         <input type="checkbox" checked={!value.length} onChange={() => toggle("")} />
         All namespaces
       </label>
-      <div className="namespace-options">
+      <div className="picker-options">
         {!kind || options === null ? (
           <small>Cannot list namespaces. Type a name and press Enter.</small>
         ) : !options ? (

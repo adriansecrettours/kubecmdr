@@ -2048,3 +2048,168 @@ async fn forward_failures_evict_oldest_on_33rd_loss() {
         .unwrap();
     }
 }
+
+#[tokio::test]
+async fn stateful_set_actions_are_scoped_to_the_selected_resource() {
+    const YES: &str = r#"{"status":{"allowed":true}}"#;
+    const NO: &str = r#"{"status":{"allowed":false}}"#;
+    use serde_json::json;
+    let mut replies = [
+        (200, CORE),
+        (200, r#"{"groups":[{"name":"apps","preferredVersion":{"version":"v1"}}]}"#),
+        (200, r#"{"resources":[{"name":"statefulsets","kind":"StatefulSet","namespaced":true,"verbs":["list","watch"]}]}"#),
+        (200, YES), (200, "echo-patch"),
+        (200, YES), (200, YES),
+        (200, r#"{"metadata":{"name":"api","namespace":"prod","uid":"old","resourceVersion":"42"},"spec":{"replicas":3}}"#),
+        (200, YES), (200, r#"{"metadata":{"name":"api","namespace":"prod","uid":"old","resourceVersion":"43"},"spec":{}}"#),
+        (200, NO), (200, YES), (200, r#"{"kind":"StatefulSet","metadata":{"name":"api","namespace":"prod","uid":"old"}}"#),
+    ].into_iter();
+    let fixture = yaml::support::Server::start(move |request| {
+        let (status, body) = replies.next()?;
+        match body {
+            "disconnect" => None,
+            "echo-patch" => {
+                let mut result = request.body.clone();
+                result["metadata"]["name"] = json!("api");
+                result["metadata"]["namespace"] = json!("prod");
+                Some((status, result.to_string()))
+            }
+            _ => Some((status, body.into())),
+        }
+    })
+    .await;
+    let trace = fixture.trace;
+    let p = Fake(
+        fixture.endpoint,
+        fixture.ca,
+        AccountId::new(),
+        Arc::default(),
+        None,
+    );
+    let e = Engine::default();
+    let id = p.register(&e);
+    let mut object = select(&e, &p, id).await;
+    let Reply::Kinds { kinds, .. } = e
+        .call(
+            id,
+            Command::Kinds {
+                connection: object.view.connection,
+            },
+        )
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    object.view.resource = kinds.iter().find(|k| k.kind == "Pod").unwrap().id;
+    assert!(e
+        .call(
+            id,
+            Command::DeleteStatefulSet {
+                object: object.clone()
+            }
+        )
+        .await
+        .is_err());
+    object.view.resource = kinds.iter().find(|k| k.kind == "StatefulSet").unwrap().id;
+    assert!(e
+        .call(
+            id,
+            Command::DeleteDeployment {
+                object: object.clone()
+            }
+        )
+        .await
+        .is_err());
+    assert_eq!(trace.lock().unwrap().len(), 3);
+    assert!(matches!(
+        e.call(
+            id,
+            Command::RestartStatefulSet {
+                object: object.clone()
+            }
+        )
+        .await,
+        Ok(Reply::StatefulSetRestarted)
+    ));
+    assert!(matches!(
+        e.call(
+            id,
+            Command::CheckStatefulSetScale {
+                object: object.clone()
+            }
+        )
+        .await,
+        Ok(Reply::StatefulSetScaleAccess { allowed: true })
+    ));
+    let Reply::StatefulSetScale {
+        replicas,
+        resource_version,
+    } = e
+        .call(
+            id,
+            Command::ReadStatefulSetScale {
+                object: object.clone(),
+            },
+        )
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(replicas, 3);
+    assert!(matches!(
+        e.call(
+            id,
+            Command::ScaleStatefulSet {
+                object: object.clone(),
+                replicas: 0,
+                resource_version
+            }
+        )
+        .await,
+        Ok(Reply::StatefulSetScaled)
+    ));
+    let delete = || Command::DeleteStatefulSet {
+        object: object.clone(),
+    };
+    assert_eq!(e.call(id, delete()).await.unwrap_err().code, "forbidden");
+    assert!(matches!(
+        e.call(id, delete()).await,
+        Ok(Reply::StatefulSetDeleted)
+    ));
+    let log = trace.lock().unwrap();
+    assert_eq!(log.len(), 13);
+    let path = "/apis/apps/v1/namespaces/prod/statefulsets/api";
+    for (i, verb) in [
+        (3, "patch"),
+        (5, "get"),
+        (6, "update"),
+        (8, "update"),
+        (10, "delete"),
+        (11, "delete"),
+    ] {
+        let attr = &log[i].body["spec"]["resourceAttributes"];
+        assert_eq!(attr["resource"], "statefulsets");
+        assert_eq!(attr["verb"], verb);
+        assert_eq!(
+            attr["subresource"].as_str(),
+            matches!(verb, "get" | "update").then_some("scale")
+        );
+    }
+    assert_eq!(log[4].method, "PATCH");
+    assert_eq!(log[4].path, path);
+    assert!(log[4].body["spec"]["template"]["metadata"]["annotations"]
+        ["kubectl.kubernetes.io/restartedAt"]
+        .is_string());
+    assert_eq!(log[7].method, "GET");
+    assert_eq!(log[7].path, format!("{path}/scale"));
+    assert_eq!(log[9].method, "PUT");
+    assert_eq!(log[9].path, format!("{path}/scale"));
+    assert_eq!(log[9].body["metadata"]["resourceVersion"], "42");
+    assert_eq!(log[9].body["spec"]["replicas"], 0);
+    assert_eq!(log[12].method, "DELETE");
+    assert_eq!(log[12].path, path);
+    assert_eq!(log[12].body["preconditions"]["uid"], "old");
+    assert_eq!(log[12].body["propagationPolicy"], "Background");
+}

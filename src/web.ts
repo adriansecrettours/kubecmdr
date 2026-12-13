@@ -1,4 +1,4 @@
-import type { Host, Command, Forward, Subscription } from "./host";
+import type { Host, Command, Forward, Subscription, LayoutValues } from "./host";
 import { openWebVolume } from "./volumeWeb";
 export { receiveVolume } from "./volumeWeb";
 import { loadModel } from "./wasm";
@@ -118,14 +118,14 @@ export async function createHost(): Promise<Host> {
     body: JSON.stringify({ link }),
   });
   if (!launched.ok) throw new Error("Launch link expired.");
-  const { token, csrf } = await launched.json();
+  const { token, csrf, layout } = await launched.json();
   return localHost({
     Authorization: "Bearer " + token,
     "x-kubecmdr-csrf": csrf,
-  });
+  }, layout);
 }
 
-async function localHost(headers: Record<string, string>): Promise<Host> {
+async function localHost(headers: Record<string, string>, values: LayoutValues = {}): Promise<Host> {
   const session = new AbortController();
   let popup: Window | null = null;
   // Retain provenance without extending the lifetime of a UI snapshot.
@@ -187,8 +187,28 @@ async function localHost(headers: Record<string, string>): Promise<Host> {
     once: true,
     signal: session.signal,
   });
+  // Serialize changes so rapid keyboard adjustments cannot arrive out of order.
+  let pending = Promise.resolve();
   return {
     ...host,
+    layout: {
+      values,
+      save(change) {
+        Object.assign(values, change);
+        pending = pending.then(async () => {
+          const response = await fetch("/api/v1/layout", {
+            ...sameOriginPost,
+            headers: { ...headers, "Content-Type": "application/json" },
+            body: JSON.stringify(change),
+            keepalive: true,
+          });
+          if (response.status === 401) session.abort();
+          if (!response.ok) throw new Error();
+        }).catch(() => {
+          console.warn("Could not save local layout. Changes are kept in this tab.");
+        });
+      },
+    },
     session: { signal: session.signal, mode: "localWeb" },
     async call(command) {
       if (command.type === "signInStart") {

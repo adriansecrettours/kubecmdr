@@ -42,9 +42,10 @@ it("keeps the original sort value when rendering interactive ports", () => {
     memory: null,
     controlledBy: null,
   };
-  expect(podCell(values, "ports")).toBe("80/TCP, 53/UDP");
+  const scales = { cpu: 1, memory: 1 };
+  expect(podCell(values, "ports", scales)).toBe("80/TCP, 53/UDP");
   render(
-    <>{podCell(values, "ports", <button>80/TCP → :51001</button>)}</>,
+    <>{podCell(values, "ports", scales, <button>80/TCP → :51001</button>)}</>,
   );
   expect(screen.getByRole("button").textContent).toBe("80/TCP → :51001");
   expect(values.ports).toBe("80/TCP, 53/UDP");

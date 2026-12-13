@@ -22,7 +22,16 @@ async fn post(app: &Router, auth: &Value, body: Value) -> (StatusCode, Value) {
 }
 
 async fn post_to(app: &Router, auth: &Value, path: &str, body: Value) -> (StatusCode, Value) {
-    let res = send(app, path, auth, body).await;
+    post_at(app, ORIGIN, path, auth, body).await
+}
+async fn post_at(
+    app: &Router,
+    origin: &str,
+    path: &str,
+    auth: &Value,
+    body: Value,
+) -> (StatusCode, Value) {
+    let res = send_at(app, origin, path, auth, body).await;
     (
         res.status(),
         serde_json::from_slice(&to_bytes(res.into_body(), 65536).await.unwrap())
@@ -30,9 +39,18 @@ async fn post_to(app: &Router, auth: &Value, path: &str, body: Value) -> (Status
     )
 }
 async fn send(app: &Router, path: &str, auth: &Value, body: Value) -> axum::response::Response {
+    send_at(app, ORIGIN, path, auth, body).await
+}
+async fn send_at(
+    app: &Router,
+    origin: &str,
+    path: &str,
+    auth: &Value,
+    body: Value,
+) -> axum::response::Response {
     let mut req = Request::post(path)
-        .header("host", "127.0.0.1:23456")
-        .header("origin", ORIGIN)
+        .header("host", origin.strip_prefix("http://").unwrap())
+        .header("origin", origin)
         .header("content-type", "application/json");
     if let Some(token) = auth["token"].as_str() {
         req = req
@@ -382,4 +400,65 @@ async fn local_forwarding_requires_csrf_and_stops_on_shutdown() {
     })
     .await
     .unwrap();
+}
+
+#[tokio::test]
+async fn layout_survives_port_changes_and_requires_a_valid_tab() {
+    let dir = tempfile::tempdir().unwrap();
+    let start = |origin: &str| Local::new(dir.path(), origin, LocalOptions::default()).unwrap();
+    let local = start(ORIGIN);
+    let app = local.router();
+    let (_, auth) = post(&app, &Value::Null, json!({"link":local.issue().unwrap()})).await;
+    let path = "/api/v1/layout";
+    let change = json!({"open":false});
+    assert_eq!(
+        post_at(&app, ORIGIN, path, &Value::Null, change.clone())
+            .await
+            .0,
+        401
+    );
+    let mut wrong = auth.clone();
+    wrong["csrf"] = json!("invalid");
+    assert_eq!(
+        post_at(&app, ORIGIN, path, &wrong, change.clone()).await.0,
+        403
+    );
+    for update in [
+        change,
+        json!({"sidebar":310}),
+        json!({"overlay":240}),
+        json!({"details":720}),
+    ] {
+        assert_eq!(post_at(&app, ORIGIN, path, &auth, update).await.0, 204);
+    }
+    for bad in [
+        json!({"sidebar":999}),
+        json!({"token":"invalid"}),
+        json!({"open":1}),
+    ] {
+        assert!(post_at(&app, ORIGIN, path, &auth, bad)
+            .await
+            .0
+            .is_client_error());
+    }
+    local.shutdown();
+    let origin = "http://127.0.0.1:34567";
+    let next = start(origin);
+    let app = next.router();
+    let launch = || json!({"link":next.issue().unwrap()});
+    let (_, tab) = post_at(&app, origin, "/api/v1/launch", &Value::Null, launch()).await;
+    assert_eq!(
+        tab["layout"],
+        json!({"open":false,"sidebar":310,"overlay":240,"details":720})
+    );
+    assert_eq!(
+        post_at(&app, origin, path, &tab, json!({"details":null}))
+            .await
+            .0,
+        204
+    );
+    let (_, tab) = post_at(&app, origin, "/api/v1/launch", &Value::Null, launch()).await;
+    assert!(tab["layout"]["details"].is_null());
+    assert_eq!(tab["layout"]["sidebar"], 310);
+    assert!(!Profile::Desktop.path(dir.path()).exists());
 }

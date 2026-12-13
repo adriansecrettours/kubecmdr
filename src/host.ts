@@ -126,6 +126,9 @@ export type Command =
   | { type: "checkDeploymentScale" | "checkDeploymentDelete" | "readDeploymentScale" | "deleteDeployment"; object: ObjectRef }
   | { type: "scaleDeployment"; object: ObjectRef; replicas: number; resourceVersion: string }
   | { type: "checkDeploymentRestart" | "restartDeployment"; object: ObjectRef }
+  | { type: "checkStatefulSetScale" | "checkStatefulSetDelete" | "readStatefulSetScale" | "deleteStatefulSet"; object: ObjectRef }
+  | { type: "scaleStatefulSet"; object: ObjectRef; replicas: number; resourceVersion: string }
+  | { type: "checkStatefulSetRestart" | "restartStatefulSet"; object: ObjectRef }
   | { type: "revealSecret"; object: ObjectRef; resourceVersion: string; key: string }
   | { type: "details" | "events"; object: ObjectRef };
 export type Reply =
@@ -164,6 +167,13 @@ export type Reply =
   | { type: "deploymentScale"; replicas: number; resourceVersion: string }
   | { type: "deploymentScaled" }
   | { type: "deploymentDeleted" }
+  | { type: "statefulSetRestartAccess"; allowed: boolean }
+  | { type: "statefulSetRestarted" }
+  | { type: "statefulSetScaleAccess"; allowed: boolean }
+  | { type: "statefulSetDeleteAccess"; allowed: boolean }
+  | { type: "statefulSetScale"; replicas: number; resourceVersion: string }
+  | { type: "statefulSetScaled" }
+  | { type: "statefulSetDeleted" }
   | { type: "secretValue"; value: string; encoding: "utf8" | "base64" }
   | { type: "details"; yaml: string; object: Resource }
   | { type: "events"; events: Resource[] }
@@ -229,7 +239,7 @@ export type RouteParent = {
 export type RouteMatch = {path:string; mode:string; method:string; conditions:string[]};
 export type RouteRule = {
   hosts:string[]; matches:RouteMatch[]; filters:string[];
-  backends:{label:string; namespace:string; weight:number|null; filters:string[]}[];
+  backends:{serviceName:string|null; label:string; namespace:string; weight:number|null; filters:string[]}[];
 };
 export type RouteSource = {resource:string; kind:string; row:Row; parents:RouteParent[]; addresses:string[]; rules:RouteRule[]};
 export type RouteSnapshot = {
@@ -392,7 +402,18 @@ export interface VolumeLauncher {
   readonly closed: AbortSignal;
   readonly cleanup: Promise<Cleanup | undefined>;
 }
+export type LayoutValues = {
+  open?: boolean | null;
+  sidebar?: number | null;
+  overlay?: number | null;
+  details?: number | null;
+};
+export interface LayoutStore {
+  values: LayoutValues;
+  save(change: LayoutValues): void;
+}
 export interface Host {
+  layout?: LayoutStore;
   openVolumeWindow?(): Promise<VolumeLauncher>;
   volumeInfo?: VolumeInfo;
   volumeClosed?: AbortSignal;
