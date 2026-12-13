@@ -147,3 +147,25 @@ test("posts only YAML reviews on the dedicated authenticated route", async () =>
   expect(headers.get("authorization")).toBe("Bearer t");
   expect(headers.get("x-kubecmdr-csrf")).toBe("c");
 });
+
+test("uses the local profile for layout and sends only the changed preference", async () => {
+  vi.useFakeTimers();
+  history.replaceState(null, "", "/#" + "e".repeat(64));
+  const layout = { open: false, sidebar: 310, overlay: 240, details: 720 };
+  const writes: RequestInit[] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (path.endsWith("mode")) return Response.json("localWeb");
+    if (path.endsWith("launch")) return Response.json({ token: "secret", csrf: "nonce", layout });
+    if (path.endsWith("layout")) writes.push(init!);
+    return new Response(null, { status: 204 });
+  });
+  const host = await createHost();
+  expect(host.layout?.values).toEqual(layout);
+  host.layout!.save({ open: true });
+  host.layout!.save({ details: null });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(writes.map((w) => JSON.parse(String(w.body)))).toEqual([{ open: true }, { details: null }]);
+  const headers = new Headers(writes[0].headers);
+  expect(headers.get("authorization")).toBe("Bearer secret");
+  expect(headers.get("x-kubecmdr-csrf")).toBe("nonce");
+});

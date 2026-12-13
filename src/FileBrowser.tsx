@@ -1,3 +1,4 @@
+import { formatTimestamp } from "./timestamp";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ChevronDown,
@@ -20,10 +21,9 @@ function size(bytes: number) {
   const unit = bytes >= 1024 ? Math.min(4, Math.floor(Math.log2(bytes) / 10)) : 0;
   return Number((bytes / 1024 ** unit).toFixed(1)) + " " + ["B", "KiB", "MiB", "GiB", "TiB"][unit];
 }
-const timestamp = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 function modified(item: FileEntry) {
   const date = new Date(item.modified * 1000);
-  return Number.isNaN(date.getTime()) ? "—" : timestamp.format(date);
+  return Number.isNaN(date.getTime()) ? "—" : <time dateTime={date.toISOString()}>{formatTimestamp(date.getTime())}</time>;
 }
 function visible(entries: FileEntry[], hidden: boolean) {
   return entries

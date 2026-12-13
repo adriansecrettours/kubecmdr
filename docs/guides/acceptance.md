@@ -13,6 +13,21 @@ The Windows signatures establish integrity against the preview certificate. They
 
 These desktop checks did not cover interactive Google sign-in, live Kubernetes or the hosted browser.
 
+## Resource menu and panel preferences · 13 December 2026
+
+Component tests in `src/Explorer.test.tsx` simulate restarts by remounting the app with shared test storage. They cover separate sidebar widths, desktop visibility, details height, reset, smaller windows and keyboard search. Run `npm test -- --run Explorer.test.tsx` to repeat them.
+
+The local server integration test starts two server instances with different ports and the same temporary profile. It verifies all four settings, a single-panel reset, invalid updates and tab authentication. On macOS, run `cargo test -p kubecmdr-server --test local layout_survives`.
+
+A release binary check with a temporary Mac home directory restored all four preferences through the launch API after a process restart on a different random port.
+
+For a manual check in local browser mode, restart the server between runs and open the new terminal link. Confirm that the port has changed.
+
+1. Select Pods, filter the sidebar to `pod`, hide it, then search for Nodes in the toolbar dropdown. Press Escape and verify that Pods remains selected. Reopen the dropdown, type `NoD` and press Enter. Verify that Nodes opens and the sidebar retains its original filter.
+2. Resize the sidebar and details panel. Hide the sidebar and restart. Confirm the sidebar stays hidden, then show it and select a row. Check both saved sizes.
+3. Open and resize the narrow-screen overlay. Return to a wide window and verify that the desktop width and expanded state are unchanged.
+4. Double-click each divider to reset it. Restart and check the [default sizes](../../README.md#resize-and-restore-panels) in a window large enough to fit them.
+
 ## Routes by hostname · development checks on 13 December 2026
 
 - [Network → Routes](../../README.md#find-a-route) tests verified one row per hostname, separate methods on the same path, both gateway statuses on a shared matcher, listener scope, keyboard inspection and pagination by hostname.
@@ -106,7 +121,7 @@ npm run verify
 
 The verifier prints each result. A failed prerequisite blocks dependent steps so a previous build cannot stand in for missing assets. A successful automated run leaves `liveGke` blocked and `releaseVerified` false. Interactive checks must be recorded separately.
 
-Run `npm test -- --run src/Explorer.test.tsx -t "shows one Events"` to check the [Events menu](../../README.md#browse-resources). The tests verify that the sidebar and toolbar each show a single **Events** entry. Selecting it uses `events.k8s.io/v1` when both APIs are advertised and core `v1` when only the core API is advertised.
+Run `npm test -- --run src/Explorer.test.tsx -t "shows one Events"` to check the [Events menu](../../README.md#find-a-resource-type). The tests verify that the sidebar and toolbar each show a single **Events** entry. Selecting it uses `events.k8s.io/v1` when both APIs are advertised and core `v1` when only the core API is advertised.
 
 ### Earlier automated run on `9e2f103` with the Node runtime check
 

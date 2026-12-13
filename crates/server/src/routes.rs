@@ -122,28 +122,29 @@ fn error(e: AppError) -> Error {
         (StatusCode::FORBIDDEN, Json(e))
     }
 }
-impl Web {
-    fn check(&self, h: &HeaderMap) -> Result<(SessionId, CancellationToken), Error> {
-        for key in ["authorization", "cookie", "x-kubecmdr-tab"] {
-            if h.contains_key(key) && single(h, key).is_none() {
-                return Err(denied());
-            }
-        }
-        let id = self.access.authorize(h).map_err(|_| denied())?;
-        if !single(h, "x-kubecmdr-csrf").is_some_and(|s| self.access.csrf(id, s)) {
-            return Err(error(AppError::new(
-                "csrf",
-                "session",
-                "Request denied.",
-                false,
-            )));
-        }
-        let life = self.access.lifetime(id).map_err(|_| denied())?;
-        if life.is_cancelled() {
+pub(crate) fn check(
+    access: &dyn Access,
+    h: &HeaderMap,
+) -> Result<(SessionId, CancellationToken), Error> {
+    for key in ["authorization", "cookie", "x-kubecmdr-tab"] {
+        if h.contains_key(key) && single(h, key).is_none() {
             return Err(denied());
         }
-        Ok((id, life))
     }
+    let id = access.authorize(h).map_err(|_| denied())?;
+    if !single(h, "x-kubecmdr-csrf").is_some_and(|s| access.csrf(id, s)) {
+        return Err(error(AppError::new(
+            "csrf",
+            "session",
+            "Request denied.",
+            false,
+        )));
+    }
+    let life = access.lifetime(id).map_err(|_| denied())?;
+    if life.is_cancelled() {
+        return Err(denied());
+    }
+    Ok((id, life))
 }
 fn invalid_request(status: StatusCode) -> Error {
     (
@@ -163,7 +164,7 @@ async fn review_yaml(State(web): State<Web>, req: Request) -> Result<Response, E
     dispatch(web, req, true).await
 }
 async fn dispatch(web: Web, req: Request, review_route: bool) -> Result<Response, Error> {
-    let (id, life) = web.check(req.headers())?;
+    let (id, life) = check(web.access.as_ref(), req.headers())?;
     let Json(cmd) = Json::<Command>::from_request(req, &()).await.map_err(|e| {
         let status = if review_route && e.status() == StatusCode::PAYLOAD_TOO_LARGE {
             StatusCode::PAYLOAD_TOO_LARGE
@@ -188,7 +189,7 @@ async fn dispatch(web: Web, req: Request, review_route: bool) -> Result<Response
     Ok(res)
 }
 async fn subscribe(State(web): State<Web>, req: Request) -> Result<Response, Error> {
-    let (id, life) = web.check(req.headers())?;
+    let (id, life) = check(web.access.as_ref(), req.headers())?;
     let Json(request) = Json::<Subscription>::from_request(req, &())
         .await
         .map_err(|_| invalid_request(StatusCode::BAD_REQUEST))?;

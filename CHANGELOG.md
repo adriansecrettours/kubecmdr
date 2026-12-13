@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+- Added [resource type search](README.md#find-a-resource-type) to the collapsed sidebar menu. The sidebar starts at 220px. Its visibility, separate desktop and narrow-screen widths, and the details panel height now survive restarts, including local browser server port changes.
+- Standardized [local timestamps](README.md#read-local-timestamps) across views with seconds and a short time zone. Table timestamps stay on one line.
+- Added compact, sortable CPU and memory readings for nodes, workloads, namespaces and networking resources. Shared status badges now distinguish scheduled and suspended CronJobs.
+
 - Changed **Prepare next release** to propose the version and dated notes on a fresh branch. The run opens a draft PR when configured or provides a link to create it.
 
+- Added [Restart, Scale and Delete for StatefulSets](README.md#deployment-and-statefulset-actions), with separate permission checks, exact name confirmation for deletion and warnings about volume claim retention.
 - Added **Browse Files** for filesystem PVs and PVCs. A temporary Job mounts the claim read-only in a separate viewer. Hosted access requires an operator allowlist.
 - Added local recovery for released volumes with the Retain policy. Users confirm temporary rebinding and can choose a trusted namespace if the original was deleted. The PV table keeps the saved claim name and namespace visible after cleanup.
 - Documented how to [trace HTTP and gRPC requests](docs/guides/routes.md), compare Gateway reports and diagnose partial route inventories.

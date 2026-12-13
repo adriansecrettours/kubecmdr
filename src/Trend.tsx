@@ -1,12 +1,6 @@
+import { formatTimestamp } from "./timestamp";
 import { useId, useState } from "react";
 import { amount, type Point } from "./metrics";
-
-const clock = new Intl.DateTimeFormat(undefined, {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-});
 
 export function Trend({
   history,
@@ -46,7 +40,7 @@ export function Trend({
     " " +
     (n === 1 && (unit === "nodes" || unit === "cores") ? unit.slice(0, -1) : unit);
   const text =
-    clock.format(history[index].checked) + " · " + (value === null ? "No data" : format(value));
+    formatTimestamp(history[index].checked) + " · " + (value === null ? "No data" : format(value));
   const segments: { x: number; y: number }[][] = [];
   values.forEach((v, i) => {
     if (v === null) return;
@@ -160,8 +154,8 @@ export function Trend({
         )}
       </svg>
       <footer>
-        <time>{clock.format(start)}</time>
-        <time>{clock.format(end)}</time>
+        <time>{formatTimestamp(start)}</time>
+        <time>{formatTimestamp(end)}</time>
       </footer>
     </figure>
   );

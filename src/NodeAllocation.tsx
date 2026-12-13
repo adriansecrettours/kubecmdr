@@ -1,14 +1,34 @@
-import type { Allocation } from "./host";
+import { AllocationTrack } from "./AllocationTrack";
+import type { Allocation, WorkloadSnapshot } from "./host";
 import { amount } from "./metrics";
+
+const emptyAllocation: Allocation = {
+  requested: 0,
+  limit: null,
+  missingLimits: 0,
+  invalidLimit: false,
+};
+
+export function allocationFor(
+  allocations: WorkloadSnapshot["allocations"] | undefined,
+  name: string,
+  field: "cpu" | "memory",
+) {
+  return allocations
+    ? (allocations[name]?.[field] ?? emptyAllocation)
+    : undefined;
+}
 
 export function NodeAllocation({
   usage,
   capacity,
   allocation,
+  compact = false,
 }: {
   usage: number | null;
   capacity: number | null;
   allocation?: Allocation;
+  compact?: boolean;
 }) {
   const requested = allocation?.requested ?? null;
   const limit = allocation?.invalidLimit ? null : (allocation?.limit ?? null);
@@ -21,27 +41,36 @@ export function NodeAllocation({
       ? amount(value) + " (" + amount((value / scale) * 100) + "%)"
       : amount(value);
   }
-  function position(value: number | null) {
-    if (value === null || !scale) return null;
-    return Math.max(0, Math.min(100, (value / scale) * 100));
-  }
-  const fill = position(usage);
-  const requestTick = position(requested);
-  const limitTick = position(limit);
-  const split =
-    requestTick !== null &&
-    limitTick !== null &&
-    Math.abs(requestTick - limitTick) <= 2;
   const limitLabel = unset
     ? "No limit"
     : label(limit) + (partial ? " partial" : "");
 
+  const description = `Usage ${label(usage)} of ${amount(capacity)} allocatable, requests ${label(requested)}, limits ${limitLabel}`;
+  const track = scale && (
+    <AllocationTrack
+      usage={usage}
+      scale={scale}
+      requested={requested}
+      limit={limit}
+    />
+  );
+  if (compact) {
+    const details =
+      description + (partial ? ` (${missing} missing limits)` : "");
+    return (
+      <span
+        className="compact-usage node-usage"
+        role="group"
+        aria-label={details}
+        title={details}
+      >
+        {track}
+        {amount(usage)} / {amount(capacity)}
+      </span>
+    );
+  }
   return (
-    <div
-      className="allocation"
-      role="group"
-      aria-label={`Usage ${label(usage)} of ${amount(capacity)} allocatable, requests ${label(requested)}, limits ${limitLabel}`}
-    >
+    <div className="allocation" role="group" aria-label={description}>
       <div className="line">
         <b>
           {label(usage)} / {amount(capacity)}
@@ -51,23 +80,7 @@ export function NodeAllocation({
           {unset ? limitLabel : "Lim " + limitLabel}
         </span>
       </div>
-      {scale && (
-        <div
-          aria-hidden="true"
-          className={"allocation-track" + (split ? " split" : "")}
-        >
-          {fill !== null && <div style={{ width: fill + "%" }} />}
-          {requestTick !== null && (
-            <i
-              className="allocation-request"
-              style={{ left: requestTick + "%" }}
-            />
-          )}
-          {limitTick !== null && (
-            <i className="allocation-limit" style={{ left: limitTick + "%" }} />
-          )}
-        </div>
-      )}
+      {track}
       {partial && (
         <div>
           {missing} {missing === 1 ? "pod" : "pods"} missing some or all limits

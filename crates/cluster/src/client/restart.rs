@@ -8,9 +8,17 @@ use std::time::{Duration, SystemTime};
 
 const RESTART: &str = "kubectl.kubernetes.io/restartedAt";
 
+pub struct WorkloadActions<'a> {
+    cluster: &'a Cluster,
+    object: &'a ObjectRef,
+    path: String,
+    resource: String,
+    kind: String,
+}
+
 impl Cluster {
     // Use the current identity and never replay a write after a lost response.
-    async fn deployment_json(&self, mut request: Request<Body>) -> KResult<Value> {
+    async fn workload_json(&self, mut request: Request<Body>) -> KResult<Value> {
         let cancel = self.target.child_token();
         let send = async {
             self.authenticate(&mut request).await?;
@@ -30,31 +38,48 @@ impl Cluster {
         self.json_body(response.into_body(), 8 * 1024 * 1024).await
     }
 
-    fn deployment_path(&self, object: &ObjectRef) -> KResult<String> {
+    pub fn deployment<'a>(&'a self, object: &'a ObjectRef) -> KResult<WorkloadActions<'a>> {
+        self.workload_actions(object, "Deployment", "deployments")
+    }
+
+    pub fn stateful_set<'a>(&'a self, object: &'a ObjectRef) -> KResult<WorkloadActions<'a>> {
+        self.workload_actions(object, "StatefulSet", "statefulsets")
+    }
+
+    fn workload_actions<'a>(
+        &'a self,
+        object: &'a ObjectRef,
+        expected_kind: &str,
+        plural: &str,
+    ) -> KResult<WorkloadActions<'a>> {
         let kind = self.selected(object)?;
         let ns = object.namespace.as_deref().ok_or_else(denied)?;
         if kind.group != "apps"
             || kind.version != "v1"
-            || kind.kind != "Deployment"
-            || kind.plural != "deployments"
+            || kind.kind != expected_kind
+            || kind.plural != plural
             || !kind.namespaced
         {
             return Err(denied());
         }
-        Read::Object(&kind, Some(ns), &object.name).path()
+        let path = Read::Object(&kind, Some(ns), &object.name).path()?;
+        Ok(WorkloadActions {
+            cluster: self,
+            object,
+            path,
+            resource: kind.plural,
+            kind: kind.kind,
+        })
     }
+}
 
-    async fn deployment_access(
-        &self,
-        object: &ObjectRef,
-        verb: &str,
-        scale: bool,
-    ) -> KResult<bool> {
-        self.deployment_path(object)?;
+impl WorkloadActions<'_> {
+    async fn access(&self, verb: &str, scale: bool) -> KResult<bool> {
+        let object = self.object;
         let mut review = json!({
             "apiVersion":"authorization.k8s.io/v1","kind":"SelfSubjectAccessReview",
             "spec":{"resourceAttributes":{"verb":verb,"group":"apps","version":"v1",
-                "resource":"deployments","namespace":object.namespace,"name":object.name}}
+                "resource":self.resource,"namespace":object.namespace,"name":object.name}}
         });
         if scale {
             review["spec"]["resourceAttributes"]["subresource"] = json!("scale");
@@ -63,7 +88,7 @@ impl Cluster {
             .header("Content-Type", "application/json")
             .body(review.to_string().into_bytes().into())
             .map_err(|_| invalid())?;
-        let response = self.deployment_json(request).await?;
+        let response = self.cluster.workload_json(request).await?;
         let status = &response["status"];
         let allowed = status["allowed"].as_bool().ok_or_else(invalid)?;
         let denied = match status.get("denied") {
@@ -73,13 +98,13 @@ impl Cluster {
         Ok(allowed && !denied)
     }
 
-    pub async fn check_deployment_restart(&self, object: &ObjectRef) -> KResult<bool> {
-        self.deployment_access(object, "patch", false).await
+    pub async fn check_restart(&self) -> KResult<bool> {
+        self.access("patch", false).await
     }
 
-    pub async fn restart_deployment(&self, object: &ObjectRef) -> KResult<()> {
-        let path = self.deployment_path(object)?;
-        if !self.check_deployment_restart(object).await? {
+    pub async fn restart(&self) -> KResult<()> {
+        let object = self.object;
+        if !self.check_restart().await? {
             return Err(failure(403));
         }
         let stamp =
@@ -87,11 +112,11 @@ impl Cluster {
         // UID is immutable. A same-name replacement will reject this merge patch.
         let patch = json!({"metadata":{"uid":object.uid},
             "spec":{"template":{"metadata":{"annotations":{(RESTART):stamp}}}}});
-        let request = Request::patch(&path)
+        let request = Request::patch(&self.path)
             .header("Content-Type", "application/merge-patch+json")
             .body(patch.to_string().into_bytes().into())
             .map_err(|_| invalid())?;
-        let result = self.deployment_json(request).await?;
+        let result = self.cluster.workload_json(request).await?;
         if !matches_target(object, &result)
             || result["spec"]["template"]["metadata"]["annotations"][RESTART] != stamp
         {
@@ -100,34 +125,30 @@ impl Cluster {
         Ok(())
     }
 
-    pub async fn check_deployment_scale(&self, object: &ObjectRef) -> KResult<bool> {
-        Ok(self.deployment_access(object, "get", true).await?
-            && self.deployment_access(object, "update", true).await?)
+    pub async fn check_scale(&self) -> KResult<bool> {
+        Ok(self.access("get", true).await? && self.access("update", true).await?)
     }
 
-    pub async fn check_deployment_delete(&self, object: &ObjectRef) -> KResult<bool> {
-        self.deployment_access(object, "delete", false).await
+    pub async fn check_delete(&self) -> KResult<bool> {
+        self.access("delete", false).await
     }
 
-    pub async fn read_deployment_scale(&self, object: &ObjectRef) -> KResult<(i32, String)> {
-        let path = format!("{}/scale", self.deployment_path(object)?);
+    pub async fn read_scale(&self) -> KResult<(i32, String)> {
+        let object = self.object;
+        let path = format!("{}/scale", self.path);
         let request = Request::get(&path)
             .body(Body::empty())
             .map_err(|_| invalid())?;
-        scale_result(object, &self.deployment_json(request).await?)
+        scale_result(object, &self.cluster.workload_json(request).await?)
     }
 
-    pub async fn scale_deployment(
-        &self,
-        object: &ObjectRef,
-        replicas: i32,
-        version: &str,
-    ) -> KResult<()> {
+    pub async fn scale(&self, replicas: i32, version: &str) -> KResult<()> {
         if replicas < 0 || version.trim().is_empty() {
             return Err(denied());
         }
-        let path = format!("{}/scale", self.deployment_path(object)?);
-        if !self.deployment_access(object, "update", true).await? {
+        let object = self.object;
+        let path = format!("{}/scale", self.path);
+        if !self.access("update", true).await? {
             return Err(failure(403));
         }
         let scale = json!({
@@ -139,26 +160,26 @@ impl Cluster {
             .header("Content-Type", "application/json")
             .body(scale.to_string().into_bytes().into())
             .map_err(|_| invalid())?;
-        if scale_result(object, &self.deployment_json(request).await?)?.0 != replicas {
+        if scale_result(object, &self.cluster.workload_json(request).await?)?.0 != replicas {
             return Err(invalid());
         }
         Ok(())
     }
 
-    pub async fn delete_deployment(&self, object: &ObjectRef) -> KResult<()> {
-        let path = self.deployment_path(object)?;
-        if !self.check_deployment_delete(object).await? {
+    pub async fn delete(&self) -> KResult<()> {
+        let object = self.object;
+        if !self.check_delete().await? {
             return Err(failure(403));
         }
         let options = json!({"apiVersion":"v1","kind":"DeleteOptions",
             "preconditions":{"uid":object.uid},"propagationPolicy":"Background"});
-        let request = Request::delete(&path)
+        let request = Request::delete(&self.path)
             .header("Content-Type", "application/json")
             .body(options.to_string().into_bytes().into())
             .map_err(|_| invalid())?;
-        let result = self.deployment_json(request).await?;
+        let result = self.cluster.workload_json(request).await?;
         if (result["kind"] == "Status" && result["status"] == "Success")
-            || (result["kind"] == "Deployment" && matches_target(object, &result))
+            || (result["kind"] == self.kind && matches_target(object, &result))
         {
             Ok(())
         } else {

@@ -58,37 +58,74 @@ The Mac app and local browser each keep a separate profile. Hosted GKE entries l
 
 ## Browse resources
 
-Use **Hide sidebar** at the left of the resource toolbar to make more room for the table and details. The resource kind dropdown stays available when the sidebar is hidden. On narrow screens, **Show sidebar** opens the list over the table. Choose a resource kind or press Escape to close it.
+### Find a resource type
 
-To browse cluster events, choose **Cluster → Events** in the sidebar or **Events** in the resource kind dropdown. Both menus show one entry even when the cluster exposes two Events APIs. kubecmdr prefers `events.k8s.io` and uses core `v1` when discovery lists only the core Events API.
+Type part of a resource type in **Filter resources**. For example, `deploy` matches **Deployments**. Under **Discovered**, you can also search by API group or version. Hover over a kind to see its complete name. To find an individual object in the selected table, use **Search by name**.
 
-Drag the sidebar’s right edge or the top edge of the details panel to resize it. You can also focus a divider with Tab and use the arrow keys, Home or End. Double-click a divider to reset it. The app remembers the sizes for the current session, with a separate width for the narrow-screen sidebar.
+Choose **Hide sidebar** to give the table more space. Click the current resource type in the toolbar to open **Find resource**. It uses the same case-insensitive matching as the sidebar and starts with an empty search each time. The sidebar keeps its own filter.
 
-**Discovered** groups resources by API group, such as `apps` or `monitoring.coreos.com`. Search by kind, group or version. Hover over a kind to see its complete name. Select a row to inspect labels and annotations in **Overview**. Expand long values with **Show value**. The **YAML** tab highlights syntax and preserves the original text for copying. Large or densely tokenized documents display as plain text.
+- Type a query and press Enter to select the first match.
+- Use ↑ or ↓ to move through the results and Enter to select one.
+- Press Escape to close the dropdown without changing the selection.
 
-### Deployment actions
+On narrow screens, **Show sidebar** opens a temporary list over the table. Choose a resource type or press Escape to close it. Opening this list leaves your desktop sidebar preference unchanged.
 
-In **Workloads → Deployments**, open **⋮** in the **Actions** column. Check the cluster, namespace and Deployment name before confirming. **Cancel** leaves the Deployment unchanged.
+To browse cluster events, choose **Cluster → Events** in the sidebar or search for **Events** in **Find resource**. Both menus show one entry even when the cluster exposes two Events APIs. kubecmdr uses `events.k8s.io` when discovery lists it and falls back to core `v1` when that’s the only Events API available.
 
-Each action uses the connected identity and has its own [permission check](docs/guides/hosted.md#deployment-actions). An action stays disabled if its check fails or access is denied. Stale rows cannot be changed. These actions work independently of YAML editing on desktop, in the local browser and in hosted sessions.
+### Resize and restore panels
 
-#### Restart a Deployment
+Drag the sidebar’s right edge or the top edge of the details panel. For keyboard control, press Tab to focus a divider, then use the arrow keys to resize it. Home and End select the minimum and maximum sizes. Double-click a divider to clear its saved size and restore the default.
 
-Choose **Restart** and confirm. Restart updates the pod template’s `kubectl.kubernetes.io/restartedAt` annotation. Kubernetes follows the Deployment’s rollout strategy, which may interrupt service. Paused Deployments wait until resumed. Watch the ready replica count and Pod status to follow progress.
+| Setting | Default |
+| --- | --- |
+| Desktop sidebar | Expanded, 220 px wide |
+| Narrow-screen sidebar | Closed, 220 px wide when open |
+| Details panel height | 43% of the available height |
 
-#### Scale a Deployment
+The app saves the desktop sidebar’s expanded or collapsed state, both sidebar widths and the details height locally. If the window is too small, the panel temporarily shrinks to fit. Switching clusters keeps your preferences.
 
-Choose **Scale** to see the current desired replica count. Enter a whole number or use **−** and **+**, then choose **Scale** to apply the change. **Zero stops all replicas** and keeps the Deployment so you can scale it back up later.
+The [local browser server](docs/guides/local-web.md#layout-preferences) saves these settings in its Mac profile, so they survive a restart even when the port changes. The desktop app and hosted browser each keep their own settings in local storage.
 
-If the Deployment changes while the dialog is open, Kubernetes can reject the update. Reopen Scale to review the latest count before retrying.
+### Inspect a resource
 
-#### Delete a Deployment
+Select a row to inspect labels and annotations in **Overview**. Expand long values with **Show value**. The **YAML** tab highlights syntax and preserves the original text for copying. Large or densely tokenized documents display as plain text.
 
-Choose **Delete**, type the exact Deployment name, then choose **Delete** again. Case and whitespace must match. Kubernetes removes the Deployment and cleans up its managed ReplicaSets and Pods in the background.
+### Deployment and StatefulSet actions
 
-A request acknowledgement means Kubernetes accepted the action. Check live status for completion. If the result is uncertain, check the Deployment and its Pods before retrying.
+Under **Workloads**, choose **Deployments** or **StatefulSets**. Open **⋮** in the **Actions** column for the workload. Check the cluster, namespace and name before confirming. **Cancel** leaves the workload unchanged.
+
+Each action uses the connected identity and has its own [permission check](docs/guides/hosted.md#deployment-and-statefulset-actions). An action stays disabled if its check fails or access is denied. Stale rows cannot be changed. These actions work independently of YAML editing on desktop, in the local browser and in hosted sessions.
+
+**Before scaling down or deleting a StatefulSet**, check its [volume claim retention policy](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#persistentvolumeclaim-retention). Setting `whenScaled` or `whenDeleted` to `Delete` can remove persistent volume claims for the affected Pods.
+
+#### Restart
+
+Choose **Restart** and confirm to update the Pod template’s `kubectl.kubernetes.io/restartedAt` annotation. Watch Pod status and the ready replica count to follow progress.
+
+- Deployments follow their rollout strategy. Paused Deployments wait until resumed.
+- StatefulSets follow their update strategy. With `OnDelete`, existing Pods keep running until manually deleted. A rolling update partition can limit which Pods restart.
+
+#### Scale
+
+Choose **Scale** to see the desired replica count. Enter a whole number or use **−** and **+**, then choose **Scale** to apply the change. **Zero stops all replicas** and keeps the workload so you can scale it back up later.
+
+If the workload changes while the dialog is open, Kubernetes can reject the update. Reopen Scale to review the latest count before retrying.
+
+#### Delete
+
+Choose **Delete**, type the exact workload name, then choose **Delete** again. Case and whitespace must match. Kubernetes removes the workload and cleans up its managed Pods in the background. For Deployments, this also removes managed ReplicaSets.
+
+A request acknowledgement means Kubernetes accepted the action. Check live status for completion. If the result is uncertain, check the workload and its Pods before retrying.
+
+### Read local timestamps
+
+Resource details, events, metrics, Lease renewals, file modification times and individual CronJob starts use your device’s local time. For example, `2026-12-13 14:35:07 CET` shows the date, 24-hour time with seconds and the zone abbreviation. The abbreviation follows daylight saving time at that instant. If your device has no short name for the zone, it shows a GMT offset.
+
+Timestamps stay on one line in tables. Scroll horizontally to see the full row on a narrow screen. Age columns show elapsed time. Raw YAML, JSON and log text keep their original timestamps.
 
 ### Read resource status
+
+Status badges keep the state visible in text. Green marks healthy states such as **Ready** and **Scheduled**. Amber marks states such as **Pending** and **Suspended**. Red flags failures and gray indicates an unknown or unclassified state.
 
 For resources without a dedicated status summary, **Status** shows the condition type with the most recent `lastTransitionTime`. If timestamps tie or none are valid, the first matching condition in API order wins. When no condition has a usable type, the table shows `status.phase`.
 
@@ -226,6 +263,22 @@ See [local web settings](docs/guides/local-web.md#volume-browser) or [hosted set
 Open **Workloads → CronJobs → Calendar** to compare planned starts across a week in your local time zone. The calendar keeps your namespace, name and status filters. Select any hour to see job names, namespaces and start times.
 
 **Green means no additional starts.** Jobs that repeat regularly every 15 minutes or more often appear above the grid and count toward the hourly total. For a window from 04:45 to 05:15, [check both hours](docs/guides/cronjob-calendar.md#check-a-window-that-crosses-an-hour) and confirm whether earlier jobs are still running.
+
+### Compare CPU and memory
+
+Select **CPU** or **Memory** to sort by measured usage. A dash means no reading is available. A measured zero stays visible. Nodes use cores and GiB with the same [allocatable capacity scale as Info](#read-node-cpu-and-memory-bars). Pod values use millicores and MiB. Pod bars compare each value with the largest visible value in that column.
+
+Other tables combine pod samples. Green shows usage, blue marks requests and orange marks limits. The full bar represents the combined limit when available. Otherwise it represents the larger of the row’s requests and the highest visible usage. Hover over a reading to check its scale.
+
+| Table | Pods included |
+| --- | --- |
+| Deployments, StatefulSets, DaemonSets, ReplicaSets | Owned pods with running containers, including ReplicaSets across a Deployment rollout |
+| Jobs and CronJobs | Active pods owned by the Job or its parent CronJob |
+| Namespaces | Running pods in the namespace, including standalone pods |
+| Services and NetworkPolicies | Running pods matching the selector in the same namespace. An empty policy selector selects all pods there. A Service without a selector contributes none. |
+| [Routes](docs/guides/routes.md), Ingresses, HTTPRoutes, GRPCRoutes, Gateways, GatewayClasses and IngressClasses | Running pods selected by backend Services, counted once per row |
+
+These totals require access to Pod objects and Pod metrics as well as the resources linking a row to its pods. Missing samples can leave a total unavailable. Resources you cannot list can limit coverage.
 
 ### Nodes
 
@@ -369,7 +422,7 @@ npm run typecheck
 
 ## Build the browser UI
 
-The browser runs the shared Rust resource model as WebAssembly. Both browser modes use the Rust server for authentication, cluster reads, streaming, Deployment actions and eligible YAML edits. The server embeds the web assets at build time.
+The browser runs the shared Rust resource model as WebAssembly. Both browser modes use the Rust server for authentication, cluster reads, streaming, Deployment and StatefulSet actions and eligible YAML edits. The server embeds the web assets at build time.
 
 With `npm ci` complete, bootstrap the web tools once from the repository root on Apple Silicon. This installs a separate stable compiler and matching WASM standard library under `target/tools`, leaving Homebrew Rust and your shell profile unchanged. Repeat after `cargo clean`.
 

@@ -5,6 +5,7 @@ import type { Host, ObjectRef } from "./host";
 import { request } from "./transport";
 
 type Props = {
+  kind: "Deployment" | "StatefulSet";
   host: Host;
   object: ObjectRef;
   cluster: string;
@@ -18,7 +19,10 @@ type Access = "checking" | "denied" | "unknown" | "allowed";
 const checking: Record<Action, Access> = { Restart: "checking", Scale: "checking", Delete: "checking" };
 const maxReplicas = 2147483647;
 
-export function DeploymentActions({ host, object, cluster, stale, notify }: Props) {
+export function WorkloadActions({ kind, host, object, cluster, stale, notify }: Props) {
+  const stateful = kind === "StatefulSet";
+  const label = stateful ? "StatefulSet" : "deployment";
+  const reply = stateful ? "statefulSet" : "deployment";
   const [menu, setMenu] = useState(false);
   const [access, setAccess] = useState(checking);
   const [action, setAction] = useState<Action | null>(null);
@@ -55,9 +59,9 @@ export function DeploymentActions({ host, object, cluster, stale, notify }: Prop
       };
       result.then(reply => update(reply.allowed === true ? "allowed" : "denied"), () => update("unknown"));
     }
-    check("Restart", request(host, { type: "checkDeploymentRestart", object }, "deploymentRestartAccess"));
-    check("Scale", request(host, { type: "checkDeploymentScale", object }, "deploymentScaleAccess"));
-    check("Delete", request(host, { type: "checkDeploymentDelete", object }, "deploymentDeleteAccess"));
+    check("Restart", request(host, { type: `check${kind}Restart`, object }, `${reply}RestartAccess`));
+    check("Scale", request(host, { type: `check${kind}Scale`, object }, `${reply}ScaleAccess`));
+    check("Delete", request(host, { type: `check${kind}Delete`, object }, `${reply}DeleteAccess`));
   }
 
   async function choose(key: Action) {
@@ -68,7 +72,7 @@ export function DeploymentActions({ host, object, cluster, stale, notify }: Prop
     setValue("");
     if (key !== "Scale") return;
     try {
-      const result = await request(host, { type: "readDeploymentScale", object }, "deploymentScale");
+      const result = await request(host, { type: `read${kind}Scale`, object }, `${reply}Scale`);
       if (current !== attempt.current) return;
       setScale(result);
       setValue(String(result.replicas));
@@ -141,19 +145,19 @@ export function DeploymentActions({ host, object, cluster, stale, notify }: Prop
     const target = namespace + "/" + name;
     try {
       if (action === "Scale" && scale) {
-        await request(host, { type: "scaleDeployment", object, replicas, resourceVersion: scale.resourceVersion }, "deploymentScaled");
+        await request(host, { type: `scale${kind}`, object, replicas, resourceVersion: scale.resourceVersion }, `${reply}Scaled`);
       } else if (action === "Delete") {
-        await request(host, { type: "deleteDeployment", object }, "deploymentDeleted");
+        await request(host, { type: `delete${kind}`, object }, `${reply}Deleted`);
       } else {
-        await request(host, { type: "restartDeployment", object }, "deploymentRestarted");
+        await request(host, { type: `restart${kind}`, object }, `${reply}Restarted`);
       }
-      const label = action === "Delete" ? "Deletion" : action;
-      notify({ text: label + " requested for " + target + ".", error: false });
+      const operation = action === "Delete" ? "Deletion" : action;
+      notify({ text: operation + " requested for " + target + ".", error: false });
     } catch (error) {
       const code = error && typeof error === "object" && "code" in error ? error.code : "";
       const text = code === "forbidden" ? "Access denied for " + target + "." :
         code === "rejected" || code === "notFound" || code === "invalidResource"
-          ? action + " rejected for " + target + ". Refresh and check the deployment."
+          ? action + " rejected for " + target + ". Refresh and check the " + label + "."
           : "Could not confirm " + action.toLowerCase() + " for " + target + ". Check live status before retrying.";
       notify({ text, error: true });
     } finally {
@@ -166,12 +170,12 @@ export function DeploymentActions({ host, object, cluster, stale, notify }: Prop
   return <>
     <button ref={trigger} aria-label={`Actions for ${name} in ${namespace}`} aria-haspopup="menu"
       aria-expanded={!!menu} disabled={stale || !namespace || !object.uid || sending.current}
-      title={stale ? "Waiting for current deployment data" : "Actions"}
+      title={stale ? `Waiting for current ${label} data` : "Actions"}
       onClick={() => menu ? close() : open()}>
       <EllipsisVertical />
     </button>
     {menu && createPortal(
-      <div className="deployment-menu" role="menu" aria-label="Deployment actions" tabIndex={-1}
+      <div className="workload-menu" role="menu" aria-label={`${kind} actions`} tabIndex={-1}
         ref={popup} onKeyDown={event => { if (event.key === "Escape") close(); }}>
         {(Object.keys(icons) as Action[]).map(key => {
           const Icon = icons[key];
@@ -181,7 +185,7 @@ export function DeploymentActions({ host, object, cluster, stale, notify }: Prop
               <Icon /> {key}
             </button>
             {status !== "allowed" && <p role="status">{status === "checking" ? "Checking permissions…" :
-              status === "denied" ? "No permission to " + key.toLowerCase() + " this deployment." :
+              status === "denied" ? "No permission to " + key.toLowerCase() + " this " + label + "." :
               "Could not check permissions. Reopen to retry."}</p>}
           </div>;
         })}
@@ -190,13 +194,15 @@ export function DeploymentActions({ host, object, cluster, stale, notify }: Prop
       <dialog ref={dialog} className="restart-dialog" aria-labelledby="restart-title"
         onCancel={event => { event.preventDefault(); close(); }}
         onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); close(); } }}>
-        <h2 id="restart-title">{action} deployment?</h2>
+        <h2 id="restart-title">{action} {label}?</h2>
         <dl>
-          <dt>Deployment</dt><dd>{name}</dd>
+          <dt>{kind}</dt><dd>{name}</dd>
           <dt>Namespace</dt><dd>{namespace}</dd>
           <dt>Cluster</dt><dd>{cluster}</dd>
         </dl>
-        {action === "Restart" && <p>Kubernetes will replace pods using this deployment’s rollout strategy. A paused deployment waits until resumed.</p>}
+        {action === "Restart" && <p>{stateful
+          ? "Restart updates the Pod template. With OnDelete, existing Pods keep running until you delete them. A rolling update partition can limit which Pods restart."
+          : "Kubernetes will replace pods using this deployment’s rollout strategy. A paused deployment waits until resumed."}</p>}
         {action === "Scale" && (scale ? <>
           <label htmlFor="replicas">Replicas (currently {scale.replicas})</label>
           <fieldset className="replica-controls" disabled={busy}>
@@ -206,10 +212,14 @@ export function DeploymentActions({ host, object, cluster, stale, notify }: Prop
             <button aria-label="Increase replicas" disabled={!valid || replicas === maxReplicas} onClick={() => setValue(String(replicas + 1))}><Plus /></button>
           </fieldset>
           {!valid && <p>Enter a whole number from 0 to {maxReplicas}.</p>}
+          {stateful && valid && replicas < scale.replicas &&
+            <p className="action-warning">Scaling down may delete persistent volume claims for removed Pods, depending on the retention policy.</p>}
           {valid && replicas === 0 && <p className="action-warning">Scaling to zero will stop all replicas.</p>}
         </> : <p role="status">Loading replicas…</p>)}
         {action === "Delete" && <>
-          <p className="action-warning">Deleting this deployment also deletes its managed ReplicaSets and Pods.</p>
+          <p className="action-warning">{stateful
+            ? "Deleting this StatefulSet also deletes its Pods. Its retention policy may delete their persistent volume claims."
+            : "Deleting this deployment also deletes its managed ReplicaSets and Pods."}</p>
           <label htmlFor="delete-name">Type <strong>{name}</strong> to confirm deletion</label>
           <input id="delete-name" autoComplete="off" spellCheck={false} disabled={busy}
             value={value} onChange={event => setValue(event.target.value)} />

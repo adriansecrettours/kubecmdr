@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { readFile } from "node:fs/promises";
 import { loadModel } from "./wasm";
-import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
@@ -9,6 +9,7 @@ import { configurationHeaders } from "./Explorer";
 import configurationCases from "../fixtures/configuration.json";
 import { fixtureHost, volumeFixture } from "./fixtureHost.test-support";
 import type { Host, Reply } from "./host";
+beforeEach(stubPanelStorage);
 afterEach(cleanup);
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -189,8 +190,9 @@ test.each([true, false])("shows one Events entry with events.k8s.io available=%s
   expect(nav.getAllByRole("button", { name: /^Events/ })).toHaveLength(1);
   await user.click(nav.getByRole("button", { name: "Events" }));
   await user.click(screen.getByLabelText("Hide sidebar"));
-  expect(screen.getAllByRole("option", { name: /^Events/ })).toHaveLength(1);
-  expect(screen.getByLabelText("Resource kind")).toHaveValue(modern ? "modern" : "legacy");
+  await user.click(screen.getByLabelText("Resource kind"));
+  expect(screen.getAllByRole("button", { name: /^Events/ })).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Events", current: true })).toHaveValue(modern ? "modern" : "legacy");
 });
 
 function discoveryHost() {
@@ -258,13 +260,14 @@ test("keeps all API groups in the compact picker when the sidebar is filtered an
   await user.type(screen.getByLabelText("Filter kinds"), "pod");
   await user.click(screen.getByLabelText("Hide sidebar"));
   const select = screen.getByLabelText("Resource kind");
-  const groups = within(select).getAllByRole("group");
-  expect(groups.map((g) => g.getAttribute("label"))).toEqual(["core", "example.io", "example.org"]);
+  await user.click(select);
+  const groups = screen.getAllByRole("group");
+  expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["core", "example.io", "example.org"]);
   const fullName = "Thing · example.org/v1";
-  const option = within(groups[2]).getByRole("option", { name: fullName });
+  const option = within(groups[2]).getByRole("button", { name: fullName });
   expect(option).toHaveTextContent(/^Thing · v1$/);
   expect(option).toHaveAttribute("title", fullName);
-  await user.selectOptions(select, option);
+  await user.click(option);
   expect(screen.getByLabelText("Resource kind")).toHaveAttribute("title", fullName);
   expect(await screen.findByText("No resources in this scope.")).toBeVisible();
   await user.click(screen.getByLabelText("Show sidebar"));
@@ -297,17 +300,17 @@ test("resizing and collapsing keep filters, ordering and the running pod and log
   expect(streams).toHaveLength(3); // Pod watch, usage polling and logs.
   sidebarHandle().focus();
   await user.keyboard("{ArrowRight}");
-  expect(nav).toHaveStyle({ width: "204px" });
+  expect(nav).toHaveStyle({ width: "236px" });
   detailsHandle().focus();
   await user.keyboard("{ArrowUp}");
   const height = screen.getByRole("complementary").style.height;
   await user.click(toggle);
   expect(nav).not.toBeVisible();
   expect(screen.queryByRole("separator", { name: /sidebar/i })).toBeNull();
-  expect(screen.getByLabelText("Resource kind")).toHaveDisplayValue("Pods");
+  expect(screen.getByLabelText("Resource kind")).toHaveTextContent("Pods");
   await user.keyboard("{Enter}");
   expect(nav).toBeVisible();
-  expect(nav).toHaveStyle({ width: "204px" });
+  expect(nav).toHaveStyle({ width: "236px" });
   expect(screen.getByRole("complementary")).toHaveStyle({ height });
   expect(screen.getByLabelText("Filter kinds")).toHaveValue("pod");
   expect(screen.getByLabelText("Namespaces default")).toBeVisible();
@@ -336,7 +339,7 @@ test("separators expose bounded sizes and adapt to the available space without l
   await connectUnsaved(user, fixtureHost("localWeb"));
   const sidebar = sidebarHandle();
   expect(sidebar).toHaveAttribute("aria-orientation", "vertical");
-  expect(sidebar).toHaveAttribute("aria-valuenow", "188");
+  expect(sidebar).toHaveAttribute("aria-valuenow", "220");
   sidebar.focus();
   await user.keyboard("{End}{ArrowRight}");
   expect(sidebar).toHaveAttribute("aria-valuenow", sidebar.getAttribute("aria-valuemax"));
@@ -348,7 +351,7 @@ test("separators expose bounded sizes and adapt to the available space without l
   await user.keyboard("{Home}{ArrowLeft}");
   expect(sidebar).toHaveAttribute("aria-valuenow", sidebar.getAttribute("aria-valuemin"));
   fireEvent.doubleClick(sidebar);
-  expect(screen.getByRole("navigation")).toHaveStyle({ width: "188px" });
+  expect(screen.getByRole("navigation")).toHaveStyle({ width: "220px" });
 
   await user.click(screen.getByText("api"));
   const details = detailsHandle();
@@ -393,13 +396,13 @@ test("dragging captures just one pointer and stops on release, cancellation, los
   fireEvent.pointerDown(sidebar, down);
   expect(sidebar.setPointerCapture).toHaveBeenCalledWith(7);
   fireEvent.pointerMove(sidebar, { ...down, pointerId: 8, clientX: 290 });
-  expect(sidebar).toHaveAttribute("aria-valuenow", "188");
+  expect(sidebar).toHaveAttribute("aria-valuenow", "220");
   fireEvent.pointerMove(sidebar, { ...down, clientX: 250 });
-  expect(sidebar).toHaveAttribute("aria-valuenow", "248");
+  expect(sidebar).toHaveAttribute("aria-valuenow", "280");
   fireEvent.pointerUp(sidebar, down);
   expect(sidebar.releasePointerCapture).toHaveBeenCalledWith(7);
   fireEvent.pointerMove(sidebar, down);
-  expect(sidebar).toHaveAttribute("aria-valuenow", "248");
+  expect(sidebar).toHaveAttribute("aria-valuenow", "280");
   panel.hasPointerCapture = () => false; // The browser may have already dropped capture.
   for (const stop of [fireEvent.pointerCancel, fireEvent.lostPointerCapture]) {
     const height = Number(panel.getAttribute("aria-valuenow"));
@@ -435,7 +438,7 @@ test("remembers panel sizes across closing, changing kind and switching clusters
   await user.click(picker());
   await user.click(await screen.findByText("new-cluster"));
   await user.click(await screen.findByText("api"));
-  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "204");
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "236");
   expect(detailsHandle()).toHaveAttribute("aria-valuenow", height);
 });
 
@@ -457,7 +460,7 @@ test("the overlay resizes independently, keeps focus and leaves room to dismiss 
   fireEvent.doubleClick(sidebarHandle());
   expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "220");
   resize(1024);
-  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "188");
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "220");
 });
 
 test("keeps the wide sidebar choice across kinds, screen sizes and cluster switches", async () => {
@@ -467,16 +470,17 @@ test("keeps the wide sidebar choice across kinds, screen sizes and cluster switc
   render(<App host={host} />);
   await user.click(await screen.findByText("old-cluster"));
   await user.click(await screen.findByLabelText("Hide sidebar"));
-  await user.selectOptions(screen.getByLabelText("Resource kind"), "n");
+  await user.click(screen.getByLabelText("Resource kind"));
+  await user.click(screen.getByRole("button", { name: "Nodes" }));
   expect(await screen.findByText("Forbidden")).toBeVisible();
-  expect(screen.getByLabelText("Resource kind")).toHaveDisplayValue("Nodes");
+  expect(screen.getByLabelText("Resource kind")).toHaveTextContent("Nodes");
   resize(740);
   await user.click(screen.getByLabelText("Show sidebar"));
   resize(911);
   expect(screen.getByLabelText("Show sidebar")).toHaveFocus();
   await user.click(picker());
   await user.click(await screen.findByText("new-cluster"));
-  expect(await screen.findByLabelText("Resource kind")).toHaveDisplayValue("Pods");
+  expect(await screen.findByLabelText("Resource kind")).toHaveTextContent("Pods");
 });
 
 test("the narrow sidebar dismisses on Escape, outside interaction, or choice and restores focus", async () => {
@@ -506,7 +510,7 @@ test("the narrow sidebar dismisses on Escape, outside interaction, or choice and
   await user.click(toggle);
   await user.click(screen.getByRole("button", { name: "Nodes" }));
   expect(screen.getByLabelText("Show sidebar")).toHaveFocus();
-  expect(screen.getByLabelText("Resource kind")).toHaveDisplayValue("Nodes");
+  expect(screen.getByLabelText("Resource kind")).toHaveTextContent("Nodes");
   resize(1200);
   expect(screen.getByRole("navigation")).toBeVisible();
   resize(740);
@@ -930,7 +934,7 @@ test.each([
 
   expect(await screen.findByText(notice)).toBeVisible();
   expect(screen.getByRole("button",{name:"YAML"})).toHaveAttribute("aria-pressed","true");
-  expect(await screen.findByText("Succeeded", { selector: "span.health" })).toBeVisible();
+  expect(await screen.findByText("Succeeded", { selector: "span.status-badge" })).toBeVisible();
   await act(async () => deliverDetails({
     type: "details",
     yaml: "stale snapshot",
@@ -1423,6 +1427,9 @@ test("CronJobs calendar follows filters, replacement snapshots and disconnects",
   expect(screen.queryByRole("button", { name: "Calendar" })).toBeNull();
   await user.click(screen.getByRole("button", { name: "CronJobs" }));
   await screen.findByText("heartbeat");
+  expect(screen.getAllByText("Scheduled")[0]).toHaveClass("status-badge", "good");
+  expect(screen.getByText("Suspended")).toHaveClass("status-badge", "warning");
+
   await user.click(screen.getByRole("button", { name: "Calendar" }));
   await user.click(screen.getByRole("button", { name: /Mon.*00:00/ }));
   expect(screen.getByText("72 starts across 2 CronJobs")).toBeVisible();
@@ -1485,9 +1492,11 @@ test("flux drill-down appears in both menus with only HelmRelease installed", as
   expect(await screen.findByText("No Flux objects found.")).toBeVisible();
   await user.click(screen.getByLabelText("Hide sidebar"));
   const menu = screen.getByLabelText("Resource kind");
-  expect(menu).toHaveDisplayValue("FluxCD");
-  await user.selectOptions(menu,"p");
-  await user.selectOptions(screen.getByLabelText("Resource kind"),"FluxCD");
+  expect(menu).toHaveTextContent("FluxCD");
+  await user.click(menu);
+  await user.click(screen.getByRole("button", { name: "Pods" }));
+  await user.click(screen.getByLabelText("Resource kind"));
+  await user.click(screen.getByRole("button", { name: "FluxCD" }));
   expect(await screen.findByText("No Flux objects found.")).toBeVisible();
   await user.click(picker());
   await user.click(screen.getByRole("menuitemradio",{name:/new-cluster/}));
@@ -1505,6 +1514,22 @@ test("Nodes shows sortable live conditions and cordon state", async () => {
   let clear!: () => void;
   const cleared = new Promise<void>((resolve) => { clear = resolve; });
   host.subscribe.mockImplementation(async function* (req, signal): AsyncGenerator<import("./host").Frame> {
+    if (req.type === "clusterInfo" || req.type === "workloads") {
+      const base = { generation: req.view.generation, subscription: req.type, sequence: 1 };
+      if (req.type === "clusterInfo") {
+        const nodes = ["beta", "alpha", "gamma"].map((name, i) => ({
+          name, ready: true, cpu: [2, 10, 4][i], memory: [8, 2, 1][i],
+          allocatableCpu: 20, allocatableMemory: 16,
+          timestamp: new Date(Date.now() - (i === 2 ? 300000 : 0)).toISOString(),
+        }));
+        yield { ...base, payload: { type: "clusterInfo", nodes, nodesError: null, metricsError: null } };
+      } else {
+        const allocation = { requested: 5, limit: 15, invalidLimit: false, missingLimits: 1 };
+        yield { ...base, payload: { type: "workloads", charts: [],
+          allocations: { alpha: { cpu: allocation, memory: allocation } } } };
+      }
+      return;
+    }
     if (req.type !== "view" || req.view.resource !== "n") return yield* original(req, signal);
     const generation = req.view.generation;
     const base = { generation, subscription: "nodes" };
@@ -1533,12 +1558,28 @@ test("Nodes shows sortable live conditions and cordon state", async () => {
   await user.click(screen.getByRole("button", { name: "Nodes" }));
   await screen.findByText("alpha");
   expect(screen.getAllByRole("columnheader").map(h => h.textContent)).toEqual([
-    "Name", "IP Address", "Kube Version", "Schedulable", "Conditions", "Age",
+    "Name", "IP Address", "Kube Version", "Schedulable", "Conditions", "CPU (cores)", "Memory (GiB)", "Age",
   ]);
   const row = (name: string) => screen.getByText(name).closest("tr")!;
   expect(row("alpha")).toHaveTextContent("10.0.0.10v1.10NoNotReadyDiskPressure");
   expect(row("beta")).toHaveTextContent("10.0.0.2v1.9YesReady");
   expect(row("gamma")).toHaveTextContent("——YesUnknownTerminating");
+  const cpu = row("alpha").cells[5];
+  await waitFor(() => expect(cpu).toHaveTextContent("10 / 20"));
+  expect(cpu.querySelector(".allocation-track > span")).toHaveStyle({ width: "50%" });
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "75%" });
+  expect(cpu.querySelector("[title]")?.getAttribute("title")).toContain("partial");
+  expect(row("alpha").cells[6]).toHaveTextContent("2 / 16");
+  expect(row("gamma").cells[5]).toHaveTextContent("— / 20");
+  for (const [label, first] of [["CPU (cores)", "beta"], ["Memory (GiB)", "alpha"]]) {
+    const button = screen.getByRole("button", { name: label });
+    await user.click(button);
+    expect(screen.getAllByRole("row")[1]).toBe(row(first));
+    await user.click(button);
+    expect(screen.getAllByRole("row")[2]).toBe(row(first));
+    expect(screen.getAllByRole("row")[3]).toBe(row("gamma"));
+  }
   for (const header of ["IP Address", "Kube Version", "Schedulable", "Conditions"]) {
     const button = screen.getByRole("button", { name: header });
     await user.click(button);
@@ -1595,6 +1636,7 @@ test("pod health inspection preserves selection and usage sorts numerically with
   expect(table.getByText("ReplicaSet/api")).toBeVisible();
   expect(table.getAllByText("8080/TCP")).toHaveLength(3);
   expect(await table.findAllByText("128 Mi")).toHaveLength(2);
+  expect(table.getByText("9m").querySelector(".allocation-track > span")).toHaveStyle({ width: "9%" });
   const cpu = () => table.getAllByRole("row").slice(1).map(r=>r.children[5].textContent);
   await user.click(table.getByText("CPU"));
   expect(cpu()).toEqual(["9m","100m","—"]);
@@ -1740,17 +1782,29 @@ test.each(["Ingress","HTTPRoute","GRPCRoute","Gateway"])("routes navigation with
  await user.click(entry!)
  expect(await screen.findByText("No routing rules found.")).toBeVisible()
  await user.click(screen.getByLabelText("Hide sidebar"))
- expect(screen.getByLabelText("Resource kind")).toHaveDisplayValue("Routes")
- await user.selectOptions(screen.getByLabelText("Resource kind"),"p")
+ expect(screen.getByLabelText("Resource kind")).toHaveTextContent("Routes")
+ await user.click(screen.getByLabelText("Resource kind"));
+  await user.click(screen.getByRole("button", { name: "Pods" }))
  expect(await screen.findByText("api")).toBeVisible()
 })
 
-test("Services shows network columns and updates assigned addresses", async () => {
+async function networkUsageFixture(gateways = false) {
   const host = fixtureHost();
   const user = userEvent.setup();
   const kind = { version: "v1", watchable: true, namespaced: true, kind: "Service", plural: "services" };
   host.extraKinds.push(
     { ...kind, group: "", section: "Network", id: "svc" },
+    { ...kind, group: "networking.k8s.io", kind: "NetworkPolicy", plural: "networkpolicies",
+      section: "Discovered", id: "policies" },
+    { ...kind, group: "gateway.networking.k8s.io", kind: "GatewayClass", plural: "gatewayclasses",
+      namespaced: false, section: "Network", id: "GatewayClass" },
+    ...["HTTPRoute", "GRPCRoute", "Gateway"].map(name => ({
+      ...kind, kind: name, plural: name.toLowerCase() + "s", group: "gateway.networking.k8s.io",
+      section: "Network", id: name,
+    })),
+    { ...kind, group: "networking.k8s.io", kind: "IngressClass", plural: "ingressclasses",
+      namespaced: false, section: "Network", id: "IngressClass" },
+    { ...kind, kind: "Ingress", plural: "ingresses", group: "networking.k8s.io", section: "Network", id: "ing" },
     { ...kind, group: "example.org", section: "generic", id: "custom" },
   );
   await connectUnsaved(user, host);
@@ -1761,46 +1815,375 @@ test("Services shows network columns and updates assigned addresses", async () =
   let assign!: () => void;
   const assigned = new Promise<void>((resolve) => { assign = resolve; });
   host.subscribe.mockImplementation(async function* (req, signal): AsyncGenerator<import("./host").Frame> {
+    if (req.type === "podUsage" || (req.type === "view" && req.view.resource === "p")) {
+      const generation = req.view.generation;
+      const base = { generation, sequence: 1, subscription: req.type };
+      const pod = (name: string, app: string, tier: string, namespace = "prod", phase = "Running") => ({
+        apiVersion: "v1", kind: "Pod",
+        metadata: { name, namespace, uid: namespace + "-" + name, labels: { app, tier } },
+        spec: { containers: [{ name: "app", resources: {
+          requests: { cpu: "250m", memory: "128Mi" }, limits: { cpu: "1", memory: "1Gi" },
+        } }] },
+        status: { phase, containerStatuses: [{ name: "app", state: { running: {} } }] },
+      });
+      const objects = [
+        pod("one", "shop", "frontend"), pod("two", "shop", "backend"),
+        pod("one", "shop", "frontend", "other"), pod("three", "blog", "frontend"),
+        pod("done", "shop", "frontend", "prod", "Succeeded"),
+      ];
+      if (req.type === "podUsage") {
+        const samples = objects.map(({ metadata }, i) => ({
+          ...metadata, timestamp: new Date().toISOString(),
+          containers: [{ name: "app", cpu: metadata.namespace === "other" ? 0.15 : (i + 1) / 10, memory: 0.125 }],
+        }));
+        yield { ...base, payload: { type: "podUsage", samples } };
+      } else {
+        yield { ...base, payload: { type: "change", change: {
+          type: "snapshot", generation, resourceVersion: "1", objects,
+        } } };
+        yield { ...base, sequence: 2, payload: { type: "end" } };
+      }
+      return;
+    }
+    if (req.type === "view" && req.view.resource === "policies") {
+      const generation = req.view.generation;
+      const base = { generation, subscription: "policies" };
+      const policy = (name: string, podSelector: Record<string, unknown>, namespace = "prod") => ({
+        apiVersion: "networking.k8s.io/v1", kind: "NetworkPolicy", metadata: { name, uid: name, namespace },
+        spec: { podSelector, ingress: [{ from: [{ podSelector: { matchLabels: { app: "blog" } } }] }] },
+      });
+      const objects = [
+        policy("all-pods", {}),
+        policy("shop-pods", { matchLabels: { app: "shop" } }),
+        policy("front", { matchLabels: { app: "shop" }, matchExpressions: [
+          { key: "tier", operator: "In", values: ["frontend", "proxy"] },
+          { key: "app", operator: "Exists" },
+          { key: "disabled", operator: "DoesNotExist" },
+          { key: "env", operator: "NotIn", values: ["test"] },
+        ] }),
+        policy("other-pods", {}, "other"),
+        policy("none", { matchExpressions: [{ key: "app", operator: "NotIn", values: ["shop", "blog"] }] }),
+      ];
+      yield { ...base, sequence: 1, payload: { type: "change", change: {
+        type: "snapshot", generation, resourceVersion: "1", objects,
+      } } };
+      await assigned;
+      yield { ...base, sequence: 2, payload: { type: "change", change: {
+        type: "upsert", generation, resourceVersion: "2", object: policy("front", { matchLabels: { app: "blog" } }),
+      } } };
+      yield { ...base, sequence: 3, payload: { type: "end" } };
+      return;
+    }
+    if (req.type === "view" && req.view.resource === "GatewayClass") {
+      const generation = req.view.generation;
+      const base = { generation, subscription: "gatewayclasses" };
+      const objects = ["shared-class", "second-class", "idle-class"].map(name => ({
+        apiVersion: "gateway.networking.k8s.io/v1", kind: "GatewayClass",
+        metadata: { name, uid: name + "-uid" },
+      }));
+      yield { ...base, sequence: 1, payload: { type: "change", change: {
+        type: "snapshot", generation, resourceVersion: "1", objects,
+      } } };
+      yield { ...base, sequence: 2, payload: { type: "end" } };
+      return;
+    }
+    if (req.type === "view" && req.view.resource === "Gateway") {
+      const generation = req.view.generation;
+      const base = { generation, subscription: "gateways" };
+      const objects = ["public", "local", "unused"].map(name => ({
+        apiVersion: "gateway.networking.k8s.io/v1", kind: "Gateway",
+        metadata: { name, uid: name + "-uid", namespace: name === "public" ? "edge" : "prod" },
+        spec: { gatewayClassName: name === "unused" ? "idle-class" : "shared-class" },
+      }));
+      yield { ...base, sequence: 1, payload: { type: "change", change: {
+        type: "snapshot", generation, resourceVersion: "1", objects,
+      } } };
+      await assigned;
+      const object = { ...objects[1], spec: { gatewayClassName: "second-class" } };
+      yield { ...base, sequence: 2, payload: { type: "change", change: {
+        type: "upsert", generation, resourceVersion: "2", object,
+      } } };
+      yield { ...base, sequence: 3, payload: { type: "end" } };
+      return;
+    }
+    if (req.type === "view" && ["HTTPRoute", "GRPCRoute"].includes(req.view.resource)) {
+      const { generation, resource } = req.view;
+      const base = { generation, subscription: resource };
+      const route = (name: string, rules: Record<string, unknown>[]) => ({
+        apiVersion: "gateway.networking.k8s.io/v1", kind: resource,
+        metadata: { name, uid: name + "-uid", namespace: "prod", generation: 2 }, spec: { rules },
+      });
+      const publicGateway = { namespace: "edge", name: "public" };
+      const objects = [
+        route("store", [
+          { backendRefs: [{ name: "web" }, { name: "shop-svc", weight: 20 }] },
+          { backendRefs: [{ name: "shop-svc" }, { name: "remote", namespace: "other", kind: "Service", group: "" }] },
+        ]),
+        route("single", [{ backendRefs: [{ name: "web" }] }]),
+        route("inactive", [
+          { backendRefs: [{ name: "web", weight: 0 }, { name: "shop-svc", kind: "Bucket" }, { name: "web", group: "custom.io" }] },
+          { filters: [{ type: "RequestRedirect" }], backendRefs: [{ name: "web" }] },
+        ]),
+      ];
+      const attached = [
+        { ...route("attached", []),
+          spec: { parentRefs: [publicGateway, {...publicGateway, sectionName:"https"}],
+            rules: [{backendRefs: resource === "HTTPRoute" ? [{name: "shop-svc"}] :
+              [{name: "web"}, {name: "remote", namespace: "other"}]}] } },
+        { ...route("nearby", []), spec: {
+          parentRefs: [{name:"local"}, {name:"unused", kind:"Service", group:""}, {name:"public"}],
+          rules: [{backendRefs: [{name:"web"}]}],
+        }, status: { parents: [{ parentRef: { name: "local" }, conditions: [
+          { type: "Accepted", status: "False", observedGeneration: 1 },
+        ] }] } },
+        { ...route("denied", []), spec: {
+          parentRefs: [{name:"unused"}], rules: [{backendRefs: [{name:"web"}]}],
+        }, status: {parents: [{parentRef: {name:"unused"}, conditions: [{type:"Accepted", status:"False", observedGeneration:2}]}]} },
+      ];
+      yield { ...base, sequence: 1, payload: { type: "change", change: {
+        type: "snapshot", generation, resourceVersion: "1", objects: gateways ? [...objects, ...attached] : objects,
+      } } };
+      yield { ...base, sequence: 2, payload: { type: "end" } };
+      return;
+    }
+    if (req.type === "view" && req.view.resource === "IngressClass") {
+      const generation = req.view.generation;
+      const base = { generation, subscription: "ingressclasses" };
+      const objects = ["shared", "private", "idle"].map(name => ({
+        apiVersion: "networking.k8s.io/v1", kind: "IngressClass", metadata: { name, uid: name + "-uid" },
+      }));
+      yield { ...base, sequence: 1, payload: { type: "change", change: {
+        type: "snapshot", generation, resourceVersion: "1", objects,
+      } } };
+      yield { ...base, sequence: 2, payload: { type: "end" } };
+      return;
+    }
+    if (req.type === "view" && req.view.resource === "ing") {
+      const generation = req.view.generation;
+      const base = { generation, subscription: "ingresses" };
+      const ingress = (name: string, spec: Record<string, unknown>, namespace = "prod", legacy?: string) => ({
+        apiVersion: "networking.k8s.io/v1", kind: "Ingress", metadata: { name, uid: name, namespace,
+          annotations: legacy ? { "kubernetes.io/ingress.class": legacy } : {} }, spec,
+      });
+      const backend = (name: string) => ({ service: { name, port: { number: 443 } } });
+      const paths = ["web", "web", "shop-svc"].map(name => ({ backend: backend(name) }));
+      const objects = [
+        ingress("store", { ingressClassName: "shared", rules: [{ http: { paths } }] }, "prod", "idle"),
+        ingress("fallback", { defaultBackend: backend("web") }, "prod", "shared"),
+        ingress("external", { defaultBackend: backend("empty") }),
+        ingress("foreign", { defaultBackend: backend("web") }, "other"),
+        ingress("remote-fallback", { defaultBackend: backend("remote") }, "other", "shared"),
+      ];
+      yield { ...base, sequence: 1, payload: { type: "change", change: {
+        type: "snapshot", generation, resourceVersion: "1", objects,
+      } } };
+      await assigned;
+      const object = ingress("remote-fallback", { defaultBackend: backend("remote"), ingressClassName: "private" }, "other");
+      yield { ...base, sequence: 2, payload: { type: "change", change: {
+        type: "upsert", generation, resourceVersion: "2", object,
+      } } };
+      yield { ...base, sequence: 3, payload: { type: "end" } };
+      return;
+    }
     if (req.type !== "view" || req.view.resource !== "svc") return yield* original(req, signal);
     const generation = req.view.generation;
     const base = { generation, subscription: "services" };
     const service = (name: string, spec: Record<string, unknown>) => ({
       apiVersion: "v1", kind: "Service", metadata: { name, uid: name, namespace: "prod" }, spec,
     });
-    const web = service("web", { type: "LoadBalancer", ports: [{ port: 443 }] });
+    const web = service("web", { type: "LoadBalancer", selector: { app: "shop", tier: "frontend" }, ports: [{ port: 443 }] });
+    const shop = service("shop-svc", { type: "NodePort", selector: { app: "shop" } });
+    const remote = service("remote", { type: "NodePort", selector: { app: "shop" } });
+    remote.metadata.namespace = "other";
+    const empty = service("empty", { type: "NodePort", selector: {} });
     const redis = service("redis", {
       type: "NodePort", clusterIP: "10.96.0.34", ports: [{ port: 6379, nodePort: 30679 }],
     });
     yield { ...base, sequence: 1, payload: { type: "change", change: {
-      type: "snapshot", generation, resourceVersion: "1", objects: [redis, web],
+      type: "snapshot", generation, resourceVersion: "1", objects: [redis, web, shop, empty, remote],
     } } };
     await assigned;
-    const object = { ...web, status: { loadBalancer: { ingress: [{ hostname: "lb.example.org" }] } } };
+    const object = { ...web, spec: { ...web.spec, selector: { tier: "backend" } }, status: { loadBalancer: { ingress: [{ hostname: "lb.example.org" }] } } };
     yield { ...base, sequence: 2, payload: { type: "change", change: {
       type: "upsert", generation, resourceVersion: "2", object,
     } } };
+    yield { ...base, sequence: 3, payload: { type: "end" } };
   });
+  return { user, assign };
+}
+
+test("NetworkPolicies sum only running subject pods in their own namespace", async () => {
+  const { user, assign } = await networkUsageFixture();
+  await user.click(screen.getByRole("button", { name: /^NetworkPolic/ }));
+  const row = (name: string) => screen.getByText(name).closest("tr")!;
+  await screen.findByText("all-pods");
+  const cpu = await within(row("all-pods")).findByText("700m");
+  expect(row("all-pods")).toHaveTextContent("700m384 Mi");
+  expect(row("shop-pods")).toHaveTextContent("300m256 Mi");
+  expect(row("front")).toHaveTextContent("100m128 Mi");
+  expect(row("other-pods")).toHaveTextContent("150m128 Mi");
+  expect(row("none")).toHaveTextContent("——");
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("front"));
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("all-pods"));
+  expect(screen.getAllByRole("row")[5]).toBe(row("none"));
+  assign();
+  await waitFor(() => expect(row("front")).toHaveTextContent("400m128 Mi"));
+});
+
+test("IngressClasses combine unique pods across namespaces and follow class changes", async () => {
+  const { user, assign } = await networkUsageFixture();
+  await user.click(screen.getByRole("button", { name: "IngressClasses" }));
+  const row = (name: string) => screen.getByText(name).closest("tr")!;
+  await screen.findByText("shared");
+  const cpu = await within(row("shared")).findByText("450m");
+  expect(row("shared")).toHaveTextContent("450m384 Mi");
+  expect(cpu.querySelector(".allocation-track > span")).toHaveStyle({ width: "15%" });
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+  expect(row("idle")).toHaveTextContent("——");
+  expect(row("private")).toHaveTextContent("——");
+  assign();
+  await waitFor(() => expect(row("private")).toHaveTextContent("150m128 Mi"));
+  expect(row("shared")).toHaveTextContent("300m256 Mi");
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("private"));
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("shared"));
+  expect(screen.getAllByRole("row")[3]).toBe(row("idle"));
+});
+
+test("GatewayClasses deduplicate shared pods across gateways and track class changes", async () => {
+  const { user, assign } = await networkUsageFixture(true);
+  await user.click(screen.getByRole("button", { name: "GatewayClasses" }));
+  const row = (name: string) => screen.getByText(name).closest("tr")!;
+  await screen.findByText("shared-class");
+  const cpu = await within(row("shared-class")).findByText("450m");
+  expect(row("shared-class")).toHaveTextContent("450m384 Mi");
+  expect(cpu.querySelector(".allocation-track > span")).toHaveStyle({ width: "15%" });
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+  expect(row("second-class")).toHaveTextContent("——");
+  expect(row("idle-class")).toHaveTextContent("——");
+  assign();
+  await waitFor(() => expect(row("second-class")).toHaveTextContent("200m128 Mi"));
+  expect(row("shared-class")).toHaveTextContent("450m384 Mi");
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("second-class"));
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("shared-class"));
+  expect(screen.getAllByRole("row")[3]).toBe(row("idle-class"));
+});
+
+test("Gateways sum distinct running pods across HTTP and gRPC attachments", async () => {
+  const { user, assign } = await networkUsageFixture(true);
+  await user.click(screen.getByRole("button", { name: "Gateways" }));
+  const row = (name: string) => screen.getByText(name).closest("tr")!;
+  await screen.findByText("public");
+  const cpu = await within(row("public")).findByText("450m");
+  expect(row("public")).toHaveTextContent("450m384 Mi");
+  expect(cpu.querySelector(".allocation-track > span")).toHaveStyle({ width: "15%" });
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+  expect(row("local")).toHaveTextContent("100m128 Mi");
+  expect(row("unused").querySelector(".allocation-track")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("local"));
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("public"));
+  expect(screen.getAllByRole("row")[3]).toBe(row("unused"));
+  assign();
+  await waitFor(() => expect(row("local")).toHaveTextContent("200m128 Mi"));
+  expect(row("public")).toHaveTextContent("450m384 Mi");
+});
+
+test.each(["HTTPRoute", "GRPCRoute"])("%s usage combines distinct running pods across rules and backend namespaces", async kind => {
+  const { user, assign } = await networkUsageFixture();
+  await user.click(screen.getByRole("button", { name: kind + "s" }));
+  const row = (name: string) => screen.getByText(name).closest("tr")!;
+  await screen.findByText("store");
+  const cpu = await within(row("store")).findByText("450m");
+  expect(row("store")).toHaveTextContent("450m384 Mi");
+  expect(cpu.querySelector(".allocation-track > span")).toHaveStyle({ width: "15%" });
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+  expect(row("inactive").querySelector(".allocation-track")).toBeNull();
+  expect(row("single")).toHaveTextContent("100m128 Mi");
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("single"));
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("store"));
+  assign();
+  await waitFor(() => expect(row("single")).toHaveTextContent("200m128 Mi"));
+  expect(row("store")).toHaveTextContent("450m384 Mi");
+});
+
+test("Ingresses count each selected running pod once across paths and Services", async () => {
+  const { user, assign } = await networkUsageFixture();
+  await user.click(screen.getByRole("button", { name: "Ingresses" }));
+  const row = (name: string) => screen.getByText(name).closest("tr")!;
+  await screen.findByText("store");
+  const cpu = await within(row("store")).findByText("300m");
+  expect(row("store")).toHaveTextContent("300m256 Mi");
+  expect(cpu.querySelector(".allocation-track > span")).toHaveStyle({ width: "15%" });
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+  expect(row("fallback")).toHaveTextContent("100m128 Mi");
+  for (const name of ["foreign", "external"]) {
+    expect(row(name).querySelector(".allocation-track")).toBeNull();
+    expect(row(name)).toHaveTextContent("——");
+  }
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("fallback"));
+  assign();
+  await waitFor(() => expect(row("fallback")).toHaveTextContent("200m128 Mi"));
+  expect(row("store")).toHaveTextContent("300m256 Mi");
+});
+
+test("Services shows network columns and updates assigned addresses", async () => {
+  const { user, assign } = await networkUsageFixture();
   await user.click(screen.getByRole("button", { name: "Services" }));
   await screen.findByText("redis");
   expect(screen.getAllByRole("columnheader").map(h => h.textContent)).toEqual([
-    "Name", "Namespace", "Status", "Cluster IP", "External IP", "Ports", "Age",
+    "Name", "Namespace", "Status", "Cluster IP", "External IP", "Ports", "CPU", "Memory", "Age",
   ]);
   const cells = (name: string) => within(screen.getByText(name).closest("tr")!).getAllByRole("cell").map(c => c.textContent);
   expect(cells("redis").slice(0, 6)).toEqual(["redis", "prod", "NodePort", "10.96.0.34", "—", "6379:30679/TCP"]);
   expect(cells("web")[4]).toBe("Pending");
+  await waitFor(() => expect(cells("web").slice(6, 8)).toEqual(["100m", "128 Mi"]));
+  expect(cells("shop-svc").slice(6, 8)).toEqual(["300m", "256 Mi"]);
+  for (const name of ["redis", "empty"]) expect(cells(name).slice(6, 8)).toEqual(["—", "—"]);
+  const cpu = screen.getByText("300m");
+  expect(cpu.querySelector(".allocation-track > span")).toHaveStyle({ width: "15%" });
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent("web");
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent("shop-svc");
   await user.click(screen.getByRole("button", { name: "Status" }));
   await waitFor(() => expect(screen.getAllByRole("row")[1]).toHaveTextContent("web"));
   assign();
   await screen.findByText("lb.example.org");
+  expect(cells("web")[6]).toBe("200m");
   expect(cells("web").slice(2, 5)).toEqual(["LoadBalancer", "—", "lb.example.org"]);
   await user.click(screen.getByRole("button", { name: "Service · example.org/v1" }));
+  expect(screen.queryByRole("columnheader", { name: "CPU" })).toBeNull();
   expect(screen.queryByRole("columnheader", { name: "Cluster IP" })).toBeNull();
 });
 
-async function openDeployments(removeOnRelease = false) {
+async function openActionMenu(removeOnRelease = false, workload = "Deployment") {
   const host = fixtureHost();
   const user = userEvent.setup();
-  const kind = { kind: "Deployment", plural: "deployments", version: "v1", namespaced: true, watchable: true };
+  const kind = { kind: workload, plural: workload.toLowerCase() + "s", version: "v1", namespaced: true, watchable: true };
   host.extraKinds.push(
     { ...kind, id: "deploy", group: "apps", section: "Workloads" },
     { ...kind, id: "custom", group: "example.org", section: "generic" },
@@ -1818,15 +2201,15 @@ async function openDeployments(removeOnRelease = false) {
     }
   });
   await connectUnsaved(user, host);
-  await user.click(screen.getByRole("button", { name: "Deployments" }));
+  await user.click(screen.getByRole("button", { name: workload + "s" }));
   const trigger = await screen.findByRole("button", { name: "Actions for api in default" });
   const calls = (type: string) => host.call.mock.calls.filter(([cmd]) => cmd.type === type);
-  expect(calls("checkDeploymentRestart")).toHaveLength(0);
+  expect(calls("check" + workload + "Restart")).toHaveLength(0);
   return { host, user, trigger, calls };
 }
 
 test("Deployment actions check each opening, explain denials and ignore custom kinds", async () => {
-  const { host, user, trigger, calls } = await openDeployments();
+  const { host, user, trigger, calls } = await openActionMenu();
   host.call.mockResolvedValueOnce({ type: "deploymentRestartAccess", allowed: false });
   await user.click(trigger);
   expect(await screen.findByText(/no permission/i)).toBeVisible();
@@ -1843,7 +2226,7 @@ test("Deployment actions check each opening, explain denials and ignore custom k
 });
 
 test.each(["accepted", "forbidden", "network", "invalidResponse"])("Deployment restart confirms once and reports %s", async outcome => {
-  const { host, user, trigger, calls } = await openDeployments();
+  const { host, user, trigger, calls } = await openActionMenu();
   const open = async () => {
     host.call.mockResolvedValueOnce({ type: "deploymentRestartAccess", allowed: true });
     await user.click(trigger);
@@ -1872,7 +2255,7 @@ test.each(["accepted", "forbidden", "network", "invalidResponse"])("Deployment r
 });
 
 test("Deployment confirmation closes on Escape or live removal", async () => {
-  const { host, user, trigger, calls } = await openDeployments(true);
+  const { host, user, trigger, calls } = await openActionMenu(true);
   for (const escape of [true, false]) {
     host.call.mockResolvedValueOnce({ type: "deploymentRestartAccess", allowed: true });
     await user.click(trigger);
@@ -1889,7 +2272,7 @@ test("Deployment confirmation closes on Escape or live removal", async () => {
 });
 
 test("Deployment permission results cannot follow a cluster switch", async () => {
-  const { host, user, trigger, calls } = await openDeployments();
+  const { host, user, trigger, calls } = await openActionMenu();
   let resolve!: () => void;
   host.call.mockImplementationOnce(() => new Promise(done => {
     resolve = () => done({ type: "deploymentRestartAccess", allowed: true });
@@ -1953,7 +2336,7 @@ test("resource status follows live results, semantic conditions and search", asy
 });
 
 async function openDeploymentAction(action: "Scale" | "Delete", remove = false) {
-  const state = await openDeployments(remove);
+  const state = await openActionMenu(remove);
   const { host, user, trigger } = state;
   host.call.mockResolvedValueOnce({ type: "deploymentRestartAccess", allowed: false })
     .mockResolvedValueOnce({ type: "deploymentScaleAccess", allowed: action === "Scale" })
@@ -2025,12 +2408,344 @@ test.each(["Scale", "Delete"] as const)("Deployment %s cancels safely", async ac
   expect(calls("deleteDeployment")).toHaveLength(0);
 });
 
+test.each(["Restart", "Scale", "Delete"])("StatefulSet %s uses its own permissions and confirmation", async action => {
+  const { host, user, trigger, calls } = await openActionMenu(false, "StatefulSet");
+  host.call.mockResolvedValueOnce({ type: "statefulSetRestartAccess", allowed: action === "Restart" })
+    .mockResolvedValueOnce({ type: "statefulSetScaleAccess", allowed: action === "Scale" })
+    .mockResolvedValueOnce({ type: "statefulSetDeleteAccess", allowed: action === "Delete" });
+  await user.click(trigger);
+  const menu = within(screen.getByRole("menu", { name: "StatefulSet actions" }));
+  for (const key of ["Restart", "Scale", "Delete"]) {
+    expect(calls("checkStatefulSet" + key)).toHaveLength(1);
+    if (key !== action) expect(menu.getByRole("menuitem", { name: key })).toBeDisabled();
+  }
+  if (action === "Scale") host.call.mockResolvedValueOnce({ type: "statefulSetScale", replicas: 2, resourceVersion: "7" });
+  await user.click(menu.getByRole("menuitem", { name: action }));
+  const dialog = within(screen.getByRole("dialog", { name: action + " StatefulSet?" }));
+  const submit = dialog.getByRole("button", { name: action });
+  expect(dialog.queryByText(/deployment|ReplicaSet/i)).toBeNull();
+  if (action === "Restart") {
+    expect(dialog.getByText(/OnDelete/)).toBeVisible();
+    host.call.mockResolvedValueOnce({ type: "statefulSetRestarted" });
+  } else if (action === "Scale") {
+    expect(dialog.getByRole("spinbutton")).toHaveValue(2);
+    expect(submit).toBeDisabled();
+    await user.click(dialog.getByRole("button", { name: "Decrease replicas" }));
+    expect(dialog.getByText(/volume claims/i)).toBeVisible();
+    await user.click(dialog.getByRole("button", { name: "Decrease replicas" }));
+    expect(dialog.getByText(/stop all replicas/i)).toBeVisible();
+    host.call.mockResolvedValueOnce({ type: "statefulSetScaled" });
+  } else {
+    expect(dialog.getByText(/volume claims/i)).toBeVisible();
+    const input = dialog.getByRole("textbox");
+    await user.type(input, "api ");
+    expect(submit).toBeDisabled();
+    await user.keyboard("{Backspace}");
+    host.call.mockResolvedValueOnce({ type: "statefulSetDeleted" });
+  }
+  await user.click(submit);
+  const writes = calls(action.toLowerCase() + "StatefulSet");
+  expect(writes).toHaveLength(1);
+  expect(writes[0][0]).toMatchObject({ object: { name: "api", namespace: "default", uid: "uid" },
+    ...(action === "Scale" ? { replicas: 0, resourceVersion: "7" } : {}) });
+  expect(await screen.findByText(/requested for default\/api/)).toBeVisible();
+});
+
+test("StatefulSet actions stay hidden for a custom kind with the same name", async () => {
+  const { user, calls } = await openActionMenu(false, "StatefulSet");
+  await user.click(screen.getByRole("button", { name: /StatefulSet · example.org/ }));
+  expect(screen.queryByRole("columnheader", { name: "Actions" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Actions for api in default" })).toBeNull();
+  expect(calls("checkStatefulSetRestart")).toHaveLength(0);
+});
+
 test("Deployment menu allows internal scrolling but closes when the page scrolls", async () => {
-  const { user, trigger } = await openDeployments();
+  const { user, trigger } = await openActionMenu();
   await user.click(trigger);
   const menu = screen.getByRole("menu", { name: "Deployment actions" });
   fireEvent.scroll(menu);
   expect(menu).toBeVisible();
   fireEvent.scroll(window);
   expect(menu).not.toBeInTheDocument();
+});
+
+function stubPanelStorage() {
+  const values = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: values.get.bind(values),
+    setItem: values.set.bind(values),
+    removeItem: values.delete.bind(values),
+  });
+}
+
+async function startExplorer(user: ReturnType<typeof userEvent.setup>) {
+  const app = render(<App host={fixtureHost()} />);
+  await user.click(await screen.findByText("old-cluster"));
+  await screen.findByText("api");
+  return app;
+}
+
+test("restores the desktop sidebar choice across restarts independently of the overlay", async () => {
+  const user = userEvent.setup();
+  const first = await startExplorer(user);
+  await user.click(screen.getByLabelText("Hide sidebar"));
+  resize(390);
+  await user.click(screen.getByLabelText("Show sidebar"));
+  first.unmount();
+
+  resize(1024);
+  const second = await startExplorer(user);
+  expect(screen.queryByRole("navigation")).toBeNull();
+  await user.click(screen.getByLabelText("Show sidebar"));
+  second.unmount();
+
+  await startExplorer(user);
+  expect(screen.getByRole("navigation")).toBeVisible();
+});
+
+test("restores sidebar width across restarts and clears it on reset", async () => {
+  const user = userEvent.setup();
+  localStorage.setItem("kubecraft.sidebar.width", "invalid");
+  const first = await startExplorer(user);
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "220");
+  sidebarHandle().focus();
+  await user.keyboard("{ArrowRight}");
+  first.unmount();
+  const second = await startExplorer(user);
+  resize(390);
+  await user.click(screen.getByLabelText("Show sidebar"));
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "220");
+  sidebarHandle().focus();
+  await user.keyboard("{End}");
+  resize(1024);
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "236");
+  fireEvent.doubleClick(sidebarHandle());
+  second.unmount();
+  await startExplorer(user);
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "220");
+  resize(390);
+  await user.click(screen.getByLabelText("Show sidebar"));
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "331");
+});
+
+test("compact resource search filters by full name and supports keyboard dismissal and choice", async () => {
+  const user = userEvent.setup();
+  await connectUnsaved(user, discoveryHost());
+  await user.click(screen.getByLabelText("Hide sidebar"));
+  const trigger = screen.getByLabelText("Resource kind");
+  await user.click(trigger);
+  expect(screen.getByLabelText("Find resource")).toHaveFocus();
+  await user.keyboard("{ArrowDown}");
+  expect(screen.getByRole("button", { name: "Info" })).toHaveFocus();
+  await user.keyboard("{ArrowUp}zzz{Enter}");
+  expect(screen.getByText("No matching resources.")).toBeVisible();
+  await user.keyboard("{Escape}");
+  expect(trigger).toHaveFocus();
+  await user.click(trigger);
+  await user.keyboard("Thing · EXAMPLE.ORG/v1");
+  expect(screen.getByRole("button", { name: "Thing · example.org/v1" })).toHaveTextContent("Thing · v1");
+  await user.keyboard("{Enter}");
+  expect(screen.getByLabelText("Resource kind")).toHaveAttribute("title", "Thing · example.org/v1");
+  expect(screen.queryByLabelText("Find resource")).toBeNull();
+});
+
+test("keeps a reset for the session when storage refuses removal", async () => {
+  vi.stubGlobal("localStorage", {
+    getItem: () => "300",
+    removeItem: () => { throw new Error("Storage blocked"); },
+  });
+  const user = userEvent.setup();
+  await connectUnsaved(user, fixtureHost());
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "300");
+  fireEvent.doubleClick(sidebarHandle());
+  await user.click(screen.getByLabelText("Hide sidebar"));
+  await user.click(screen.getByLabelText("Show sidebar"));
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "220");
+});
+
+test("restores details height across restarts, fits smaller windows and remembers reset", async () => {
+  const user = userEvent.setup();
+  async function openDetails(height: number) {
+    vi.stubGlobal("innerHeight", height);
+    const app = await startExplorer(user);
+    await user.click(screen.getByText("api"));
+    return app;
+  }
+
+  const first = await openDetails(900);
+  detailsHandle().focus();
+  await user.keyboard("{End}");
+  expect(detailsHandle()).toHaveAttribute("aria-valuenow", "740");
+  first.unmount();
+
+  const smaller = await openDetails(600);
+  expect(detailsHandle()).toHaveAttribute("aria-valuenow", "440");
+  smaller.unmount();
+
+  const restored = await openDetails(1000);
+  expect(detailsHandle()).toHaveAttribute("aria-valuenow", "740");
+  fireEvent.doubleClick(detailsHandle());
+  restored.unmount();
+
+  await openDetails(900);
+  expect(detailsHandle()).toHaveAttribute("aria-valuenow", "387");
+});
+
+test("uses local server layout even with empty browser storage", async () => {
+  const user = userEvent.setup();
+  const layout = { values: { open: false, sidebar: 310, overlay: 240, details: 400 }, save: vi.fn() };
+  render(<App host={{ ...fixtureHost("localWeb"), layout }} />);
+  await user.click(await screen.findByText("old-cluster"));
+  await user.click(await screen.findByLabelText("Show sidebar"));
+  const handle = sidebarHandle();
+  expect(handle).toHaveAttribute("aria-valuenow", "310");
+  handle.setPointerCapture = vi.fn();
+  handle.hasPointerCapture = () => false;
+  fireEvent.pointerDown(handle, { pointerId: 7, button: 0, clientX: 310 });
+  fireEvent.pointerMove(handle, { pointerId: 7, clientX: 320 });
+  fireEvent.pointerMove(handle, { pointerId: 7, clientX: 330 });
+  expect(layout.save).toHaveBeenCalledTimes(1);
+  fireEvent.pointerUp(handle, { pointerId: 7 });
+  await user.click(await screen.findByText("api"));
+  expect(detailsHandle()).toHaveAttribute("aria-valuenow", "400");
+  fireEvent.doubleClick(detailsHandle());
+  resize(390);
+  await user.click(screen.getByLabelText("Show sidebar"));
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "240");
+  sidebarHandle().focus();
+  await user.keyboard("{ArrowRight}");
+  expect(layout.save.mock.calls).toEqual([
+    [{ open: true }], [{ sidebar: 330 }], [{ details: null }], [{ overlay: 256 }],
+  ]);
+});
+
+test("Lease renewals render as local table timestamps", async () => {
+  const host = fixtureHost();
+  const user = userEvent.setup();
+  host.extraKinds.push({
+    version: "v1", watchable: true, section: "Configuration", namespaced: true,
+    id: "lease", group: "coordination.k8s.io", kind: "Lease", plural: "leases",
+  });
+  await connectUnsaved(user, host);
+  const renewal = "2026-12-13T13:35:07.123456Z";
+  host.evaluate.mockImplementation(async ({ state }) => ({
+    state, rows: [{
+      name: "leader", namespace: "default", uid: "u", createdAt: null, ageSeconds: 30,
+      ready: null, status: "", restarts: null,
+      configuration: { cells: [
+        { label: "Holder", value: "controller" },
+        { label: "Duration", value: "30" },
+        { label: "Last renewal", value: renewal },
+      ] },
+    }],
+  }));
+  await user.click(screen.getByText("Leases"));
+  const cell = await screen.findByRole("cell", { name: /2026-12-\d\d \d\d:\d\d:07 [A-Z]+/ });
+  expect(cell.querySelector("time")).toHaveAttribute("datetime", renewal);
+});
+
+test("workload tables sum running pods by controller UID, across rollout revisions and concurrent CronJob runs", async () => {
+  const host = fixtureHost();
+  const user = userEvent.setup();
+  const { readFile } = await import("node:fs/promises");
+  const { loadModel } = await import("./wasm");
+  host.evaluate.mockImplementation(await loadModel(await readFile("crates/wasm/pkg/kubecmdr_wasm_bg.wasm")));
+  const kinds = ["Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"];
+  const group = (kind: string) => kind.endsWith("Job") ? "batch" : "apps";
+  for (const kind of kinds) host.extraKinds.push({
+    id: kind, group: group(kind), version: "v1", namespaced: true, watchable: true,
+    section: "Workloads", kind, plural: kind.toLowerCase() + "s",
+  });
+  const owner = (kind: string, uid: string) => ({
+    kind, name: uid, uid, controller: true, apiVersion: group(kind) + "/v1",
+  });
+  const object = (kind: string, uid: string, parent?: ReturnType<typeof owner>, namespace = "default") => ({
+    apiVersion: kind === "Pod" ? "v1" : group(kind) + "/v1", kind,
+    metadata: { namespace, name: uid, uid, ownerReferences: parent ? [parent] : [] },
+    spec: { containers: [{ name: "app", resources: { requests: { cpu: "250m" }, limits: { cpu: "1" } } }] },
+    status: { phase: "Running", containerStatuses: [{ name: "app", state: { running: {} } }] },
+  });
+  const pods = [
+    object("Pod", "a", owner("ReplicaSet", "old")),
+    object("Pod", "b", owner("ReplicaSet", "new")),
+    object("Pod", "c", owner("ReplicaSet", "new")),
+    object("Pod", "d", owner("DaemonSet", "agent")),
+    object("Pod", "e", owner("StatefulSet", "db")),
+    object("Pod", "f", owner("StatefulSet", "db")),
+    object("Pod", "g", owner("ReplicaSet", "new"), "other"),
+    object("Pod", "h", { ...owner("ReplicaSet", "deleted"), name: "new" }),
+    object("Pod", "i", { ...owner("DaemonSet", "agent"), controller: false }),
+    object("Pod", "j", owner("Job", "run-1")),
+    object("Pod", "k", owner("Job", "run-1")),
+    object("Pod", "l", owner("Job", "run-2")),
+    object("Pod", "m", owner("Job", "run-1")),
+    object("Pod", "n", owner("Job", "run-2")),
+    object("Pod", "o", owner("Job", "standalone")),
+    object("Pod", "p", owner("Job", "run-1"), "other"),
+    object("Pod", "q", { ...owner("Job", "run-1"), apiVersion: "example.org/v1" }),
+  ];
+  pods[12].status.phase = "Succeeded";
+  pods[13].status.phase = "Failed";
+  const inventory: Record<string, typeof pods> = {
+    Job: [
+      object("Job", "run-1", owner("CronJob", "nightly")),
+      object("Job", "run-2", owner("CronJob", "nightly")),
+      object("Job", "standalone"),
+    ],
+    CronJob: [object("CronJob", "nightly"), object("CronJob", "idle")],
+    p: pods, Deployment: [object("Deployment", "web")],
+    ReplicaSet: ["old", "new"].map(uid => object("ReplicaSet", uid, owner("Deployment", "web"))),
+    DaemonSet: [object("DaemonSet", "agent")], StatefulSet: [object("StatefulSet", "db")],
+  };
+  const original = host.subscribe.getMockImplementation()!;
+  host.subscribe.mockImplementation(async function* (req, signal): AsyncGenerator<import("./host").Frame> {
+    if (req.type !== "view" && req.type !== "podUsage") return yield* original(req, signal);
+    const { generation, resource } = req.view;
+    const base = { generation, subscription: resource, sequence: 1 };
+    if (req.type === "podUsage") {
+      const samples = pods.map(({ metadata }, i) => ({
+        ...metadata, timestamp: new Date().toISOString(),
+        containers: [{ name: "app", cpu: i === 5 ? null : (i + 1) / 100, memory: 0.125 }],
+      }));
+      yield { ...base, payload: { type: "podUsage", samples } };
+      return;
+    }
+    yield { ...base, payload: { type: "change", change: {
+      type: "snapshot", generation, resourceVersion: "1", objects: inventory[resource] ?? [],
+    } } };
+    yield { ...base, sequence: 2, payload: { type: "end" } };
+  });
+  render(<App host={host} />);
+  await user.click(await screen.findByText("old-cluster"));
+  await screen.findByText("a");
+  for (const [kind, name, cpu, memory] of [
+    ["Deployment", "web", "60m", "384 Mi"],
+    ["StatefulSet", "db", "—", "256 Mi"],
+    ["DaemonSet", "agent", "40m", "128 Mi"],
+    ["Job", "run-1", "210m", "256 Mi"],
+    ["CronJob", "nightly", "330m", "384 Mi"],
+    ["ReplicaSet", "new", "50m", "256 Mi"],
+  ]) {
+    await user.click(screen.getByRole("button", { name: kind + "s" }));
+    const row = (await screen.findByText(name)).closest("tr")!;
+    const cells = within(row);
+    expect(await cells.findByText(memory)).toBeVisible();
+    const index = screen.getAllByRole("columnheader").findIndex(h => h.textContent === "CPU");
+    expect(row.cells[index].textContent).toBe(cpu);
+    expect(row.querySelector(".allocation-track")).toBeTruthy();
+    if (kind === "CronJob") {
+      const idle = screen.getByText("idle").closest("tr")!;
+      expect(idle.cells[index].textContent).toBe("—");
+      expect(idle.cells[index + 1].textContent).toBe("—");
+    }
+    if (kind === "Deployment" || kind === "Job" || kind === "CronJob") {
+      expect(row.querySelector(".allocation-request")).toBeTruthy();
+      expect(row.querySelector(".allocation-limit")).toBeTruthy();
+    }
+  }
+  const sort = screen.getByRole("button", { name: "CPU" });
+  await user.click(sort);
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent("old");
+  await user.click(sort);
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent("new");
 });
