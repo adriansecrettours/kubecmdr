@@ -1,0 +1,51 @@
+name: Prepare next release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Next version (e.g. 0.3.0 or v0.3.0). Leave blank to list v tags only."
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  tags:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: List all v tags
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo '### Existing v tags' >> "$GITHUB_STEP_SUMMARY"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/tags?per_page=100" \
+            --jq '.[].name | select(startswith("v"))' |
+            sort -Vr | tee /dev/stderr | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+
+  prepare:
+    needs: tags
+    if: github.ref == 'refs/heads/main' && inputs.version != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare release pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          branch="release/prepare-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          node scripts/prepare-release.mjs "$branch" > "$RUNNER_TEMP/commit.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$GITHUB_SHA"
+          gh api graphql --input "$RUNNER_TEMP/commit.json"
+          gh pr create --draft --base main --head "$branch" \
+            --title "Prepare release v${VERSION#v}" \
+            --body "Update desktop and npm versions and date the Unreleased notes in CHANGELOG.md. Review the date and notes before merging. No checks ran during preparation." |
+            tee -a "$GITHUB_STEP_SUMMARY"

@@ -4,6 +4,10 @@ The [changelog](../CHANGELOG.md) records v0.1.0 and v0.2.0. Preserve the [Window
 
 ## Prepare a reviewed PR
 
+In **Actions → Prepare next release → Run workflow**, select `main`. Leave **Next version** blank to list all `v` tags in the run summary. Run again with a version such as `0.3.0` or `v0.3.0` to open a draft PR against `main`. The repository must allow GitHub Actions to create pull requests.
+
+The job updates the files in step 2 and moves all Unreleased notes under the new version with the UTC run date. Review the notes and adjust the date if needed. Preparation runs no build or test jobs and creates no tag. Normal PR review still applies.
+
 1. Follow [Contributing](../CONTRIBUTING.md). Explain visibility in the PR and update Unreleased for user-facing changes. Add or revise a note with at least one new word or number in the rendered Unreleased text, or supply a new dated entry for this version. Reviewers check that the note explains the actual change. Record the maintainer’s decision and any correction reason for automated review. Only correct prior prose with documented review. Preserve the order of historical releases, every version and date, and the [acceptance record](guides/acceptance.md).
 2. For a version bump, increase the SemVer in package.json, both package-lock.json versions (top level and root package), src-tauri/Cargo.toml, the kubecmdr-desktop entry in Cargo.lock and src-tauri/tauri.conf.json together. Leave internal crate versions independent. Review lock diffs for unintended dependency changes.
 3. In that PR, move the relevant notes to a new unique heading like `## [0.2.1] - YYYY-MM-DD` with the actual release date and concrete changes. Keep `## Unreleased` for later work.
