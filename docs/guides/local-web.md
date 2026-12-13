@@ -13,6 +13,12 @@ The release executable includes the web client. You can move it to another folde
 
 **Keep every launch link private. Anyone who opens it gains access to your entire local server profile, including eligible YAML edits under its active credentials.** Open the full link in a trusted browser within 60 seconds. The browser removes the fragment and exchanges it once for an in-memory tab credential. Press Enter in the terminal for each new tab or reload. Leave the terminal open. Ctrl-C ends all sessions.
 
+## Layout preferences
+
+The local server saves [sidebar and details settings](../../README.md#resize-and-restore-panels) in `~/Library/Application Support/kubecmdr/app.kubecmdr.local-server/layout.json`. This file contains only the sidebar’s expanded state, its two widths and the details panel height.
+
+Open a fresh terminal link after restarting the server. New tabs and browsers using the same Mac server profile load the most recently saved layout, even on a different port. Existing tabs keep their current layout. A change updates only the setting you adjusted. Double-clicking a divider clears its saved size.
+
 ## Choose a connection
 
 Each startup option takes one trusted file. Supply any combination. Substitute paths to your own files.

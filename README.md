@@ -58,13 +58,37 @@ The Mac app and local browser each keep a separate profile. Hosted GKE entries l
 
 ## Browse resources
 
-Use **Hide sidebar** at the left of the resource toolbar to make more room for the table and details. The resource kind dropdown stays available when the sidebar is hidden. On narrow screens, **Show sidebar** opens the list over the table. Choose a resource kind or press Escape to close it.
+### Find a resource type
 
-To browse cluster events, choose **Cluster → Events** in the sidebar or **Events** in the resource kind dropdown. Both menus show one entry even when the cluster exposes two Events APIs. kubecmdr prefers `events.k8s.io` and uses core `v1` when discovery lists only the core Events API.
+Type part of a resource type in **Filter resources**. For example, `deploy` matches **Deployments**. Under **Discovered**, you can also search by API group or version. Hover over a kind to see its complete name. To find an individual object in the selected table, use **Search by name**.
 
-Drag the sidebar’s right edge or the top edge of the details panel to resize it. You can also focus a divider with Tab and use the arrow keys, Home or End. Double-click a divider to reset it. The app remembers the sizes for the current session, with a separate width for the narrow-screen sidebar.
+Choose **Hide sidebar** to give the table more space. Click the current resource type in the toolbar to open **Find resource**. It uses the same case-insensitive matching as the sidebar and starts with an empty search each time. The sidebar keeps its own filter.
 
-**Discovered** groups resources by API group, such as `apps` or `monitoring.coreos.com`. Search by kind, group or version. Hover over a kind to see its complete name. Select a row to inspect labels and annotations in **Overview**. Expand long values with **Show value**. The **YAML** tab highlights syntax and preserves the original text for copying. Large or densely tokenized documents display as plain text.
+- Type a query and press Enter to select the first match.
+- Use ↑ or ↓ to move through the results and Enter to select one.
+- Press Escape to close the dropdown without changing the selection.
+
+On narrow screens, **Show sidebar** opens a temporary list over the table. Choose a resource type or press Escape to close it. Opening this list leaves your desktop sidebar preference unchanged.
+
+To browse cluster events, choose **Cluster → Events** in the sidebar or search for **Events** in **Find resource**. Both menus show one entry even when the cluster exposes two Events APIs. kubecmdr uses `events.k8s.io` when discovery lists it and falls back to core `v1` when that’s the only Events API available.
+
+### Resize and restore panels
+
+Drag the sidebar’s right edge or the top edge of the details panel. For keyboard control, press Tab to focus a divider, then use the arrow keys to resize it. Home and End select the minimum and maximum sizes. Double-click a divider to clear its saved size and restore the default.
+
+| Setting | Default |
+| --- | --- |
+| Desktop sidebar | Expanded, 220 px wide |
+| Narrow-screen sidebar | Closed, 220 px wide when open |
+| Details panel height | 43% of the available height |
+
+The app saves the desktop sidebar’s expanded or collapsed state, both sidebar widths and the details height locally. If the window is too small, the panel temporarily shrinks to fit. Switching clusters keeps your preferences.
+
+The [local browser server](docs/guides/local-web.md#layout-preferences) saves these settings in its Mac profile, so they survive a restart even when the port changes. The desktop app and hosted browser each keep their own settings in local storage.
+
+### Inspect a resource
+
+Select a row to inspect labels and annotations in **Overview**. Expand long values with **Show value**. The **YAML** tab highlights syntax and preserves the original text for copying. Large or densely tokenized documents display as plain text.
 
 ### Deployment and StatefulSet actions
 

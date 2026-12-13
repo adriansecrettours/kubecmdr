@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added [resource type search](README.md#find-a-resource-type) to the collapsed sidebar menu. The sidebar starts at 220px. Its visibility, separate desktop and narrow-screen widths, and the details panel height now survive restarts, including local browser server port changes.
 - Standardized [local timestamps](README.md#read-local-timestamps) across views with seconds and a short time zone. Table timestamps stay on one line.
 
 - Added a manual GitHub Actions workflow to show existing release tags above the version field and set the build version directly on main.

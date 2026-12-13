@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { readFile } from "node:fs/promises";
 import { loadModel } from "./wasm";
-import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
@@ -9,6 +9,7 @@ import { configurationHeaders } from "./Explorer";
 import configurationCases from "../fixtures/configuration.json";
 import { fixtureHost, volumeFixture } from "./fixtureHost.test-support";
 import type { Host, Reply } from "./host";
+beforeEach(stubPanelStorage);
 afterEach(cleanup);
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -189,8 +190,9 @@ test.each([true, false])("shows one Events entry with events.k8s.io available=%s
   expect(nav.getAllByRole("button", { name: /^Events/ })).toHaveLength(1);
   await user.click(nav.getByRole("button", { name: "Events" }));
   await user.click(screen.getByLabelText("Hide sidebar"));
-  expect(screen.getAllByRole("option", { name: /^Events/ })).toHaveLength(1);
-  expect(screen.getByLabelText("Resource kind")).toHaveValue(modern ? "modern" : "legacy");
+  await user.click(screen.getByLabelText("Resource kind"));
+  expect(screen.getAllByRole("button", { name: /^Events/ })).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Events", current: true })).toHaveValue(modern ? "modern" : "legacy");
 });
 
 function discoveryHost() {
@@ -258,13 +260,14 @@ test("keeps all API groups in the compact picker when the sidebar is filtered an
   await user.type(screen.getByLabelText("Filter kinds"), "pod");
   await user.click(screen.getByLabelText("Hide sidebar"));
   const select = screen.getByLabelText("Resource kind");
-  const groups = within(select).getAllByRole("group");
-  expect(groups.map((g) => g.getAttribute("label"))).toEqual(["core", "example.io", "example.org"]);
+  await user.click(select);
+  const groups = screen.getAllByRole("group");
+  expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["core", "example.io", "example.org"]);
   const fullName = "Thing · example.org/v1";
-  const option = within(groups[2]).getByRole("option", { name: fullName });
+  const option = within(groups[2]).getByRole("button", { name: fullName });
   expect(option).toHaveTextContent(/^Thing · v1$/);
   expect(option).toHaveAttribute("title", fullName);
-  await user.selectOptions(select, option);
+  await user.click(option);
   expect(screen.getByLabelText("Resource kind")).toHaveAttribute("title", fullName);
   expect(await screen.findByText("No resources in this scope.")).toBeVisible();
   await user.click(screen.getByLabelText("Show sidebar"));
@@ -297,17 +300,17 @@ test("resizing and collapsing keep filters, ordering and the running pod and log
   expect(streams).toHaveLength(3); // Pod watch, usage polling and logs.
   sidebarHandle().focus();
   await user.keyboard("{ArrowRight}");
-  expect(nav).toHaveStyle({ width: "204px" });
+  expect(nav).toHaveStyle({ width: "236px" });
   detailsHandle().focus();
   await user.keyboard("{ArrowUp}");
   const height = screen.getByRole("complementary").style.height;
   await user.click(toggle);
   expect(nav).not.toBeVisible();
   expect(screen.queryByRole("separator", { name: /sidebar/i })).toBeNull();
-  expect(screen.getByLabelText("Resource kind")).toHaveDisplayValue("Pods");
+  expect(screen.getByLabelText("Resource kind")).toHaveTextContent("Pods");
   await user.keyboard("{Enter}");
   expect(nav).toBeVisible();
-  expect(nav).toHaveStyle({ width: "204px" });
+  expect(nav).toHaveStyle({ width: "236px" });
   expect(screen.getByRole("complementary")).toHaveStyle({ height });
   expect(screen.getByLabelText("Filter kinds")).toHaveValue("pod");
   expect(screen.getByLabelText("Namespaces default")).toBeVisible();
@@ -336,7 +339,7 @@ test("separators expose bounded sizes and adapt to the available space without l
   await connectUnsaved(user, fixtureHost("localWeb"));
   const sidebar = sidebarHandle();
   expect(sidebar).toHaveAttribute("aria-orientation", "vertical");
-  expect(sidebar).toHaveAttribute("aria-valuenow", "188");
+  expect(sidebar).toHaveAttribute("aria-valuenow", "220");
   sidebar.focus();
   await user.keyboard("{End}{ArrowRight}");
   expect(sidebar).toHaveAttribute("aria-valuenow", sidebar.getAttribute("aria-valuemax"));
@@ -348,7 +351,7 @@ test("separators expose bounded sizes and adapt to the available space without l
   await user.keyboard("{Home}{ArrowLeft}");
   expect(sidebar).toHaveAttribute("aria-valuenow", sidebar.getAttribute("aria-valuemin"));
   fireEvent.doubleClick(sidebar);
-  expect(screen.getByRole("navigation")).toHaveStyle({ width: "188px" });
+  expect(screen.getByRole("navigation")).toHaveStyle({ width: "220px" });
 
   await user.click(screen.getByText("api"));
   const details = detailsHandle();
@@ -393,13 +396,13 @@ test("dragging captures just one pointer and stops on release, cancellation, los
   fireEvent.pointerDown(sidebar, down);
   expect(sidebar.setPointerCapture).toHaveBeenCalledWith(7);
   fireEvent.pointerMove(sidebar, { ...down, pointerId: 8, clientX: 290 });
-  expect(sidebar).toHaveAttribute("aria-valuenow", "188");
+  expect(sidebar).toHaveAttribute("aria-valuenow", "220");
   fireEvent.pointerMove(sidebar, { ...down, clientX: 250 });
-  expect(sidebar).toHaveAttribute("aria-valuenow", "248");
+  expect(sidebar).toHaveAttribute("aria-valuenow", "280");
   fireEvent.pointerUp(sidebar, down);
   expect(sidebar.releasePointerCapture).toHaveBeenCalledWith(7);
   fireEvent.pointerMove(sidebar, down);
-  expect(sidebar).toHaveAttribute("aria-valuenow", "248");
+  expect(sidebar).toHaveAttribute("aria-valuenow", "280");
   panel.hasPointerCapture = () => false; // The browser may have already dropped capture.
   for (const stop of [fireEvent.pointerCancel, fireEvent.lostPointerCapture]) {
     const height = Number(panel.getAttribute("aria-valuenow"));
@@ -435,7 +438,7 @@ test("remembers panel sizes across closing, changing kind and switching clusters
   await user.click(picker());
   await user.click(await screen.findByText("new-cluster"));
   await user.click(await screen.findByText("api"));
-  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "204");
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "236");
   expect(detailsHandle()).toHaveAttribute("aria-valuenow", height);
 });
 
@@ -457,7 +460,7 @@ test("the overlay resizes independently, keeps focus and leaves room to dismiss 
   fireEvent.doubleClick(sidebarHandle());
   expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "220");
   resize(1024);
-  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "188");
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "220");
 });
 
 test("keeps the wide sidebar choice across kinds, screen sizes and cluster switches", async () => {
@@ -467,16 +470,17 @@ test("keeps the wide sidebar choice across kinds, screen sizes and cluster switc
   render(<App host={host} />);
   await user.click(await screen.findByText("old-cluster"));
   await user.click(await screen.findByLabelText("Hide sidebar"));
-  await user.selectOptions(screen.getByLabelText("Resource kind"), "n");
+  await user.click(screen.getByLabelText("Resource kind"));
+  await user.click(screen.getByRole("button", { name: "Nodes" }));
   expect(await screen.findByText("Forbidden")).toBeVisible();
-  expect(screen.getByLabelText("Resource kind")).toHaveDisplayValue("Nodes");
+  expect(screen.getByLabelText("Resource kind")).toHaveTextContent("Nodes");
   resize(740);
   await user.click(screen.getByLabelText("Show sidebar"));
   resize(911);
   expect(screen.getByLabelText("Show sidebar")).toHaveFocus();
   await user.click(picker());
   await user.click(await screen.findByText("new-cluster"));
-  expect(await screen.findByLabelText("Resource kind")).toHaveDisplayValue("Pods");
+  expect(await screen.findByLabelText("Resource kind")).toHaveTextContent("Pods");
 });
 
 test("the narrow sidebar dismisses on Escape, outside interaction, or choice and restores focus", async () => {
@@ -506,7 +510,7 @@ test("the narrow sidebar dismisses on Escape, outside interaction, or choice and
   await user.click(toggle);
   await user.click(screen.getByRole("button", { name: "Nodes" }));
   expect(screen.getByLabelText("Show sidebar")).toHaveFocus();
-  expect(screen.getByLabelText("Resource kind")).toHaveDisplayValue("Nodes");
+  expect(screen.getByLabelText("Resource kind")).toHaveTextContent("Nodes");
   resize(1200);
   expect(screen.getByRole("navigation")).toBeVisible();
   resize(740);
@@ -1485,9 +1489,11 @@ test("flux drill-down appears in both menus with only HelmRelease installed", as
   expect(await screen.findByText("No Flux objects found.")).toBeVisible();
   await user.click(screen.getByLabelText("Hide sidebar"));
   const menu = screen.getByLabelText("Resource kind");
-  expect(menu).toHaveDisplayValue("FluxCD");
-  await user.selectOptions(menu,"p");
-  await user.selectOptions(screen.getByLabelText("Resource kind"),"FluxCD");
+  expect(menu).toHaveTextContent("FluxCD");
+  await user.click(menu);
+  await user.click(screen.getByRole("button", { name: "Pods" }));
+  await user.click(screen.getByLabelText("Resource kind"));
+  await user.click(screen.getByRole("button", { name: "FluxCD" }));
   expect(await screen.findByText("No Flux objects found.")).toBeVisible();
   await user.click(picker());
   await user.click(screen.getByRole("menuitemradio",{name:/new-cluster/}));
@@ -1740,8 +1746,9 @@ test.each(["Ingress","HTTPRoute","GRPCRoute","Gateway"])("routes navigation with
  await user.click(entry!)
  expect(await screen.findByText("No routing rules found.")).toBeVisible()
  await user.click(screen.getByLabelText("Hide sidebar"))
- expect(screen.getByLabelText("Resource kind")).toHaveDisplayValue("Routes")
- await user.selectOptions(screen.getByLabelText("Resource kind"),"p")
+ expect(screen.getByLabelText("Resource kind")).toHaveTextContent("Routes")
+ await user.click(screen.getByLabelText("Resource kind"));
+  await user.click(screen.getByRole("button", { name: "Pods" }))
  expect(await screen.findByText("api")).toBeVisible()
 })
 
@@ -2084,6 +2091,156 @@ test("Deployment menu allows internal scrolling but closes when the page scrolls
   expect(menu).toBeVisible();
   fireEvent.scroll(window);
   expect(menu).not.toBeInTheDocument();
+});
+
+function stubPanelStorage() {
+  const values = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: values.get.bind(values),
+    setItem: values.set.bind(values),
+    removeItem: values.delete.bind(values),
+  });
+}
+
+async function startExplorer(user: ReturnType<typeof userEvent.setup>) {
+  const app = render(<App host={fixtureHost()} />);
+  await user.click(await screen.findByText("old-cluster"));
+  await screen.findByText("api");
+  return app;
+}
+
+test("restores the desktop sidebar choice across restarts independently of the overlay", async () => {
+  const user = userEvent.setup();
+  const first = await startExplorer(user);
+  await user.click(screen.getByLabelText("Hide sidebar"));
+  resize(390);
+  await user.click(screen.getByLabelText("Show sidebar"));
+  first.unmount();
+
+  resize(1024);
+  const second = await startExplorer(user);
+  expect(screen.queryByRole("navigation")).toBeNull();
+  await user.click(screen.getByLabelText("Show sidebar"));
+  second.unmount();
+
+  await startExplorer(user);
+  expect(screen.getByRole("navigation")).toBeVisible();
+});
+
+test("restores sidebar width across restarts and clears it on reset", async () => {
+  const user = userEvent.setup();
+  localStorage.setItem("kubecraft.sidebar.width", "invalid");
+  const first = await startExplorer(user);
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "220");
+  sidebarHandle().focus();
+  await user.keyboard("{ArrowRight}");
+  first.unmount();
+  const second = await startExplorer(user);
+  resize(390);
+  await user.click(screen.getByLabelText("Show sidebar"));
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "220");
+  sidebarHandle().focus();
+  await user.keyboard("{End}");
+  resize(1024);
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "236");
+  fireEvent.doubleClick(sidebarHandle());
+  second.unmount();
+  await startExplorer(user);
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "220");
+  resize(390);
+  await user.click(screen.getByLabelText("Show sidebar"));
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "331");
+});
+
+test("compact resource search filters by full name and supports keyboard dismissal and choice", async () => {
+  const user = userEvent.setup();
+  await connectUnsaved(user, discoveryHost());
+  await user.click(screen.getByLabelText("Hide sidebar"));
+  const trigger = screen.getByLabelText("Resource kind");
+  await user.click(trigger);
+  expect(screen.getByLabelText("Find resource")).toHaveFocus();
+  await user.keyboard("{ArrowDown}");
+  expect(screen.getByRole("button", { name: "Info" })).toHaveFocus();
+  await user.keyboard("{ArrowUp}zzz{Enter}");
+  expect(screen.getByText("No matching resources.")).toBeVisible();
+  await user.keyboard("{Escape}");
+  expect(trigger).toHaveFocus();
+  await user.click(trigger);
+  await user.keyboard("Thing · EXAMPLE.ORG/v1");
+  expect(screen.getByRole("button", { name: "Thing · example.org/v1" })).toHaveTextContent("Thing · v1");
+  await user.keyboard("{Enter}");
+  expect(screen.getByLabelText("Resource kind")).toHaveAttribute("title", "Thing · example.org/v1");
+  expect(screen.queryByLabelText("Find resource")).toBeNull();
+});
+
+test("keeps a reset for the session when storage refuses removal", async () => {
+  vi.stubGlobal("localStorage", {
+    getItem: () => "300",
+    removeItem: () => { throw new Error("Storage blocked"); },
+  });
+  const user = userEvent.setup();
+  await connectUnsaved(user, fixtureHost());
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "300");
+  fireEvent.doubleClick(sidebarHandle());
+  await user.click(screen.getByLabelText("Hide sidebar"));
+  await user.click(screen.getByLabelText("Show sidebar"));
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "220");
+});
+
+test("restores details height across restarts, fits smaller windows and remembers reset", async () => {
+  const user = userEvent.setup();
+  async function openDetails(height: number) {
+    vi.stubGlobal("innerHeight", height);
+    const app = await startExplorer(user);
+    await user.click(screen.getByText("api"));
+    return app;
+  }
+
+  const first = await openDetails(900);
+  detailsHandle().focus();
+  await user.keyboard("{End}");
+  expect(detailsHandle()).toHaveAttribute("aria-valuenow", "740");
+  first.unmount();
+
+  const smaller = await openDetails(600);
+  expect(detailsHandle()).toHaveAttribute("aria-valuenow", "440");
+  smaller.unmount();
+
+  const restored = await openDetails(1000);
+  expect(detailsHandle()).toHaveAttribute("aria-valuenow", "740");
+  fireEvent.doubleClick(detailsHandle());
+  restored.unmount();
+
+  await openDetails(900);
+  expect(detailsHandle()).toHaveAttribute("aria-valuenow", "387");
+});
+
+test("uses local server layout even with empty browser storage", async () => {
+  const user = userEvent.setup();
+  const layout = { values: { open: false, sidebar: 310, overlay: 240, details: 400 }, save: vi.fn() };
+  render(<App host={{ ...fixtureHost("localWeb"), layout }} />);
+  await user.click(await screen.findByText("old-cluster"));
+  await user.click(await screen.findByLabelText("Show sidebar"));
+  const handle = sidebarHandle();
+  expect(handle).toHaveAttribute("aria-valuenow", "310");
+  handle.setPointerCapture = vi.fn();
+  handle.hasPointerCapture = () => false;
+  fireEvent.pointerDown(handle, { pointerId: 7, button: 0, clientX: 310 });
+  fireEvent.pointerMove(handle, { pointerId: 7, clientX: 320 });
+  fireEvent.pointerMove(handle, { pointerId: 7, clientX: 330 });
+  expect(layout.save).toHaveBeenCalledTimes(1);
+  fireEvent.pointerUp(handle, { pointerId: 7 });
+  await user.click(await screen.findByText("api"));
+  expect(detailsHandle()).toHaveAttribute("aria-valuenow", "400");
+  fireEvent.doubleClick(detailsHandle());
+  resize(390);
+  await user.click(screen.getByLabelText("Show sidebar"));
+  expect(sidebarHandle()).toHaveAttribute("aria-valuenow", "240");
+  sidebarHandle().focus();
+  await user.keyboard("{ArrowRight}");
+  expect(layout.save.mock.calls).toEqual([
+    [{ open: true }], [{ sidebar: 330 }], [{ details: null }], [{ overlay: 256 }],
+  ]);
 });
 
 test("Lease renewals render as local table timestamps", async () => {

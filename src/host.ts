@@ -374,7 +374,18 @@ export interface VolumeLauncher {
   readonly closed: AbortSignal;
   readonly cleanup: Promise<Cleanup | undefined>;
 }
+export type LayoutValues = {
+  open?: boolean | null;
+  sidebar?: number | null;
+  overlay?: number | null;
+  details?: number | null;
+};
+export interface LayoutStore {
+  values: LayoutValues;
+  save(change: LayoutValues): void;
+}
 export interface Host {
+  layout?: LayoutStore;
   openVolumeWindow?(): Promise<VolumeLauncher>;
   volumeInfo?: VolumeInfo;
   volumeClosed?: AbortSignal;

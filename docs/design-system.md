@@ -20,7 +20,7 @@ Native buttons, inputs and selects use 13px text, 3px by 8px padding and a 6px r
 
 ## Keyboard and panels
 
-Default focus-visible outlines are 2px solid `#467efc`. Tab to a [divider](../src/ResizeHandle.tsx). Right grows the sidebar, Up grows details and the opposite directions shrink them in 16px steps. Home and End reach the limits. Double-click resets. Initial widths are 188px for the sidebar and 220px for its narrow overlay. Details starts at 43% of available height before clamping. Escape closes the narrow sidebar. Check the Secret panel’s Close focus after key rotation.
+Default focus-visible outlines are 2px solid `#467efc`. Tab to a [divider](../src/ResizeHandle.tsx). Right grows the sidebar, Up grows details and the opposite directions shrink them in 16px steps. Home and End reach the limits. Double-click resets. The sidebar and narrow overlay each start at 220px and remember their widths independently. The [resource picker](../README.md#find-a-resource-type) shares the namespace picker’s controls and keyboard navigation. Details starts at 43% of available height before clamping. Escape closes the narrow sidebar. Check the Secret panel’s Close focus after key rotation.
 
 ## Proposed improvements
 

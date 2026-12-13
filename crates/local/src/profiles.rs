@@ -30,15 +30,90 @@ impl Profile {
         }
     }
     pub fn save(self, home: &Path, refs: &References) -> KResult<()> {
-        let path = self.path(home);
-        let dir = path.parent().unwrap();
-        std::fs::create_dir_all(dir).map_err(|_| failure())?;
-        let file = tempfile::NamedTempFile::new_in(dir).map_err(|_| failure())?;
-        serde_json::to_writer(&file, refs).map_err(|_| failure())?;
-        file.persist(path).map_err(|_| failure())?;
+        save_json(&self.path(home), refs)
+    }
+}
+
+fn save_json(path: &Path, value: &impl Serialize) -> KResult<()> {
+    let dir = path.parent().unwrap();
+    std::fs::create_dir_all(dir).map_err(|_| failure())?;
+    let file = tempfile::NamedTempFile::new_in(dir).map_err(|_| failure())?;
+    serde_json::to_writer(&file, value).map_err(|_| failure())?;
+    file.persist(path).map_err(|_| failure())?;
+    Ok(())
+}
+
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Layout {
+    open: Option<bool>,
+    sidebar: Option<u16>,
+    overlay: Option<u16>,
+    details: Option<u16>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LayoutChange {
+    Open(bool),
+    Sidebar(Option<u16>),
+    Overlay(Option<u16>),
+    Details(Option<u16>),
+}
+
+// Keep cosmetic preferences independent of connection and account data.
+pub struct LocalLayout {
+    path: PathBuf,
+    value: std::sync::Mutex<Layout>,
+}
+
+impl LocalLayout {
+    pub fn load(home: &Path) -> Self {
+        let path = Profile::LocalServer
+            .path(home)
+            .with_file_name("layout.json");
+        let value = std::fs::read(&path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
+        Self {
+            path,
+            value: std::sync::Mutex::new(value),
+        }
+    }
+
+    pub fn snapshot(&self) -> Layout {
+        *self.value.lock().unwrap()
+    }
+
+    pub fn update(&self, change: LayoutChange) -> KResult<()> {
+        let mut current = self.value.lock().unwrap();
+        let mut next = *current;
+        match change {
+            LayoutChange::Open(open) => next.open = Some(open),
+            LayoutChange::Sidebar(width) => next.sidebar = width,
+            LayoutChange::Overlay(width) => next.overlay = width,
+            LayoutChange::Details(height) => next.details = height,
+        }
+        if [next.sidebar, next.overlay]
+            .into_iter()
+            .flatten()
+            .any(|w| !(1..=520).contains(&w))
+            || next.details == Some(0)
+        {
+            return Err(AppError::new(
+                "invalidLayout",
+                "settings",
+                "Invalid panel size.",
+                false,
+            ));
+        }
+        save_json(&self.path, &next)?;
+        *current = next;
         Ok(())
     }
 }
+
 fn failure() -> AppError {
     AppError::new(
         "profile",
