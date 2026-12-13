@@ -25,7 +25,6 @@ for (const [filename, workflow] of workflows) {
       );
       assert.deepEqual(job.permissions, {
         contents: "write",
-        "pull-requests": "write",
       });
       delete job.permissions;
     }
@@ -113,16 +112,16 @@ for (const [filename, workflow] of workflows) {
       }
     });
   } else if (filename === "prepare-release.yml") {
-    test("release preparation only opens a draft against main", () => {
+    test("release preparation uses a single commit without a PR or tag", () => {
       const { tags, prepare } = workflow.jobs;
       assert.equal(workflow.on.workflow_dispatch.inputs.version.type, "string");
       assert.match(tags.steps[0].run, /gh api --paginate/);
       assert.equal(prepare.needs, "tags");
-      assert.match(
-        prepare.steps.at(-1).run,
-        /gh pr create --draft --base main/,
+      assert.match(prepare.steps.at(-1).run, /gh api graphql/);
+      assert.doesNotMatch(
+        JSON.stringify(workflow),
+        /upload-artifact|git push|gh pr|git\/refs|gh release/,
       );
-      assert.doesNotMatch(JSON.stringify(workflow), /upload-artifact|git push/);
     });
   } else {
     test(
@@ -375,17 +374,17 @@ test("macOS fails before installing tools and accessing packaging credentials", 
   assert.match(result.stderr, /macOS distribution blocked/);
 });
 
-test("release preparation changes only product versions and dates pending notes", () => {
-  const result = spawnSync(
-    process.execPath,
-    ["scripts/prepare-release.mjs", "release/test"],
-    {
-      encoding: "utf8",
-      env: { ...process.env, VERSION: "v99.8.7" },
-    },
-  );
+test("release preparation changes only product versions on the dispatched main revision", () => {
+  const result = spawnSync(process.execPath, ["scripts/prepare-release.mjs"], {
+    encoding: "utf8",
+    env: { ...process.env, VERSION: "v99.8.7", GITHUB_SHA: "a".repeat(40) },
+  });
   assert.equal(result.status, 0, result.stderr);
-  const { additions } = JSON.parse(result.stdout).variables.input.fileChanges;
+  const { branch, expectedHeadOid, fileChanges } = JSON.parse(result.stdout)
+    .variables.input;
+  assert.equal(branch.branchName, "main");
+  assert.equal(expectedHeadOid, "a".repeat(40));
+  const { additions } = fileChanges;
   const counts = {
     "package.json": 1,
     "package-lock.json": 2,
@@ -394,18 +393,14 @@ test("release preparation changes only product versions and dates pending notes"
     "Cargo.lock": 1,
   };
   const old = JSON.parse(readFileSync("package.json", "utf8")).version;
-  assert.equal(additions.length, 6);
+  assert.deepEqual(
+    additions.map((f) => f.path).sort(),
+    Object.keys(counts).sort(),
+  );
   for (const { path, contents } of additions) {
     const after = Buffer.from(contents, "base64").toString();
     const before = readFileSync(path, "utf8");
-    if (path === "CHANGELOG.md") {
-      assert.equal(
-        after.replace(/\n\n## \[99\.8\.7\] - \d{4}-\d{2}-\d{2}/, ""),
-        before,
-      );
-    } else {
-      assert.equal(after.split("99.8.7").length - 1, counts[path]);
-      assert.equal(after.replaceAll("99.8.7", old), before);
-    }
+    assert.equal(after.split("99.8.7").length - 1, counts[path]);
+    assert.equal(after.replaceAll("99.8.7", old), before);
   }
 });

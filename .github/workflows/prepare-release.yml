@@ -31,21 +31,15 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
-      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Prepare release pull request
+      - name: Set build version on main
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
         run: |
-          branch="release/prepare-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          node scripts/prepare-release.mjs "$branch" > "$RUNNER_TEMP/commit.json"
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$GITHUB_SHA"
-          gh api graphql --input "$RUNNER_TEMP/commit.json"
-          gh pr create --draft --base main --head "$branch" \
-            --title "Prepare release v${VERSION#v}" \
-            --body "Update desktop and npm versions and date the Unreleased notes in CHANGELOG.md. Review the date and notes before merging. No checks ran during preparation." |
+          node scripts/prepare-release.mjs > "$RUNNER_TEMP/commit.json"
+          gh api graphql --input "$RUNNER_TEMP/commit.json" --jq '.data.createCommitOnBranch.commit.url' |
             tee -a "$GITHUB_STEP_SUMMARY"

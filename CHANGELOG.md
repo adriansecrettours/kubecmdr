@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added a manual GitHub Actions workflow to list release tags and prepare a version bump as a draft PR.
+- Added a manual GitHub Actions workflow to list release tags and set the build version directly on main.
 
 - Added **Browse Files** for filesystem PVs and PVCs. A temporary Job mounts the claim read-only in a separate viewer. Hosted access requires an operator allowlist.
 - Added local recovery for released volumes with the Retain policy. Users confirm temporary rebinding and can choose a trusted namespace if the original was deleted. The PV table keeps the saved claim name and namespace visible after cleanup.

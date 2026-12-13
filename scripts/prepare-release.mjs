@@ -25,7 +25,6 @@ function desktop(text) {
   );
 }
 
-const date = new Date().toISOString().slice(0, 10);
 const additions = [
   edit("package.json", manifest),
   edit("package-lock.json", manifest),
@@ -34,21 +33,15 @@ const additions = [
   ),
   edit("src-tauri/Cargo.toml", desktop),
   edit("Cargo.lock", desktop),
-  edit("CHANGELOG.md", (text) =>
-    text.replace(
-      /^## Unreleased$/m,
-      `## Unreleased\n\n## [${version}] - ${date}`,
-    ),
-  ),
 ];
 
 const input = {
   branch: {
     repositoryNameWithOwner: process.env.GITHUB_REPOSITORY,
-    branchName: process.argv[2],
+    branchName: "main",
   },
   expectedHeadOid: process.env.GITHUB_SHA,
-  message: { headline: "Prepare release v" + version },
+  message: { headline: "Set build version to v" + version },
   fileChanges: { additions },
 };
 console.log(
