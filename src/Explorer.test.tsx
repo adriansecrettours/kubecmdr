@@ -2191,3 +2191,28 @@ test("uses local server layout even with empty browser storage", async () => {
     [{ open: true }], [{ sidebar: 330 }], [{ details: null }], [{ overlay: 256 }],
   ]);
 });
+
+test("Lease renewals render as local table timestamps", async () => {
+  const host = fixtureHost();
+  const user = userEvent.setup();
+  host.extraKinds.push({
+    version: "v1", watchable: true, section: "Configuration", namespaced: true,
+    id: "lease", group: "coordination.k8s.io", kind: "Lease", plural: "leases",
+  });
+  await connectUnsaved(user, host);
+  const renewal = "2026-12-13T13:35:07.123456Z";
+  host.evaluate.mockImplementation(async ({ state }) => ({
+    state, rows: [{
+      name: "leader", namespace: "default", uid: "u", createdAt: null, ageSeconds: 30,
+      ready: null, status: "", restarts: null,
+      configuration: { cells: [
+        { label: "Holder", value: "controller" },
+        { label: "Duration", value: "30" },
+        { label: "Last renewal", value: renewal },
+      ] },
+    }],
+  }));
+  await user.click(screen.getByText("Leases"));
+  const cell = await screen.findByRole("cell", { name: /2026-12-\d\d \d\d:\d\d:07 [A-Z]+/ });
+  expect(cell.querySelector("time")).toHaveAttribute("datetime", renewal);
+});

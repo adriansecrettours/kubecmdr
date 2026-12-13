@@ -112,6 +112,12 @@ Choose **Delete**, type the exact Deployment name, then choose **Delete** again.
 
 A request acknowledgement means Kubernetes accepted the action. Check live status for completion. If the result is uncertain, check the Deployment and its Pods before retrying.
 
+### Read local timestamps
+
+Resource details, events, metrics, Lease renewals, file modification times and individual CronJob starts use your device’s local time. For example, `2026-12-13 14:35:07 CET` shows the date, 24-hour time with seconds and the zone abbreviation. The abbreviation follows daylight saving time at that instant. If your device has no short name for the zone, it shows a GMT offset.
+
+Timestamps stay on one line in tables. Scroll horizontally to see the full row on a narrow screen. Age columns show elapsed time. Raw YAML, JSON and log text keep their original timestamps.
+
 ### Read resource status
 
 For resources without a dedicated status summary, **Status** shows the condition type with the most recent `lastTransitionTime`. If timestamps tie or none are valid, the first matching condition in API order wins. When no condition has a usable type, the table shows `status.phase`.

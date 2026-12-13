@@ -1,3 +1,4 @@
+import { formatTimestamp } from "./timestamp";
 import { useEffect, useState } from "react";
 import type { Host, ObjectRef, Resource } from "./host";
 import { message, request } from "./transport";
@@ -61,7 +62,7 @@ export function Events({
         {pod ? (
           <small>
             {[
-              eventTime(e),
+              formatTimestamp(eventTime(e)),
               text(e.type),
               text(
                 e.reportingController ||
@@ -76,7 +77,7 @@ export function Events({
               .join(" · ")}
           </small>
         ) : (
-          text(e.lastTimestamp ?? e.eventTime)
+          formatTimestamp(eventTime(e))
         )}
         <p>{text(e.message ?? e.note)}</p>
       </div>

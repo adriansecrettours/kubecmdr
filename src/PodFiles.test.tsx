@@ -170,6 +170,9 @@ it("distinguishes partial and hidden-only folders from empty ones", async () => 
   expect(screen.getAllByText("Partial listing").length).toBeGreaterThan(0);
   await user.click(screen.getByLabelText("Show hidden"));
   expect(row(".private")).toBeVisible();
+  const modified = row(".private").closest("tr")?.querySelector("time");
+  expect(modified).toHaveAttribute("datetime", "1970-01-01T00:00:00.000Z");
+  expect(modified).toHaveTextContent(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:00 [A-Z]+/);
 });
 it.each([
   ["current", "link"],

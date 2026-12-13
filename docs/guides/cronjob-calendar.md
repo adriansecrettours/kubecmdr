@@ -40,5 +40,5 @@ The calendar reads five-field cron schedules and common aliases such as `@hourly
 
 - Check whether earlier Jobs could still be running. A quiet hour alone cannot establish that maintenance is safe.
 - Each CronJob’s configured time zone determines its schedule. The grid displays your local time. If a job has no time zone, kubecmdr flags its UTC assumption. Confirm the controller’s time zone before relying on those times.
-- During a clock change, skipped hours are disabled and repeated hours show their UTC offsets. Check both occurrences of a repeated hour.
+- During a clock change, skipped hours are disabled and repeated hours show their UTC offsets. Open both occurrences and compare the panel timestamps. In Amsterdam, for example, `2026-10-25 02:30:00 CEST` occurs an hour before `2026-10-25 02:30:00 CET`.
 - If the connection is stale or a schedule cannot be projected, counts may be incomplete. A **?** means there are no known individual starts for that hour. Refresh and check the flagged jobs in **List** before choosing a window.

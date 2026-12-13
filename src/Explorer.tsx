@@ -1,3 +1,4 @@
+import { formatTimestamp } from "./timestamp";
 import { DeploymentActions } from "./DeploymentActions";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Routes, supportsRoutes } from "./Routes";
@@ -639,7 +640,7 @@ function Table({
     return rows;
   }, [result, samples, pods, sort, descending]);
   const headers = kind.section === "Configuration" ? configurationHeaders[kind.kind] : undefined;
-  const columns: (Sort | NodeSort | PodSort | { label: string; value: (row: Row) => string | undefined })[] = ["name"];
+  const columns: (Sort | NodeSort | PodSort | { label: string; value: (row: Row) => ReactNode })[] = ["name"];
   if (pv) columns.push("claimNamespace", "claimName");
   if (kind.namespaced) columns.push("namespace");
   if (
@@ -654,7 +655,11 @@ function Table({
   )
     columns.push("ready");
   if (headers) headers.forEach((label, index) => columns.push({
-    label, value: (row) => row.configuration?.cells[index]?.value,
+    label, value: (row) => {
+      const value = row.configuration?.cells[index]?.value;
+      if (label !== "Last renewal" || !value || value === "—") return value;
+      return <time dateTime={value}>{formatTimestamp(value)}</time>;
+    },
   }));
   else if (key(kind) === "nodes")
     columns.push("ipAddress", "kubeVersion", "schedulable", "conditions");
