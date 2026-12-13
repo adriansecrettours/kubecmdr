@@ -1,12 +1,13 @@
 import { formatTimestamp } from "./timestamp";
+import { StatusBadge } from "./StatusBadge";
 import { CloudGraphs, useCloudHistory } from "./CloudGraphs";
 import type { ReactNode } from "react";
 import { Cpu, MemoryStick, RefreshCw, Server } from "lucide-react";
 import type { Active } from "./App";
-import type { Allocation, Host, WorkloadSnapshot } from "./host";
+import type { Host, WorkloadSnapshot } from "./host";
 import { Workloads, type SelectWorkload } from "./Workloads";
 import { useWorkloads } from "./useWorkloads";
-import { NodeAllocation } from "./NodeAllocation";
+import { NodeAllocation, allocationFor } from "./NodeAllocation";
 import { useMetrics, amount, type Summary, type Point } from "./metrics";
 import { Trend } from "./Trend";
 
@@ -95,13 +96,6 @@ function issue(code: string, metrics: boolean) {
   return metrics ? "Metrics API unavailable." : "Node inventory unavailable.";
 }
 
-const emptyAllocation: Allocation = {
-  requested: 0,
-  limit: null,
-  missingLimits: 0,
-  invalidLimit: false,
-};
-
 function Dashboard({
   summary,
   history,
@@ -113,9 +107,6 @@ function Dashboard({
   history?: Point[];
   allocations?: WorkloadSnapshot["allocations"];
 }) {
-  function allocation(name: string, field: "cpu" | "memory") {
-    return allocations ? allocations[name]?.[field] ?? emptyAllocation : undefined;
-  }
   const { rows, ready, unknown, nodesError, metricsError } = summary;
   const count = rows.length;
   const warnings = [
@@ -181,24 +172,20 @@ function Dashboard({
                   <tr key={n.name}>
                     <td>{n.name}</td>
                     <td>
-                      <span
-                        className={"health " + (n.ready === null ? "" : n.ready ? "good" : "bad")}
-                      >
-                        {n.ready === null ? "Unknown" : n.ready ? "Ready" : "Not ready"}
-                      </span>
+                      <StatusBadge label={n.ready === null ? "Unknown" : n.ready ? "Ready" : "Not ready"} />
                     </td>
                     <td>
                       <NodeAllocation
                         usage={n.cpu}
                         capacity={n.allocatableCpu}
-                        allocation={allocation(n.name, "cpu")}
+                        allocation={allocationFor(allocations, n.name, "cpu")}
                       />
                     </td>
                     <td>
                       <NodeAllocation
                         usage={n.memory}
                         capacity={n.allocatableMemory}
-                        allocation={allocation(n.name, "memory")}
+                        allocation={allocationFor(allocations, n.name, "memory")}
                       />
                     </td>
                     <td>

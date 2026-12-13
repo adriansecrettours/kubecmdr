@@ -1,3 +1,4 @@
+import { CompactUsage } from "./AllocationTrack";
 import { Check, CheckCheck, Circle, CircleHelp, Clock, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -138,12 +139,15 @@ export function podValues(
     controlledBy: row.pod?.controlledBy ?? null,
   };
 }
-export function podCell(values: ReturnType<typeof podValues>, key: PodSort) {
+export function podCell(values: ReturnType<typeof podValues>, key: PodSort, scales: { cpu: number; memory: number }) {
   const value = values[key];
   if (value === null) return "—";
-  return typeof value === "number"
-    ? amount(value) + (key === "cpu" ? "m" : " Mi")
-    : value;
+  if (key !== "cpu" && key !== "memory") return value;
+  return (
+    <CompactUsage value={values[key]} scale={scales[key]}>
+      {amount(values[key]) + (key === "cpu" ? "m" : " Mi")}
+    </CompactUsage>
+  );
 }
 export function comparePodValues(
   a: string | number | null,

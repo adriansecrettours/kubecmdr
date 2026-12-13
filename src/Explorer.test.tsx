@@ -934,7 +934,7 @@ test.each([
 
   expect(await screen.findByText(notice)).toBeVisible();
   expect(screen.getByRole("button",{name:"YAML"})).toHaveAttribute("aria-pressed","true");
-  expect(await screen.findByText("Succeeded", { selector: "span.health" })).toBeVisible();
+  expect(await screen.findByText("Succeeded", { selector: "span.status-badge" })).toBeVisible();
   await act(async () => deliverDetails({
     type: "details",
     yaml: "stale snapshot",
@@ -1427,6 +1427,9 @@ test("CronJobs calendar follows filters, replacement snapshots and disconnects",
   expect(screen.queryByRole("button", { name: "Calendar" })).toBeNull();
   await user.click(screen.getByRole("button", { name: "CronJobs" }));
   await screen.findByText("heartbeat");
+  expect(screen.getAllByText("Scheduled")[0]).toHaveClass("status-badge", "good");
+  expect(screen.getByText("Suspended")).toHaveClass("status-badge", "warning");
+
   await user.click(screen.getByRole("button", { name: "Calendar" }));
   await user.click(screen.getByRole("button", { name: /Mon.*00:00/ }));
   expect(screen.getByText("72 starts across 2 CronJobs")).toBeVisible();
@@ -1511,6 +1514,22 @@ test("Nodes shows sortable live conditions and cordon state", async () => {
   let clear!: () => void;
   const cleared = new Promise<void>((resolve) => { clear = resolve; });
   host.subscribe.mockImplementation(async function* (req, signal): AsyncGenerator<import("./host").Frame> {
+    if (req.type === "clusterInfo" || req.type === "workloads") {
+      const base = { generation: req.view.generation, subscription: req.type, sequence: 1 };
+      if (req.type === "clusterInfo") {
+        const nodes = ["beta", "alpha", "gamma"].map((name, i) => ({
+          name, ready: true, cpu: [2, 10, 4][i], memory: [8, 2, 1][i],
+          allocatableCpu: 20, allocatableMemory: 16,
+          timestamp: new Date(Date.now() - (i === 2 ? 300000 : 0)).toISOString(),
+        }));
+        yield { ...base, payload: { type: "clusterInfo", nodes, nodesError: null, metricsError: null } };
+      } else {
+        const allocation = { requested: 5, limit: 15, invalidLimit: false, missingLimits: 1 };
+        yield { ...base, payload: { type: "workloads", charts: [],
+          allocations: { alpha: { cpu: allocation, memory: allocation } } } };
+      }
+      return;
+    }
     if (req.type !== "view" || req.view.resource !== "n") return yield* original(req, signal);
     const generation = req.view.generation;
     const base = { generation, subscription: "nodes" };
@@ -1539,12 +1558,28 @@ test("Nodes shows sortable live conditions and cordon state", async () => {
   await user.click(screen.getByRole("button", { name: "Nodes" }));
   await screen.findByText("alpha");
   expect(screen.getAllByRole("columnheader").map(h => h.textContent)).toEqual([
-    "Name", "IP Address", "Kube Version", "Schedulable", "Conditions", "Age",
+    "Name", "IP Address", "Kube Version", "Schedulable", "Conditions", "CPU (cores)", "Memory (GiB)", "Age",
   ]);
   const row = (name: string) => screen.getByText(name).closest("tr")!;
   expect(row("alpha")).toHaveTextContent("10.0.0.10v1.10NoNotReadyDiskPressure");
   expect(row("beta")).toHaveTextContent("10.0.0.2v1.9YesReady");
   expect(row("gamma")).toHaveTextContent("——YesUnknownTerminating");
+  const cpu = row("alpha").cells[5];
+  await waitFor(() => expect(cpu).toHaveTextContent("10 / 20"));
+  expect(cpu.querySelector(".allocation-track > span")).toHaveStyle({ width: "50%" });
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "75%" });
+  expect(cpu.querySelector("[title]")?.getAttribute("title")).toContain("partial");
+  expect(row("alpha").cells[6]).toHaveTextContent("2 / 16");
+  expect(row("gamma").cells[5]).toHaveTextContent("— / 20");
+  for (const [label, first] of [["CPU (cores)", "beta"], ["Memory (GiB)", "alpha"]]) {
+    const button = screen.getByRole("button", { name: label });
+    await user.click(button);
+    expect(screen.getAllByRole("row")[1]).toBe(row(first));
+    await user.click(button);
+    expect(screen.getAllByRole("row")[2]).toBe(row(first));
+    expect(screen.getAllByRole("row")[3]).toBe(row("gamma"));
+  }
   for (const header of ["IP Address", "Kube Version", "Schedulable", "Conditions"]) {
     const button = screen.getByRole("button", { name: header });
     await user.click(button);
@@ -1601,6 +1636,7 @@ test("pod health inspection preserves selection and usage sorts numerically with
   expect(table.getByText("ReplicaSet/api")).toBeVisible();
   expect(table.getAllByText("8080/TCP")).toHaveLength(3);
   expect(await table.findAllByText("128 Mi")).toHaveLength(2);
+  expect(table.getByText("9m").querySelector(".allocation-track > span")).toHaveStyle({ width: "9%" });
   const cpu = () => table.getAllByRole("row").slice(1).map(r=>r.children[5].textContent);
   await user.click(table.getByText("CPU"));
   expect(cpu()).toEqual(["9m","100m","—"]);
@@ -1752,12 +1788,23 @@ test.each(["Ingress","HTTPRoute","GRPCRoute","Gateway"])("routes navigation with
  expect(await screen.findByText("api")).toBeVisible()
 })
 
-test("Services shows network columns and updates assigned addresses", async () => {
+async function networkUsageFixture(gateways = false) {
   const host = fixtureHost();
   const user = userEvent.setup();
   const kind = { version: "v1", watchable: true, namespaced: true, kind: "Service", plural: "services" };
   host.extraKinds.push(
     { ...kind, group: "", section: "Network", id: "svc" },
+    { ...kind, group: "networking.k8s.io", kind: "NetworkPolicy", plural: "networkpolicies",
+      section: "Discovered", id: "policies" },
+    { ...kind, group: "gateway.networking.k8s.io", kind: "GatewayClass", plural: "gatewayclasses",
+      namespaced: false, section: "Network", id: "GatewayClass" },
+    ...["HTTPRoute", "GRPCRoute", "Gateway"].map(name => ({
+      ...kind, kind: name, plural: name.toLowerCase() + "s", group: "gateway.networking.k8s.io",
+      section: "Network", id: name,
+    })),
+    { ...kind, group: "networking.k8s.io", kind: "IngressClass", plural: "ingressclasses",
+      namespaced: false, section: "Network", id: "IngressClass" },
+    { ...kind, kind: "Ingress", plural: "ingresses", group: "networking.k8s.io", section: "Network", id: "ing" },
     { ...kind, group: "example.org", section: "generic", id: "custom" },
   );
   await connectUnsaved(user, host);
@@ -1768,39 +1815,368 @@ test("Services shows network columns and updates assigned addresses", async () =
   let assign!: () => void;
   const assigned = new Promise<void>((resolve) => { assign = resolve; });
   host.subscribe.mockImplementation(async function* (req, signal): AsyncGenerator<import("./host").Frame> {
+    if (req.type === "podUsage" || (req.type === "view" && req.view.resource === "p")) {
+      const generation = req.view.generation;
+      const base = { generation, sequence: 1, subscription: req.type };
+      const pod = (name: string, app: string, tier: string, namespace = "prod", phase = "Running") => ({
+        apiVersion: "v1", kind: "Pod",
+        metadata: { name, namespace, uid: namespace + "-" + name, labels: { app, tier } },
+        spec: { containers: [{ name: "app", resources: {
+          requests: { cpu: "250m", memory: "128Mi" }, limits: { cpu: "1", memory: "1Gi" },
+        } }] },
+        status: { phase, containerStatuses: [{ name: "app", state: { running: {} } }] },
+      });
+      const objects = [
+        pod("one", "shop", "frontend"), pod("two", "shop", "backend"),
+        pod("one", "shop", "frontend", "other"), pod("three", "blog", "frontend"),
+        pod("done", "shop", "frontend", "prod", "Succeeded"),
+      ];
+      if (req.type === "podUsage") {
+        const samples = objects.map(({ metadata }, i) => ({
+          ...metadata, timestamp: new Date().toISOString(),
+          containers: [{ name: "app", cpu: metadata.namespace === "other" ? 0.15 : (i + 1) / 10, memory: 0.125 }],
+        }));
+        yield { ...base, payload: { type: "podUsage", samples } };
+      } else {
+        yield { ...base, payload: { type: "change", change: {
+          type: "snapshot", generation, resourceVersion: "1", objects,
+        } } };
+        yield { ...base, sequence: 2, payload: { type: "end" } };
+      }
+      return;
+    }
+    if (req.type === "view" && req.view.resource === "policies") {
+      const generation = req.view.generation;
+      const base = { generation, subscription: "policies" };
+      const policy = (name: string, podSelector: Record<string, unknown>, namespace = "prod") => ({
+        apiVersion: "networking.k8s.io/v1", kind: "NetworkPolicy", metadata: { name, uid: name, namespace },
+        spec: { podSelector, ingress: [{ from: [{ podSelector: { matchLabels: { app: "blog" } } }] }] },
+      });
+      const objects = [
+        policy("all-pods", {}),
+        policy("shop-pods", { matchLabels: { app: "shop" } }),
+        policy("front", { matchLabels: { app: "shop" }, matchExpressions: [
+          { key: "tier", operator: "In", values: ["frontend", "proxy"] },
+          { key: "app", operator: "Exists" },
+          { key: "disabled", operator: "DoesNotExist" },
+          { key: "env", operator: "NotIn", values: ["test"] },
+        ] }),
+        policy("other-pods", {}, "other"),
+        policy("none", { matchExpressions: [{ key: "app", operator: "NotIn", values: ["shop", "blog"] }] }),
+      ];
+      yield { ...base, sequence: 1, payload: { type: "change", change: {
+        type: "snapshot", generation, resourceVersion: "1", objects,
+      } } };
+      await assigned;
+      yield { ...base, sequence: 2, payload: { type: "change", change: {
+        type: "upsert", generation, resourceVersion: "2", object: policy("front", { matchLabels: { app: "blog" } }),
+      } } };
+      yield { ...base, sequence: 3, payload: { type: "end" } };
+      return;
+    }
+    if (req.type === "view" && req.view.resource === "GatewayClass") {
+      const generation = req.view.generation;
+      const base = { generation, subscription: "gatewayclasses" };
+      const objects = ["shared-class", "second-class", "idle-class"].map(name => ({
+        apiVersion: "gateway.networking.k8s.io/v1", kind: "GatewayClass",
+        metadata: { name, uid: name + "-uid" },
+      }));
+      yield { ...base, sequence: 1, payload: { type: "change", change: {
+        type: "snapshot", generation, resourceVersion: "1", objects,
+      } } };
+      yield { ...base, sequence: 2, payload: { type: "end" } };
+      return;
+    }
+    if (req.type === "view" && req.view.resource === "Gateway") {
+      const generation = req.view.generation;
+      const base = { generation, subscription: "gateways" };
+      const objects = ["public", "local", "unused"].map(name => ({
+        apiVersion: "gateway.networking.k8s.io/v1", kind: "Gateway",
+        metadata: { name, uid: name + "-uid", namespace: name === "public" ? "edge" : "prod" },
+        spec: { gatewayClassName: name === "unused" ? "idle-class" : "shared-class" },
+      }));
+      yield { ...base, sequence: 1, payload: { type: "change", change: {
+        type: "snapshot", generation, resourceVersion: "1", objects,
+      } } };
+      await assigned;
+      const object = { ...objects[1], spec: { gatewayClassName: "second-class" } };
+      yield { ...base, sequence: 2, payload: { type: "change", change: {
+        type: "upsert", generation, resourceVersion: "2", object,
+      } } };
+      yield { ...base, sequence: 3, payload: { type: "end" } };
+      return;
+    }
+    if (req.type === "view" && ["HTTPRoute", "GRPCRoute"].includes(req.view.resource)) {
+      const { generation, resource } = req.view;
+      const base = { generation, subscription: resource };
+      const route = (name: string, rules: Record<string, unknown>[]) => ({
+        apiVersion: "gateway.networking.k8s.io/v1", kind: resource,
+        metadata: { name, uid: name + "-uid", namespace: "prod", generation: 2 }, spec: { rules },
+      });
+      const publicGateway = { namespace: "edge", name: "public" };
+      const objects = [
+        route("store", [
+          { backendRefs: [{ name: "web" }, { name: "shop-svc", weight: 20 }] },
+          { backendRefs: [{ name: "shop-svc" }, { name: "remote", namespace: "other", kind: "Service", group: "" }] },
+        ]),
+        route("single", [{ backendRefs: [{ name: "web" }] }]),
+        route("inactive", [
+          { backendRefs: [{ name: "web", weight: 0 }, { name: "shop-svc", kind: "Bucket" }, { name: "web", group: "custom.io" }] },
+          { filters: [{ type: "RequestRedirect" }], backendRefs: [{ name: "web" }] },
+        ]),
+      ];
+      const attached = [
+        { ...route("attached", []),
+          spec: { parentRefs: [publicGateway, {...publicGateway, sectionName:"https"}],
+            rules: [{backendRefs: resource === "HTTPRoute" ? [{name: "shop-svc"}] :
+              [{name: "web"}, {name: "remote", namespace: "other"}]}] } },
+        { ...route("nearby", []), spec: {
+          parentRefs: [{name:"local"}, {name:"unused", kind:"Service", group:""}, {name:"public"}],
+          rules: [{backendRefs: [{name:"web"}]}],
+        }, status: { parents: [{ parentRef: { name: "local" }, conditions: [
+          { type: "Accepted", status: "False", observedGeneration: 1 },
+        ] }] } },
+        { ...route("denied", []), spec: {
+          parentRefs: [{name:"unused"}], rules: [{backendRefs: [{name:"web"}]}],
+        }, status: {parents: [{parentRef: {name:"unused"}, conditions: [{type:"Accepted", status:"False", observedGeneration:2}]}]} },
+      ];
+      yield { ...base, sequence: 1, payload: { type: "change", change: {
+        type: "snapshot", generation, resourceVersion: "1", objects: gateways ? [...objects, ...attached] : objects,
+      } } };
+      yield { ...base, sequence: 2, payload: { type: "end" } };
+      return;
+    }
+    if (req.type === "view" && req.view.resource === "IngressClass") {
+      const generation = req.view.generation;
+      const base = { generation, subscription: "ingressclasses" };
+      const objects = ["shared", "private", "idle"].map(name => ({
+        apiVersion: "networking.k8s.io/v1", kind: "IngressClass", metadata: { name, uid: name + "-uid" },
+      }));
+      yield { ...base, sequence: 1, payload: { type: "change", change: {
+        type: "snapshot", generation, resourceVersion: "1", objects,
+      } } };
+      yield { ...base, sequence: 2, payload: { type: "end" } };
+      return;
+    }
+    if (req.type === "view" && req.view.resource === "ing") {
+      const generation = req.view.generation;
+      const base = { generation, subscription: "ingresses" };
+      const ingress = (name: string, spec: Record<string, unknown>, namespace = "prod", legacy?: string) => ({
+        apiVersion: "networking.k8s.io/v1", kind: "Ingress", metadata: { name, uid: name, namespace,
+          annotations: legacy ? { "kubernetes.io/ingress.class": legacy } : {} }, spec,
+      });
+      const backend = (name: string) => ({ service: { name, port: { number: 443 } } });
+      const paths = ["web", "web", "shop-svc"].map(name => ({ backend: backend(name) }));
+      const objects = [
+        ingress("store", { ingressClassName: "shared", rules: [{ http: { paths } }] }, "prod", "idle"),
+        ingress("fallback", { defaultBackend: backend("web") }, "prod", "shared"),
+        ingress("external", { defaultBackend: backend("empty") }),
+        ingress("foreign", { defaultBackend: backend("web") }, "other"),
+        ingress("remote-fallback", { defaultBackend: backend("remote") }, "other", "shared"),
+      ];
+      yield { ...base, sequence: 1, payload: { type: "change", change: {
+        type: "snapshot", generation, resourceVersion: "1", objects,
+      } } };
+      await assigned;
+      const object = ingress("remote-fallback", { defaultBackend: backend("remote"), ingressClassName: "private" }, "other");
+      yield { ...base, sequence: 2, payload: { type: "change", change: {
+        type: "upsert", generation, resourceVersion: "2", object,
+      } } };
+      yield { ...base, sequence: 3, payload: { type: "end" } };
+      return;
+    }
     if (req.type !== "view" || req.view.resource !== "svc") return yield* original(req, signal);
     const generation = req.view.generation;
     const base = { generation, subscription: "services" };
     const service = (name: string, spec: Record<string, unknown>) => ({
       apiVersion: "v1", kind: "Service", metadata: { name, uid: name, namespace: "prod" }, spec,
     });
-    const web = service("web", { type: "LoadBalancer", ports: [{ port: 443 }] });
+    const web = service("web", { type: "LoadBalancer", selector: { app: "shop", tier: "frontend" }, ports: [{ port: 443 }] });
+    const shop = service("shop-svc", { type: "NodePort", selector: { app: "shop" } });
+    const remote = service("remote", { type: "NodePort", selector: { app: "shop" } });
+    remote.metadata.namespace = "other";
+    const empty = service("empty", { type: "NodePort", selector: {} });
     const redis = service("redis", {
       type: "NodePort", clusterIP: "10.96.0.34", ports: [{ port: 6379, nodePort: 30679 }],
     });
     yield { ...base, sequence: 1, payload: { type: "change", change: {
-      type: "snapshot", generation, resourceVersion: "1", objects: [redis, web],
+      type: "snapshot", generation, resourceVersion: "1", objects: [redis, web, shop, empty, remote],
     } } };
     await assigned;
-    const object = { ...web, status: { loadBalancer: { ingress: [{ hostname: "lb.example.org" }] } } };
+    const object = { ...web, spec: { ...web.spec, selector: { tier: "backend" } }, status: { loadBalancer: { ingress: [{ hostname: "lb.example.org" }] } } };
     yield { ...base, sequence: 2, payload: { type: "change", change: {
       type: "upsert", generation, resourceVersion: "2", object,
     } } };
+    yield { ...base, sequence: 3, payload: { type: "end" } };
   });
+  return { user, assign };
+}
+
+test("NetworkPolicies sum only running subject pods in their own namespace", async () => {
+  const { user, assign } = await networkUsageFixture();
+  await user.click(screen.getByRole("button", { name: /^NetworkPolic/ }));
+  const row = (name: string) => screen.getByText(name).closest("tr")!;
+  await screen.findByText("all-pods");
+  const cpu = await within(row("all-pods")).findByText("700m");
+  expect(row("all-pods")).toHaveTextContent("700m384 Mi");
+  expect(row("shop-pods")).toHaveTextContent("300m256 Mi");
+  expect(row("front")).toHaveTextContent("100m128 Mi");
+  expect(row("other-pods")).toHaveTextContent("150m128 Mi");
+  expect(row("none")).toHaveTextContent("——");
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("front"));
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("all-pods"));
+  expect(screen.getAllByRole("row")[5]).toBe(row("none"));
+  assign();
+  await waitFor(() => expect(row("front")).toHaveTextContent("400m128 Mi"));
+});
+
+test("IngressClasses combine unique pods across namespaces and follow class changes", async () => {
+  const { user, assign } = await networkUsageFixture();
+  await user.click(screen.getByRole("button", { name: "IngressClasses" }));
+  const row = (name: string) => screen.getByText(name).closest("tr")!;
+  await screen.findByText("shared");
+  const cpu = await within(row("shared")).findByText("450m");
+  expect(row("shared")).toHaveTextContent("450m384 Mi");
+  expect(cpu.querySelector(".allocation-track > span")).toHaveStyle({ width: "15%" });
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+  expect(row("idle")).toHaveTextContent("——");
+  expect(row("private")).toHaveTextContent("——");
+  assign();
+  await waitFor(() => expect(row("private")).toHaveTextContent("150m128 Mi"));
+  expect(row("shared")).toHaveTextContent("300m256 Mi");
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("private"));
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("shared"));
+  expect(screen.getAllByRole("row")[3]).toBe(row("idle"));
+});
+
+test("GatewayClasses deduplicate shared pods across gateways and track class changes", async () => {
+  const { user, assign } = await networkUsageFixture(true);
+  await user.click(screen.getByRole("button", { name: "GatewayClasses" }));
+  const row = (name: string) => screen.getByText(name).closest("tr")!;
+  await screen.findByText("shared-class");
+  const cpu = await within(row("shared-class")).findByText("450m");
+  expect(row("shared-class")).toHaveTextContent("450m384 Mi");
+  expect(cpu.querySelector(".allocation-track > span")).toHaveStyle({ width: "15%" });
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+  expect(row("second-class")).toHaveTextContent("——");
+  expect(row("idle-class")).toHaveTextContent("——");
+  assign();
+  await waitFor(() => expect(row("second-class")).toHaveTextContent("200m128 Mi"));
+  expect(row("shared-class")).toHaveTextContent("450m384 Mi");
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("second-class"));
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("shared-class"));
+  expect(screen.getAllByRole("row")[3]).toBe(row("idle-class"));
+});
+
+test("Gateways sum distinct running pods across HTTP and gRPC attachments", async () => {
+  const { user, assign } = await networkUsageFixture(true);
+  await user.click(screen.getByRole("button", { name: "Gateways" }));
+  const row = (name: string) => screen.getByText(name).closest("tr")!;
+  await screen.findByText("public");
+  const cpu = await within(row("public")).findByText("450m");
+  expect(row("public")).toHaveTextContent("450m384 Mi");
+  expect(cpu.querySelector(".allocation-track > span")).toHaveStyle({ width: "15%" });
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+  expect(row("local")).toHaveTextContent("100m128 Mi");
+  expect(row("unused").querySelector(".allocation-track")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("local"));
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("public"));
+  expect(screen.getAllByRole("row")[3]).toBe(row("unused"));
+  assign();
+  await waitFor(() => expect(row("local")).toHaveTextContent("200m128 Mi"));
+  expect(row("public")).toHaveTextContent("450m384 Mi");
+});
+
+test.each(["HTTPRoute", "GRPCRoute"])("%s usage combines distinct running pods across rules and backend namespaces", async kind => {
+  const { user, assign } = await networkUsageFixture();
+  await user.click(screen.getByRole("button", { name: kind + "s" }));
+  const row = (name: string) => screen.getByText(name).closest("tr")!;
+  await screen.findByText("store");
+  const cpu = await within(row("store")).findByText("450m");
+  expect(row("store")).toHaveTextContent("450m384 Mi");
+  expect(cpu.querySelector(".allocation-track > span")).toHaveStyle({ width: "15%" });
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+  expect(row("inactive").querySelector(".allocation-track")).toBeNull();
+  expect(row("single")).toHaveTextContent("100m128 Mi");
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("single"));
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("store"));
+  assign();
+  await waitFor(() => expect(row("single")).toHaveTextContent("200m128 Mi"));
+  expect(row("store")).toHaveTextContent("450m384 Mi");
+});
+
+test("Ingresses count each selected running pod once across paths and Services", async () => {
+  const { user, assign } = await networkUsageFixture();
+  await user.click(screen.getByRole("button", { name: "Ingresses" }));
+  const row = (name: string) => screen.getByText(name).closest("tr")!;
+  await screen.findByText("store");
+  const cpu = await within(row("store")).findByText("300m");
+  expect(row("store")).toHaveTextContent("300m256 Mi");
+  expect(cpu.querySelector(".allocation-track > span")).toHaveStyle({ width: "15%" });
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+  expect(row("fallback")).toHaveTextContent("100m128 Mi");
+  for (const name of ["foreign", "external"]) {
+    expect(row(name).querySelector(".allocation-track")).toBeNull();
+    expect(row(name)).toHaveTextContent("——");
+  }
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("fallback"));
+  assign();
+  await waitFor(() => expect(row("fallback")).toHaveTextContent("200m128 Mi"));
+  expect(row("store")).toHaveTextContent("300m256 Mi");
+});
+
+test("Services shows network columns and updates assigned addresses", async () => {
+  const { user, assign } = await networkUsageFixture();
   await user.click(screen.getByRole("button", { name: "Services" }));
   await screen.findByText("redis");
   expect(screen.getAllByRole("columnheader").map(h => h.textContent)).toEqual([
-    "Name", "Namespace", "Status", "Cluster IP", "External IP", "Ports", "Age",
+    "Name", "Namespace", "Status", "Cluster IP", "External IP", "Ports", "CPU", "Memory", "Age",
   ]);
   const cells = (name: string) => within(screen.getByText(name).closest("tr")!).getAllByRole("cell").map(c => c.textContent);
   expect(cells("redis").slice(0, 6)).toEqual(["redis", "prod", "NodePort", "10.96.0.34", "—", "6379:30679/TCP"]);
   expect(cells("web")[4]).toBe("Pending");
+  await waitFor(() => expect(cells("web").slice(6, 8)).toEqual(["100m", "128 Mi"]));
+  expect(cells("shop-svc").slice(6, 8)).toEqual(["300m", "256 Mi"]);
+  for (const name of ["redis", "empty"]) expect(cells(name).slice(6, 8)).toEqual(["—", "—"]);
+  const cpu = screen.getByText("300m");
+  expect(cpu.querySelector(".allocation-track > span")).toHaveStyle({ width: "15%" });
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent("web");
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent("shop-svc");
   await user.click(screen.getByRole("button", { name: "Status" }));
   await waitFor(() => expect(screen.getAllByRole("row")[1]).toHaveTextContent("web"));
   assign();
   await screen.findByText("lb.example.org");
+  expect(cells("web")[6]).toBe("200m");
   expect(cells("web").slice(2, 5)).toEqual(["LoadBalancer", "—", "lb.example.org"]);
   await user.click(screen.getByRole("button", { name: "Service · example.org/v1" }));
+  expect(screen.queryByRole("columnheader", { name: "CPU" })).toBeNull();
   expect(screen.queryByRole("columnheader", { name: "Cluster IP" })).toBeNull();
 });
 
@@ -2215,4 +2591,110 @@ test("Lease renewals render as local table timestamps", async () => {
   await user.click(screen.getByText("Leases"));
   const cell = await screen.findByRole("cell", { name: /2026-12-\d\d \d\d:\d\d:07 [A-Z]+/ });
   expect(cell.querySelector("time")).toHaveAttribute("datetime", renewal);
+});
+
+test("workload tables sum running pods by controller UID, across rollout revisions and concurrent CronJob runs", async () => {
+  const host = fixtureHost();
+  const user = userEvent.setup();
+  const { readFile } = await import("node:fs/promises");
+  const { loadModel } = await import("./wasm");
+  host.evaluate.mockImplementation(await loadModel(await readFile("crates/wasm/pkg/kubecmdr_wasm_bg.wasm")));
+  const kinds = ["Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"];
+  const group = (kind: string) => kind.endsWith("Job") ? "batch" : "apps";
+  for (const kind of kinds) host.extraKinds.push({
+    id: kind, group: group(kind), version: "v1", namespaced: true, watchable: true,
+    section: "Workloads", kind, plural: kind.toLowerCase() + "s",
+  });
+  const owner = (kind: string, uid: string) => ({
+    kind, name: uid, uid, controller: true, apiVersion: group(kind) + "/v1",
+  });
+  const object = (kind: string, uid: string, parent?: ReturnType<typeof owner>, namespace = "default") => ({
+    apiVersion: kind === "Pod" ? "v1" : group(kind) + "/v1", kind,
+    metadata: { namespace, name: uid, uid, ownerReferences: parent ? [parent] : [] },
+    spec: { containers: [{ name: "app", resources: { requests: { cpu: "250m" }, limits: { cpu: "1" } } }] },
+    status: { phase: "Running", containerStatuses: [{ name: "app", state: { running: {} } }] },
+  });
+  const pods = [
+    object("Pod", "a", owner("ReplicaSet", "old")),
+    object("Pod", "b", owner("ReplicaSet", "new")),
+    object("Pod", "c", owner("ReplicaSet", "new")),
+    object("Pod", "d", owner("DaemonSet", "agent")),
+    object("Pod", "e", owner("StatefulSet", "db")),
+    object("Pod", "f", owner("StatefulSet", "db")),
+    object("Pod", "g", owner("ReplicaSet", "new"), "other"),
+    object("Pod", "h", { ...owner("ReplicaSet", "deleted"), name: "new" }),
+    object("Pod", "i", { ...owner("DaemonSet", "agent"), controller: false }),
+    object("Pod", "j", owner("Job", "run-1")),
+    object("Pod", "k", owner("Job", "run-1")),
+    object("Pod", "l", owner("Job", "run-2")),
+    object("Pod", "m", owner("Job", "run-1")),
+    object("Pod", "n", owner("Job", "run-2")),
+    object("Pod", "o", owner("Job", "standalone")),
+    object("Pod", "p", owner("Job", "run-1"), "other"),
+    object("Pod", "q", { ...owner("Job", "run-1"), apiVersion: "example.org/v1" }),
+  ];
+  pods[12].status.phase = "Succeeded";
+  pods[13].status.phase = "Failed";
+  const inventory: Record<string, typeof pods> = {
+    Job: [
+      object("Job", "run-1", owner("CronJob", "nightly")),
+      object("Job", "run-2", owner("CronJob", "nightly")),
+      object("Job", "standalone"),
+    ],
+    CronJob: [object("CronJob", "nightly"), object("CronJob", "idle")],
+    p: pods, Deployment: [object("Deployment", "web")],
+    ReplicaSet: ["old", "new"].map(uid => object("ReplicaSet", uid, owner("Deployment", "web"))),
+    DaemonSet: [object("DaemonSet", "agent")], StatefulSet: [object("StatefulSet", "db")],
+  };
+  const original = host.subscribe.getMockImplementation()!;
+  host.subscribe.mockImplementation(async function* (req, signal): AsyncGenerator<import("./host").Frame> {
+    if (req.type !== "view" && req.type !== "podUsage") return yield* original(req, signal);
+    const { generation, resource } = req.view;
+    const base = { generation, subscription: resource, sequence: 1 };
+    if (req.type === "podUsage") {
+      const samples = pods.map(({ metadata }, i) => ({
+        ...metadata, timestamp: new Date().toISOString(),
+        containers: [{ name: "app", cpu: i === 5 ? null : (i + 1) / 100, memory: 0.125 }],
+      }));
+      yield { ...base, payload: { type: "podUsage", samples } };
+      return;
+    }
+    yield { ...base, payload: { type: "change", change: {
+      type: "snapshot", generation, resourceVersion: "1", objects: inventory[resource] ?? [],
+    } } };
+    yield { ...base, sequence: 2, payload: { type: "end" } };
+  });
+  render(<App host={host} />);
+  await user.click(await screen.findByText("old-cluster"));
+  await screen.findByText("a");
+  for (const [kind, name, cpu, memory] of [
+    ["Deployment", "web", "60m", "384 Mi"],
+    ["StatefulSet", "db", "—", "256 Mi"],
+    ["DaemonSet", "agent", "40m", "128 Mi"],
+    ["Job", "run-1", "210m", "256 Mi"],
+    ["CronJob", "nightly", "330m", "384 Mi"],
+    ["ReplicaSet", "new", "50m", "256 Mi"],
+  ]) {
+    await user.click(screen.getByRole("button", { name: kind + "s" }));
+    const row = (await screen.findByText(name)).closest("tr")!;
+    const cells = within(row);
+    expect(await cells.findByText(memory)).toBeVisible();
+    const index = screen.getAllByRole("columnheader").findIndex(h => h.textContent === "CPU");
+    expect(row.cells[index].textContent).toBe(cpu);
+    expect(row.querySelector(".allocation-track")).toBeTruthy();
+    if (kind === "CronJob") {
+      const idle = screen.getByText("idle").closest("tr")!;
+      expect(idle.cells[index].textContent).toBe("—");
+      expect(idle.cells[index + 1].textContent).toBe("—");
+    }
+    if (kind === "Deployment" || kind === "Job" || kind === "CronJob") {
+      expect(row.querySelector(".allocation-request")).toBeTruthy();
+      expect(row.querySelector(".allocation-limit")).toBeTruthy();
+    }
+  }
+  const sort = screen.getByRole("button", { name: "CPU" });
+  await user.click(sort);
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent("old");
+  await user.click(sort);
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent("new");
 });

@@ -1101,14 +1101,32 @@ nav button[aria-current="true"]:hover {
 .allocation .line > * {
   white-space: nowrap;
 }
+.pod-metrics .node-list td:first-child,
+.single-line-row .configuration-cell,
+.compact-usage {
+  max-width: none;
+  white-space: nowrap;
+}
+.compact-usage .allocation-track {
+  display: inline-block;
+  vertical-align: middle;
+  width: 44px;
+  margin: 0 6px 0 0;
+}
+.node-usage .allocation-track {
+  width: 76px;
+  margin-right: 9px;
+}
 .allocation-track {
+  display: block;
   position: relative;
   height: 8px;
   background: #e6ebf3;
   border-radius: 4px;
   margin: 8px 0 4px;
 }
-.allocation-track div {
+.allocation-track > span {
+  display: block;
   height: 100%;
   border-radius: inherit;
   background: #169879;
@@ -1230,7 +1248,6 @@ th svg {
   width: 13px;
   color: var(--blue);
 }
-.health:before,
 .watch:before {
   flex: none;
   content: "";
@@ -1241,15 +1258,11 @@ th svg {
   border-radius: 50%;
   background: #90a0b7;
 }
-.good:before,
 .live:before {
   background: #15a47f;
 }
 .bad {
   color: #ae3d2c;
-}
-.bad:before {
-  background: #e7684f;
 }
 .empty {
   text-align: center;
@@ -1615,11 +1628,10 @@ button.brand {
 
 .node-conditions {
   display: flex;
-  flex-wrap: wrap;
   gap: 4px;
   padding-block: 3px;
 }
-.node-badge {
+.status-badge {
   display: inline-block;
   padding: 1px 7px;
   border-radius: 5px;
@@ -1628,16 +1640,15 @@ button.brand {
   background: #edf0f5;
   color: var(--muted);
 }
-.node-badge.ok {
+.status-badge.good {
   background: #def6eb;
   color: #096846;
 }
-.node-badge.warning {
+.status-badge.warning {
   background: #fff1ce;
   color: #854900;
 }
-
-.node-badge.error {
+.status-badge.bad {
   background: #ffebe8;
   color: #a22d1e;
 }
