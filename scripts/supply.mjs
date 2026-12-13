@@ -23,16 +23,82 @@ const validDate = (date) =>
   Number.isFinite(Date.parse(date)) &&
   new Date(date).toISOString().startsWith(date);
 
-// Permit a whole grant or an explicit alternative. Keep all conjuncts and
-// exceptions intact. Unrecognized syntax requires separate review.
-function validSelection(
-  id,
-  expression,
-  { selected, choiceSource, treatment, obligations, noticeSHA256 },
-  repositoryVerified,
-  licenseFiles,
-  notice,
-) {
+// These two decisions include terms from embedded code. Neither may fall
+// back to a single license selection or a generic two-file rule.
+const embeddedTerms = new Map([
+  [
+    "pkg:cargo/brotli-decompressor@6.4.2",
+    {
+      license: "BSD-3-Clause/MIT",
+      files: ["LICENSE"],
+      supplements: 2,
+      obligations: ["BSD-3-Clause", "MIT"],
+    },
+  ],
+  [
+    "pkg:cargo/minimal-lexical@0.2.1",
+    {
+      license: "MIT/Apache-2.0",
+      files: ["LICENSE-APACHE", "LICENSE-MIT", "LICENSE.md"],
+      supplements: 1,
+      obligations: [
+        "Apache-2.0",
+        "MIT",
+        "Go BSD notice",
+        "Sun permission notices",
+      ],
+    },
+  ],
+]);
+
+function validEmbedded(row, approval, terms) {
+  const { notice, licenseFiles, credit, supplements } = row;
+  const { noticeSHA256, supplementalSHA256, obligations } = approval;
+  const delivered = (body, digest) =>
+    text(body) && sha(body) === digest && text(notice) && notice.includes(body);
+  return (
+    approval.treatment === "retain-all" &&
+    approval.selected === undefined &&
+    approval.choiceSource === undefined &&
+    row.license === terms.license &&
+    Array.isArray(obligations) &&
+    obligations.length === terms.obligations.length &&
+    terms.obligations.every((item) => obligations.includes(item)) &&
+    Object.keys(noticeSHA256 ?? {}).length === terms.files.length &&
+    terms.files.every((name) =>
+      delivered(licenseFiles?.[name], noticeSHA256[name]),
+    ) &&
+    Array.isArray(supplementalSHA256) &&
+    supplementalSHA256.length === terms.supplements &&
+    Array.isArray(supplements) &&
+    supplements.length === terms.supplements &&
+    supplements.every((body, index) =>
+      delivered(body, supplementalSHA256[index]),
+    ) &&
+    text(credit) &&
+    sha(credit) === approval.attributionSHA256 &&
+    text(row.attribution) &&
+    row.attribution.includes(credit)
+  );
+}
+
+function validSelection(row, approval) {
+  const {
+    id,
+    license: expression,
+    repositoryVerified,
+    licenseFiles,
+    notice,
+  } = row;
+  const { selected, choiceSource, treatment, obligations, noticeSHA256 } =
+    approval;
+  const terms = embeddedTerms.get(id);
+  if (terms) return validEmbedded(row, approval, terms);
+  if (
+    approval.attributionSHA256 !== undefined ||
+    approval.supplementalSHA256 !== undefined
+  )
+    return false;
   // Package-specific retention decision. Do not reinterpret slash syntax.
   if (
     treatment !== undefined ||
@@ -113,18 +179,17 @@ export function findings(inventory, advisories, policy, today) {
     errors.push("License allowlist requires dated review");
   if (!inventory.length) errors.push("Empty inventory");
   const ids = new Set();
-  for (const {
-    id,
-    license,
-    notice,
-    attribution,
-    coverage,
-    integrity,
-    npmDev,
-    repositoryVerified,
-    runtimeVerified,
-    licenseFiles,
-  } of inventory) {
+  for (const row of inventory) {
+    const {
+      id,
+      license,
+      notice,
+      attribution,
+      coverage,
+      integrity,
+      npmDev,
+      runtimeVerified,
+    } = row;
     ids.add(id);
     if (!/^pkg:[^/]+\/.+@.+$/.test(id) || coverage)
       errors.push(id + " incomplete coverage: " + (coverage || "identity"));
@@ -149,14 +214,7 @@ export function findings(inventory, advisories, policy, today) {
             id.startsWith("pkg:npm/") &&
             npmDev === true
           )) ||
-        !validSelection(
-          id,
-          license,
-          approval,
-          repositoryVerified,
-          licenseFiles,
-          notice,
-        )
+        !validSelection(row, approval)
       )
         errors.push(id + " missing or mismatched package approval");
     }
@@ -256,7 +314,11 @@ export function component(id, dir, lock, manifest) {
     if (id.startsWith("pkg:cargo/"))
       row.licenseFiles = Object.fromEntries(
         licenses
-          .filter((p) => ["LICENSE-APACHE", "LICENSE-MIT"].includes(p.name))
+          .filter((p) =>
+            ["LICENSE-APACHE", "LICENSE-MIT", "LICENSE", "LICENSE.md"].includes(
+              p.name,
+            ),
+          )
           .map((p) => [p.name, p.body]),
       );
     const combined = parts.map((p) => p.body).join("\n");
@@ -315,14 +377,12 @@ export function loadAttributions(
       ].every(text)
     )
       throw Error("Incomplete attribution: " + id);
-    const notice = (entry.documents ?? [])
-      .map(({ source, sha256 }) => {
-        if (!text(source) || !documents.has(sha256))
-          throw Error("Invalid notice reference: " + id);
-        return documents.get(sha256);
-      })
-      .join("\n");
-    entries[id] = { ...entry, notice };
+    const supplements = (entry.documents ?? []).map(({ source, sha256 }) => {
+      if (!text(source) || !documents.has(sha256))
+        throw Error("Invalid notice reference: " + id);
+      return documents.get(sha256);
+    });
+    entries[id] = { ...entry, supplements, notice: supplements.join("\n") };
   }
   return entries;
 }
@@ -339,6 +399,10 @@ export function supplement(row, evidence, runtime) {
     return;
   }
   row.license ??= evidence.license;
+  if (embeddedTerms.has(row.id)) {
+    row.credit = evidence.attribution;
+    row.supplements = evidence.supplements;
+  }
   if (
     text(evidence.attribution) &&
     row.attribution !== evidence.attribution &&
@@ -733,8 +797,12 @@ async function main() {
     join(out, "THIRD-PARTY-NOTICES.txt"),
     unique
       .map((r) => {
-        const label =
-          policy.approvals?.[r.id]?.treatment === "retain-both"
+        const label = embeddedTerms.has(r.id)
+          ? [
+              "Distribution obligations: " +
+                embeddedTerms.get(r.id).obligations.join(" AND "),
+            ]
+          : policy.approvals?.[r.id]?.treatment === "retain-both"
             ? ["Distribution obligations: Apache-2.0 AND MIT"]
             : [];
         return [r.id, r.license, ...label, r.attribution, r.notice].join("\n");

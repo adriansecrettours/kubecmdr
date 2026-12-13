@@ -407,6 +407,24 @@ test("recorded package approvals match the lockfiles and allowed terms", () => {
       findings([record], [], current, current.reviewedOn);
     // Exercise selection with and without proof. The dependency job validates
     // the real Cargo cache and saved image, absent on the docs runner.
+    if (entry.treatment === "retain-all") {
+      assert.ok(checkRecord().length, id);
+      const evidence = loadAttributions()[id];
+      assert.deepEqual(
+        entry.supplementalSHA256,
+        evidence.documents.map((doc) => doc.sha256),
+      );
+      assert.equal(
+        entry.attributionSHA256,
+        createHash("sha256").update(evidence.attribution).digest("hex"),
+      );
+      for (const hash of Object.values(entry.noticeSHA256))
+        assert.match(hash, /^[0-9a-f]{64}$/);
+      if (!row.licenseFiles) continue;
+      record.licenseFiles = row.licenseFiles;
+      record.notice = row.notice;
+      supplement(record, evidence);
+    }
     if (entry.treatment === "retain-both") {
       assert.ok(checkRecord().length, id);
       assert.deepEqual(entry.obligations, ["Apache-2.0", "MIT"]);
@@ -637,4 +655,83 @@ test("ports retain their reference implementation credits independently", () => 
   assert.match(brotli.attribution, /Copyright 2013 Google Inc/);
   assert.match(brotli.notice, /2013-2016 by the Brotli Authors/);
   assert.match(brotli.notice, /Permission is hereby granted/);
+});
+
+test("package-specific retention requires every original, supplemental text and credit", () => {
+  const hash = (s) => createHash("sha256").update(s).digest("hex");
+  for (const [id, license, obligations, names, count] of [
+    [
+      "pkg:cargo/brotli-decompressor@6.4.2",
+      "BSD-3-Clause/MIT",
+      ["BSD-3-Clause", "MIT"],
+      ["LICENSE"],
+      2,
+    ],
+    [
+      "pkg:cargo/minimal-lexical@0.2.1",
+      "MIT/Apache-2.0",
+      ["Apache-2.0", "MIT", "Go BSD notice", "Sun permission notices"],
+      ["LICENSE-APACHE", "LICENSE-MIT", "LICENSE.md"],
+      1,
+    ],
+  ]) {
+    const licenseFiles = Object.fromEntries(
+      names.map((name) => [name, "body of " + name + "!"]),
+    );
+    const supplements = Array.from(
+      { length: count },
+      (_, i) => "supplement " + i,
+    );
+    const row = {
+      ...sample,
+      id,
+      license,
+      licenseFiles,
+      notice: Object.values(licenseFiles).join("\n"),
+    };
+    supplement(row, {
+      attribution: "upstream credit",
+      integrity: row.integrity,
+      license,
+      notice: supplements.join("\n"),
+      supplements,
+    });
+    const grant = {
+      license,
+      integrity: row.integrity,
+      treatment: "retain-all",
+      obligations,
+      noticeSHA256: Object.fromEntries(
+        names.map((n) => [n, hash(licenseFiles[n])]),
+      ),
+      supplementalSHA256: supplements.map(hash),
+      attributionSHA256: hash("upstream credit"),
+    };
+    const run = (r = row, a = grant) =>
+      findings(
+        [r],
+        [],
+        { ...policy, allowed: [license], approvals: { [r.id]: a } },
+        today,
+      );
+    assert.deepEqual(run(), []);
+    for (const body of [...Object.values(licenseFiles), ...supplements])
+      assert.ok(run({ ...row, notice: row.notice.replace(body, "") }).length);
+    for (const name of names)
+      assert.ok(
+        run({ ...row, licenseFiles: { ...licenseFiles, [name]: "changed" } })
+          .length,
+      );
+    assert.ok(run({ ...row, attribution: "changed" }).length);
+    assert.ok(run({ ...row, id: "pkg:cargo/other@1" }).length);
+    for (const change of [
+      { obligations: obligations.slice(1) },
+      { selected: "MIT" },
+      { supplementalSHA256: [] },
+      { attributionSHA256: hash("different") },
+      { noticeSHA256: {} },
+      { treatment: "retain-both" },
+    ])
+      assert.ok(run(row, { ...grant, ...change }).length);
+  }
 });

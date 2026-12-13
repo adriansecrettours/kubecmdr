@@ -38,13 +38,14 @@
     "Unlicense/MIT",
     "Apache-2.0/MIT",
     "public-domain",
-    "Apache-2.0 / MIT"
+    "Apache-2.0 / MIT",
+    "BSD-3-Clause/MIT"
   ],
   "exceptions": [],
   "evidence": {},
   "vendored": [],
   "reviewedOn": "2026-12-13",
-  "reviewedRevision": "cf5f4942b61f63121c02131abbd95d075325496a",
+  "reviewedRevision": "3b9c7e06c8ca217d7d2781df9ebb00b04307f534",
   "approvals": {
     "pkg:cargo/adler2@2.0.1": {
       "license": "0BSD OR MIT OR Apache-2.0",
@@ -260,6 +261,23 @@
       "license": "Apache-2.0 OR MIT",
       "selected": "MIT",
       "integrity": "a70e4329df6cb94385eed412ec92375c3cdd8a6e502493d1229b6414e4036dfa"
+    },
+    "pkg:cargo/brotli-decompressor@6.4.2": {
+      "license": "BSD-3-Clause/MIT",
+      "integrity": "968e28b51837a735d00f25c8d10cca6ab376cec4813a65bb8eab1bbce97502c2",
+      "treatment": "retain-all",
+      "noticeSHA256": {
+        "LICENSE": "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae"
+      },
+      "supplementalSHA256": [
+        "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+        "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94"
+      ],
+      "attributionSHA256": "b8cbaf71e7f9fe385350fbc43b5495cfcf8229cbebf5a02cfda28ba409b0b1ad",
+      "obligations": [
+        "BSD-3-Clause",
+        "MIT"
+      ]
     },
     "pkg:cargo/brotli@9.1.5": {
       "license": "BSD-3-Clause AND MIT",
@@ -1376,6 +1394,26 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1"
+    },
+    "pkg:cargo/minimal-lexical@0.2.1": {
+      "license": "MIT/Apache-2.0",
+      "integrity": "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a",
+      "treatment": "retain-all",
+      "noticeSHA256": {
+        "LICENSE-APACHE": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90",
+        "LICENSE-MIT": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "LICENSE.md": "dbe1fff0fb1314b6af94f161511406275cf01c5a32441fbf24528a57a051d599"
+      },
+      "supplementalSHA256": [
+        "3093d421ddb2695d20eccc698f558c47491f1f366a4543e469930f1794ca8f1e"
+      ],
+      "attributionSHA256": "80045ab097d9d36dfa48920e391f51f0f7062df8638903b5af1700e8927102a4",
+      "obligations": [
+        "Apache-2.0",
+        "MIT",
+        "Go BSD notice",
+        "Sun permission notices"
+      ]
     },
     "pkg:cargo/miniz_oxide@0.8.9": {
       "license": "MIT OR Zlib OR Apache-2.0",
