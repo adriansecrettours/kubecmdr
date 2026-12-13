@@ -75,6 +75,8 @@ export type Command =
   | { type: "connect"; selection: Selection }
   | { type: "fileAccess"; connection: string; enable: boolean }
   | { type: "disconnect" | "kinds"; connection: string }
+  | { type: "checkDeploymentScale" | "checkDeploymentDelete" | "readDeploymentScale" | "deleteDeployment"; object: ObjectRef }
+  | { type: "scaleDeployment"; object: ObjectRef; replicas: number; resourceVersion: string }
   | { type: "checkDeploymentRestart" | "restartDeployment"; object: ObjectRef }
   | { type: "revealSecret"; object: ObjectRef; resourceVersion: string; key: string }
   | { type: "details" | "events"; object: ObjectRef };
@@ -101,6 +103,11 @@ export type Reply =
   | { type: "kinds"; kinds: Kind[]; routeDiscoveryIncomplete?: boolean }
   | { type: "deploymentRestartAccess"; allowed: boolean }
   | { type: "deploymentRestarted" }
+  | { type: "deploymentScaleAccess"; allowed: boolean }
+  | { type: "deploymentDeleteAccess"; allowed: boolean }
+  | { type: "deploymentScale"; replicas: number; resourceVersion: string }
+  | { type: "deploymentScaled" }
+  | { type: "deploymentDeleted" }
   | { type: "secretValue"; value: string; encoding: "utf8" | "base64" }
   | { type: "details"; yaml: string; object: Resource }
   | { type: "events"; events: Resource[] }

@@ -1606,3 +1606,161 @@ async fn restart_access_and_request() {
         }
     }
 }
+
+#[tokio::test]
+async fn deployment_actions() {
+    const YES: &str = r#"{"status":{"allowed":true}}"#;
+    const NO: &str = r#"{"status":{"allowed":false}}"#;
+    const SCALE: &str = r#"{"metadata":{"name":"api","namespace":"prod","uid":"old","resourceVersion":"42"},"spec":{"replicas":3}}"#;
+    use serde_json::json;
+    let mut replies = [
+        (200, CORE),
+        (200, r#"{"groups":[{"name":"apps","preferredVersion":{"version":"v1"}}]}"#),
+        (200, r#"{"resources":[{"name":"deployments","kind":"Deployment","namespaced":true,"verbs":["list","watch"]}]}"#),
+        (200, YES), (200, NO), (200, YES),
+        (200, SCALE), (200, SCALE),
+        (200, YES), (409, "{}"),
+        (200, YES), (200, r#"{"metadata":{"name":"api","namespace":"prod","uid":"old","resourceVersion":"43"},"spec":{}}"#),
+        (200, NO), (200, YES), (202, r#"{"kind":"Status","status":"Success"}"#),
+    ].into_iter();
+    let fixture = yaml::support::Server::start(move |_| {
+        replies.next().map(|(status, body)| (status, body.into()))
+    })
+    .await;
+    let trace = fixture.trace;
+    let p = Fake(
+        fixture.endpoint,
+        fixture.ca,
+        AccountId::new(),
+        Arc::default(),
+        None,
+    );
+    let e = Engine::default();
+    let id = p.register(&e);
+    let mut object = select(&e, &p, id).await;
+    let Reply::Kinds { kinds, .. } = e
+        .call(
+            id,
+            Command::Kinds {
+                connection: object.view.connection,
+            },
+        )
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    object.view.resource = kinds.iter().find(|k| k.kind == "Deployment").unwrap().id;
+    assert!(matches!(
+        e.call(
+            id,
+            Command::CheckDeploymentScale {
+                object: object.clone()
+            }
+        )
+        .await,
+        Ok(Reply::DeploymentScaleAccess { allowed: false })
+    ));
+    assert!(matches!(
+        e.call(
+            id,
+            Command::CheckDeploymentDelete {
+                object: object.clone()
+            }
+        )
+        .await,
+        Ok(Reply::DeploymentDeleteAccess { allowed: true })
+    ));
+    let mut wrong = object.clone();
+    wrong.uid = "other".into();
+    assert!(e
+        .call(id, Command::ReadDeploymentScale { object: wrong })
+        .await
+        .is_err());
+    let Reply::DeploymentScale {
+        replicas,
+        resource_version,
+    } = e
+        .call(
+            id,
+            Command::ReadDeploymentScale {
+                object: object.clone(),
+            },
+        )
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!((replicas, resource_version.as_str()), (3, "42"));
+    let scale = |replicas| Command::ScaleDeployment {
+        object: object.clone(),
+        replicas,
+        resource_version: resource_version.clone(),
+    };
+    assert!(e.call(id, scale(-1)).await.is_err());
+    assert_eq!(e.call(id, scale(0)).await.unwrap_err().code, "rejected");
+    assert!(matches!(
+        e.call(id, scale(0)).await,
+        Ok(Reply::DeploymentScaled)
+    ));
+    let delete = || Command::DeleteDeployment {
+        object: object.clone(),
+    };
+    assert_eq!(e.call(id, delete()).await.unwrap_err().code, "forbidden");
+    assert!(matches!(
+        e.call(id, delete()).await,
+        Ok(Reply::DeploymentDeleted)
+    ));
+    let log = trace.lock().unwrap();
+    assert_eq!(log.len(), 15);
+    for (index, verb) in [
+        (3, "get"),
+        (4, "update"),
+        (5, "delete"),
+        (8, "update"),
+        (10, "update"),
+        (12, "delete"),
+        (13, "delete"),
+    ] {
+        let req = &log[index];
+        assert_eq!(req.method, "POST");
+        assert_eq!(
+            req.path,
+            "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews"
+        );
+        let mut attributes = json!({"verb":verb,"group":"apps","version":"v1",
+            "resource":"deployments","namespace":"prod","name":"api"});
+        if verb != "delete" {
+            attributes["subresource"] = json!("scale");
+        }
+        assert_eq!(req.body["spec"]["resourceAttributes"], attributes);
+    }
+    for i in [6, 7, 9, 11] {
+        assert_eq!(
+            log[i].path,
+            "/apis/apps/v1/namespaces/prod/deployments/api/scale"
+        );
+        if i < 8 {
+            assert_eq!(log[i].method, "GET");
+        } else {
+            assert_eq!(log[i].method, "PUT");
+            assert_eq!(
+                log[i].body,
+                json!({"apiVersion":"autoscaling/v1","kind":"Scale",
+                "metadata":{"name":"api","namespace":"prod","uid":"old","resourceVersion":"42"},
+                "spec":{"replicas":0}})
+            );
+        }
+    }
+    assert_eq!(log[14].method, "DELETE");
+    assert_eq!(
+        log[14].path,
+        "/apis/apps/v1/namespaces/prod/deployments/api"
+    );
+    assert_eq!(
+        log[14].body,
+        json!({"apiVersion":"v1","kind":"DeleteOptions",
+        "preconditions":{"uid":"old"},"propagationPolicy":"Background"})
+    );
+}

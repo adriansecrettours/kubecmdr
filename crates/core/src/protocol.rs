@@ -164,6 +164,23 @@ pub enum Command {
     Kinds {
         connection: ConnectionId,
     },
+    CheckDeploymentScale {
+        object: ObjectRef,
+    },
+    CheckDeploymentDelete {
+        object: ObjectRef,
+    },
+    ReadDeploymentScale {
+        object: ObjectRef,
+    },
+    ScaleDeployment {
+        object: ObjectRef,
+        replicas: i32,
+        resource_version: String,
+    },
+    DeleteDeployment {
+        object: ObjectRef,
+    },
     CheckDeploymentRestart {
         object: ObjectRef,
     },
@@ -265,6 +282,18 @@ pub enum Reply {
         allowed: bool,
     },
     DeploymentRestarted,
+    DeploymentScaleAccess {
+        allowed: bool,
+    },
+    DeploymentDeleteAccess {
+        allowed: bool,
+    },
+    DeploymentScale {
+        replicas: i32,
+        resource_version: String,
+    },
+    DeploymentScaled,
+    DeploymentDeleted,
     SecretValue {
         value: Redacted<String>,
         encoding: String,
