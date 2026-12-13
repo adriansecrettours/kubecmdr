@@ -225,7 +225,7 @@ See [local web settings](docs/guides/local-web.md#volume-browser) or [hosted set
 
 Open **Workloads → CronJobs → Calendar** to compare planned starts across a week in your local time zone. The calendar keeps your namespace, name and status filters. Select any hour to see job names, namespaces and start times.
 
-**Green means no additional starts.** Jobs that repeat regularly every 15 minutes or more often appear above the grid and count toward the hourly total. Check the [CronJob calendar guide](docs/guides/cronjob-calendar.md) before choosing a maintenance window.
+**Green means no additional starts.** Jobs that repeat regularly every 15 minutes or more often appear above the grid and count toward the hourly total. For a window from 04:45 to 05:15, [check both hours](docs/guides/cronjob-calendar.md#check-a-window-that-crosses-an-hour) and confirm whether earlier jobs are still running.
 
 ### Nodes
 

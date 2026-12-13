@@ -28,6 +28,8 @@
 - Added checksum-verified license texts and attribution records for locked dependencies and the hosted Debian image.
 - Updated Tauri to 2.13.1 and switched the hosted image to a statically linked server on Distroless Debian 13. The runtime no longer includes a shell or package manager.
 - Added contributor guides and dependency checks that block unreviewed licenses, including in the hosted image.
+- Clarified [which CronJob starts affect the calendar](docs/guides/cronjob-calendar.md#which-starts-affect-the-color) and how to check maintenance windows across two hours.
+
 ## [0.2.0] - 2026-12-13
 
 - Published the [Apple Silicon DMG](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0). The [Windows downloads](docs/guides/windows.md) were rebuilt from a later commit with a preview certificate.

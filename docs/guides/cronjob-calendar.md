@@ -20,6 +20,22 @@ The calendar groups jobs that repeat at regular intervals of 15 minutes or less 
 
 The cell is green and the panel shows **72 starts across 2 CronJobs**. If a backup also starts at 04:30, the cell turns blue and shows **1**. The panel shows **73 starts across 3 CronJobs**.
 
+## Check a window that crosses an hour
+
+For maintenance from 04:45 to 05:15, open both the 04:00 and 05:00 cells. Each total covers the full hour. A 04:30 backup falls outside the proposed window but may still be running at 04:45. A 05:10 export starts during maintenance. Check frequent jobs in both panels because their active hours can differ.
+
+## Which starts affect the color?
+
+The calendar checks whether the scheduled minutes are evenly spaced throughout each active hour, including the gap back to the first minute of the next hour. It groups intervals of 15 minutes or less. The examples below assume the schedule and display use the same time zone.
+
+| Schedule | What you see |
+| --- | --- |
+| `*/15 9 * * MON-FRI` | On weekdays, the 09:00 panel lists four frequent starts. They add nothing to the cell count. |
+| `*/20 * * * *` | Each hour has three individual starts at minutes 00, 20 and 40. |
+| `0,5,10 * * * *` | All three starts count individually because the gap from minute 10 to the next hour is 50 minutes. |
+
+The calendar reads five-field cron schedules and common aliases such as `@hourly` and `@daily`. If you see **Cannot project**, open **List**, select the named CronJob and check `spec.schedule` and `spec.timeZone` in **YAML**. The totals omit that job until the calendar can interpret its schedule and time zone.
+
 ## Before scheduling maintenance
 
 - Check whether earlier Jobs could still be running. A quiet hour alone cannot establish that maintenance is safe.
