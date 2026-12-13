@@ -397,3 +397,26 @@ test("allows wrapping changes when storage is blocked", async () => {
     vi.unstubAllGlobals();
   }
 });
+test("fast initial stream opens at the latest output", async () => {
+  const original = Object.getOwnPropertyDescriptor(
+    HTMLPreElement.prototype,
+    "scrollHeight",
+  );
+  Object.defineProperty(HTMLPreElement.prototype, "scrollHeight", {
+    configurable: true,
+    get() {
+      return this.textContent === "previous log" ? 5000 : 20;
+    },
+  });
+  try {
+    render(setup().ui());
+    await screen.findByText(/Snapshot/);
+    click("Logs");
+    click("Previous instance");
+    expect((await screen.findByText("previous log")).scrollTop).toBe(5000);
+  } finally {
+    if (original)
+      Object.defineProperty(HTMLPreElement.prototype, "scrollHeight", original);
+    else Reflect.deleteProperty(HTMLPreElement.prototype, "scrollHeight");
+  }
+});

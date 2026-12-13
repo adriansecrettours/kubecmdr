@@ -1650,35 +1650,14 @@ button.brand {
   background: #e8edf3;
   cursor: help;
 }
-.container-indicator.group-start {
-  margin-left: 5px;
-}
-.container-indicator:focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: 1px;
-}
-.container-indicator svg {
-  width: 13px;
-  height: 13px;
-  stroke-width: 2.6;
-}
-.container-indicator.ready {
-  color: #086441;
-  background: #d3f4e3;
-}
+.container-indicator.group-start { margin-left: 5px; }
+.container-indicator:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.container-indicator svg { width: 13px; height: 13px; stroke-width: 2.6; }
+.container-indicator.ready { color: #086441; background: #d3f4e3; }
 .container-indicator.waiting,
-.container-indicator.unready {
-  color: #8a4c02;
-  background: #ffedc3;
-}
-.container-indicator.failed {
-  color: #b31b32;
-  background: #ffdde1;
-}
-.container-indicator.completed {
-  color: #174caf;
-  background: #dceaff;
-}
+.container-indicator.unready { color: #8a4c02; background: #ffedc3; }
+.container-indicator.failed { color: #b31b32; background: #ffdde1; }
+.container-indicator.completed { color: #174caf; background: #dceaff; }
 .container-tooltip {
   position: fixed;
   z-index: 100;
@@ -1748,9 +1727,7 @@ button.brand {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: white;
-  box-shadow:
-    0 10px 32px #14244824,
-    0 2px 6px #1424480d;
+  box-shadow: 0 10px 32px #14244824, 0 2px 6px #1424480d;
 }
 .deployment-menu {
   position: fixed;

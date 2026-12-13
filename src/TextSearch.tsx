@@ -1,4 +1,10 @@
-import { useMemo, useState, type KeyboardEvent } from "react";
+import {
+  useRef,
+  useEffect,
+  useMemo,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { ChevronUp, ChevronDown, X } from "lucide-react";
 import { filterLines, findHits } from "./searchMatches";
 import "./TextSearch.css";
@@ -89,6 +95,40 @@ export function SearchBar({
   search: Search;
   logs?: boolean;
 }) {
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const input = field.current!;
+    if (!input.closest(".yaml-editor-panel")) return;
+    // Native edits to another field share the document undo stack with the
+    // draft. Apply ordinary search input without inserting an undo entry.
+    function edit(event: InputEvent) {
+      if (!event.cancelable || event.isComposing) return;
+      let start = input.selectionStart!,
+        end = input.selectionEnd!;
+      let value = event.data ?? "";
+      switch (event.inputType) {
+        case "insertText":
+        case "insertFromPaste":
+          if (event.data === null) return;
+          break;
+        case "deleteContentBackward":
+          if (start === end && start > 0)
+            start -= Array.from(input.value.slice(0, start)).pop()!.length;
+          break;
+        case "deleteContentForward":
+          if (start === end && end < input.value.length)
+            end += input.value.codePointAt(end)! > 65535 ? 2 : 1;
+          break;
+        default:
+          return;
+      }
+      event.preventDefault();
+      input.setRangeText(value, start, end, "end");
+      s.setQuery(input.value);
+    }
+    input.addEventListener("beforeinput", edit);
+    return () => input.removeEventListener("beforeinput", edit);
+  }, [s.setQuery]);
   const filter = s.mode === "filter";
   const status = !s.query
     ? ""
@@ -101,6 +141,7 @@ export function SearchBar({
     <div className="text-search">
       <input
         type="search"
+        ref={field}
         aria-label={logs ? "Search logs" : "Search YAML"}
         placeholder="Search…"
         value={s.query}

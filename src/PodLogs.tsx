@@ -181,14 +181,18 @@ function LogStream({
         ?.querySelector("mark[data-active]")
         ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [position, query]);
+  // A short response can finish in the same render as its first chunk.
+  const previousOutput = useRef("");
   useLayoutEffect(() => {
+    const received = previousOutput.current !== output;
+    previousOutput.current = output;
     if (
       log.current &&
       (!query || mode === "filter") &&
-      (follow || follow === false)
+      (received || follow === true)
     )
       log.current.scrollTop = log.current.scrollHeight;
-  }, [display, query, mode, follow]);
+  }, [output, query, mode, follow]);
   return (
     <>
       <SearchBar search={search} logs />

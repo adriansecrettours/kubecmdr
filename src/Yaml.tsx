@@ -1,5 +1,5 @@
 import type { Hit } from "./searchMatches";
-import { memo, type ReactNode } from "react";
+import { useRef, useState, useEffect, memo, type ReactNode } from "react";
 import "./Yaml.css";
 
 function scalarType(value: string) {
@@ -34,6 +34,38 @@ function plainEnd(line: string, start: number, flow: boolean) {
   return line.length;
 }
 
+// Keep all text available for copying, but only mount dense groups of marks
+// near the viewport. The active group mounts immediately for keyboard scrolling.
+function MatchGroup({
+  text,
+  offset,
+  hits,
+  active,
+}: {
+  text: string;
+  offset: number;
+  hits: Hit[];
+  active: Hit | null;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) =>
+      setVisible(entry.isIntersecting),
+    );
+    observer.observe(ref.current!);
+    return () => observer.disconnect();
+  }, []);
+  const selected =
+    active && active.end > offset && active.start < offset + text.length;
+  return (
+    <span ref={ref}>
+      {visible || selected ? markedSlice(text, offset, hits, active) : text}
+    </span>
+  );
+}
+
 export function markedSlice(
   text: string,
   offset: number,
@@ -49,6 +81,30 @@ export function markedSlice(
   }
   if (lo === hits.length || hits[lo].start >= offset + text.length) return text;
   const parts: ReactNode[] = [];
+  const batch = 256;
+  if (hits.length > 4096 && hits[lo + batch]?.start < offset + text.length) {
+    for (
+      let i = lo;
+      i < hits.length && hits[i].start < offset + text.length;
+      i += batch
+    ) {
+      const start = i === lo ? offset : hits[i].start;
+      const end = Math.min(
+        offset + text.length,
+        hits[i + batch]?.start ?? Infinity,
+      );
+      parts.push(
+        <MatchGroup
+          key={i}
+          text={text.slice(start - offset, end - offset)}
+          offset={start}
+          hits={hits}
+          active={active}
+        />,
+      );
+    }
+    return parts;
+  }
   let cursor = 0;
   for (
     let i = lo;

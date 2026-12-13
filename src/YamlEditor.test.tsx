@@ -549,3 +549,18 @@ test("find unsaved text without changing draft or calling host", async () => {
   expect(close).not.toHaveBeenCalled();
   expect(host.call).toHaveBeenCalledTimes(calls);
 });
+
+test("ordinary search typing bypasses the document undo stack", async () => {
+  setup(() => undefined);
+  const field = await screen.findByRole("searchbox");
+  const event = new InputEvent("beforeinput", {
+    inputType: "insertText",
+    data: "kind",
+    bubbles: true,
+    cancelable: true,
+  });
+  fireEvent(field, event);
+  expect(event.defaultPrevented).toBe(true);
+  expect(field).toHaveValue("kind");
+  expect(textbox()).toHaveValue(baseline);
+});

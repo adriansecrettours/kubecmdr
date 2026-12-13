@@ -100,3 +100,13 @@ test("one occurrence across token boundaries", () => {
     ).join(""),
   ).toBe("y: v");
 });
+test("dense separated hits preserve full text with bounded initial markup", () => {
+  const text = "a ".repeat(10000);
+  const hits = findHits(text, "a");
+  const { container } = render(
+    <Yaml text={text} hits={hits} active={hits.at(-1)} />,
+  );
+  expect(container.querySelector("pre")?.textContent).toBe(text);
+  expect(container.querySelector("mark[data-active]")).toHaveTextContent("a");
+  expect(container.querySelectorAll("mark").length).toBeLessThan(1024);
+});
