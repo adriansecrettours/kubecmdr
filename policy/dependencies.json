@@ -36,13 +36,14 @@
     "MIT/Apache-2.0",
     "MPL-2.0",
     "Unlicense/MIT",
-    "Apache-2.0/MIT"
+    "Apache-2.0/MIT",
+    "public-domain"
   ],
   "exceptions": [],
   "evidence": {},
   "vendored": [],
   "reviewedOn": "2026-12-13",
-  "reviewedRevision": "586c6dbcbf79efb06a10e7100c50e2ceaa0de71e",
+  "reviewedRevision": "e9fb220ce1c19ed98626877c19898408f560a813",
   "approvals": {
     "pkg:cargo/adler2@2.0.1": {
       "license": "0BSD OR MIT OR Apache-2.0",
@@ -94,6 +95,15 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "3109e49b1e4909e9db6515a30c633684d68cdeaa252f215214cb4fa1a5bfee2c"
+    },
+    "pkg:cargo/asn1-rs-impl@0.2.0": {
+      "license": "MIT/Apache-2.0",
+      "selected": "MIT",
+      "integrity": "7b18050c2cd6fe86c3a76584ef5e0baf286d038cda203eb6223df2cc413565f7",
+      "choiceSource": "repository-root/README.md",
+      "repositoryRevision": "a20e5f7319c896737ad0f2557037817b91ad854f",
+      "grantSHA256": "b377a3696e751fd490dc91c11d5c19e5db11ee04559b8c59b18a490e2509a0f5",
+      "originalManifestSHA256": "f4d839a0543fac286eb3be3b6c56cb75bb5910f3cb8a98f44a448ff36a8e50ec"
     },
     "pkg:cargo/asn1-rs@0.7.2": {
       "license": "MIT OR Apache-2.0",
@@ -708,6 +718,24 @@
       "license": "Zlib",
       "selected": "Zlib",
       "integrity": "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
+    },
+    "pkg:cargo/foreign-types-macros@0.2.4": {
+      "license": "MIT/Apache-2.0",
+      "selected": "MIT",
+      "integrity": "ea5190182e6915eb873ddbc16e23b711b6eb1f9c00a0d0a3a91b5f6228475225",
+      "choiceSource": "repository-root/README.md",
+      "repositoryRevision": "2d5077646c441fb089662e9ac439bec45c0d84b5",
+      "grantSHA256": "8ba80bbbdb8ffabed6cedf0d5b487f1681bb43ba769557a1ec6eb1617e43d2a9",
+      "originalManifestSHA256": "25408f54124486b4cebbb90df77d30154188ad748b8cae087d8d892d3e0d7295"
+    },
+    "pkg:cargo/foreign-types-shared@0.3.1": {
+      "license": "MIT/Apache-2.0",
+      "selected": "MIT",
+      "integrity": "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b",
+      "choiceSource": "repository-root/README.md",
+      "repositoryRevision": "bdce800c23ce73b33a337833611e0e5fdf83ce9f",
+      "grantSHA256": "8ba80bbbdb8ffabed6cedf0d5b487f1681bb43ba769557a1ec6eb1617e43d2a9",
+      "originalManifestSHA256": "e139ba933dd29504a64576ff492fe5f53b7597be535a5b1428c15b59a0f1a04a"
     },
     "pkg:cargo/foreign-types@0.5.0": {
       "license": "MIT/Apache-2.0",
@@ -2983,6 +3011,26 @@
       "license": "MIT",
       "selected": "MIT",
       "integrity": "bad0294361a320b694a328460dc73add56c306150f5cb6bfafc44446120008a3"
+    },
+    "pkg:deb/debian/tzdata-legacy@2026f-0%2Bdeb13u1?arch=all&distro=debian-13&upstream=tzdata": {
+      "license": "public-domain",
+      "selected": "public-domain",
+      "debSHA256": "92bb8f5ee8f87e6ee641ec3b24876d2d83b64dd1d7fe864b1cceac4cea7f1549",
+      "index": "sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
+      "manifests": {
+        "arm64": "sha256:1bc76f0b74a48a40fc9856f2d412d6dded9c796c5bd36d7a3f4381f24b5f6bd3",
+        "amd64": "sha256:89e00a7e78df216bcbf495e7f43135f03ddbd3e98024a4104731872d6c8cf3c6"
+      }
+    },
+    "pkg:deb/debian/tzdata@2026f-0%2Bdeb13u1?arch=all&distro=debian-13": {
+      "license": "public-domain",
+      "selected": "public-domain",
+      "debSHA256": "2c1c561091402883430d0d47c57a3c0aa00b44afc8a6239265065a87211a5c11",
+      "index": "sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
+      "manifests": {
+        "arm64": "sha256:1bc76f0b74a48a40fc9856f2d412d6dded9c796c5bd36d7a3f4381f24b5f6bd3",
+        "amd64": "sha256:89e00a7e78df216bcbf495e7f43135f03ddbd3e98024a4104731872d6c8cf3c6"
+      }
     },
     "pkg:npm/%40adobe/css-tools@4.5.0": {
       "license": "MIT",

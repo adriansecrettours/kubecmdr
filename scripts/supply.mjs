@@ -1,3 +1,4 @@
+import { verifyGrants, verifiedArchive, bindRuntime } from "./verification.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -6,6 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -23,7 +25,19 @@ const validDate = (date) =>
 
 // Permit a whole grant or an explicit alternative. Keep all conjuncts and
 // exceptions intact. Unrecognized syntax requires separate review.
-function validSelection(id, expression, { selected, choiceSource }) {
+function validSelection(
+  id,
+  expression,
+  { selected, choiceSource },
+  repositoryVerified,
+) {
+  if (choiceSource === "repository-root/README.md")
+    return (
+      repositoryVerified === true &&
+      id.startsWith("pkg:cargo/") &&
+      expression === "MIT/Apache-2.0" &&
+      selected === "MIT"
+    );
   // A slash alone cannot establish a choice. Limit the exception to the
   // reviewed archive forms and require the upstream grant location.
   if (expression.includes("/"))
@@ -72,6 +86,8 @@ export function findings(inventory, advisories, policy, today) {
     coverage,
     integrity,
     npmDev,
+    repositoryVerified,
+    runtimeVerified,
   } of inventory) {
     ids.add(id);
     if (!/^pkg:[^/]+\/.+@.+$/.test(id) || coverage)
@@ -87,7 +103,9 @@ export function findings(inventory, advisories, policy, today) {
       const approval = policy.approvals?.[id];
       if (
         !text(integrity) ||
-        approval?.integrity !== integrity ||
+        (id.startsWith("pkg:deb/")
+          ? runtimeVerified !== true || approval?.debSHA256 !== integrity
+          : approval?.integrity !== integrity) ||
         approval.license !== license ||
         (approval.scope !== undefined &&
           !(
@@ -95,7 +113,7 @@ export function findings(inventory, advisories, policy, today) {
             id.startsWith("pkg:npm/") &&
             npmDev === true
           )) ||
-        !validSelection(id, license, approval)
+        !validSelection(id, license, approval, repositoryVerified)
       )
         errors.push(id + " missing or mismatched package approval");
     }
@@ -586,6 +604,8 @@ async function main() {
   }
   const evidence = { ...loadAttributions(), ...policy.evidence };
   const inventory = inventoryFromLocks(evidence);
+  verifyGrants(inventory, policy.approvals);
+  let runtimeProof;
   const systems = [];
   const runtime = hosted
     ? readFileSync("Dockerfile", "utf8")
@@ -598,14 +618,23 @@ async function main() {
   const scans = [];
   for (const [name, target] of [
     ["desktop", desktop && "dir:" + resolve(desktop)],
-    ["hosted", hosted && "docker:" + hosted],
+    ["hosted", hosted],
   ]) {
     if (!target) continue;
     try {
       const syft = await install("syft", dir);
+      const image =
+        name === "hosted"
+          ? verifiedArchive(hosted, runtime, dir, execute)
+          : undefined;
+      const source = image ? "docker-archive:" + image.archive : target;
       const result = JSON.parse(
-        execute(syft, [target, "-o", "cyclonedx-json"], dir),
+        execute(syft, [source, "-o", "cyclonedx-json"], dir),
       );
+      if (image) {
+        runtimeProof = image.proof;
+        save("runtime.json", runtimeProof);
+      }
       scans.push(save(name + ".cdx.json", result));
       if (name === "hosted")
         systems.push(...result.components.filter(isDistribution));
@@ -620,6 +649,8 @@ async function main() {
       );
     } catch (e) {
       errors.push(name + " inventory failed: " + e.message);
+    } finally {
+      if (name === "hosted") rmSync(join(dir, "hosted.tar"), { force: true });
     }
   }
   for (const { id, path, changes, digest } of policy.vendored) {
@@ -632,6 +663,13 @@ async function main() {
     });
   }
   for (const row of inventory) supplement(row, evidence[row.id], runtime);
+  if (runtimeProof) {
+    try {
+      bindRuntime(inventory, policy.approvals, runtimeProof);
+    } catch (e) {
+      errors.push(e.message);
+    }
+  }
   const unique = consolidate(inventory);
   let sourceNote = "";
   try {

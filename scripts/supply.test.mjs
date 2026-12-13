@@ -1,3 +1,5 @@
+import { bindRuntime } from "./verification.mjs";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -376,28 +378,55 @@ test("recorded package approvals match the lockfiles and allowed terms", () => {
   const current = JSON.parse(readFileSync("policy/dependencies.json", "utf8"));
   const locked = new Map(inventoryFromLocks().map((r) => [r.id, r]));
   assert.ok(Object.keys(current.approvals).length);
+  const grants = JSON.parse(
+    readFileSync("policy/repository-grants.json", "utf8"),
+  );
+  const pins = JSON.parse(readFileSync("policy/runtime.json", "utf8"));
+  const deb = Object.keys(pins.packages).map((id) => ({ id }));
+  for (const [architecture, platform] of Object.entries(pins.platforms)) {
+    bindRuntime(deb, current.approvals, {
+      architecture,
+      index: pins.index,
+      manifest: platform.manifest,
+    });
+  }
+  for (const row of deb) locked.set(row.id, row);
   for (const [id, entry] of Object.entries(current.approvals)) {
     const row = locked.get(id);
-    assert.equal(row?.integrity, entry.integrity, id);
+    assert.ok(row, id);
+    assert.equal(row.integrity, entry.integrity ?? entry.debSHA256, id);
     if (row.license) assert.equal(row.license, entry.license, id);
-    assert.deepEqual(
-      findings(
-        [
-          {
-            ...sample,
-            id,
-            integrity: row.integrity,
-            npmDev: row.npmDev,
-            license: entry.license,
-          },
-        ],
-        [],
-        current,
-        current.reviewedOn,
-      ),
-      [],
+    const record = {
+      ...sample,
       id,
-    );
+      integrity: row.integrity,
+      npmDev: row.npmDev,
+      license: entry.license,
+    };
+    const checkRecord = () =>
+      findings([record], [], current, current.reviewedOn);
+    // Exercise selection with and without proof. The dependency job validates
+    // the real Cargo cache and saved image, absent on the docs runner.
+    if (grants[id]) {
+      assert.equal(entry.choiceSource, "repository-root/README.md");
+      assert.equal(
+        createHash("sha256").update(grants[id].readme).digest("hex"),
+        entry.grantSHA256,
+      );
+      assert.ok(
+        grants[id].source.endsWith(
+          "/" + entry.repositoryRevision + "/README.md",
+        ),
+      );
+      assert.match(entry.originalManifestSHA256, /^[a-f0-9]{64}$/);
+      assert.ok(checkRecord().length, id);
+      record.repositoryVerified = true;
+    }
+    if (row.runtimeVerified) {
+      assert.ok(checkRecord().length, id);
+      record.runtimeVerified = true;
+    }
+    assert.deepEqual(checkRecord(), [], id);
   }
 });
 test("secondary copyright credits supplement the root holder", () => {
