@@ -24,7 +24,7 @@ export function App({ host }: { host: Host }) {
   }, [session]);
   if (!expired)
     return (
-      <PanelSizes>
+      <PanelSizes layout={host.layout}>
         <ActiveApp host={host} />
       </PanelSizes>
     );
@@ -40,13 +40,32 @@ export function App({ host }: { host: Host }) {
   );
 }
 
+const sidebarOpenKey = "kubecraft.sidebar.open";
+
+function savedSidebarOpen() {
+  try {
+    return localStorage.getItem(sidebarOpenKey) !== "false";
+  } catch {
+    return true;
+  }
+}
+
 function ActiveApp({ host }: { host: Host }) {
   const [caps, setCaps] = useState<ResultOf<"capabilities">>();
   const [catalog, update] = useState<Catalog>({ sources: [], accounts: [], saved: [] });
   const generation = useRef(0);
   const [switching, setSwitching] = useState(false);
   const [active, setActive] = useState<Active>();
-  const [sidebar, setSidebar] = useState(true);
+  const [sidebar, setSidebar] = useState(() => host.layout ? host.layout.values.open ?? true : savedSidebarOpen());
+  function changeSidebar(open: boolean) {
+    setSidebar(open);
+    if (host.layout) return host.layout.save({ open });
+    try {
+      localStorage.setItem(sidebarOpenKey, String(open));
+    } catch {
+      // Keep the choice for this session when storage is unavailable.
+    }
+  }
   const [error, setError] = useState("");
   const [closing, setClosing] = useState(false);
   const [ended, setEnded] = useState(false);
@@ -225,7 +244,7 @@ function ActiveApp({ host }: { host: Host }) {
               dismissGuard={dismissGuard}
               navigate={navigate}
               sidebar={sidebar}
-              setSidebar={setSidebar}
+              setSidebar={changeSidebar}
             />
           ) : (
             <Connections {...clusters} />

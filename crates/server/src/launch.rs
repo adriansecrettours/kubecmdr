@@ -6,7 +6,7 @@ use axum::{
 };
 use kubecmdr_core::{AppError, KResult, SessionId};
 use kubecmdr_engine::{Engine, HelperImage, VolumePolicy};
-use kubecmdr_local::LocalHost;
+use kubecmdr_local::{LocalHost, LocalLayout};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -46,15 +46,22 @@ pub struct Local {
     pub(crate) engine: Arc<Engine>,
     origin: String,
     host: LocalHost,
+    pub(crate) layout: LocalLayout,
     image: HelperImage,
     state: Mutex<StateMap>,
 }
 impl Local {
-    pub(crate) fn from_host(origin: &str, host: LocalHost, image: HelperImage) -> Self {
+    pub(crate) fn from_host(
+        origin: &str,
+        host: LocalHost,
+        image: HelperImage,
+        layout: LocalLayout,
+    ) -> Self {
         Self {
             engine: Arc::default(),
             origin: origin.into(),
             host,
+            layout,
             image,
             state: Mutex::default(),
         }
@@ -109,7 +116,7 @@ pub(crate) async fn launch(
             image: local.image.clone(),
         },
     );
-    let reply = json!({"token":token,"csrf":csrf});
+    let reply = json!({"token":token,"csrf":csrf,"layout":local.layout.snapshot()});
     s.tabs.insert(
         id,
         Tab {
