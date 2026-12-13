@@ -7,7 +7,7 @@ kubecmdr is a Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and
 | Mode | Where credentials stay | Start here |
 | --- | --- | --- |
 | Mac app | Native app on Apple Silicon | [Install the DMG](#install-on-an-apple-silicon-mac) or [build locally](#build-the-mac-app) |
-| Windows x64 app | Native app on Windows | [Install or run the portable EXE](docs/guides/windows.md) · [Verify release signatures](docs/guides/windows.md#verify-a-signed-release) |
+| Windows x64 app | Native app on Windows | [Install or run the portable EXE](docs/guides/windows.md) · [Verify the self-signed v0.2.0 files](docs/guides/windows.md#verify-v020) |
 | Local browser | Loopback server on your Mac | [Open a private launch link](docs/guides/local-web.md) |
 | Hosted browser | Linux server with individual Google sessions for GKE | [Configure private HTTPS access](docs/guides/hosted.md) |
 

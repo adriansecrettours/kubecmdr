@@ -1,29 +1,52 @@
 # kubecmdr for Windows x64
 
-Sign in to GitHub with access to the private repository. Under **Assets** on the [v0.2.0 release page](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0), download one executable and its matching checksum into the same folder.
+Sign in to GitHub with access to the private repository. Under **Assets** on the [v0.2.0 release page](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0), download one executable, its matching checksum and the public certificate `kubecmdr-preview.cer` into the same folder.
 
 | Option | Download both files | Use |
 | --- | --- | --- |
 | Portable | `kubecmdr.exe` and `kubecmdr.exe.sha256` | Run directly with Microsoft Edge WebView2 Runtime installed. |
 | Installer | `kubecmdr-setup.exe` and `kubecmdr-setup.exe.sha256` | Install for your Windows account. Remove it later in Settings → Apps. |
 
-The original v0.2.0 release files are unsigned. Manual branch previews use a self-signed test certificate by default. Windows may show an unknown publisher warning. Open PowerShell in the download folder. For the installer, change the first line to `$file = 'kubecmdr-setup.exe'`.
+## Verify v0.2.0
+
+**These Windows builds are self-signed for testing.** Windows may show an unknown publisher warning. The certificate expires on 13 March 2027 and the signatures have no trusted timestamp. Do not install the certificate as a trusted root.
+
+The Windows downloads were rebuilt from [`e73a5c2`](https://github.com/dadasco/kubecmdr/commit/e73a5c22df60226e190b9a7ff17515957e38e32a) in [run 49105319517](https://github.com/dadasco/kubecmdr/actions/runs/49105319517). They replace the original unsigned files. Download fresh checksums if you have an earlier copy. The tag and [macOS build](https://github.com/dadasco/kubecmdr/actions/runs/49091542643) remain at `856c3f0`.
+
+| File | SHA-256 |
+| --- | --- |
+| [`kubecmdr.exe`](https://github.com/dadasco/kubecmdr/releases/download/v0.2.0/kubecmdr.exe) | `317c11cc377ed2f9c1574b1bd22fa1da953dabce9454a0b5dc34d141fa30af06` |
+| [`kubecmdr-setup.exe`](https://github.com/dadasco/kubecmdr/releases/download/v0.2.0/kubecmdr-setup.exe) | `ee422903b0d8321c688b364c3a358ab2dd2909da03932c8d62916e3e671ded2c` |
+| [`kubecmdr-preview.cer`](https://github.com/dadasco/kubecmdr/releases/download/v0.2.0/kubecmdr-preview.cer) | `86fd5e8a36f81a35805aab48ebb100a7843728fcf262e6021b643cbb408711f8` |
+
+Open PowerShell in the download folder. For the installer, change the first line to `$file = 'kubecmdr-setup.exe'`.
 
 ```powershell
 $file = 'kubecmdr.exe'
-$expected = (Get-Content "$file.sha256" -Raw -ErrorAction Stop).Split(' ')[0]
-if ((Get-FileHash $file -Algorithm SHA256 -ErrorAction Stop).Hash -eq $expected) {
-    'Checksum OK'
-} else {
-    throw 'Checksum mismatch'
+$ErrorActionPreference = 'Stop'
+$hashes = @{
+    'kubecmdr.exe' = '317c11cc377ed2f9c1574b1bd22fa1da953dabce9454a0b5dc34d141fa30af06'
+    'kubecmdr-setup.exe' = 'ee422903b0d8321c688b364c3a358ab2dd2909da03932c8d62916e3e671ded2c'
 }
+$expected = (Get-Content "$file.sha256" -Raw).Trim().Split(' ')[0]
+$actual = (Get-FileHash $file -Algorithm SHA256).Hash
+if ($actual -ne $expected -or $actual -ne $hashes[$file]) { throw 'EXE checksum mismatch' }
+$cert = (Resolve-Path .\kubecmdr-preview.cer).Path
+if ((Get-FileHash $cert -Algorithm SHA256).Hash -ne '86fd5e8a36f81a35805aab48ebb100a7843728fcf262e6021b643cbb408711f8') {
+    throw 'Certificate checksum mismatch'
+}
+$signer = (Get-AuthenticodeSignature -LiteralPath $file).SignerCertificate
+if (!$signer -or $signer.Thumbprint -ne [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($cert).Thumbprint) {
+    throw 'Unexpected signer'
+}
+'File hashes and signer match v0.2.0'
 ```
 
-Run the executable only if PowerShell prints `Checksum OK`. If it fails, download both files again from the same release.
+Stop if any check fails. These checks confirm the exact files and signer without changing Windows trust settings.
 
 The two builds share settings in `%USERPROFILE%\AppData\Local\kubecmdr` and Google refresh tokens in Windows Credential Manager. Moving the portable executable does not move your profile.
 
-## Verify a self-signed preview
+## Verify another self-signed preview
 
 For internal testing only. A preview certificate does not establish a publicly trusted publisher. Windows may show **Unknown publisher** or a SmartScreen warning. Do not install the test certificate as a trusted root on your computer.
 
@@ -42,7 +65,7 @@ if ($sig.SignerCertificate.Thumbprint -ne $cert.Thumbprint -or $sig.Status -in '
 
 ## Verify a signed release
 
-For releases built with the signing workflow, verify the checksum above and run this second check on each EXE before opening it. Set `$file` to the file you downloaded. Compare the printed subject with the expected publisher from the release notes or your administrator. Stop if the subject differs, the signature is invalid or the timestamp is absent.
+For future releases signed with Microsoft Artifact Signing, compare the EXE hash with its matching checksum file and run this second check on each EXE before opening it. Set `$file` to the file you downloaded. Compare the printed subject with the expected publisher from the release notes or your administrator. Stop if the subject differs, the signature is invalid or the timestamp is absent.
 
 ```powershell
 $sig = Get-AuthenticodeSignature -LiteralPath $file -ErrorAction Stop
