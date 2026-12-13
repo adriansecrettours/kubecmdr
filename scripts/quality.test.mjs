@@ -19,7 +19,9 @@ for (const [filename, workflow] of workflows) {
     if (filename === "macos-dmg.yml") {
       assert.deepEqual(checked.on, {
         workflow_dispatch: null,
-        push: { tags: ["v*"] },
+        workflow_call: {
+          secrets: { KUBECMDR_DESKTOP_OAUTH_JSON: { required: true } },
+        },
       });
       const job = checked.jobs.dmg;
       assert.equal(
@@ -38,13 +40,19 @@ for (const [filename, workflow] of workflows) {
           "${{ secrets.KUBECMDR_DESKTOP_OAUTH_JSON }}",
       });
       delete installer.env;
+      delete checked.on.workflow_call.secrets;
     }
     if (filename === "windows-exe.yml") {
       assert.deepEqual(Object.keys(checked.on).sort(), [
-        "push",
+        "workflow_call",
         "workflow_dispatch",
       ]);
-      assert.deepEqual(checked.on.push, { tags: ["v*"] });
+      assert.equal(checked.on.workflow_call.inputs.versioned.type, "boolean");
+      assert.equal(checked.on.workflow_dispatch.inputs.versioned, undefined);
+      assert.equal(
+        checked.jobs.windows.if,
+        "(github.event_name == 'workflow_dispatch' && github.ref_type == 'branch') || (github.ref_type == 'tag' && inputs.versioned)",
+      );
       const job = checked.jobs.windows;
       assert.deepEqual(job.permissions, {
         contents: "read",
@@ -75,9 +83,35 @@ for (const [filename, workflow] of workflows) {
       );
       delete job.permissions;
     }
+    if (filename === "versioned.yml") {
+      assert.deepEqual(checked.on, {
+        push: { tags: ["v*"] },
+        workflow_dispatch: null,
+      });
+      const { macos, windows, hosted } = checked.jobs;
+      assert.deepEqual(macos.secrets, {
+        KUBECMDR_DESKTOP_OAUTH_JSON:
+          "${{ secrets.KUBECMDR_DESKTOP_OAUTH_JSON }}",
+      });
+      delete macos.secrets;
+      assert.deepEqual(windows.permissions, {
+        contents: "read",
+        "id-token": "write",
+      });
+      delete windows.permissions;
+      assert.equal(windows.uses, "./.github/workflows/windows-exe.yml");
+      assert.equal(windows.with.versioned, true);
+      assert.equal(macos.uses, "./.github/workflows/macos-dmg.yml");
+      assert.equal(hosted.uses, "./.github/workflows/dependencies.yml");
+    }
     assert.doesNotMatch(JSON.stringify(checked), /\bsecrets\b/i);
     for (const job of Object.values(checked.jobs)) {
       assert.equal(job.permissions, undefined);
+      if (job.uses) {
+        assert.equal(filename, "versioned.yml");
+        assert.match(job.uses, /^\.\/\.github\/workflows\/[a-z-]+\.yml$/);
+        continue;
+      }
       assert.match(job["runs-on"], /^(ubuntu-24\.04|macos-15|windows-2022)$/);
       for (const step of job.steps) {
         if (!step.uses) continue;
@@ -99,7 +133,7 @@ for (const [filename, workflow] of workflows) {
         assert.ok(!job["continue-on-error"]);
       }
     });
-  } else {
+  } else if (filename !== "versioned.yml") {
     test(
       workflow.name + " includes reviewed inventory with each download",
       () => {
@@ -148,29 +182,85 @@ test("DMG validates case-sensitive refs before checkout", () => {
   }
 });
 
-test("all required checks run", () => {
-  const required = [
-    "docs-release",
-    "frontend",
-    "rust-desktop",
-    "windows-tests",
-    "windows-desktop",
-    "hosted-image",
+test("PR Quality runs unit tests and no distribution jobs", () => {
+  assert.deepEqual([...jobs.keys()].sort(), [
     "dependencies",
-  ];
-  assert.deepEqual(
-    required.filter((name) => !jobs.has(name)),
-    [],
+    "docs-release",
+    "unit-tests",
+  ]);
+  const unit = jobs.get("unit-tests");
+  assert.equal(unit["runs-on"], "macos-15");
+  const commands = unit.steps.map((s) => s.run);
+  for (const cmd of [
+    "npm run typecheck",
+    "npm test -- --run",
+    "cargo test --workspace --lib --locked",
+  ])
+    assert.ok(commands.includes(cmd), cmd);
+  const quality = workflows.find(([n]) => n === "quality.yml")[1];
+  assert.doesNotMatch(
+    JSON.stringify(quality),
+    /tauri build|build:desktop|docker build|check-image|supply\.mjs|windows-2022|--bundles/,
   );
-  assert.equal(jobs.get("rust-desktop")["runs-on"], "macos-15");
-  assert.equal(jobs.get("windows-desktop")["runs-on"], "windows-2022");
+});
+
+test("one complete suite gates both versioned packages before signing", () => {
+  const { jobs: release } = workflows.find(([n]) => n === "versioned.yml")[1];
+  for (const name of ["windows", "macos"]) {
+    assert.deepEqual(release[name].needs, [
+      "workspace",
+      "windows-tests",
+      "hosted",
+    ]);
+    assert.ok(!release[name]["continue-on-error"]);
+  }
+  assert.equal(release.windows.if, undefined);
+  assert.equal(
+    release.macos.if,
+    "github.event_name == 'push' && needs.workspace.outputs.macos == 'true'",
+  );
+  assert.equal(release.workspace["runs-on"], "macos-15");
+  assert.equal(release["windows-tests"]["runs-on"], "windows-2022");
+  const commands = [...release.metadata.steps, ...release.workspace.steps]
+    .map((s) => s.run)
+    .join("\n");
+  assert.ok(
+    release.metadata.steps.some(
+      (step) => step.run === 'test "$GITHUB_REF_TYPE" = tag',
+    ),
+  );
+  assert.equal(release.metadata.if, undefined);
+  assert.ok(!release.metadata["continue-on-error"]);
+  for (const cmd of [
+    "node scripts/release.mjs --tag",
+    "npm run test:scripts",
+    "npm run build:desktop",
+    "npm test -- --run",
+    "cargo test --workspace --locked",
+    "node scripts/check-image.mjs --stream-only",
+  ])
+    assert.ok(commands.includes(cmd), cmd);
+  assert.match(
+    JSON.stringify(release["windows-tests"]),
+    /cargo test --locked -p kubecmdr-desktop/,
+  );
+  for (const id of ["workspace", "windows-tests", "hosted"]) {
+    assert.equal(release[id].needs, "metadata");
+    assert.equal(release[id].if, undefined);
+    assert.ok(!release[id]["continue-on-error"]);
+  }
+  for (const [, workflow] of workflows)
+    assert.doesNotMatch(
+      JSON.stringify(workflow),
+      /actions\/download-artifact@/,
+    );
 });
 
 test("builds web assets before consumers in clean runners", () => {
   for (const [, workflow] of workflows) {
     for (const job of Object.values(workflow.jobs)) {
       let built = false;
-      for (const step of job.steps) {
+      for (const step of job.steps ?? []) {
         for (const command of step.run?.split("\n") ?? []) {
           if (command.includes("npm run build:web")) built = true;
           if (
@@ -214,7 +304,7 @@ test("only the base or scheduled commit supplies the trusted scanner", () => {
   );
   assert.equal(
     env.TRUSTED_SHA,
-    "${{ github.event_name == 'schedule' && github.sha || github.event.pull_request.base.sha }}",
+    "${{ github.event_name != 'pull_request' && github.sha || github.event.pull_request.base.sha }}",
   );
   const [, base, guard] = steps;
   assert.equal(base.with.ref, "${{ env.TRUSTED_SHA }}");
@@ -267,16 +357,9 @@ test("only the isolated dependency job authorizes the hosted inventory", () => {
       .slice(scan + 1)
       .some(
         (s) =>
-          s.if === "always()" && s.with?.path === "${{ runner.temp }}/supply",
+          s.if === "always() && steps.inputs.outputs.unchanged != 'true'" &&
+          s.with?.path === "${{ runner.temp }}/supply",
       ),
-  );
-  assert.ok(
-    !jobs.get("hosted-image").steps.some((s) => s.run?.includes("supply.mjs")),
-  );
-  assert.ok(
-    jobs
-      .get("hosted-image")
-      .steps.some((s) => s.run?.includes("scripts/check-image.mjs")),
   );
 });
 test("docs CI checks structure and leaves historical authorization to the App", () => {
@@ -317,43 +400,12 @@ test("only one hosted runtime is built and its scan precedes isolated proxy chec
   );
   assert.ok(proxy > scan);
   assert.equal(steps[proxy]["working-directory"], "trusted");
-  const quality = jobs.get("hosted-image");
-  assert.ok(
-    quality.steps.some(
-      (s) => s.run === "node scripts/check-image.mjs --stream-only",
-    ),
+  const deps = workflows.find(([n]) => n === "dependencies.yml")[1];
+  assert.equal(deps.on.workflow_call, null);
+  assert.equal(
+    steps.find((s) => s.id === "inputs").if,
+    "github.event_name == 'pull_request'",
   );
-  assert.doesNotMatch(JSON.stringify(quality), /docker build/);
-});
-test("cold Windows checks run in parallel and PR caches stay out of distribution jobs", () => {
-  for (const id of ["windows-tests", "windows-desktop"]) {
-    const job = jobs.get(id);
-    assert.equal(job["runs-on"], "windows-2022");
-    const cache = job.steps.find((s) => s.uses?.startsWith("actions/cache@"));
-    assert.match(
-      cache.with.key,
-      /github.job.*runner.os.*runner.arch.*rust.*hashFiles\('Cargo.lock'/,
-    );
-    assert.equal(cache.with["restore-keys"], undefined);
-  }
-  assert.match(
-    JSON.stringify(jobs.get("windows-tests")),
-    /cargo test --locked/,
-  );
-  assert.doesNotMatch(
-    JSON.stringify(jobs.get("windows-desktop")),
-    /cargo test /,
-  );
-  assert.match(
-    JSON.stringify(jobs.get("windows-desktop")),
-    /--desktop target\/windows/,
-  );
-  for (const [name, workflow] of workflows)
-    if (name !== "quality.yml")
-      assert.doesNotMatch(
-        JSON.stringify(workflow),
-        /actions\/cache@|actions\/download-artifact@/,
-      );
 });
 test("macOS fails before installing tools and accessing packaging credentials", () => {
   const job = workflows.find(([n]) => n === "macos-dmg.yml")[1].jobs.dmg;

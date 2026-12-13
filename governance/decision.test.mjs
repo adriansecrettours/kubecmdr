@@ -48,12 +48,12 @@ for (const [name, mutate] of Object.entries({
   failed: (s) => (s.checks[0].conclusion = "failure"),
   skipped: (s) => (s.checks[1].conclusion = "skipped"),
   oldBase: (s) => (s.checks[2].baseSha = "c".repeat(40)),
-  windowsRequired: (s) =>
-    (s.checks = s.checks.filter((c) => c.name !== "windows-desktop")),
-  missingWindowsTests: (s) =>
-    (s.checks = s.checks.filter((c) => c.name !== "windows-tests")),
+  unitTestsRequired: (s) =>
+    (s.checks = s.checks.filter((c) => c.name !== "unit-tests")),
+  dependenciesRequired: (s) =>
+    (s.checks = s.checks.filter((c) => c.name !== "dependencies")),
   duplicate: (s) => s.checks.push(s.checks[0]),
-  wrongSource: (s) => s.checks[3].sourceRepoId++,
+  wrongSource: (s) => s.checks[1].sourceRepoId++,
 }))
   deny(name, solo, mutate);
 for (const [name, mutate] of Object.entries({

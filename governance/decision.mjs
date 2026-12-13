@@ -1,15 +1,7 @@
 import { branchErrors } from "../scripts/branch.mjs";
 import { checkRelease } from "../scripts/release.mjs";
 
-const required = [
-  "docs-release",
-  "frontend",
-  "rust-desktop",
-  "windows-tests",
-  "windows-desktop",
-  "hosted-image",
-  "dependencies",
-];
+const required = ["docs-release", "unit-tests", "dependencies"];
 const positive = (n) => Number.isSafeInteger(n) && n > 0;
 const sha = (value) =>
   typeof value === "string" && /^[a-f0-9]{40}$/.test(value);

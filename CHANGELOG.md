@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Limited PR Quality to unit tests and static checks. Full integration and platform tests now gate versioned packages.
+- Skipped the hosted dependency build and scan on PRs that leave dependency inputs unchanged. Daily and versioned scans still run in full.
 - Removed the one-time setup exceptions. Every PR now requires the trusted scanner and changelog from its base commit.
 - Kept macOS distribution on hold while allowing verified Windows and hosted builds without Apple dependencies.
 - Reused the scanned hosted image for HTTPS checks, parallelized Windows tests and packaging, and cancelled superseded PR runs.

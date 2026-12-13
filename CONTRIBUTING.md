@@ -36,19 +36,19 @@ Use Node 24.2 or newer with npm, stable Rust and Cargo with rustfmt. For native 
 npm ci
 node --test scripts/*.test.mjs
 node scripts/docs.mjs
-npm run typecheck
+npm run format:check
 cargo fmt --all -- --check
-npm run build:desktop
 npm run build:web
-cargo test --locked --workspace
+npm run typecheck
+cargo test --workspace --lib --locked
 npm test -- --run
 ```
 
-Both builds precede workspace tests because the hosts embed the generated assets. Use `npm run tauri dev` for native iteration. For a documentation change pass additional changed Markdown paths to `node scripts/docs.mjs`. Inspect accuracy, navigation and examples manually. Keep dated evidence separate from current guidance.
+The PR checks build web assets once for the Rust server library and the WASM tests. Use `npm run tauri dev` for native iteration. For a documentation change pass additional changed Markdown paths to `node scripts/docs.mjs`. Inspect accuracy, navigation and examples manually.
 
-Quality and Dependencies cancel superseded runs on each PR. Windows native tests and unsigned installer verification run in parallel. Each uses its own PR cache for Rust compilation, keyed by platform, toolchain, lockfile and manifests. Release jobs build from the selected ref without pulling PR binaries or caches. CI verifies downloaded build tools against the [pinned checksums](scripts/ci-tool.mjs) before extraction.
+Quality runs script tests, formatting, documentation and release checks in `docs-release`. It runs type checking, Vitest and Rust library unit tests in the parallel `unit-tests` job. The separate `dependencies` check compares the proposed merge with its base and skips the hosted build and scan when [dependency inputs](docs/open-source-policy.md#run-and-interpret-the-checks) are unchanged. Both workflows cancel superseded PR runs.
 
-The hosted dependency job checks HTTPS on the image it scanned. The Quality job runs the synthetic cluster and authenticated stream test separately. For local coverage of both, run `node scripts/check-image.mjs kubecmdr:test` after building the web assets and image.
+The [versioned build](.github/workflows/versioned.yml) runs the full workspace and Windows suites, authenticated hosted stream tests, Docker checks and dependency scan before packaging. Use the [combined local verification](README.md#verify-the-three-builds) to reproduce these checks during release preparation. CI verifies downloaded build tools against the [pinned checksums](scripts/ci-tool.mjs).
 
 If parity tests cannot load the generated module, verify `wasm-bindgen --version` against the README or check the local binary under `target/tools/bin`, then rebuild web. If a signature is unverified, check the signing key and email before sending more commits. Report unavailable platform checks and wait for evidence on the appropriate runner.
 

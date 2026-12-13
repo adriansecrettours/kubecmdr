@@ -2,8 +2,10 @@ name: macOS DMG
 
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
+  workflow_call:
+    secrets:
+      KUBECMDR_DESKTOP_OAUTH_JSON:
+        required: true
 
 permissions:
   contents: read
@@ -49,7 +51,8 @@ jobs:
             node scripts/release.mjs --base HEAD
           fi
           echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
-      - name: Check desktop UI and native host
+      - name: Check branch preview UI and native units
+        if: github.ref_type == 'branch'
         run: |
           rustup target add wasm32-unknown-unknown
           node scripts/ci-tool.mjs wasm-bindgen
@@ -57,7 +60,7 @@ jobs:
           node --test scripts/check-desktop-oauth.test.mjs
           npm run typecheck
           npm test -- --run src/About.test.tsx src/desktop.test.ts src/Explorer.test.tsx src/Connections.test.tsx src/ClusterInfo.test.tsx src/PodMetrics.test.tsx src/Trend.test.tsx src/Metadata.test.tsx src/Yaml.test.tsx
-          cargo test --locked -p kubecmdr-local -p kubecmdr-desktop -p kubecmdr-engine -p kubecmdr-cluster -p kubecmdr-google -p kubecmdr-core
+          cargo test --lib --locked -p kubecmdr-local -p kubecmdr-desktop -p kubecmdr-engine -p kubecmdr-cluster -p kubecmdr-google -p kubecmdr-core
       - name: Build and inspect installer
         env:
           KUBECMDR_DESKTOP_OAUTH_JSON: ${{ secrets.KUBECMDR_DESKTOP_OAUTH_JSON }}
