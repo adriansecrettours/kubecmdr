@@ -1733,9 +1733,13 @@ button.brand {
   position: fixed;
   z-index: 20;
   padding: 4px;
-  width: min(212px, calc(100vw - 12px));
+  width: min(232px, calc(100vw - 12px));
+  max-height: calc(100vh - 12px);
+  overflow-y: auto;
 }
 .deployment-menu button {
+  justify-content: flex-start;
+  box-shadow: none;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1751,6 +1755,50 @@ button.brand {
 .restart-dialog {
   width: min(400px, calc(100vw - 24px));
   padding: 20px;
+}
+.delete-action {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.delete-action button,
+.restart-dialog .action-warning {
+  color: #a72935;
+}
+.delete-action button:hover:enabled {
+  background: #fff0ef;
+}
+.confirm-delete {
+  color: white;
+  background: #b42332;
+  border-color: #b42332;
+}
+.confirm-delete:hover:enabled {
+  background: #931827;
+  border-color: #931827;
+}
+.restart-dialog label {
+  display: block;
+  margin: 14px 0 6px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.restart-dialog input {
+  width: 100%;
+  height: 34px;
+}
+.replica-controls {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.replica-controls input {
+  text-align: center;
+  appearance: textfield;
+}
+.replica-controls input::-webkit-inner-spin-button,
+.replica-controls input::-webkit-outer-spin-button {
+  appearance: none;
 }
 .restart-dialog::backdrop {
   background: #101f394d;

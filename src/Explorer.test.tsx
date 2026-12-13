@@ -1499,7 +1499,7 @@ test("Deployment actions check each opening, explain denials and ignore custom k
   expect(trigger).toHaveFocus();
   host.call.mockRejectedValueOnce(new Error());
   await user.click(trigger);
-  expect(await screen.findByText(/could not check/i)).toBeVisible();
+  expect(screen.getByRole("menuitem", { name: "Restart" }).parentElement).toHaveTextContent(/could not check/i);
   expect(calls("checkDeploymentRestart")).toHaveLength(2);
   expect(calls("details")).toHaveLength(0);
   await user.click(screen.getByRole("button", { name: /Deployment · example.org/ }));
@@ -1614,4 +1614,87 @@ test("resource status follows live results, semantic conditions and search", asy
   });
   fireEvent.change(screen.getByLabelText("Search by name"), { target: { value: "heartbeat" } });
   await vi.waitFor(() => expect(header()).toBeNull());
+});
+
+async function openDeploymentAction(action: "Scale" | "Delete", remove = false) {
+  const state = await openDeployments(remove);
+  const { host, user, trigger } = state;
+  host.call.mockResolvedValueOnce({ type: "deploymentRestartAccess", allowed: false })
+    .mockResolvedValueOnce({ type: "deploymentScaleAccess", allowed: action === "Scale" })
+    .mockResolvedValueOnce({ type: "deploymentDeleteAccess", allowed: action === "Delete" });
+  await user.click(trigger);
+  expect(screen.getByRole("menuitem", { name: "Restart" })).toBeDisabled();
+  expect(screen.getByRole("menuitem", { name: action === "Scale" ? "Delete" : "Scale" })).toBeDisabled();
+  if (action === "Scale") host.call.mockResolvedValueOnce({ type: "deploymentScale", replicas: 3, resourceVersion: "42" });
+  await user.click(screen.getByRole("menuitem", { name: action }));
+  const dialog = within(await screen.findByRole("dialog"));
+  const submit = dialog.getByRole("button", { name: action });
+  return { ...state, dialog, submit };
+}
+
+test("Deployment Scale validates replica boundaries and submits the reviewed version once", async () => {
+  const { dialog, submit, host, user, calls } = await openDeploymentAction("Scale");
+  const input = dialog.getByRole("spinbutton");
+  expect(input).toHaveValue(3);
+  expect(submit).toBeDisabled();
+  const plus = dialog.getByRole("button", { name: "Increase replicas" });
+  const minus = dialog.getByRole("button", { name: "Decrease replicas" });
+  await user.click(plus);
+  expect(input).toHaveValue(4);
+  await user.click(minus);
+  expect(input).toHaveValue(3);
+  for (const value of ["", "-1", "1.5", "2147483648"]) {
+    fireEvent.change(input, { target: { value } });
+    expect(submit).toBeDisabled();
+  }
+  fireEvent.change(input, { target: { value: "2147483647" } });
+  expect(plus).toBeDisabled();
+  expect(submit).toBeEnabled();
+  fireEvent.change(input, { target: { value: "0" } });
+  expect(minus).toBeDisabled();
+  expect(dialog.getByText(/stop all replicas/i)).toBeVisible();
+  let finish!: () => void;
+  host.call.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ type: "deploymentScaled" });
+  }));
+  await user.dblClick(submit);
+  expect(calls("scaleDeployment")).toHaveLength(1);
+  expect(calls("scaleDeployment")[0][0]).toMatchObject({ replicas: 0, resourceVersion: "42", object: { uid: "uid" } });
+  finish();
+  expect(await screen.findByText(/scale requested/i)).toBeVisible();
+});
+
+test("Deployment Delete requires the exact untrimmed name", async () => {
+  const { dialog, submit, host, user, calls } = await openDeploymentAction("Delete");
+  const input = dialog.getByRole("textbox");
+  expect(dialog.getByText(/ReplicaSets and Pods/)).toBeVisible();
+  for (const value of ["", "API", "api ", " api", "ap"]) {
+    fireEvent.change(input, { target: { value } });
+    expect(submit).toBeDisabled();
+  }
+  fireEvent.change(input, { target: { value: "api" } });
+  expect(calls("deleteDeployment")).toHaveLength(0);
+  host.call.mockResolvedValueOnce({ type: "deploymentDeleted" });
+  await user.click(submit);
+  expect(calls("deleteDeployment")).toHaveLength(1);
+  expect(await screen.findByText(/deletion requested/i)).toBeVisible();
+});
+
+test.each(["Scale", "Delete"] as const)("Deployment %s cancels safely", async action => {
+  const { dialog, user, host, calls } = await openDeploymentAction(action, true);
+  if (action === "Scale") await user.click(dialog.getByText("Cancel"));
+  else { host.release(); await screen.findByText("No resources in this scope."); }
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(calls("scaleDeployment")).toHaveLength(0);
+  expect(calls("deleteDeployment")).toHaveLength(0);
+});
+
+test("Deployment menu allows internal scrolling but closes when the page scrolls", async () => {
+  const { user, trigger } = await openDeployments();
+  await user.click(trigger);
+  const menu = screen.getByRole("menu", { name: "Deployment actions" });
+  fireEvent.scroll(menu);
+  expect(menu).toBeVisible();
+  fireEvent.scroll(window);
+  expect(menu).not.toBeInTheDocument();
 });
