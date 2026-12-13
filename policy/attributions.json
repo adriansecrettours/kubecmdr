@@ -14,6 +14,7 @@
     "2a8a5d6197bb97a018b8a190dd3ed853d750ca87c8e80c17aad41d6c6ff448e1": "LICENSE-2a8a5d6197bb.txt",
     "3093d421ddb2695d20eccc698f558c47491f1f366a4543e469930f1794ca8f1e": "minimal-lexical-0.2.1-3093d421ddb2.txt",
     "39fa265207450e77c62e90c5594a06c085b655d8374c7ced4bf7894b6bd95dd2": "LICENSE-39fa26520745.txt",
+    "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94": "brotli-reference-3d180008e369.txt",
     "3dd30063cdb4a378736348c215cb84b78b0711ba7e39903162cae5ce71dc9757": "MIT-LICENSE-3dd30063cdb4.txt",
     "461e5728a9271d59e99da4514e697d4a31922122cadbdeaf0653f5c1e137e9aa": "Closure-Compiler-BSD-461e5728a927.txt",
     "4e9bfee1d0ed0a8bdacbdc1acf0a999b17054aa7bfc52eff00e869472be2a5cc": "AUTHORS-4e9bfee1d0ed.txt",
@@ -240,6 +241,10 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94",
+          "source": "https://github.com/google/brotli/blob/717514a67b3f8abf53365d4471a102a60fff8ef5/LICENSE (also brotli 9.1.5 LICENSE.MIT)"
         }
       ],
       "integrity": "968e28b51837a735d00f25c8d10cca6ab376cec4813a65bb8eab1bbce97502c2",
@@ -931,7 +936,7 @@
       "source": "Headers in src/raw_field.rs"
     },
     "pkg:cargo/minimal-lexical@0.2.1": {
-      "attribution": "Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.\nCopyright (C) 2004 by Sun Microsystems, Inc. All rights reserved.",
+      "attribution": "Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.\nCopyright (C) 2004 by Sun Microsystems, Inc. All rights reserved.\nfast-float-rust reference implementation: Copyright 2021 Ivan Smirnov\nfast_float reference implementation: Copyright 2020 The fast_float authors",
       "documents": [
         {
           "sha256": "3093d421ddb2695d20eccc698f558c47491f1f366a4543e469930f1794ca8f1e",
@@ -940,7 +945,7 @@
       ],
       "integrity": "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a",
       "license": "MIT/Apache-2.0",
-      "source": "Headers in src/libm.rs"
+      "source": "Headers in src/libm.rs; src/lemire.rs and src/number.rs reference aldanor/fast-float-rust (upstream credit at https://github.com/aldanor/fast-float-rust/blob/83a49b8b5a530d8e950a6dbfdc11089d213b9ac9/LICENSE-APACHE#L189); src/lemire.rs and src/number.rs reference fastfloat/fast_float (upstream credit at https://github.com/fastfloat/fast_float/blob/052975dd5f8166d0f9e4a215fa75a349d5985b91/LICENSE-APACHE#L189)"
     },
     "pkg:cargo/muda@0.22.2": {
       "attribution": "Copyright 2022-2022 Tauri Programme within The Commons Conservancy\nCopyright 2014-2021 The winit contributors\nCopyright 2021-2022 Tauri Programme within The Commons Conservancy",

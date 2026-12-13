@@ -627,3 +627,14 @@ test("retaining both grants requires both original files and both delivered text
   ])
     assert.ok(run(load(), { ...entry, ...change }).length);
 });
+
+test("ports retain their reference implementation credits independently", () => {
+  const catalog = loadAttributions();
+  const lexical = catalog["pkg:cargo/minimal-lexical@0.2.1"];
+  assert.match(lexical.attribution, /Copyright 2021 Ivan Smirnov/);
+  assert.match(lexical.attribution, /Copyright 2020 The fast_float authors/);
+  const brotli = catalog["pkg:cargo/brotli-decompressor@6.4.2"];
+  assert.match(brotli.attribution, /Copyright 2013 Google Inc/);
+  assert.match(brotli.notice, /2013-2016 by the Brotli Authors/);
+  assert.match(brotli.notice, /Permission is hereby granted/);
+});

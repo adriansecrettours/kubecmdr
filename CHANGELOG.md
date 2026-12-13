@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added upstream credits to the Brotli decoder and float parser notices.
 - Required both MIT and Apache-2.0 notices for five Cargo versions and pinned the hash of each license file.
 - Included all four embedded math permission notices from `minimal-lexical` in the third-party notices.
 - Approved three Rust subcrates and two Debian timezone packages with checks for upstream grants, image identity and application layer contents.
