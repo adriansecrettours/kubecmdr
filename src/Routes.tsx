@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, RefreshCw, Search } from "lucide-react";
-import type { Host, Kind } from "./host";
+import type { Host, Kind, RouteParent } from "./host";
 import { Details } from "./Details";
 import { Namespaces } from "./Namespaces";
 import { useRoutes } from "./useRoutes";
@@ -44,33 +44,27 @@ function action({ rule }: RouteRow) {
 function ruleSummary({ match }: RouteRow) {
   const count = match.conditions.length;
   return [
-    match.method,
     match.mode,
     count ? "+" + count + " condition" + (count === 1 ? "" : "s") : "",
   ]
     .filter(Boolean)
     .join(" · ");
 }
-function facts(row: RouteRow) {
-  const { source, parent, rule, match } = row;
+function parentFacts(parent: RouteParent, host: string, index: number) {
   const listeners = parent.listeners
-    .filter((l) => l.host === row.host)
+    .filter((l) => l.host === host)
     .map((l) => l.description);
   const constraint = [parent.section, parent.port].filter(Boolean).join(" · ");
   return (
-    <>
-      <strong>
-        {source.kind} · {source.row.namespace}/{source.row.name}
-      </strong>
+    <div key={index}>
       <p>
         {parentLabel(parent)} {constraint} ·{" "}
         {parent.kind === "IngressClass" ? "Acceptance" : "Parent status"}{" "}
-        {parent.status}
+        <span className="route-status" data-status={parent.status}>
+          {parent.status}
+        </span>
       </p>
       {parent.listenersPartial && <p>Listener information incomplete</p>}
-      {source.addresses.length > 0 && (
-        <p>Published addresses · {source.addresses.join(", ")}</p>
-      )}
       {parent.kind === "Gateway" &&
         !listeners.length &&
         !parent.listenersPartial && (
@@ -80,12 +74,23 @@ function facts(row: RouteRow) {
               : "Listener information unavailable"}
           </p>
         )}
-      {[
-        ...listeners,
-        ...parent.evidence,
-        ...match.conditions,
-        ...rule.filters,
-      ].map((line, i) => (
+      {[...listeners, ...parent.evidence].map((line, i) => (
+        <p key={i}>{line}</p>
+      ))}
+    </div>
+  );
+}
+function facts({ source, host, rule, match }: RouteRow) {
+  return (
+    <>
+      <strong>
+        {source.kind} · {source.row.namespace}/{source.row.name}
+      </strong>
+      {source.addresses.length > 0 && (
+        <p>Published addresses · {source.addresses.join(", ")}</p>
+      )}
+      {source.parents.map((parent, i) => parentFacts(parent, host, i))}
+      {[...match.conditions, ...rule.filters].map((line, i) => (
         <p key={i}>{line}</p>
       ))}
       {rule.backends.map((b, i) => (
@@ -115,20 +120,14 @@ export function Routes({
     namespaces,
   );
   const [query, setQuery] = useState("");
-  const [grouped, setGrouped] = useState(false);
-  const [collapsed, setCollapsed] = useState(new Set<string>());
   const [selection, select] = useState<string>();
   const [inspect, setInspect] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const all = useMemo(() => (snapshot ? routeRows(snapshot) : []), [snapshot]);
   const rows = useMemo(() => filterRoutes(all, query), [all, query]);
   const [limit, setLimit] = useState(250);
-  const visible = useMemo(() => rows.slice(0, limit), [rows, limit]);
-  const visibleSet = useMemo(() => new Set(visible), [visible]);
-  const groups = useMemo(
-    () => (grouped ? groupRoutes(rows) : []),
-    [grouped, rows],
-  );
+  const groups = useMemo(() => groupRoutes(rows), [rows]);
+  const visible = groups.slice(0, limit);
   const selected = rows.find((r) => r.id === selection);
   const kind = selected && kinds.find((k) => k.id === selected.source.resource);
   function toggle(id?: string) {
@@ -138,87 +137,39 @@ export function Routes({
   function changeSearch(value: string) {
     setQuery(value);
     if (!selected) setLimit(250);
-    setCollapsed(new Set());
+
     if (selected && !filterRoutes([selected], value).length) toggle();
   }
-  function heading(
-    key: string,
-    label: string,
-    count: number,
-    ids: RouteRow[],
-    nested = false,
-  ) {
-    const open = !collapsed.has(key);
-    return (
-      <tr
-        className={nested ? "route-group route-host" : "route-group"}
-        key={key}
-      >
-        <td colSpan={5}>
-          <button
-            onClick={() => {
-              const next = new Set(collapsed);
-              if (open) {
-                next.add(key);
-                if (selected && ids.includes(selected)) toggle();
-              } else next.delete(key);
-              setCollapsed(next);
-            }}
-            aria-expanded={open}
-          >
-            {open ? <ChevronDown /> : <ChevronRight />}
-            {label} <small>{count}</small>
-          </button>
-        </td>
-      </tr>
-    );
-  }
-  function matchRow(r: RouteRow) {
+  function matcher(r: RouteRow) {
     const open = selected === r;
     return (
       <Fragment key={r.id}>
-        <tr
-          tabIndex={0}
+        <button
+          className="route-matcher"
           aria-expanded={open}
-          aria-selected={open}
           onClick={() => toggle(r.id)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              toggle(r.id);
-            }
-          }}
         >
-          {!grouped && <td>{r.host}</td>}
-          <td>
-            <code>{r.match.path}</code>
-          </td>
-          <td>{ruleSummary(r)}</td>
-          <td>{action(r)}</td>
-          <td>{r.source.row.namespace}</td>
-          {!grouped && <td>{parentLabel(r.parent)}</td>}
-          <td>
-            <span className="route-status" data-status={r.parent.status}>
-              {r.parent.status}
-            </span>
-          </td>
-        </tr>
+          {open ? <ChevronDown /> : <ChevronRight />}
+          {r.match.method && <strong>{r.match.method}</strong>}
+          <code>{r.match.path}</code>
+          <span>→</span>
+          <span>{action(r)}</span>
+          <small>{ruleSummary(r)}</small>
+        </button>
         {open && (
-          <tr className="route-info">
-            <td colSpan={grouped ? 5 : 7}>
-              <div className="line">
-                <button
-                  ref={trigger}
-                  disabled={!kind}
-                  onClick={() => setInspect(true)}
-                >
-                  Open source
-                </button>
-                <button onClick={() => toggle()}>Close</button>
-              </div>
-              {facts(r)}
-            </td>
-          </tr>
+          <div className="route-info">
+            <div className="line">
+              <button
+                ref={trigger}
+                disabled={!kind}
+                onClick={() => setInspect(true)}
+              >
+                Open source
+              </button>
+              <button onClick={() => toggle()}>Close</button>
+            </div>
+            {facts(r)}
+          </div>
         )}
       </Fragment>
     );
@@ -230,7 +181,8 @@ export function Routes({
         <span role="status">
           {loading
             ? "Loading…"
-            : rows.length + (rows.length === 1 ? " match" : " matches")}
+            : groups.length +
+              (groups.length === 1 ? " hostname" : " hostnames")}
         </span>
         <Namespaces
           host={host}
@@ -239,7 +191,7 @@ export function Routes({
           value={namespaces}
           choose={(ns) => {
             toggle();
-            setCollapsed(new Set());
+
             choose(ns);
           }}
         />
@@ -253,26 +205,12 @@ export function Routes({
             onChange={(e) => changeSearch(e.target.value)}
           />
         </label>
-        <div className="route-modes">
-          {["Table", "Gateway → Host"].map((mode, i) => (
-            <button
-              key={mode}
-              aria-pressed={grouped === !!i}
-              onClick={() => {
-                setGrouped(!!i);
-                setCollapsed(new Set());
-              }}
-            >
-              {mode}
-            </button>
-          ))}
-        </div>
         <button
           className="action"
           aria-label="Refresh"
           onClick={() => {
             toggle();
-            setCollapsed(new Set());
+
             refresh();
           }}
         >
@@ -306,64 +244,25 @@ export function Routes({
             <table aria-label="Route matches">
               <thead>
                 <tr>
-                  {!grouped && <th>Host</th>}
-                  <th>Path / RPC</th>
-                  <th>Match</th>
-                  <th>Backend / Action</th>
-                  <th>Namespace</th>
-                  {!grouped && <th>Gateway / Class</th>}
-                  <th>Parent status</th>
+                  <th>URL</th>
+                  <th>Matchers</th>
                 </tr>
               </thead>
               <tbody>
-                {grouped
-                  ? groups.map((g) => {
-                      const members = g.hosts.flatMap((h) => h.rows);
-                      return (
-                        <Fragment key={g.key}>
-                          {heading(g.key, g.label, members.length, members)}
-                          {!collapsed.has(g.key) &&
-                            !members.some((r) => visibleSet.has(r)) && (
-                              <tr>
-                                <td colSpan={5}>
-                                  Matches beyond the current batch.{" "}
-                                  <button onClick={() => changeSearch(g.label)}>
-                                    Search for {g.label}
-                                  </button>
-                                </td>
-                              </tr>
-                            )}
-                          {!collapsed.has(g.key) &&
-                            g.hosts.map((h) => {
-                              const key = JSON.stringify([g.key, h.label]);
-                              const batch = h.rows.filter((r) =>
-                                visibleSet.has(r),
-                              );
-                              if (!batch.length) return null;
-                              return (
-                                <Fragment key={key}>
-                                  {heading(
-                                    key,
-                                    h.label,
-                                    h.rows.length,
-                                    h.rows,
-                                    true,
-                                  )}
-                                  {!collapsed.has(key) && batch.map(matchRow)}
-                                </Fragment>
-                              );
-                            })}
-                        </Fragment>
-                      );
-                    })
-                  : visible.map(matchRow)}
+                {visible.map(({ label, rows }) => (
+                  <tr key={label}>
+                    <td>{label}</td>
+                    <td>{rows.map(matcher)}</td>
+                  </tr>
+                ))}
               </tbody>
-              {rows.length > limit && (
+              {groups.length > limit && (
                 <tfoot>
                   <tr>
-                    <td colSpan={grouped ? 5 : 7}>
+                    <td colSpan={2}>
                       <button onClick={() => setLimit((n) => n + 250)}>
-                        Show more · {limit} of {rows.length} matches displayed
+                        Show more · {limit} of {groups.length} hostnames
+                        displayed
                       </button>
                     </td>
                   </tr>

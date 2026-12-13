@@ -1,5 +1,10 @@
 # kubecmdr acceptance record
 
+## Routes by hostname · development checks on 13 December 2026
+
+- [Network → Routes](../../README.md#find-a-route) tests verified one row per hostname, separate methods on the same path, both gateway statuses on a shared matcher, listener scope, keyboard inspection and pagination by hostname.
+- TypeScript and all 267 frontend tests passed using the rebuilt WASM model. Route checks used fixtures. No live cluster was used.
+
 ## Resource status · development checks on 12 December 2026
 
 - [Resource status](../../README.md#read-resource-status) model tests cover time zone offsets, ties, missing or invalid timestamps, phase fallback, deletion and sorting by the displayed label.
