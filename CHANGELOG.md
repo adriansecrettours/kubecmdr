@@ -2,9 +2,11 @@
 
 ## Unreleased
 
-- Documented how to [trace HTTP and gRPC requests](docs/guides/routes.md), compare Gateway reports and diagnose partial route inventories.
+- Added a manual GitHub Actions workflow to show existing release tags above the version field and set the build version directly on main.
+
 - Added **Browse Files** for filesystem PVs and PVCs. A temporary Job mounts the claim read-only in a separate viewer. Hosted access requires an operator allowlist.
 - Added local recovery for released volumes with the Retain policy. Users confirm temporary rebinding and can choose a trusted namespace if the original was deleted. The PV table keeps the saved claim name and namespace visible after cleanup.
+- Documented how to [trace HTTP and gRPC requests](docs/guides/routes.md), compare Gateway reports and diagnose partial route inventories.
 
 - Kept macOS distribution on hold while allowing verified Windows and hosted builds without Apple dependencies.
 - Reused the scanned hosted image for HTTPS checks, parallelized Windows tests and packaging, and cancelled superseded PR runs.
