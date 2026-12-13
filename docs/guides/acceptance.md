@@ -1,5 +1,18 @@
 # kubecmdr acceptance record
 
+## v0.2.0 desktop release
+
+On 13 December 2026, [v0.2.0](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0) shipped from [`856c3f0`](https://github.com/dadasco/kubecmdr/commit/856c3f09d053537d3103cb3bde45861e32683af9). All three downloads passed SHA-256 checks. GitHub’s digests matched the three binaries and their three checksum files.
+
+| Platform | Checks and results |
+| --- | --- |
+| [Apple Silicon Mac](../../README.md#install-on-an-apple-silicon-mac) | The [DMG build](https://github.com/dadasco/kubecmdr/actions/runs/49091542643) passed 132 UI tests and the native tests. The mounted app passed identity, version, architecture and signature checks. The downloaded image passed `hdiutil verify`. |
+| [Windows x64](windows.md) | The [test run](https://github.com/dadasco/kubecmdr/actions/runs/49092923777) passed 132 UI tests and the native tests after generating the WebAssembly bindings and enabling the shared kubeconfig test helper. The installer comparison then failed because Tauri changed the bundle marker. A [separate packaging run](https://github.com/dadasco/kubecmdr/actions/runs/49096716501) confirmed that only this marker differed and verified startup, installation and removal. |
+
+After the release, [PR #24](https://github.com/dadasco/kubecmdr/pull/24) made the Windows fixes permanent. The [full Windows workflow](https://github.com/dadasco/kubecmdr/actions/runs/49098133103) passed on the PR branch and uploaded both packages and checksums. The original tag still uses the earlier workflow.
+
+These desktop checks did not cover interactive Google sign-in, live Kubernetes or the hosted browser.
+
 ## Routes by hostname · development checks on 13 December 2026
 
 - [Network → Routes](../../README.md#find-a-route) tests verified one row per hostname, separate methods on the same path, both gateway statuses on a shared matcher, listener scope, keyboard inspection and pagination by hostname.
