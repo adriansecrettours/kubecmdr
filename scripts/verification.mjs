@@ -65,6 +65,8 @@ export function bindRuntime(rows, approvals, proof) {
   if (
     !platform ||
     !platform.manifest ||
+    !platform.filteredRoot ||
+    proof.filteredRoot !== platform.filteredRoot ||
     proof.index !== pins.index ||
     proof.manifest !== platform.manifest
   )
@@ -106,7 +108,11 @@ export function verifiedArchive(hosted, runtime, dir, execute) {
     new URL("./verify_runtime.py", import.meta.url),
   );
   const proof = JSON.parse(
-    execute("python3", ["-I", "-B", checker, archive, image], dir),
+    execute(
+      "python3",
+      ["-I", "-B", checker, archive, image, join(dir, "server")],
+      dir,
+    ),
   );
   return { archive, proof };
 }

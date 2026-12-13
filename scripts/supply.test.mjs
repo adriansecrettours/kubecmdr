@@ -395,6 +395,7 @@ test("recorded package approvals match the lockfiles and allowed terms", () => {
       architecture,
       index: pins.index,
       manifest: platform.manifest,
+      filteredRoot: platform.filteredRoot,
     });
     for (const row of deb) locked.set(row.id, row);
   }
@@ -414,6 +415,25 @@ test("recorded package approvals match the lockfiles and allowed terms", () => {
       findings([record], [], current, current.reviewedOn);
     // Exercise selection with and without proof. The dependency job validates
     // the real Cargo cache and saved image, absent on the docs runner.
+    if (["identifier-only", "lockfile-only"].includes(entry.scope)) {
+      assert.ok(checkRecord().length, id);
+      if (!row.licenseFiles) continue;
+      supplement(row, catalog[id]);
+      Object.assign(record, row, { restrictionVerified: true });
+      assert.deepEqual(checkRecord(), [], id);
+      for (const field of ["notice", "attribution", "integrity"]) {
+        assert.ok(
+          findings(
+            [{ ...record, [field]: "changed" }],
+            [],
+            current,
+            current.reviewedOn,
+          ).length,
+          id,
+        );
+      }
+      continue;
+    }
     if (entry.treatment === "retain-all") {
       assert.ok(checkRecord().length, id);
       const evidence = loadAttributions()[id];

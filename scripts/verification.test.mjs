@@ -47,6 +47,7 @@ test("Debian proof is scoped to the image, platform, package hash and complete i
     architecture: "amd64",
     index: pins.index,
     manifest: pins.platforms.amd64.manifest,
+    filteredRoot: pins.platforms.amd64.filteredRoot,
   };
   const inventory = rows();
   bindRuntime(inventory, approvals, proof);

@@ -43,7 +43,11 @@ async function download(url) {
 
 export async function stageDebian(rows, approvals, proof, out, get = download) {
   const platform = pins.platforms[proof.architecture];
-  if (proof.index !== pins.index || proof.manifest !== platform?.manifest)
+  if (
+    proof.filteredRoot !== platform?.filteredRoot ||
+    proof.index !== pins.index ||
+    proof.manifest !== platform?.manifest
+  )
     throw Error("wrong Debian platform");
   const dir = join(out, "DEBIAN-SOURCES");
   mkdirSync(dir);

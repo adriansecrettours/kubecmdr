@@ -223,7 +223,7 @@ test("only kubecmdr PR 19 can bootstrap a missing base scanner", () => {
   assert.equal(scan["working-directory"], "candidate");
   assert.equal(
     scan.run,
-    'node ../trusted/scripts/supply.mjs --policy ../trusted/policy/dependencies.json --out "$RUNNER_TEMP/supply" --hosted kubecmdr:test',
+    'node ../trusted/scripts/supply.mjs --policy ../trusted/policy/dependencies.json --out "$RUNNER_TEMP/supply" --hosted kubecmdr:test --evidence "$RUNNER_TEMP/compiler"',
   );
 });
 

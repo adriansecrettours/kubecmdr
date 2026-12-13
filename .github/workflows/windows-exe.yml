@@ -79,7 +79,7 @@ jobs:
         run: |
           # Tauri appends configured runner arguments after "build".
           $runner = Join-Path $env:RUNNER_TEMP 'audit-runner.cmd'
-          Set-Content -Path $runner -Value '@cargo auditable %*' -Encoding ascii
+          Set-Content -Path $runner -Value '@node "%GITHUB_WORKSPACE%\scripts\compiler.mjs" runner %*' -Encoding ascii
       - name: Build unsigned Windows preview
         if: github.ref_type == 'branch' && !inputs.self_sign
         run: npm run tauri build -- --runner "$env:RUNNER_TEMP/audit-runner.cmd" --bundles nsis -- --locked
@@ -105,7 +105,8 @@ jobs:
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: ./scripts/verify-windows.ps1 -Version $env:VERSION -RequireSignature:($env:GITHUB_REF_TYPE -eq 'tag')
-      - run: node scripts/supply.mjs --out target/supply --desktop target/windows
+      - run: node scripts/compiler.mjs finish target/windows/portable/kubecmdr.exe
+      - run: node scripts/supply.mjs --evidence target/compiler --out target/supply --desktop target/windows
       - name: Upload portable app and checksum
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

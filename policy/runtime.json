@@ -32,7 +32,8 @@
           "debSHA256": "c10585ac22c7f617a73d394eea29ba71d0356f350ae973b19043d1b017f80f54",
           "approvalSHA256": "95e33c637956ff51c276f33bc9770260ddd7383f2381ccb27f33055f4f5e9e3e"
         }
-      }
+      },
+      "filteredRoot": "sha256:953f04d4381f1504e188517e670f47875fff7300c64507e94ee9ea0ce35d3c46"
     },
     "amd64": {
       "manifest": "sha256:89e00a7e78df216bcbf495e7f43135f03ddbd3e98024a4104731872d6c8cf3c6",
@@ -65,12 +66,18 @@
           "debSHA256": "f5a0546098f38bad5843380521781fe7214e5a283d3bed63f79c505545f262af",
           "approvalSHA256": "8e05f29c3b7a67736f81d3dfa60da511d5db6caeb2f93336a6145eb9d6454446"
         }
-      }
+      },
+      "filteredRoot": "sha256:d6e05efddc71c3f11d06b65894d0549803a8920cb22344476aa10e82302cb578"
     }
   },
   "packages": {
     "pkg:deb/debian/tzdata-legacy@2026f-0%2Bdeb13u1?arch=all&distro=debian-13&upstream=tzdata": "92bb8f5ee8f87e6ee641ec3b24876d2d83b64dd1d7fe864b1cceac4cea7f1549",
     "pkg:deb/debian/tzdata@2026f-0%2Bdeb13u1?arch=all&distro=debian-13": "2c1c561091402883430d0d47c57a3c0aa00b44afc8a6239265065a87211a5c11"
   },
-  "caBundle": "e9c7b63ee2623386e9b0a3ee32f499d01a8ea23dc83b8383ddff9f8e749543b7"
+  "caBundle": "e9c7b63ee2623386e9b0a3ee32f499d01a8ea23dc83b8383ddff9f8e749543b7",
+  "excludedLayer": {
+    "position": 5,
+    "blob": "sha256:d6b1b89eccacc15c2420b2776d72c1dae334a00805ed9af54bf2f71e4d536f28",
+    "diffID": "sha256:275a30dd8ce958b21daa9ad962c6fbc09f98306ee2f486b65c9075dc257b1412"
+  }
 }

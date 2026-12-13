@@ -181,10 +181,12 @@ async function testProxy(dir, upstreamPort, streamCheck) {
   }
   try {
     if (streamCheck) return await streamCheck(request, bytes);
-    const html = String(await bytes(await request("/")));
-    const js = String(
-      await bytes(await request(html.match(/src="(\/assets\/[^"]+\.js)"/)[1])),
-    );
+    const page = await request("/");
+    assert.equal(page.headers["content-type"], "text/html; charset=utf-8");
+    const html = String(await bytes(page));
+    const script = await request(html.match(/src="(\/assets\/[^"]+\.js)"/)[1]);
+    assert.equal(script.headers["content-type"], "text/javascript");
+    const js = String(await bytes(script));
     const css = await request(html.match(/href="(\/assets\/[^"]+\.css)"/)[1]);
     assert.equal(css.headers["content-type"], "text/css");
     assert.ok((await bytes(css)).length);

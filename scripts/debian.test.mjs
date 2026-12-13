@@ -16,6 +16,7 @@ function fixture(architecture) {
     architecture,
     index: pins.index,
     manifest: pins.platforms[architecture].manifest,
+    filteredRoot: pins.platforms[architecture].filteredRoot,
     image: "sha256:" + "a".repeat(64),
   };
   const rows = Object.keys(packagesFor(architecture)).map((id) => {
@@ -100,6 +101,8 @@ test("recipient manifest requires complete sources and correct architecture", ()
       "runtime.json",
       "report.json",
       "hosted.cdx.json",
+      "restricted-graphs.json",
+      "hosted-compiler.json",
       "dependencies.cdx.json",
       "THIRD-PARTY-NOTICES.txt",
       "MPL-SOURCES/SHA256SUMS",

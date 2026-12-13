@@ -1,3 +1,4 @@
+import { captureWasm } from "./compiler.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, delimiter, resolve } from "node:path";
@@ -17,12 +18,13 @@ if (
   throw new Error("Install wasm-bindgen-cli 0.2.130 as described in README.md");
 }
 const options = { env, stdio: "inherit" };
-execFileSync(
+const log = execFileSync(
   "cargo",
   [
     "build",
     "--locked",
     "--release",
+    "--message-format=json-render-diagnostics",
     "--target-dir",
     "target",
     "--target",
@@ -30,7 +32,12 @@ execFileSync(
     "-p",
     "kubecmdr-wasm",
   ],
-  options,
+  {
+    env,
+    stdio: ["inherit", "pipe", "inherit"],
+    encoding: "utf8",
+    maxBuffer: 128 * 1024 * 1024,
+  },
 );
 execFileSync(
   cli,
@@ -43,3 +50,4 @@ execFileSync(
   ],
   options,
 );
+captureWasm(log, "target/wasm-evidence.json");

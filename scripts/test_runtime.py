@@ -2,13 +2,14 @@
 import io
 import json
 from pathlib import Path
+import struct
 import sys
 import tarfile
 import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from verify_runtime import digest, verify
+from verify_runtime import check_server, digest, root_digest, root_entries, verify
 
 
 def archive(entries):
@@ -21,27 +22,60 @@ def archive(entries):
     return data.getvalue()
 
 
+def executable(machine=62, dynamic=False):
+    data = bytearray(192)
+    data[:7] = b"\x7fELF\x02\x01\x01"
+    struct.pack_into("<HH", data, 16, 2, machine)
+    struct.pack_into("<Q", data, 32, 64)
+    struct.pack_into("<HH", data, 54, 56, 2 if dynamic else 1)
+    struct.pack_into("<IIQQQQ", data, 64, 1, 5, 0, 0, 0, 192)
+    if dynamic:
+        struct.pack_into("<IIQQQQ", data, 120, 2, 4, 176, 0, 0, 16)
+        struct.pack_into("<QQ", data, 176, 1, 1)
+    return bytes(data)
+
+
 class RuntimeTests(unittest.TestCase):
+    def test_native_server(self):
+        check_server(executable(machine=183), "arm64")
+        for invalid in (executable(machine=183), executable(dynamic=True), b"malformed"):
+            with self.assertRaises(ValueError):
+                check_server(invalid, "amd64")
+
+    def test_filtered_root(self):
+        for entries in [[("etc/mime.types", b"table")],
+                        [("var/lib/dpkg/status.d/media-types", b"metadata")],
+                        [("a", b"ok"), ("a", b"changed")]]:
+            with self.assertRaises(ValueError):
+                root_entries(archive(entries))
+        self.assertNotEqual(root_digest(root_entries(archive([("a", b"ok")]))),
+                            root_digest(root_entries(archive([("a", b"changed")]))))
+
     def test_layers(self):
         base = archive([("etc/base", b"reviewed")])
-        app = ("kubecmdr-server", b"binary")
+        app = ("kubecmdr-server", executable())
         pins = {"files": {"etc/base": digest(b"reviewed")[7:]}, "index": "pinned", "platforms": {"amd64": {
-            "manifest": "reviewed", "diffIDs": [digest(base)]}}}
+            "manifest": "reviewed", "filteredRoot": root_digest(root_entries(base))}},
+            "excludedLayer": {"blob": "sha256:excluded", "diffID": digest(b"excluded")}}
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "image.tar"
 
-            def fixture(entries, first=base):
+            def fixture(entries, first=base, extra=()):
                 last = archive(entries)
                 config = json.dumps({"os": "linux", "architecture": "amd64",
+                    "config": {"User": "65532:65532", "WorkingDir": "/home/nonroot",
+                               "Env": ["SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt"]},
                     "rootfs": {"diff_ids": [digest(first), digest(last)]}}).encode()
                 record = {"Config": "config", "Layers": ["base", "app"]}
                 path.write_bytes(archive([
                     ("manifest.json", json.dumps([record]).encode()),
-                    ("config", config), ("base", first), ("app", last)]))
+                    ("config", config), ("base", first), ("app", last), *extra]))
                 return digest(config)
 
             identity = fixture([app])
-            self.assertEqual(verify(path, pins, identity)["binary"], digest(app[1]))
+            output = Path(tmp) / "verified-server"
+            self.assertEqual(verify(path, pins, identity, output)["binary"], digest(app[1]))
+            self.assertEqual(output.read_bytes(), app[1])
             self.assertEqual(verify(path, pins, identity)["archiveSHA256"], digest(path.read_bytes())[7:])
             for path_name in ("etc/base", "etc/missing"):
                 with self.assertRaises(ValueError):
@@ -49,7 +83,9 @@ class RuntimeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify(path, pins, digest(b"wrong image"))
             with self.assertRaises(ValueError):
-                verify(path, pins, fixture([app], b"changed base"))
+                verify(path, pins, fixture([app], archive([("etc/base", b"changed")])))
+            with self.assertRaises(ValueError):
+                verify(path, pins, fixture([app], extra=[("blobs/sha256/excluded", b"retained")]))
             for entry in ("etc/passwd", "etc/.wh.services", "kubecmdr-server"):
                 with self.assertRaises(ValueError):
                     verify(path, pins, fixture([app, (entry, b"extra")]))

@@ -13,6 +13,7 @@
     "278f0e5c23f023a2f1af8d528dd5c29dc3a5ea2dd63558aa8d4f077c09e037c7": "Apache-LICENSE-278f0e5c23f0.txt",
     "2a8a5d6197bb97a018b8a190dd3ed853d750ca87c8e80c17aad41d6c6ff448e1": "LICENSE-2a8a5d6197bb.txt",
     "3093d421ddb2695d20eccc698f558c47491f1f366a4543e469930f1794ca8f1e": "minimal-lexical-0.2.1-3093d421ddb2.txt",
+    "30fefc3a7d6a0041541858293bcbea2dde4caa4c0a5802f996a7f7e8c0085652": "dispatch2-MIT-30fefc3a7d6a.txt",
     "39fa265207450e77c62e90c5594a06c085b655d8374c7ced4bf7894b6bd95dd2": "LICENSE-39fa26520745.txt",
     "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94": "brotli-reference-3d180008e369.txt",
     "3dd30063cdb4a378736348c215cb84b78b0711ba7e39903162cae5ce71dc9757": "MIT-LICENSE-3dd30063cdb4.txt",
@@ -37,6 +38,7 @@
     "af801bc476150587be123542a74500b22e1e6fe1302eaa8a3d5e2fea6ffe6c82": "MurmurHash3-MIT-af801bc47615.txt",
     "b154c4cabeeb587f5cc63a41d0551ae69504460762d189a72ae141558ec5d184": "V8-BSD-b154c4cabeeb.txt",
     "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1": "LICENSE-APACHE-b40930bbcf80.txt",
+    "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1": "rust-LICENSE-MIT-b71bd43a069c.txt",
     "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d": "Zlib.txt-bfb1112d49db.txt",
     "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae": "LICENSE-c0c56f26d9c0.txt",
     "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4": "LICENSE-APACHE-c71d239df917.txt",
@@ -44,10 +46,12 @@
     "cb61132bc0fc7b26ef5a82ee18b2fb644a1362f4f286ed980ff22e408471f59a": "tzdata-copyright-cb61132bc0fc.txt",
     "ce7bc3499fee93d5022ef430d5e4201e79a6d9154f3974e42f41349f0569e09b": "i686-MIT-ce7bc3499fee.txt",
     "cfb1806058da831762bbfd08d2f44da0f4cba49339e0782d8985ed84d42de75e": "AUTHORS-cfb1806058da.txt",
+    "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5": "objc2-MIT-e353f37b12ae.txt",
     "e85e1bcad3a915dc7e6f41412bc5bdeba275cadd817896ea0451f2140a93967c": "ca-certificates-copyright-e85e1bcad3a9.txt",
     "eb227437252b2a7a9c1fc342c93ade1f3d7ce38cc6dd754f613db07d53ceff0b": "LICENSE-MIT-eb227437252b.txt",
     "ed80bd7cef632e261d2d4e5d4dc96ea900429825fd6076008e7ebffd962466b9": "LICENSE-ed80bd7cef63.txt",
     "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6": "GPL-2-edaef632cbb6.txt",
+    "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070": "objc2-project-MIT-f6a2e783669a.txt",
     "f73bee223f8085be5e6a051b5b00eb49a1ee0df771179fe7c73658dc6f4561bd": "Node-JSDoc-f73bee223f80.txt",
     "f8b254da37e08406ccb6c9d8321ef584d1b22f44f9e12d5436325aeea0e6d60b": "tslib-f8b254da37e0.txt",
     "ff92bed461f50338dd703a9ba9aee496a425957873df1d91192776e4bdf5dda7": "AUTHORS-ff92bed461f5.txt"
@@ -214,7 +218,7 @@
       "source": "Headers in src/lib.rs"
     },
     "pkg:cargo/block2@0.6.2": {
-      "attribution": "Package authors: Mads Marquart <mads@marquart.dk>",
+      "attribution": "Package authors: Mads Marquart <mads@marquart.dk>\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.\nIncludes the historical MIT notice from Steven Sheldon’s predecessor project.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -223,6 +227,14 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
+        },
+        {
+          "sha256": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5",
+          "source": "https://github.com/madsmtm/objc2/blob/757cd841d0293341dbefd9b99d7548dec244ffde/LICENSE.txt"
         }
       ],
       "integrity": "cdeb9d870516001442e364c5220d3574d2da8dc765554b4a617230d33fa58ef5",
@@ -418,7 +430,7 @@
       "source": "Headers in src/datetime.rs"
     },
     "pkg:cargo/dispatch2@0.3.1": {
-      "attribution": "Package authors: Mads Marquart <mads@marquart.dk>, Mary <mary@mary.zone>",
+      "attribution": "Package authors: Mads Marquart <mads@marquart.dk>, Mary <mary@mary.zone>\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.\nIncludes the original MIT terms from the separate dispatch2 project.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -435,6 +447,14 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
+        },
+        {
+          "sha256": "30fefc3a7d6a0041541858293bcbea2dde4caa4c0a5802f996a7f7e8c0085652",
+          "source": "https://github.com/marysaka/dispatch2/blob/a7d82e59ea1bc19596c516e4addd6ee116e6339d/LICENSE-MIT"
         }
       ],
       "integrity": "1e0e367e4e7da84520dedcac1901e4da967309406d1e51017ae1abfb97adbd38",
@@ -864,7 +884,7 @@
       "source": "LICENSE-APACHE, LICENSE-MIT"
     },
     "pkg:cargo/libdbus-sys@0.2.7": {
-      "attribution": "Copyright (C) 2007 Red Hat, Inc.\nCopyright (C) 2003  CodeFactory AB\nCopyright (C) 2003  Red Hat, Inc.\nCopyright (C) 2004  Imendio HB\nCopyright © 2014-2015 Canonical, Ltd.\nCopyright © 2015 Collabora Ltd.\nCopyright (C) 2003, 2004 Red Hat, Inc.\nCopyright (C) 2003 Red Hat, Inc.\nCopyright (C) 2003, 2004, 2007 Red Hat, Inc.\nCopyright (C) 2003, 2004  Red Hat, Inc.\nCopyright © 2017 Collabora Ltd.\nCopyright (C) 2003  Red Hat Inc.\nCopyright (C) 2005 Red Hat, Inc.\nCopyright (C) 2003, 2004, 2005  Red Hat, Inc.\nCopyright (C) 2003 CodeFactory AB\nCopyright (C) 2003, 2004, 2005 Red Hat, Inc.\nCopyright (C) 2003, 2005  Red Hat, Inc.\nCopyright © 2011-2012 Nokia Corporation\nCopyright © 2012-2013 Collabora Ltd.\nCopyright 2003-2004 Red Hat, Inc.\nCopyright 2011 Collabora Ltd.\nCopyright 2018 Laurent Bigonville\nCopyright 2003-2007 Red Hat, Inc.\nCopyright 2003-2004 Imendio\nCopyright 2009 Lennart Poettering\nCopyright 2018 Collabora Ltd.\nCopyright (C) 2004-2007  Red Hat, Inc.\nCopyright (C) 2007  Ralf Habacker\nCopyright (C) 2013  Chengwei Yang / Intel\nCopyright (C) 2002, 2003, 2004 Red Hat Inc.\nCopyright (C) 2002  Red Hat Inc.\nCopyright (C) 2002-2006  Red Hat Inc.\nCopyright (C) 2002, 2003  Red Hat Inc.\nCopyright (C) 2007 Red Hat Inc.\nCopyright (C) 2002, 2004  Red Hat Inc.\nCopyright (C) 2002, 2003, 2006  Red Hat, Inc.\nCopyright (C) 2002, 2003  Red Hat, Inc.\nCopyright 1991-1993 The Regents of the University of California.\nCopyright 1994 Sun Microsystems, Inc.\nCopyright 2002-2005 Red Hat, Inc.\nCopyright 2003 Joe Shaw\nCopyright 2006 Sjoerd Simons\nCopyright 2010 Fridrich Štrba\nCopyright 2016 Ralf Habacker\nCopyright 2017 Endless Mobile, Inc.\nCopyright (c) 1991-1993 The Regents of the University of California.\nCopyright (c) 1994 Sun Microsystems, Inc.\nCopyright (C) 2002  Red Hat, Inc.\nCopyright © 2013 Intel Corporation\nCopyright (C) 2003, 2004  Red Hat Inc.\nCopyright (C) 2002, 2003 Red Hat, Inc.\nCopyright © 2003, 2004  Red Hat, Inc.\nCopyright © 2011 Nokia Corporation\nCopyright (C) 2002 CodeFactory AB\nCopyright (C) 2002  CodeFactory AB\nCopyright (C) 2004, 2005  Red Hat, Inc.\nCopyright (C) 2005  Red Hat, Inc.\nCopyright (C) 2004, 2005 Red Hat, Inc.\nCopyright (C) 2011-2012  Collabora Ltd.\nCopyright (C) 2005  Red Hat Inc.\nCopyright 2017 Collabora Ltd.\nCopyright (C) 2002, 2003, 2004, 2005  Red Hat Inc.\nCopyright (C) 2002, 2003  CodeFactory AB\nCopyright (C) 2002, 2003, 2005 Red Hat Inc.\nCopyright (C) 2006 Red Hat, Inc.\nCopyright (C) 2009 Klaralvdalens Datakonsult AB, a KDAB Group company, info@kdab.net\nCopyright (C) 2003, 2005  Red Hat Inc.\nCopyright (C) 2002, 2003 Red Hat Inc.\nCopyright (C) 2007, Tanner Lovelace <lovelace@wayfarer.org>\nCopyright (C) 2008, Colin Walters <walters@verbum.org>\nCopyright (C) 2008-2009, Benjamin Reed <rangerrick@befunk.com>\nCopyright (C) 2009, Jonas Bähr <jonas.baehr@web.de>\nCopyright (C) 2008, Benjamin Reed <rangerrick@befunk.com>\nCopyright (C) 2002, 2003, 2004, 2006  Red Hat Inc.\nCopyright (C) 2002, 2006  Red Hat Inc.\nCopyright (C) 2002, 2003, 2004  Red Hat Inc.\nCopyright (C) 2007 Ralf Habacker <ralf.habacker@freenet.de>\nCopyright (C) 2007  Ralf Habacker <ralf.habacker@freenet.de>\nCopyright (C) 2002, 2003, 2004, 2005 Red Hat Inc.\nCopyright (C) 2003 Red Hat Inc.\nCopyright (C) 1995 A. M. Kuchling\nCopyright (C) 1995, A.M. Kuchling\nCopyright (C) 2004 Red Hat, Inc.\nCopyright (C) 2005 Red Hat Inc.\nCopyright (C) 2005 Novell, Inc.\nCopyright (C) 2002, 2003, 2004  Red Hat, Inc.\nCopyright 2002-2008 Red Hat, Inc.\nCopyright 2003 CodeFactory AB\nCopyright 2003 Mark McLoughlin\nCopyright 2004 Michael Meeks\nCopyright 2006-2015 Ralf Habacker <ralf.habacker@freenet.de>\nCopyright 2007 Allison Lortie\nCopyright 2011 Roberto Guido\nCopyright 2016-2018 Collabora Ltd.\nCopyright 2002-2007 Red Hat, Inc.\nCopyright 2006-2014 Ralf Habacker <ralf.habacker@freenet.de>\nCopyright 2006-2018 Collabora Ltd.\nCopyright 2013 Chengwei Yang / Intel\nCopyright (C) 2006 Ralf Habacker <ralf.habacker@freenet.de>\nCopyright (C) 2006  Red Hat, Inc.\nCopyright (C) 2002, 2003, 2004, 2005  Red Hat, Inc.\nCopyright 2006 Ralf Habacker\nCopyright (C) 2006 Peter Kümmel  <syntheticpp@gmx.net>\nCopyright (C) 2006 Christian Ehrlicher <ch.ehrlicher@gmx.de>\nCopyright (C) 2006-2021 Ralf Habacker <ralf.habacker@freenet.de>\nCopyright (C) 2002, 2005 Red Hat Inc.\nCopyright (C) 2002, 2003, 2006 Red Hat Inc.",
+      "attribution": "Copyright (C) 2007 Red Hat, Inc.\nCopyright (C) 2003  CodeFactory AB\nCopyright (C) 2003  Red Hat, Inc.\nCopyright (C) 2004  Imendio HB\nCopyright © 2014-2015 Canonical, Ltd.\nCopyright © 2015 Collabora Ltd.\nCopyright (C) 2003, 2004 Red Hat, Inc.\nCopyright (C) 2003 Red Hat, Inc.\nCopyright (C) 2003, 2004, 2007 Red Hat, Inc.\nCopyright (C) 2003, 2004  Red Hat, Inc.\nCopyright © 2017 Collabora Ltd.\nCopyright (C) 2003  Red Hat Inc.\nCopyright (C) 2005 Red Hat, Inc.\nCopyright (C) 2003, 2004, 2005  Red Hat, Inc.\nCopyright (C) 2003 CodeFactory AB\nCopyright (C) 2003, 2004, 2005 Red Hat, Inc.\nCopyright (C) 2003, 2005  Red Hat, Inc.\nCopyright © 2011-2012 Nokia Corporation\nCopyright © 2012-2013 Collabora Ltd.\nCopyright 2003-2004 Red Hat, Inc.\nCopyright 2011 Collabora Ltd.\nCopyright 2018 Laurent Bigonville\nCopyright 2003-2007 Red Hat, Inc.\nCopyright 2003-2004 Imendio\nCopyright 2009 Lennart Poettering\nCopyright 2018 Collabora Ltd.\nCopyright (C) 2004-2007  Red Hat, Inc.\nCopyright (C) 2007  Ralf Habacker\nCopyright (C) 2013  Chengwei Yang / Intel\nCopyright (C) 2002, 2003, 2004 Red Hat Inc.\nCopyright (C) 2002  Red Hat Inc.\nCopyright (C) 2002-2006  Red Hat Inc.\nCopyright (C) 2002, 2003  Red Hat Inc.\nCopyright (C) 2007 Red Hat Inc.\nCopyright (C) 2002, 2004  Red Hat Inc.\nCopyright (C) 2002, 2003, 2006  Red Hat, Inc.\nCopyright (C) 2002, 2003  Red Hat, Inc.\nCopyright 1991-1993 The Regents of the University of California.\nCopyright 1994 Sun Microsystems, Inc.\nCopyright 2002-2005 Red Hat, Inc.\nCopyright 2003 Joe Shaw\nCopyright 2006 Sjoerd Simons\nCopyright 2010 Fridrich Štrba\nCopyright 2016 Ralf Habacker\nCopyright 2017 Endless Mobile, Inc.\nCopyright (c) 1991-1993 The Regents of the University of California.\nCopyright (c) 1994 Sun Microsystems, Inc.\nCopyright (C) 2002  Red Hat, Inc.\nCopyright © 2013 Intel Corporation\nCopyright (C) 2003, 2004  Red Hat Inc.\nCopyright (C) 2002, 2003 Red Hat, Inc.\nCopyright © 2003, 2004  Red Hat, Inc.\nCopyright © 2011 Nokia Corporation\nCopyright (C) 2002 CodeFactory AB\nCopyright (C) 2002  CodeFactory AB\nCopyright (C) 2004, 2005  Red Hat, Inc.\nCopyright (C) 2005  Red Hat, Inc.\nCopyright (C) 2004, 2005 Red Hat, Inc.\nCopyright (C) 2011-2012  Collabora Ltd.\nCopyright (C) 2005  Red Hat Inc.\nCopyright 2017 Collabora Ltd.\nCopyright (C) 2002, 2003, 2004, 2005  Red Hat Inc.\nCopyright (C) 2002, 2003  CodeFactory AB\nCopyright (C) 2002, 2003, 2005 Red Hat Inc.\nCopyright (C) 2006 Red Hat, Inc.\nCopyright (C) 2009 Klaralvdalens Datakonsult AB, a KDAB Group company, info@kdab.net\nCopyright (C) 2003, 2005  Red Hat Inc.\nCopyright (C) 2002, 2003 Red Hat Inc.\nCopyright (C) 2007, Tanner Lovelace <lovelace@wayfarer.org>\nCopyright (C) 2008, Colin Walters <walters@verbum.org>\nCopyright (C) 2008-2009, Benjamin Reed <rangerrick@befunk.com>\nCopyright (C) 2009, Jonas Bähr <jonas.baehr@web.de>\nCopyright (C) 2008, Benjamin Reed <rangerrick@befunk.com>\nCopyright (C) 2002, 2003, 2004, 2006  Red Hat Inc.\nCopyright (C) 2002, 2006  Red Hat Inc.\nCopyright (C) 2002, 2003, 2004  Red Hat Inc.\nCopyright (C) 2007 Ralf Habacker <ralf.habacker@freenet.de>\nCopyright (C) 2007  Ralf Habacker <ralf.habacker@freenet.de>\nCopyright (C) 2002, 2003, 2004, 2005 Red Hat Inc.\nCopyright (C) 2003 Red Hat Inc.\nCopyright (C) 1995 A. M. Kuchling\nCopyright (C) 1995, A.M. Kuchling\nCopyright (C) 2004 Red Hat, Inc.\nCopyright (C) 2005 Red Hat Inc.\nCopyright (C) 2005 Novell, Inc.\nCopyright (C) 2002, 2003, 2004  Red Hat, Inc.\nCopyright 2002-2008 Red Hat, Inc.\nCopyright 2003 CodeFactory AB\nCopyright 2003 Mark McLoughlin\nCopyright 2004 Michael Meeks\nCopyright 2006-2015 Ralf Habacker <ralf.habacker@freenet.de>\nCopyright 2007 Allison Lortie\nCopyright 2011 Roberto Guido\nCopyright 2016-2018 Collabora Ltd.\nCopyright 2002-2007 Red Hat, Inc.\nCopyright 2006-2014 Ralf Habacker <ralf.habacker@freenet.de>\nCopyright 2006-2018 Collabora Ltd.\nCopyright 2013 Chengwei Yang / Intel\nCopyright (C) 2006 Ralf Habacker <ralf.habacker@freenet.de>\nCopyright (C) 2006  Red Hat, Inc.\nCopyright (C) 2002, 2003, 2004, 2005  Red Hat, Inc.\nCopyright 2006 Ralf Habacker\nCopyright (C) 2006 Peter Kümmel  <syntheticpp@gmx.net>\nCopyright (C) 2006 Christian Ehrlicher <ch.ehrlicher@gmx.de>\nCopyright (C) 2006-2021 Ralf Habacker <ralf.habacker@freenet.de>\nCopyright (C) 2002, 2005 Red Hat Inc.\nCopyright (C) 2002, 2003, 2006 Red Hat Inc.\nThe binding archive includes upstream D-Bus sources from https://gitlab.freedesktop.org/dbus/dbus/-/tree/8501a73dfe923ad273229b7c45925d4abe4cca7e. The vendor terms are separate from the Rust binding licenses.",
       "integrity": "328c4789d42200f1eeec05bd86c9c13c7f091d2ba9a6ea35acdf51f31bc0f043",
       "license": "Apache-2.0/MIT",
       "source": "Headers in vendor/dbus/bus/activation-exit-codes.h, vendor/dbus/bus/activation.c, vendor/dbus/bus/apparmor.c, vendor/dbus/bus/audit.c, vendor/dbus/bus/bus.c, vendor/dbus/bus/bus.h, vendor/dbus/bus/config-parser-trivial.c, vendor/dbus/bus/connection.h, vendor/dbus/bus/containers.c, vendor/dbus/bus/desktop-file.c, vendor/dbus/bus/dir-watch.h, vendor/dbus/bus/dispatch.c, vendor/dbus/bus/driver.c, vendor/dbus/bus/signals.c, vendor/dbus/bus/stats.c, vendor/dbus/bus/test.c, vendor/dbus/bus/test.h, vendor/dbus/dbus/dbus-address.c, vendor/dbus/dbus/dbus-auth.c, vendor/dbus/dbus/dbus-auth.h, vendor/dbus/dbus/dbus-connection.c, vendor/dbus/dbus/dbus-connection.h, vendor/dbus/dbus/dbus-credentials.c, vendor/dbus/dbus/dbus-errors.c, vendor/dbus/dbus/dbus-file-unix.c, vendor/dbus/dbus/dbus-file.h, vendor/dbus/dbus/dbus-hash.c, vendor/dbus/dbus/dbus-hash.h, vendor/dbus/dbus/dbus-init-win.cpp, vendor/dbus/dbus/dbus-keyring.c, vendor/dbus/dbus/dbus-list.h, vendor/dbus/dbus/dbus-mainloop.c, vendor/dbus/dbus/dbus-marshal-basic.c, vendor/dbus/dbus/dbus-marshal-basic.h, vendor/dbus/dbus/dbus-marshal-header.c, vendor/dbus/dbus/dbus-marshal-recursive.c, vendor/dbus/dbus/dbus-mempool.c, vendor/dbus/dbus/dbus-message-private.h, vendor/dbus/dbus/dbus-message-util.c, vendor/dbus/dbus/dbus-message.c, vendor/dbus/dbus/dbus-message.h, vendor/dbus/dbus/dbus-misc.c, vendor/dbus/dbus/dbus-nonce.c, vendor/dbus/dbus/dbus-object-tree.c, vendor/dbus/dbus/dbus-pending-call.c, vendor/dbus/dbus/dbus-server-launchd.c, vendor/dbus/dbus/dbus-server-launchd.h, vendor/dbus/dbus/dbus-server-socket.c, vendor/dbus/dbus/dbus-server-socket.h, vendor/dbus/dbus/dbus-server-unix.c, vendor/dbus/dbus/dbus-server-win.c, vendor/dbus/dbus/dbus-server-win.h, vendor/dbus/dbus/dbus-server.c, vendor/dbus/dbus/dbus-sha.c, vendor/dbus/dbus/dbus-shared.h, vendor/dbus/dbus/dbus-signature.h, vendor/dbus/dbus/dbus-sockets-win.h, vendor/dbus/dbus/dbus-spawn-unix.c, vendor/dbus/dbus/dbus-string-util.c, vendor/dbus/dbus/dbus-string.c, vendor/dbus/dbus/dbus-string.h, vendor/dbus/dbus/dbus-sysdeps-thread-win.c, vendor/dbus/dbus/dbus-sysdeps-util-unix.c, vendor/dbus/dbus/dbus-sysdeps-util.c, vendor/dbus/dbus/dbus-sysdeps-win.c, vendor/dbus/dbus/dbus-threads-internal.h, vendor/dbus/dbus/dbus-threads.c"
@@ -1056,7 +1076,7 @@
       "source": "LICENSE-APACHE, LICENSE-BSD, LICENSE-MIT"
     },
     "pkg:cargo/objc2-app-kit@0.3.2": {
-      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -1073,6 +1093,10 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
         }
       ],
       "integrity": "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c",
@@ -1080,7 +1104,7 @@
       "source": "Cargo.toml repository"
     },
     "pkg:cargo/objc2-cloud-kit@0.3.2": {
-      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -1097,6 +1121,10 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
         }
       ],
       "integrity": "73ad74d880bb43877038da939b7427bba67e9dd42004a18b809ba7d87cee241c",
@@ -1104,7 +1132,7 @@
       "source": "Cargo.toml repository"
     },
     "pkg:cargo/objc2-core-data@0.3.2": {
-      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -1121,6 +1149,10 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
         }
       ],
       "integrity": "0b402a653efbb5e82ce4df10683b6b28027616a2715e90009947d50b8dd298fa",
@@ -1128,7 +1160,7 @@
       "source": "Cargo.toml repository"
     },
     "pkg:cargo/objc2-core-foundation@0.3.2": {
-      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -1145,6 +1177,10 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
         }
       ],
       "integrity": "2a180dd8642fa45cdb7dd721cd4c11b1cadd4929ce112ebd8b9f5803cc79d536",
@@ -1152,7 +1188,7 @@
       "source": "Cargo.toml repository"
     },
     "pkg:cargo/objc2-core-graphics@0.3.2": {
-      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -1169,6 +1205,10 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
         }
       ],
       "integrity": "e022c9d066895efa1345f8e33e584b9f958da2fd4cd116792e15e07e4720a807",
@@ -1176,7 +1216,7 @@
       "source": "Cargo.toml repository"
     },
     "pkg:cargo/objc2-core-image@0.3.2": {
-      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -1193,6 +1233,10 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
         }
       ],
       "integrity": "e5d563b38d2b97209f8e861173de434bd0214cf020e3423a52624cd1d989f006",
@@ -1200,7 +1244,7 @@
       "source": "Cargo.toml repository"
     },
     "pkg:cargo/objc2-core-location@0.3.2": {
-      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -1217,6 +1261,10 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
         }
       ],
       "integrity": "ca347214e24bc973fc025fd0d36ebb179ff30536ed1f80252706db19ee452009",
@@ -1224,7 +1272,7 @@
       "source": "Cargo.toml repository"
     },
     "pkg:cargo/objc2-core-text@0.3.2": {
-      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -1241,6 +1289,10 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
         }
       ],
       "integrity": "0cde0dfb48d25d2b4862161a4d5fcc0e3c24367869ad306b0c9ec0073bfed92d",
@@ -1248,7 +1300,7 @@
       "source": "Cargo.toml repository"
     },
     "pkg:cargo/objc2-encode@4.1.0": {
-      "attribution": "Package authors: Mads Marquart <mads@marquart.dk>",
+      "attribution": "Package authors: Mads Marquart <mads@marquart.dk>\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.\nIncludes the historical MIT notice from Steven Sheldon’s predecessor project.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -1257,6 +1309,14 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
+        },
+        {
+          "sha256": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5",
+          "source": "https://github.com/madsmtm/objc2/blob/757cd841d0293341dbefd9b99d7548dec244ffde/LICENSE.txt"
         }
       ],
       "integrity": "ef25abbcd74fb2609453eb695bd2f860d389e457f67dc17cafc8b8cbc89d0c33",
@@ -1264,7 +1324,7 @@
       "source": "Cargo.toml"
     },
     "pkg:cargo/objc2-exception-helper@0.1.1": {
-      "attribution": "Package authors: Mads Marquart <mads@marquart.dk>",
+      "attribution": "Package authors: Mads Marquart <mads@marquart.dk>\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.\nIncludes the historical MIT notice from Steven Sheldon’s predecessor project.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -1281,6 +1341,14 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
+        },
+        {
+          "sha256": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5",
+          "source": "https://github.com/madsmtm/objc2/blob/757cd841d0293341dbefd9b99d7548dec244ffde/LICENSE.txt"
         }
       ],
       "integrity": "c7a1c5fbb72d7735b076bb47b578523aedc40f3c439bea6dfd595c089d79d98a",
@@ -1288,7 +1356,7 @@
       "source": "Cargo.toml"
     },
     "pkg:cargo/objc2-foundation@0.3.2": {
-      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.\nIncludes the historical MIT notice from Steven Sheldon’s predecessor project.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -1297,6 +1365,14 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
+        },
+        {
+          "sha256": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5",
+          "source": "https://github.com/madsmtm/objc2/blob/757cd841d0293341dbefd9b99d7548dec244ffde/LICENSE.txt"
         }
       ],
       "integrity": "e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272",
@@ -1304,7 +1380,7 @@
       "source": "Cargo.toml repository"
     },
     "pkg:cargo/objc2-io-surface@0.3.2": {
-      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -1321,6 +1397,10 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
         }
       ],
       "integrity": "180788110936d59bab6bd83b6060ffdfffb3b922ba1396b312ae795e1de9d81d",
@@ -1328,7 +1408,7 @@
       "source": "Cargo.toml repository"
     },
     "pkg:cargo/objc2-quartz-core@0.3.2": {
-      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -1345,6 +1425,10 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
         }
       ],
       "integrity": "96c1358452b371bf9f104e21ec536d37a650eb10f7ee379fff67d2e08d537f1f",
@@ -1352,7 +1436,7 @@
       "source": "Cargo.toml repository"
     },
     "pkg:cargo/objc2-ui-kit@0.3.2": {
-      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -1369,6 +1453,10 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
         }
       ],
       "integrity": "d87d638e33c06f577498cbcc50491496a3ed4246998a7fbba7ccb98b1e7eab22",
@@ -1376,7 +1464,7 @@
       "source": "Cargo.toml repository"
     },
     "pkg:cargo/objc2-user-notifications@0.3.2": {
-      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -1393,6 +1481,10 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
         }
       ],
       "integrity": "9df9128cbbfef73cda168416ccf7f837b62737d748333bfe9ab71c245d76613e",
@@ -1400,7 +1492,7 @@
       "source": "Cargo.toml repository"
     },
     "pkg:cargo/objc2-web-kit@0.3.2": {
-      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -1417,6 +1509,10 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
         }
       ],
       "integrity": "b2e5aaab980c433cf470df9d7af96a7b46a9d892d521a2cbbb2f8a4c16751e7f",
@@ -1424,7 +1520,7 @@
       "source": "Cargo.toml repository"
     },
     "pkg:cargo/objc2@0.6.5": {
-      "attribution": "Package authors: Mads Marquart <mads@marquart.dk>",
+      "attribution": "Package authors: Mads Marquart <mads@marquart.dk>\nSupplemental MIT notice from the objc2 project. The 2026 date belongs to that notice.\nIncludes the historical MIT notice from Steven Sheldon’s predecessor project.\nThe Apple version helper in src/__macro_helpers/os_version/apple.rs credits rust-lang/rust pull request 138944. The Rust Project Contributors’ MIT notice is included below.",
       "documents": [
         {
           "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
@@ -1433,6 +1529,18 @@
         {
           "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
           "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070",
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt"
+        },
+        {
+          "sha256": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5",
+          "source": "https://github.com/madsmtm/objc2/blob/757cd841d0293341dbefd9b99d7548dec244ffde/LICENSE.txt"
+        },
+        {
+          "sha256": "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1",
+          "source": "https://github.com/rust-lang/rust/blob/349fbba24f0158c1ed293658c31de5c8a0954e5a/LICENSE-MIT"
         }
       ],
       "integrity": "08849bbd4767dfae9457696856ae1c84fe4e0281bbe4a7abff2d0e06fb7981f8",
@@ -3800,6 +3908,12 @@
       "integrity": "sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==",
       "license": "ISC",
       "source": "package.json"
+    },
+    "pkg:cargo/dbus@0.9.12": {
+      "license": "Apache-2.0/MIT",
+      "integrity": "3ab69f03cc8c4340c9c8e315114e1658e6775a9b16a04357973aa21cec22b32e",
+      "attribution": "The fixed-array alignment table in src/arg/array_impl.rs credits _dbus_marshal_write_fixed_multi in libdbus (dbus-marshal-basic.c).",
+      "source": "https://github.com/diwic/dbus-rs/blob/51c43f7de3156dd6bf053fb44446ea53be1faa55/dbus/src/arg/array_impl.rs#L13-L15"
     }
   }
 }

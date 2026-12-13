@@ -25,17 +25,32 @@ Both desktop workflows fetch full history and run `node scripts/release.mjs --ta
 
 ## Attach dependency evidence
 
-Follow the [third-party policy](open-source-policy.md). Install `cargo install cargo-auditable --locked --version '=0.7.8'` on desktop builders and in the server build stage. Use `cargo auditable build` for the server and pass a wrapper path to Tauri with `--runner` to embed Rust package metadata. The [Mac wrapper](../.github/workflows/macos-dmg.yml) runs `exec cargo auditable "$@"` and the [Windows wrapper](../.github/workflows/windows-exe.yml) runs `@cargo auditable %*`. This puts `auditable` before the `build` argument supplied by Tauri. Fetch locked dependencies for the scanner on each runner. Windows preview and tag builds use the same audit wrapper. The Windows job has OIDC token permission for Microsoft Artifact Signing. Keep Azure federation restricted to the protected `windows-signing` environment and release tags. Never authorize `windows-preview` for trusted signing.
+Follow the [third-party policy](open-source-policy.md). Install `cargo install cargo-auditable --locked --version '=0.7.8'` on desktop builders and in the server build stage. Use `cargo auditable build` for the server and pass a wrapper path to Tauri with `--runner` to embed Rust package metadata. The [Mac wrapper](../.github/workflows/macos-dmg.yml) and [Windows wrapper](../.github/workflows/windows-exe.yml) invoke `node scripts/compiler.mjs runner` with Tauri’s Cargo arguments. This runs the auditable build, checks Cargo JSON messages and records the executable code hash. After packaging, run `node scripts/compiler.mjs finish BINARY` with the actual staged executable to bind the final file and write `target/compiler/desktop.json`. Fetch locked dependencies for the scanner on each runner. Windows preview and tag builds use the same audit wrapper. The Windows job has OIDC token permission for Microsoft Artifact Signing. Keep Azure federation restricted to the protected `windows-signing` environment and release tags. Never authorize `windows-preview` for trusted signing.
 
 For hosted verification and script tests install Python 3.11 or later as `python3`. Allow temporary space for a Docker image archive. Check `runtime.json` against the immutable image ID, platform manifest and server checksum. Retain the report with the release evidence.
 
+Build the hosted image and export its compiler records from the same checkout and Docker build cache. Repeat separately for arm64 and amd64. Use fresh directories and keep each immutable image paired with its evidence. For example, run the following in a shell that stops on errors.
+
+```sh
+docker build -t kubecmdr:test .
+docker build --target evidence -t kubecmdr:evidence .
+mkdir target/hosted-compiler
+id=$(docker create kubecmdr:evidence /bin/false)
+docker cp "$id:/server.json" target/hosted-compiler/server.json
+docker cp "$id:/wasm.json" target/hosted-compiler/wasm.json
+docker rm "$id"
+node scripts/check-image.mjs kubecmdr:test
+```
+
+Check the [filtered root](open-source-policy.md#exclude-media-types), graph checksums and compiler inventories. Verify the mounted DMG contains the same app as the staged directory and inspect the installed Windows payload as well as both downloads. Never attach build caches, raw compiler logs, SDK contents or dependency source exports outside the reviewed source kits.
+
 Use a fresh output directory for each scan. Ship the complete `MPL-SOURCES` folder alongside the notices. Verify its SHA256SUMS against the archives after downloading each release bundle. If any covered source differs from the original crate, stop and prepare the actual corresponding source before distribution.
 
-Run `node scripts/supply.mjs --desktop target/release/bundle/macos/kubecmdr.app` on macOS, `node scripts/supply.mjs --desktop target/windows` on Windows and `node scripts/supply.mjs --hosted kubecmdr:test` against the final local image. Keep the results separate using `--out DIRECTORY` if sharing a workspace. Include the successful output directory (default `target/supply`) with each matching distribution, including both Windows downloads. Check the dependency and artifact CycloneDX files, THIRD-PARTY-NOTICES.txt and report.json. Bind them to the verified payload checksums or image digest. Retain failures privately and stop the release on any missing evidence or unresolved blocker.
+Run `node scripts/supply.mjs --evidence target/compiler --desktop target/release/bundle/macos/kubecmdr.app` on macOS, `node scripts/supply.mjs --evidence target/compiler --desktop target/windows` on Windows and `node scripts/supply.mjs --evidence target/hosted-compiler --hosted kubecmdr:test` against the final local image. Keep the results separate using `--out DIRECTORY` if sharing a workspace. Include the successful output directory (default `target/supply`) with each matching distribution, including both Windows downloads. Check the dependency and artifact CycloneDX files, THIRD-PARTY-NOTICES.txt and report.json. Bind them to the verified payload checksums or image digest. Retain failures privately and stop the release on any missing evidence or unresolved blocker.
 
 ## Verify hosted downloads
 
-1. From a clean, trusted release checkout, run `node scripts/supply.mjs --hosted kubecmdr:test --prepare --out target/hosted-release` using a new directory per platform. This command requires the default reviewed policy. A scan with blockers cannot produce a release manifest. An ordinary scan or CI artifact alone cannot authorize release.
+1. From a clean, trusted release checkout, run `node scripts/supply.mjs --evidence target/hosted-compiler --hosted kubecmdr:test --prepare --out target/hosted-release` using a new directory per platform. This command requires the default reviewed policy. A scan with blockers cannot produce a release manifest. An ordinary scan or CI artifact alone cannot authorize release.
 2. Record the printed manifest SHA-256 and the immutable image ID from `runtime.json` in the signed release evidence before staging. Inspect the complete source, build and installation instructions. Confirm that the independent Debian components remain separate from the application. Check the [distribution terms](open-source-policy.md#hosted-debian-source-and-notice-requirements). Verify that `DEBIAN-SOURCES`, `MPL-SOURCES`, notices, inventories, checksums and `image.tar` are all present.
 3. With authorization, stage the entire directory unchanged at one HTTPS location. Provide recipients direct access to the manifest, notices and source instructions alongside the image. Run `node scripts/hosted-delivery.mjs --url "$DOWNLOAD_DIRECTORY/" --sha256 "$RECORDED_SHA256" --image "$IMAGE_ID"` against the recipient path before promotion. Use the independently recorded values. The checker rejects redirects, inaccessible files, changed bytes and mismatched platforms. Keep the download path immutable and retain the verification result.
 4. Stop on any failure. A registry-only or other delivery method needs its own approved verification before use. This process performs no upload. Publication still needs separate authorization.

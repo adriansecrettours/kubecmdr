@@ -1,3 +1,12 @@
+import {
+  checkNative,
+  checkOccurrences,
+  desktopPayload,
+  restrictedScope,
+  scopes,
+  verifyRestrictions,
+} from "./restrictions.mjs";
+import { verifyCompiler, verifyEmbeddedWasm } from "./compiler.mjs";
 import { stageDebian, validDebian } from "./debian.mjs";
 import { seal } from "./hosted-delivery.mjs";
 import { verifyGrants, verifiedArchive, bindRuntime } from "./verification.mjs";
@@ -6,6 +15,7 @@ import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -213,12 +223,14 @@ export function findings(inventory, advisories, policy, today) {
           ? runtimeVerified !== true || approval?.debSHA256 !== integrity
           : approval?.integrity !== integrity) ||
         approval.license !== license ||
-        (approval.scope !== undefined &&
-          !(
-            approval.scope === "npm-dev" &&
-            id.startsWith("pkg:npm/") &&
-            npmDev === true
-          )) ||
+        (scopes.has(id)
+          ? !restrictedScope(row, approval)
+          : approval.scope !== undefined &&
+            !(
+              approval.scope === "npm-dev" &&
+              id.startsWith("pkg:npm/") &&
+              npmDev === true
+            )) ||
         !validSelection(row, approval)
       )
         errors.push(id + " missing or mismatched package approval");
@@ -703,13 +715,21 @@ export function stageMplSources(
 
 async function main() {
   const {
-    values: { out, desktop, hosted, prepare, policy: policyPath },
+    values: {
+      out,
+      desktop,
+      hosted,
+      prepare,
+      evidence: evidenceDir,
+      policy: policyPath,
+    },
   } = parseArgs({
     options: {
       out: { type: "string", default: "target/supply" },
       desktop: { type: "string" },
       hosted: { type: "string" },
       prepare: { type: "boolean" },
+      evidence: { type: "string" },
       policy: { type: "string", default: "policy/dependencies.json" },
     },
   });
@@ -737,14 +757,19 @@ async function main() {
   let runtimeProof;
   const systems = [];
   const runtime = hosted
-    ? readFileSync("Dockerfile", "utf8")
-        .match(/^FROM (\S+)\s*$/gm)
-        ?.at(-1)
-        ?.trim()
-        .slice(5)
+    ? readFileSync("Dockerfile", "utf8").match(/^FROM (\S+) AS upstream$/m)?.[1]
     : undefined;
   const errors = [];
   const scans = [];
+  const builds = [];
+  function compiler(kind) {
+    if (!evidenceDir) throw Error("missing --evidence directory");
+    const path = join(evidenceDir, kind + ".json");
+    const stat = lstatSync(path);
+    if (!stat.isFile() || stat.size > 8 * 1024 * 1024)
+      throw Error("invalid compiler record");
+    return json(path);
+  }
   for (const [name, target] of [
     ["desktop", desktop && "dir:" + resolve(desktop)],
     ["hosted", hosted],
@@ -776,9 +801,41 @@ async function main() {
           name,
         ).filter((row) => !inventory.includes(row)),
       );
+      if (image) {
+        const server = compiler("server"),
+          wasm = compiler("wasm");
+        const triple =
+          image.proof.architecture === "arm64"
+            ? "aarch64-unknown-linux-musl"
+            : "x86_64-unknown-linux-musl";
+        if (server.target !== triple)
+          throw Error("hosted compiler target mismatch");
+        checkOccurrences(result.components, triple);
+        const bytes = readFileSync(join(dir, "server"));
+        verifyEmbeddedWasm(bytes, server, wasm);
+        checkNative(bytes);
+        builds.push(server, wasm);
+        save("hosted-compiler.json", { server, wasm });
+      } else {
+        const build = compiler("desktop");
+        const triple =
+          process.platform === "darwin" && process.arch === "arm64"
+            ? "aarch64-apple-darwin"
+            : process.platform === "win32" && process.arch === "x64"
+              ? "x86_64-pc-windows-msvc"
+              : null;
+        if (!triple || build.target !== triple)
+          throw Error("unsupported desktop build");
+        checkOccurrences(result.components, triple);
+        const payload = desktopPayload(desktop, triple);
+        verifyCompiler(build, "desktop", payload.sha256);
+        builds.push(build);
+        save("desktop-compiler.json", { build, files: payload.hashes });
+      }
     } catch (e) {
       errors.push(name + " inventory failed: " + e.message);
     } finally {
+      if (name === "hosted") rmSync(join(dir, "server"), { force: true });
       if (name === "hosted" && !prepare)
         rmSync(join(dir, "hosted.tar"), { force: true });
     }
@@ -793,6 +850,14 @@ async function main() {
     });
   }
   for (const row of inventory) supplement(row, evidence[row.id], runtime);
+  try {
+    save(
+      "restricted-graphs.json",
+      verifyRestrictions(inventory, policy.approvals, dir, builds),
+    );
+  } catch (e) {
+    errors.push("Restricted dependency verification failed: " + e.message);
+  }
   if (runtimeProof) {
     try {
       bindRuntime(inventory, policy.approvals, runtimeProof);

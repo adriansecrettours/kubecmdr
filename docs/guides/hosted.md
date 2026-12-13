@@ -4,7 +4,7 @@ Run one Linux replica behind a private HTTPS reverse proxy. Each person signs in
 
 ## Runtime dependencies
 
-The Linux image runs a statically linked Rust server as UID and GID 65532. The build uses musl and embeds the Rust dependency inventory with cargo-auditable. The pinned Distroless Debian 13 static image supplies CA roots and timezone data. It has no shell or package manager. Use container logs and the external proxy test for diagnostics.
+The Linux image runs a statically linked Rust server as UID and GID 65532. The build uses musl and embeds the Rust dependency inventory with cargo-auditable. The pinned Distroless Debian 13 static image supplies CA roots and timezone data. The [filtered runtime](../open-source-policy.md#exclude-media-types) omits media-types. The server embeds the HTML, JavaScript, CSS and WASM content types at build time. It has no shell or package manager. Use container logs and the external proxy test for diagnostics.
 
 When updating the runtime, select the multi-platform manifest digest for the nonroot variant, rebuild the image and scan the final payload as well as both lockfiles. Review the build toolchain separately, including the statically linked C library. Keep the synthetic authentication and Kubernetes tests in the verification run.
 

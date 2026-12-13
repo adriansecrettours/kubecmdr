@@ -48,7 +48,7 @@
   "evidence": {},
   "vendored": [],
   "reviewedOn": "2026-12-13",
-  "reviewedRevision": "3b9c7e06c8ca217d7d2781df9ebb00b04307f534",
+  "reviewedRevision": "8221ce8a9c6232cb51331df08f04b6762e72ffc8",
   "approvals": {
     "pkg:cargo/adler2@2.0.1": {
       "license": "0BSD OR MIT OR Apache-2.0",
@@ -4050,6 +4050,124 @@
         "base-files_13.8+deb13u8.tar.xz": "a86beb649384499dfa575d52dca5cc8418a51b60b4ea081dd00a68c1abd792c2"
       },
       "noticeSHA256": "081dd61a516505cada159bca7f455ce95fffddc30684979470c524810ed3cac2"
+    },
+    "pkg:cargo/dbus@0.9.12": {
+      "license": "Apache-2.0/MIT",
+      "integrity": "3ab69f03cc8c4340c9c8e315114e1658e6775a9b16a04357973aa21cec22b32e",
+      "repositoryRevision": "51c43f7de3156dd6bf053fb44446ea53be1faa55",
+      "scope": "lockfile-only",
+      "treatment": "retain-both",
+      "obligations": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "noticeSHA256": {
+        "LICENSE-APACHE": "453745410e3be8cf25d56872ea2aec975a78e6c9f217443d0bf908a5bce7c8ff",
+        "LICENSE-MIT": "de3911c2d98c8bd2d701ee721347053d9b55995a11f9a8c955e44d3ca1b376bf"
+      },
+      "creditSHA256": "8cd6dc5df3fe665286ae982003dae48ab57495cbcf11856cde62bbf530547b7f",
+      "fullNoticeSHA256": "30bda753dd6f9b423bbd2f94a05b4e0cf065f0f4bb59023570918c42d293f232"
+    },
+    "pkg:cargo/libdbus-sys@0.2.7": {
+      "license": "Apache-2.0/MIT",
+      "integrity": "328c4789d42200f1eeec05bd86c9c13c7f091d2ba9a6ea35acdf51f31bc0f043",
+      "repositoryRevision": "3ead70d4603d082acde878d716a2b70cebcee2e5",
+      "scope": "lockfile-only",
+      "treatment": "retain-both",
+      "obligations": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "noticeSHA256": {
+        "LICENSE-APACHE": "453745410e3be8cf25d56872ea2aec975a78e6c9f217443d0bf908a5bce7c8ff",
+        "LICENSE-MIT": "de3911c2d98c8bd2d701ee721347053d9b55995a11f9a8c955e44d3ca1b376bf"
+      },
+      "vendorRevision": "8501a73dfe923ad273229b7c45925d4abe4cca7e",
+      "vendorCopyingSHA256": "e61807cd1c32ff4e7bd5b4b61dd21997c6dc5642cf19316124fe38d50e1f9fa3",
+      "creditSHA256": "6ce9fcbe36da00535e61ee3823a3713aa9f56dab5b9addc490fcfb1af6f7e3be",
+      "fullNoticeSHA256": "02646f0c83689c6e07c8a2b8bf1913694af40dc09e0324cbb8df862661ef2fad",
+      "vendorTreeSHA256": "3e5cb120a2c03c6f74e94c098e82f5f54d8d6a64179aa077e3175456c390aa89"
+    },
+    "pkg:cargo/objc2-cloud-kit@0.3.2": {
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "integrity": "73ad74d880bb43877038da939b7427bba67e9dd42004a18b809ba7d87cee241c",
+      "repositoryRevision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "scope": "lockfile-only",
+      "selected": "MIT",
+      "creditSHA256": "e7ea2d6274fd070bb31e7ff07a3b8477d8c6a176924e4edced081cf9ed2e6a22",
+      "fullNoticeSHA256": "0ebe898ed7220e07c0ecfcbc20abac0a729e532be2ca22a8b738a99cf39098c5"
+    },
+    "pkg:cargo/objc2-core-data@0.3.2": {
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "integrity": "0b402a653efbb5e82ce4df10683b6b28027616a2715e90009947d50b8dd298fa",
+      "repositoryRevision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "scope": "lockfile-only",
+      "selected": "MIT",
+      "creditSHA256": "e7ea2d6274fd070bb31e7ff07a3b8477d8c6a176924e4edced081cf9ed2e6a22",
+      "fullNoticeSHA256": "0ebe898ed7220e07c0ecfcbc20abac0a729e532be2ca22a8b738a99cf39098c5"
+    },
+    "pkg:cargo/objc2-core-graphics@0.3.2": {
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "integrity": "e022c9d066895efa1345f8e33e584b9f958da2fd4cd116792e15e07e4720a807",
+      "repositoryRevision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "scope": "identifier-only",
+      "selected": "MIT",
+      "creditSHA256": "e7ea2d6274fd070bb31e7ff07a3b8477d8c6a176924e4edced081cf9ed2e6a22",
+      "fullNoticeSHA256": "0ebe898ed7220e07c0ecfcbc20abac0a729e532be2ca22a8b738a99cf39098c5"
+    },
+    "pkg:cargo/objc2-core-image@0.3.2": {
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "integrity": "e5d563b38d2b97209f8e861173de434bd0214cf020e3423a52624cd1d989f006",
+      "repositoryRevision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "scope": "lockfile-only",
+      "selected": "MIT",
+      "creditSHA256": "e7ea2d6274fd070bb31e7ff07a3b8477d8c6a176924e4edced081cf9ed2e6a22",
+      "fullNoticeSHA256": "0ebe898ed7220e07c0ecfcbc20abac0a729e532be2ca22a8b738a99cf39098c5"
+    },
+    "pkg:cargo/objc2-core-location@0.3.2": {
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "integrity": "ca347214e24bc973fc025fd0d36ebb179ff30536ed1f80252706db19ee452009",
+      "repositoryRevision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "scope": "lockfile-only",
+      "selected": "MIT",
+      "creditSHA256": "e7ea2d6274fd070bb31e7ff07a3b8477d8c6a176924e4edced081cf9ed2e6a22",
+      "fullNoticeSHA256": "0ebe898ed7220e07c0ecfcbc20abac0a729e532be2ca22a8b738a99cf39098c5"
+    },
+    "pkg:cargo/objc2-core-text@0.3.2": {
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "integrity": "0cde0dfb48d25d2b4862161a4d5fcc0e3c24367869ad306b0c9ec0073bfed92d",
+      "repositoryRevision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "scope": "lockfile-only",
+      "selected": "MIT",
+      "creditSHA256": "e7ea2d6274fd070bb31e7ff07a3b8477d8c6a176924e4edced081cf9ed2e6a22",
+      "fullNoticeSHA256": "0ebe898ed7220e07c0ecfcbc20abac0a729e532be2ca22a8b738a99cf39098c5"
+    },
+    "pkg:cargo/objc2-io-surface@0.3.2": {
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "integrity": "180788110936d59bab6bd83b6060ffdfffb3b922ba1396b312ae795e1de9d81d",
+      "repositoryRevision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "scope": "identifier-only",
+      "selected": "MIT",
+      "creditSHA256": "e7ea2d6274fd070bb31e7ff07a3b8477d8c6a176924e4edced081cf9ed2e6a22",
+      "fullNoticeSHA256": "0ebe898ed7220e07c0ecfcbc20abac0a729e532be2ca22a8b738a99cf39098c5"
+    },
+    "pkg:cargo/objc2-ui-kit@0.3.2": {
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "integrity": "d87d638e33c06f577498cbcc50491496a3ed4246998a7fbba7ccb98b1e7eab22",
+      "repositoryRevision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "scope": "lockfile-only",
+      "selected": "MIT",
+      "creditSHA256": "e7ea2d6274fd070bb31e7ff07a3b8477d8c6a176924e4edced081cf9ed2e6a22",
+      "fullNoticeSHA256": "0ebe898ed7220e07c0ecfcbc20abac0a729e532be2ca22a8b738a99cf39098c5"
+    },
+    "pkg:cargo/objc2-user-notifications@0.3.2": {
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "integrity": "9df9128cbbfef73cda168416ccf7f837b62737d748333bfe9ab71c245d76613e",
+      "repositoryRevision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "scope": "lockfile-only",
+      "selected": "MIT",
+      "creditSHA256": "e7ea2d6274fd070bb31e7ff07a3b8477d8c6a176924e4edced081cf9ed2e6a22",
+      "fullNoticeSHA256": "0ebe898ed7220e07c0ecfcbc20abac0a729e532be2ca22a8b738a99cf39098c5"
     }
   }
 }

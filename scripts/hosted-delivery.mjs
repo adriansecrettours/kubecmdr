@@ -19,6 +19,8 @@ export function checkContents(runtime, files) {
   const platform = pins.platforms[runtime.architecture];
   if (
     !platform ||
+    !platform.filteredRoot ||
+    runtime.filteredRoot !== platform.filteredRoot ||
     runtime.index !== pins.index ||
     runtime.manifest !== platform.manifest ||
     runtime.archiveSHA256 !== files["image.tar"]
@@ -29,6 +31,8 @@ export function checkContents(runtime, files) {
     "runtime.json",
     "report.json",
     "hosted.cdx.json",
+    "restricted-graphs.json",
+    "hosted-compiler.json",
     "dependencies.cdx.json",
     "THIRD-PARTY-NOTICES.txt",
     "MPL-SOURCES/SHA256SUMS",
