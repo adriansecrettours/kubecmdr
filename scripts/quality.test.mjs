@@ -153,6 +153,7 @@ test("all required checks run", () => {
     "docs-release",
     "frontend",
     "rust-desktop",
+    "windows-tests",
     "windows-desktop",
     "hosted-image",
     "dependencies",
@@ -173,7 +174,7 @@ test("builds web assets before consumers in clean runners", () => {
         for (const command of step.run?.split("\n") ?? []) {
           if (command.includes("npm run build:web")) built = true;
           if (
-            /npm test|npm run typecheck|scripts\/check-image|cargo test --workspace/.test(
+            /npm test|npm run typecheck|scripts\/check-image\.mjs --stream-only|cargo test --workspace/.test(
               command,
             )
           )
@@ -265,4 +266,86 @@ test("docs CI checks structure and leaves historical authorization to the App", 
         ),
       ),
   );
+});
+
+test("PR work is cancelled per workflow and PR without cancelling releases", () => {
+  for (const [, workflow] of workflows) {
+    if (!Object.hasOwn(workflow.on, "pull_request")) {
+      assert.equal(workflow.concurrency, undefined);
+      continue;
+    }
+    assert.equal(
+      workflow.concurrency.group,
+      "${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}",
+    );
+    assert.equal(
+      workflow.concurrency["cancel-in-progress"],
+      "${{ github.event_name == 'pull_request' }}",
+    );
+  }
+});
+test("only one hosted runtime is built and its scan precedes isolated proxy checks", () => {
+  const steps = jobs.get("dependencies").steps;
+  const scan = steps.findIndex(
+    (s) => s.name === "Apply base policy and scanner",
+  );
+  const proxy = steps.findIndex(
+    (s) => s.run === "node scripts/check-image.mjs --image-only kubecmdr:test",
+  );
+  assert.ok(proxy > scan);
+  assert.equal(steps[proxy]["working-directory"], "trusted");
+  const quality = jobs.get("hosted-image");
+  assert.ok(
+    quality.steps.some(
+      (s) => s.run === "node scripts/check-image.mjs --stream-only",
+    ),
+  );
+  assert.doesNotMatch(JSON.stringify(quality), /docker build/);
+});
+test("cold Windows checks run in parallel and PR caches stay out of distribution jobs", () => {
+  for (const id of ["windows-tests", "windows-desktop"]) {
+    const job = jobs.get(id);
+    assert.equal(job["runs-on"], "windows-2022");
+    const cache = job.steps.find((s) => s.uses?.startsWith("actions/cache@"));
+    assert.match(
+      cache.with.key,
+      /github.job.*runner.os.*runner.arch.*rust.*hashFiles\('Cargo.lock'/,
+    );
+    assert.equal(cache.with["restore-keys"], undefined);
+  }
+  assert.match(
+    JSON.stringify(jobs.get("windows-tests")),
+    /cargo test --locked/,
+  );
+  assert.doesNotMatch(
+    JSON.stringify(jobs.get("windows-desktop")),
+    /cargo test /,
+  );
+  assert.match(
+    JSON.stringify(jobs.get("windows-desktop")),
+    /--desktop target\/windows/,
+  );
+  for (const [name, workflow] of workflows)
+    if (name !== "quality.yml")
+      assert.doesNotMatch(
+        JSON.stringify(workflow),
+        /actions\/cache@|actions\/download-artifact@/,
+      );
+});
+test("macOS fails before installing tools and accessing packaging credentials", () => {
+  const job = workflows.find(([n]) => n === "macos-dmg.yml")[1].jobs.dmg;
+  const hold = job.steps.findIndex(
+    (s) => s.run === "node scripts/restrictions.mjs --check-macos",
+  );
+  assert.ok(
+    hold > 0 && hold < job.steps.findIndex((s) => s.run?.includes("npm ci")),
+  );
+  assert.equal(job.steps[hold].if, undefined);
+  const result = spawnSync(
+    process.execPath,
+    ["scripts/restrictions.mjs", "--check-macos"],
+    { encoding: "utf8" },
+  );
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /macOS distribution blocked/);
 });

@@ -5,6 +5,7 @@ const required = [
   "docs-release",
   "frontend",
   "rust-desktop",
+  "windows-tests",
   "windows-desktop",
   "hosted-image",
   "dependencies",

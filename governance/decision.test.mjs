@@ -50,6 +50,8 @@ for (const [name, mutate] of Object.entries({
   oldBase: (s) => (s.checks[2].baseSha = "c".repeat(40)),
   windowsRequired: (s) =>
     (s.checks = s.checks.filter((c) => c.name !== "windows-desktop")),
+  missingWindowsTests: (s) =>
+    (s.checks = s.checks.filter((c) => c.name !== "windows-tests")),
   duplicate: (s) => s.checks.push(s.checks[0]),
   wrongSource: (s) => s.checks[3].sourceRepoId++,
 }))
@@ -147,7 +149,8 @@ function initialHistory(revision = {}) {
     path: "CHANGELOG.md",
     source: "git-tree",
   };
-  s.release.head.changelog += "\n## [0.1.0] - 2026-12-12\nFirst release.";
+  s.release.head.changelog +=
+    "\n## [0.2.0] - 2026-12-13\nDesktop downloads.\n## [0.1.0] - 2026-12-12\nFirst release.";
   return s;
 }
 test("only PR 19 can establish verified initial release history", () => {
@@ -163,6 +166,14 @@ for (const [name, mutate] of Object.entries({
   wrongSource: (s) => (s.release.base.changelogAbsence.source = "http"),
   missingHistory: (s) =>
     (s.release.head.changelog = "## Unreleased\nNew controls"),
+  wrongSecondDate: (s) =>
+    (s.release.head.changelog = s.release.head.changelog.replace(
+      "12-13",
+      "12-14",
+    )),
+  missingSecondRelease: (s) =>
+    (s.release.head.changelog =
+      "## Unreleased\nUpdates\n## [0.1.0] - 2026-12-12\nFirst release."),
   wrongDate: (s) =>
     (s.release.head.changelog = s.release.head.changelog.replace(
       "12-12",

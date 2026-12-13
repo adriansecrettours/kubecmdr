@@ -101,13 +101,15 @@ for (const [label, change] of Object.entries({
   "scheduled dependency check": (s) => (s.dependencyRun.event = "schedule"),
   "stale dependency revision": (s) =>
     (s.dependencyRun.baseSha = "c".repeat(40)),
-  "dependency job under quality": (s) => (s.jobs[5].runId = 51),
+  "dependency job under quality": (s) =>
+    (s.jobs.find((job) => job.name === "dependencies").runId = 51),
   "quality job under dependencies": (s) => (s.jobs[1].runId = 52),
   "single run spoofing both workflows": (s) => {
     s.dependencyRun.runId = 51;
-    s.jobs[5].runId = 51;
+    s.jobs.find((job) => job.name === "dependencies").runId = 51;
   },
-  "wrong issuer": (s) => (s.jobs[5].issuer = 7),
+  "wrong issuer": (s) =>
+    (s.jobs.find((job) => job.name === "dependencies").issuer = 7),
   "another attempt": (s) => s.jobs[0].attempt++,
   "wrong run": (s) => s.jobs[1].runId++,
   "repeated job id": (s) => (s.jobs[2].id = 1),
@@ -115,7 +117,9 @@ for (const [label, change] of Object.entries({
   "wrong workflow path": (s) => (s.run.path = "untrusted.yml"),
   "stale run": (s) => (s.run.headSha = "d".repeat(40)),
   "nonisolated runner": (s) => (s.run.isolated = false),
-  "failed Windows job": (s) => (s.jobs[3].conclusion = "failure"),
+  "failed Windows job": (s) =>
+    (s.jobs.find((job) => job.name === "windows-desktop").conclusion =
+      "failure"),
   "second page branch reuse": (s) =>
     (s.merged = [
       [2, s.name],

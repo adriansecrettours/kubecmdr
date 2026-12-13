@@ -46,6 +46,10 @@ npm test -- --run
 
 Both builds precede workspace tests because the hosts embed the generated assets. Use `npm run tauri dev` for native iteration. For a documentation change pass additional changed Markdown paths to `node scripts/docs.mjs`. Inspect accuracy, navigation and examples manually. Keep dated evidence separate from current guidance.
 
+Quality and Dependencies cancel superseded runs on each PR. Windows native tests and unsigned installer verification run in parallel. Each uses its own PR cache for Rust compilation, keyed by platform, toolchain, lockfile and manifests. Release jobs build from the selected ref without pulling PR binaries or caches. CI verifies downloaded build tools against the [pinned checksums](scripts/ci-tool.mjs) before extraction.
+
+The hosted dependency job checks HTTPS on the image it scanned. The Quality job runs the synthetic cluster and authenticated stream test separately. For local coverage of both, run `node scripts/check-image.mjs kubecmdr:test` after building the web assets and image.
+
 If parity tests cannot load the generated module, verify `wasm-bindgen --version` against the README or check the local binary under `target/tools/bin`, then rebuild web. If a signature is unverified, check the signing key and email before sending more commits. Report unavailable platform checks and wait for evidence on the appropriate runner.
 
 ## Submit and review

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Kept macOS distribution on hold while allowing verified Windows and hosted builds without Apple dependencies.
+- Reused the scanned hosted image for HTTPS checks, parallelized Windows tests and packaging, and cancelled superseded PR runs.
+
 - Removed media-types from hosted images and verified the remaining filesystem on each architecture with support for BuildKit’s empty working directory layer.
 - Restricted eleven Cargo dependencies to inventory or identifier metadata, added compiler and payload checks, and expanded third-party credits for macOS bindings.
 - Added verified Debian sources and notices for netbase, base-files and ca-certificates, with hosted image checksums and recipient download verification.
@@ -19,13 +22,15 @@
 - Added checksum-verified license texts and attribution records for locked dependencies and the hosted Debian image.
 - Updated Tauri to 2.13.1 and switched the hosted image to a statically linked server on Distroless Debian 13. The runtime no longer includes a shell or package manager.
 - Added contributor guides and dependency checks that block unreviewed licenses, including in the hosted image.
+## [0.2.0] - 2026-12-13
+
+- Published the [Apple Silicon DMG](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0). The [Windows downloads](docs/guides/windows.md) were rebuilt from a later commit with a preview certificate.
 - Search Routes by host, path or backend and compare Service addresses and ports.
 - Read the latest resource condition and restart a Deployment after a permission check and confirmation.
 - Sign in to Google with the Desktop OAuth client bundled in new Mac installers. Custom clients remain available under Advanced.
 - Browse Pod files with explicit consent and review YAML patches before applying them to existing resources.
 - Plan maintenance with the weekly CronJob calendar. Trace FluxCD health from sources to Pods and find events in a single view.
 - Inspect workload health, node allocation, container status, live usage and previous Pod logs. Compare configuration resources and reveal individual Secret values temporarily.
-- Build a portable Windows x64 app or an NSIS installer. Desktop builds now share the proposed 0.2.0 version.
 
 ## [0.1.0] - 2026-12-12
 

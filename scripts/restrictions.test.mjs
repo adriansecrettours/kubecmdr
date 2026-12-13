@@ -168,6 +168,17 @@ test("reject additional desktop source exports, native libraries and invalid che
     assert.throws(scan, /unexpected/);
     rmSync(join(dir, file));
   }
+  const certs = ["portable", "installer"].map((dirName) =>
+    join(dir, dirName, "kubecmdr-preview.cer"),
+  );
+  for (const cert of certs) writeFileSync(cert, "abc");
+  assert.throws(scan, /unexpected/);
+  const preview = () => desktopPayload(dir, "x86_64-pc-windows-msvc", hash);
+  assert.equal(preview().sha256, hash);
+  writeFileSync(certs[0], "other");
+  assert.throws(preview, /certificate mismatch/);
+  for (const cert of certs) rmSync(cert);
+  assert.throws(preview, /missing/);
   writeFileSync(join(dir, "portable/kubecmdr.exe"), "different");
   assert.throws(scan, /checksum/);
 });

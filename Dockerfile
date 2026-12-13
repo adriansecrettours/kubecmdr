@@ -5,10 +5,11 @@ RUN npm ci --no-audit --no-fund
 
 FROM rust:1.100.1-trixie AS web
 WORKDIR /app
-COPY Cargo.toml Cargo.lock ./
-
-RUN rustup target add wasm32-unknown-unknown && cargo install wasm-bindgen-cli --version '=0.2.130' --locked --bin wasm-bindgen
+RUN rustup target add wasm32-unknown-unknown
 COPY --from=npm /usr/local/ /usr/local/
+COPY scripts/ci-tool.mjs scripts/
+RUN node scripts/ci-tool.mjs wasm-bindgen
+COPY Cargo.toml Cargo.lock ./
 COPY --from=npm /app/ ./
 COPY crates crates
 COPY src-tauri src-tauri
@@ -21,10 +22,10 @@ RUN npm run build:web
 # Build the hosted binary against musl so the runtime needs no shared C libraries.
 FROM rust:1.100.1-alpine AS workspace
 WORKDIR /app
-COPY Cargo.toml Cargo.lock ./
 
 FROM workspace AS server-build
 RUN cargo install cargo-auditable --locked --version '=0.7.8'
+COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY src-tauri src-tauri
 COPY --from=web /app/dist/web dist/web

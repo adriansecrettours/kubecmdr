@@ -6,7 +6,7 @@
 
 Keep merges and releases frozen during the approved cutover. First complete [review deployment](review-operations.md) and publication clearance. A designated administrator can then apply the repository fields through [repository settings](https://docs.github.com/en/rest/repos/repos#update-a-repository) and each of the other three objects as separate [repository rulesets](https://docs.github.com/en/rest/repos/rules#create-a-repository-ruleset). Activate tag immutability before granting creation access.
 
-- Main requires a PR, a current base, verified signatures, resolved discussions and a merge commit. Nobody can bypass these rules, force push or delete main. Native approvals stay at zero so the trusted App can enforce conditional human review. Only its `kubecmdr-policy` result counts. It verifies all six jobs listed in review operations. External merges remain blocked pending approved terms and verification.
+- Main requires a PR, a current base, verified signatures, resolved discussions and a merge commit. Nobody can bypass these rules, force push or delete main. Native approvals stay at zero so the trusted App can enforce conditional human review. Only its `kubecmdr-policy` result counts. It verifies all seven jobs listed in review operations. External merges remain blocked pending approved terms and verification.
 - Only the release App may create v* tags. Before granting it access, verify that it checks the [release contract](../releasing.md), including exact version and reviewed main commit. Even that App cannot replace or delete a matching tag.
 - GitHub automatically deletes eligible merged branches in this repository. Fork owners should check for outstanding work and remove their own merged branches. Always start with a fresh name.
 

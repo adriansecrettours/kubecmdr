@@ -100,9 +100,10 @@ export function checkRelease(
     (base.npm !== "0.2.0" ||
       version !== "0.2.0" ||
       current.get("0.1.0")?.date !== "2026-12-12" ||
-      current.size !== 2)
+      current.get("0.2.0")?.date !== "2026-12-13" ||
+      current.size !== 3)
   )
-    errors.push("Expected initial 0.1.0 release history for 0.2.0 development");
+    errors.push("Expected initial release history for 0.1.0 and 0.2.0");
   if (!current.has("Unreleased")) errors.push("Missing Unreleased section");
   if (bump && (!current.has(version) || previous.has(version)))
     errors.push("Version change needs a new dated entry for " + version);
@@ -124,13 +125,14 @@ export function checkRelease(
   }
   for (const [key, item] of current) {
     if (!item.date || previous.has(key)) continue;
-    // The initial handbook records the sole release that predates the changelog.
+    // The initial handbook also records the earlier release.
     if (!base.changelog && key === "0.1.0" && item.date === "2026-12-12")
       continue;
     if (key !== version) errors.push("Unexpected release entry: " + key);
   }
   const pending = current.get("Unreleased")?.body ?? "";
-  const newlyDated = current.has(version) && !previous.has(version);
+  const newlyDated =
+    Boolean(base.changelog) && current.has(version) && !previous.has(version);
   if (
     visible &&
     !newlyDated &&

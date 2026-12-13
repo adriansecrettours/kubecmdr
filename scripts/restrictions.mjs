@@ -13,6 +13,48 @@ export const targets = new Map([
   ["x86_64-unknown-linux-musl", "kubecmdr-server"],
   ["wasm32-unknown-unknown", "kubecmdr-wasm"],
 ]);
+const holds = new Map(
+  Object.entries(
+    JSON.parse(
+      readFileSync(new URL("../policy/apple-hold.json", import.meta.url)),
+    ),
+  ),
+);
+export const macosDistributionHolds = [...holds.keys()];
+const appleNames = new Set(
+  macosDistributionHolds.map((id) => id.split("/")[1].split("@")[0]),
+);
+function checkApple(name, target) {
+  if (target !== mac && appleNames.has(name.toLowerCase().replaceAll("_", "-")))
+    throw Error("Apple dependency on " + target + ": " + name);
+}
+
+export function appleFinding(row, verifiedTargets) {
+  const pin = holds.get(row.id);
+  if (!pin) return undefined;
+  if (verifiedTargets?.includes(mac)) return "macOS distribution blocked";
+  // A standalone inventory has no distribution targets. A hosted scan always
+  // has both the native server and the exact embedded WASM module.
+  if (
+    !Array.isArray(verifiedTargets) ||
+    verifiedTargets.some((t) => !targets.has(t)) ||
+    new Set(verifiedTargets).size !== verifiedTargets.length ||
+    verifiedTargets.filter((t) => targets.get(t) === "kubecmdr-server")
+      .length !== Number(verifiedTargets.includes("wasm32-unknown-unknown"))
+  )
+    return "incomplete distribution targets";
+  if (
+    row.integrity !== pin.integrity ||
+    row.license !== pin.license ||
+    typeof row.notice !== "string" ||
+    sha(row.notice) !== pin.noticeSHA256 ||
+    typeof row.attribution !== "string" ||
+    sha(row.attribution) !== pin.attributionSHA256
+  )
+    return "unverified Apple inventory";
+  return null;
+}
+
 export const scopes = new Map([
   ["pkg:cargo/dbus@0.9.12", "lockfile-only"],
   ["pkg:cargo/libdbus-sys@0.2.7", "lockfile-only"],
@@ -119,6 +161,7 @@ export function runtimeUnits(dir, target) {
             .replace(/ \(.*\)/, "")
             .trim()
             .split(/\s+/);
+          checkApple(name, target);
           return (
             name +
             "@" +
@@ -137,6 +180,7 @@ export function graphHash(units) {
   );
 }
 export function matchUnits(expected, build) {
+  for (const u of build.units) checkApple(u.name, build.target);
   const actual = new Set(
     build.units.map(
       (u) => u.name + "@" + u.version + " " + [...u.features].sort().join(","),
@@ -182,17 +226,19 @@ export function verifyRestrictions(
     graphs[target] = digest;
   }
   const registry = "index.crates.io-1949cf8c6b5b557f";
-  for (const [id, scope] of scopes) {
-    const a = approvals[id],
+  for (const id of [...scopes.keys(), ...macosDistributionHolds]) {
+    const hold = holds.get(id);
+    const a = hold ?? approvals[id],
       row = rows.find((r) => r.id === id);
     const name = id.slice("pkg:cargo/".length).replace("@", "-");
     const root = join(home, "registry/src", registry, name);
     const vcs = JSON.parse(readFileSync(join(root, ".cargo_vcs_info.json")));
     if (
       !row ||
-      a?.scope !== scope ||
+      !a ||
+      a.scope !== scopes.get(id) ||
       vcs.git.dirty ||
-      vcs.git.sha1 !== a.repositoryRevision ||
+      vcs.git.sha1 !== (hold ? hold.revision : a.repositoryRevision) ||
       sha(
         readFileSync(join(home, "registry/cache", registry, name + ".crate")),
       ) !== a.integrity ||
@@ -218,9 +264,10 @@ export function verifyRestrictions(
 export function checkOccurrences(components, target) {
   if (!targets.has(target)) throw Error("unsupported distribution target");
   for (const c of components) {
-    const id = c.purl?.split("?")[0];
+    const id = c.purl?.split(/[?#]/)[0];
     const name = id?.split("/").at(-1).split("@")[0];
     const labels = [c.name, name].filter(Boolean);
+    for (const label of labels) checkApple(decodeURIComponent(label), target);
     if (labels.some((n) => /^(media-types|libdbus(?:-1.*)?|dbus-1)$/i.test(n)))
       throw Error("forbidden runtime package: " + c.name);
     if (!labels.some((n) => names.has(n))) continue;
@@ -252,7 +299,7 @@ export function checkNative(bytes) {
     throw Error("native D-Bus reference");
 }
 
-export function desktopPayload(root, target) {
+export function desktopPayload(root, target, previewCertificate) {
   const apple = target === mac;
   if (!apple && target !== "x86_64-pc-windows-msvc")
     throw Error("unsupported desktop target");
@@ -274,6 +321,15 @@ export function desktopPayload(root, target) {
           "installer/kubecmdr-setup.exe.sha256",
         ],
   );
+  const certificates = [
+    "portable/kubecmdr-preview.cer",
+    "installer/kubecmdr-preview.cer",
+  ];
+  if (previewCertificate !== undefined) {
+    if (apple || !/^[a-f0-9]{64}$/.test(previewCertificate))
+      throw Error("Invalid preview certificate checksum");
+    for (const file of certificates) expected.add(file);
+  }
   const hashes = {};
   function walk(prefix) {
     for (const e of readdirSync(join(root, prefix), { withFileTypes: true })) {
@@ -287,6 +343,11 @@ export function desktopPayload(root, target) {
   walk("");
   if (expected.size)
     throw Error("missing desktop payload: " + [...expected].join(", "));
+  if (
+    previewCertificate !== undefined &&
+    certificates.some((file) => hashes[file] !== previewCertificate)
+  )
+    throw Error("Windows preview certificate mismatch");
   const bytes = readFileSync(join(root, exe));
   checkNative(bytes);
   if (apple) {
@@ -309,4 +370,14 @@ export function desktopPayload(root, target) {
     }
   }
   return { hashes, sha256: hashes[exe] };
+}
+
+if (import.meta.main) {
+  if (process.argv[2] !== "--check-macos")
+    throw Error("Expected --check-macos");
+  if (macosDistributionHolds.length)
+    throw Error(
+      "macOS distribution blocked pending review: " +
+        macosDistributionHolds.join(", "),
+    );
 }

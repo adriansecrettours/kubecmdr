@@ -1,4 +1,6 @@
 import {
+  appleFinding,
+  macosDistributionHolds,
   checkNative,
   checkOccurrences,
   desktopPayload,
@@ -179,7 +181,13 @@ function validSelection(row, approval) {
   );
 }
 
-export function findings(inventory, advisories, policy, today) {
+export function findings(
+  inventory,
+  advisories,
+  policy,
+  today,
+  verifiedTargets,
+) {
   const errors = [];
   for (const row of consolidate(inventory))
     if (row.conflict) errors.push(row.id + " conflicting package identity");
@@ -215,7 +223,10 @@ export function findings(inventory, advisories, policy, today) {
       !policy.allowed.includes(license)
     )
       errors.push(id + " unreviewed license: " + (license || "unknown"));
-    else {
+    else if (macosDistributionHolds.includes(id)) {
+      const reason = appleFinding(row, verifiedTargets);
+      if (reason) errors.push(id + " " + reason);
+    } else {
       const approval = policy.approvals?.[id];
       if (
         !text(integrity) ||
@@ -827,7 +838,13 @@ async function main() {
         if (!triple || build.target !== triple)
           throw Error("unsupported desktop build");
         checkOccurrences(result.components, triple);
-        const payload = desktopPayload(desktop, triple);
+        const payload = desktopPayload(
+          desktop,
+          triple,
+          process.env.GITHUB_REF_TYPE === "branch"
+            ? process.env.KUBECMDR_PREVIEW_CERT_SHA256
+            : undefined,
+        );
         verifyCompiler(build, "desktop", payload.sha256);
         builds.push(build);
         save("desktop-compiler.json", { build, files: payload.hashes });
@@ -850,11 +867,15 @@ async function main() {
     });
   }
   for (const row of inventory) supplement(row, evidence[row.id], runtime);
+  let verifiedTargets = null;
   try {
     save(
       "restricted-graphs.json",
       verifyRestrictions(inventory, policy.approvals, dir, builds),
     );
+    if (builds.length === (desktop ? 1 : 0) + (hosted ? 2 : 0))
+      verifiedTargets = builds.map((b) => b.target);
+    else errors.push("Missing verified distribution targets");
   } catch (e) {
     errors.push("Restricted dependency verification failed: " + e.message);
   }
@@ -930,9 +951,15 @@ async function main() {
       advisories,
       policy,
       new Date().toISOString().slice(0, 10),
+      verifiedTargets,
     ),
   );
-  save("report.json", { advisories, errors });
+  save("report.json", {
+    verifiedTargets,
+    macosDistributionHolds,
+    advisories,
+    errors,
+  });
   console.log(
     unique.length +
       " components, " +

@@ -9,7 +9,11 @@ if (existsSync(join(tools, "cargo/bin/rustup"))) {
   env.RUSTUP_HOME = join(tools, "rustup");
   env.PATH = join(tools, "cargo/bin") + delimiter + env.PATH;
 }
-const local = join(tools, "bin/wasm-bindgen");
+const local = join(
+  tools,
+  "bin",
+  process.platform === "win32" ? "wasm-bindgen.exe" : "wasm-bindgen",
+);
 const cli = existsSync(local) ? local : "wasm-bindgen";
 if (
   execFileSync(cli, ["--version"], { env, encoding: "utf8" }).trim() !==

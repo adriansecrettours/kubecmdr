@@ -24,7 +24,36 @@ const host = "kubecmdr.example.org";
 const origin = "https://" + host;
 const loopback = "127.0.0.1";
 
-async function checkImage(image) {
+function certificate(dir) {
+  const proxy = join(dir, "proxy");
+  mkdirSync(proxy);
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-x509",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=" + host,
+      "-addext",
+      "subjectAltName=DNS:" + host + ",IP:127.0.0.1",
+      "-addext",
+      "basicConstraints=CA:FALSE",
+      "-keyout",
+      "key.pem",
+      "-out",
+      "cert.pem",
+    ],
+    { cwd: proxy, stdio: "ignore" },
+  );
+  return proxy;
+}
+
+async function checkImage(image, stream) {
   const [info] = JSON.parse(docker("image", "inspect", image));
   assert.equal(info.Os, "linux");
   assert.equal(info.Config.User, "65532:65532");
@@ -79,31 +108,7 @@ async function checkImage(image) {
       "check-image.mjs",
       "--proxy",
     );
-    const proxy = join(dir, "proxy");
-    mkdirSync(proxy);
-    execFileSync(
-      "openssl",
-      [
-        "req",
-        "-newkey",
-        "rsa:2048",
-        "-nodes",
-        "-x509",
-        "-days",
-        "1",
-        "-subj",
-        "/CN=" + host,
-        "-addext",
-        "subjectAltName=DNS:" + host + ",IP:127.0.0.1",
-        "-addext",
-        "basicConstraints=CA:FALSE",
-        "-keyout",
-        "key.pem",
-        "-out",
-        "cert.pem",
-      ],
-      { cwd: proxy, stdio: "ignore" },
-    );
+    const proxy = certificate(dir);
     copyFileSync(import.meta.filename, join(proxy, "check-image.mjs"));
 
     // The test runner may use a different UID. Only the private temp directory
@@ -115,7 +120,7 @@ async function checkImage(image) {
     const status = docker("wait", tester);
     console.log(docker("logs", tester));
     assert.equal(status, "0");
-    await checkHostedStream(proxy);
+    if (stream) await checkHostedStream(proxy);
   } finally {
     rmSync(dir, { recursive: true, force: true });
     if (ids.length) docker("rm", "-fv", ...ids.reverse());
@@ -439,4 +444,13 @@ async function verifySubscription(request, bytes, changes) {
   assert.equal(expired, true);
 }
 if (process.argv[2] === "--proxy") await testProxy(".", 8080);
-else await checkImage(process.argv[2] ?? "kubecmdr:test");
+else if (process.argv[2] === "--image-only")
+  await checkImage(process.argv[3], false);
+else if (process.argv[2] === "--stream-only") {
+  const dir = mkdtempSync(join(tmpdir(), "kubecmdr-stream-"));
+  try {
+    await checkHostedStream(certificate(dir));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+} else await checkImage(process.argv[2] ?? "kubecmdr:test", true);

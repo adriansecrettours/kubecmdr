@@ -5,6 +5,10 @@ on:
   schedule:
     - cron: "18 4 * * *"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -63,3 +67,8 @@ jobs:
           name: dependency-review
           path: ${{ runner.temp }}/supply
           if-no-files-found: error
+      # Run the base probe only after recording the scan. The candidate runs
+      # inside a disposable container with no external network or host mounts.
+      - name: Check HTTPS and authentication on the scanned image
+        working-directory: trusted
+        run: node scripts/check-image.mjs --image-only kubecmdr:test
