@@ -17,7 +17,7 @@ import {
   Server,
   X,
 } from "lucide-react";
-import type { Host, Kind, ObjectRef, ResultOf, Row, Sort, View, WorkloadStatus } from "./host";
+import type { Host, Kind, ObjectRef, PortEntry, ResultOf, Row, Sort, View, WorkloadStatus } from "./host";
 import type { Active } from "./App";
 import { message, request } from "./transport";
 import { Namespaces } from "./Namespaces";
@@ -34,6 +34,10 @@ import { usePodUsage } from "./usePodUsage";
 import {
   ContainerIndicators, comparePodValues, isPodSort, podCell, podHeaders, podValues, type PodSort,
 } from "./PodCells";
+import { usePortForwards, type ForwardController } from "./usePortForwards";
+import { PortForwards } from "./PortForwards";
+import { ForwardDialog } from "./ForwardDialog";
+import { ForwardPorts, type ForwardObject } from "./ForwardPorts";
 import { useRows } from "./useRows";
 import { VolumeBrowse } from "./VolumeBrowse";
 import { YamlEditor } from "./YamlEditor";
@@ -158,6 +162,7 @@ function useSidebar(sidebar: boolean) {
 export function Explorer({
   host,
   active,
+  portForwarding,
   yamlEdits,
   cluster,
   dismissGuard,
@@ -167,6 +172,7 @@ export function Explorer({
 }: {
   host: Host;
   active: Active;
+  portForwarding: boolean;
   yamlEdits: boolean;
   cluster: string;
   dismissGuard: DismissGuard;
@@ -175,6 +181,9 @@ export function Explorer({
   setSidebar: (open: boolean) => void;
 }) {
   const { connection } = active;
+  const controller = usePortForwards(host, connection, portForwarding);
+  const [overview, setOverview] = useState(false);
+  const [dialog, setDialog] = useState<{ object: ForwardObject; entry: PortEntry }>();
   const { nav, trigger, open, narrow, overlay, setOverlay } = useSidebar(sidebar);
   const toggleLabel = open ? "Hide sidebar" : "Show sidebar";
   const [kinds, setKinds] = useState<Kind[]>();
@@ -184,7 +193,7 @@ export function Explorer({
   const [incomplete,setIncomplete] = useState(false);
   const routing = kinds?.some(supportsRoutes);
   const available = kinds?.some(supportsFlux);
-  const caption = routes ? "Routes" : flux ? "FluxCD" : title(selected);
+  const caption = overview ? "Port Forwards" : !kinds ? "Resources" : routes ? "Routes" : flux ? "FluxCD" : title(selected);
   const [workloadStatus, setWorkloadStatus] = useState<WorkloadStatus>();
   const [namespaces, setNamespaces] = useState<string[]>([]);
   const [generation, setGeneration] = useState(1);
@@ -217,8 +226,9 @@ export function Explorer({
     );
   }
   useEffect(discover, [host, connection]);
-  function choose(target?: Kind | "flux" | "routes", ns = namespaces, status = target === selected ? workloadStatus : undefined) {
+  function choose(target?: Kind | "flux" | "routes" | "forwards", ns = namespaces, status = target === selected ? workloadStatus : undefined) {
     navigate(() => {
+      setOverview(target === "forwards");
       setRoutes(target === "routes");
       setFlux(target === "flux");
       setWorkloadStatus(status);
@@ -256,10 +266,15 @@ export function Explorer({
           <select
             aria-label="Resource kind"
             title={caption}
-            value={routes ? "routes" : flux ? "flux" : selected?.id ?? "info"}
-            onChange={(e) => e.target.value === "routes" ? choose("routes") : e.target.value === "flux" ? choose("flux") : choose(kinds?.find((k) => k.id === e.target.value))}
+            value={overview ? "forwards" : !kinds ? "loading" : routes ? "routes" : flux ? "flux" : selected?.id ?? "info"}
+            onChange={(e) => {
+              const value = e.target.value;
+              if (value === "forwards" || value === "routes" || value === "flux") choose(value);
+              else choose(kinds?.find((k) => k.id === value));
+            }}
           >
-            <option value="info">Info</option>
+            {kinds ? <option value="info">Info</option> : <option value="loading" disabled>Resources</option>}
+            {portForwarding && <option value="forwards">Port Forwards {controller.items.length}</option>}
             {routing && <option value="routes">Routes</option>}
             {available && <option value="flux">FluxCD</option>}
             {menu.map(({ groups }) =>
@@ -293,7 +308,13 @@ export function Explorer({
           {error} {!kinds && <button onClick={discover}>Retry</button>}
         </p>
       )}
-      {!kinds ? (
+      {controller.failures.map((failure) => (
+        <div role="alert" key={failure.id} className="restart-notice">
+          {failure.message}
+          <button aria-label="Dismiss forward failure" onClick={() => controller.dismiss(failure.id)}><X /></button>
+        </div>
+      ))}
+      {!kinds && !portForwarding ? (
         !error && <main>Discovering resources…</main>
       ) : (
         <div className="workspace">
@@ -315,7 +336,7 @@ export function Explorer({
                     .map(({ k, label, full }) => (
                       <button
                         key={k.id}
-                        aria-current={k === selected}
+                        aria-current={!overview && k === selected}
                         aria-label={full}
                         title={full}
                         onClick={() => choose(k)}
@@ -331,22 +352,28 @@ export function Explorer({
                     </div>
                   );
                 });
+                const showForwards = label === "Network" && portForwarding && "port forwards".includes(search);
                 const showRoutes = label === "Network" && routing && "routes".includes(search);
                 const showFlux = section === sections[0] && available && "fluxcd".includes(search);
-                const info = section === sections[0] && "info".includes(search);
+                const info = !!kinds && section === sections[0] && "info".includes(search);
                 return (
-                  (showRoutes || info || showFlux || matches.length > 0) && (
+                  (showForwards || showRoutes || info || showFlux || matches.length > 0) && (
                     <div key={label}>
                       <h2>
                         <Icon />
                         {label}
                       </h2>
                       {info && (
-                        <button aria-current={!selected && !flux && !routes} onClick={() => choose()}>
+                        <button aria-current={!selected && !flux && !routes && !overview} onClick={() => choose()}>
                           Info
                         </button>
                       )}
                       {showRoutes && <button aria-current={routes} onClick={() => choose("routes")}>Routes</button>}
+                      {showForwards && (
+                        <button aria-current={overview} onClick={() => choose("forwards")}>
+                          Port Forwards <span className="forward-count">{controller.items.length}</span>
+                        </button>
+                      )}
                       {showFlux && (
                         <button aria-current={flux} onClick={() => choose("flux")}>FluxCD</button>
                       )}
@@ -359,7 +386,17 @@ export function Explorer({
           </nav>
           <div className="resources">
             {incomplete && !routing && <p role="alert">Route discovery incomplete. Reconnect to retry.</p>}
-            {routes ? (
+            {overview ? (
+              <>
+                <div className="line toolbar">{heading}<span>{controller.items.length} · All namespaces</span></div>
+                <PortForwards controller={controller} />
+              </>
+            ) : !kinds ? (
+              <>
+                <div className="line toolbar">{heading}</div>
+                {!error && <main>Discovering resources…</main>}
+              </>
+            ) : routes ? (
               <Routes host={host} connection={connection} kinds={kinds} gke={active.selection.type === "google"}
                 namespaces={namespaces} choose={(ns) => choose("routes", ns)}>
                 {heading}
@@ -370,6 +407,8 @@ export function Explorer({
               </FluxTree>
             ) : selected && view ? (
               <Table
+                forwards={portForwarding ? controller : undefined}
+                onForward={(object, entry) => setDialog({ object, entry })}
                 key={selected.id}
                 host={host}
                 kind={selected}
@@ -411,6 +450,7 @@ export function Explorer({
               </ClusterInfo>
             )}
           </div>
+          {dialog && <ForwardDialog {...dialog} cluster={cluster} controller={controller} onClose={() => setDialog(undefined)} />}
         </div>
       )}
     </>
@@ -467,6 +507,8 @@ function cell(row: Row, key: Sort) {
   return row[key] ?? "—";
 }
 function Table({
+  forwards,
+  onForward,
   gke,
   host,
   kind,
@@ -482,6 +524,8 @@ function Table({
   namespaceKind,
   children,
 }: {
+  forwards?: ForwardController;
+  onForward: (object: ForwardObject, entry: PortEntry) => void;
   gke: boolean;
   namespaceKind?: Kind;
   namespaces?: string[];
@@ -613,7 +657,12 @@ function Table({
     return rows;
   }, [result, samples, pods, sort, descending]);
   const headers = kind.section === "Configuration" ? configurationHeaders[kind.kind] : undefined;
-  const columns: (Sort | NodeSort | PodSort | { label: string; value: (row: Row) => string | undefined })[] = ["name"];
+  function ports(row: Row, entries?: PortEntry[]) {
+    if (!forwards || !entries?.length) return;
+    const object = { view, kind: kind.kind, name: row.name, namespace: row.namespace, uid: row.uid };
+    return <ForwardPorts object={object} entries={entries} controller={forwards} onSelect={entry => onForward(object, entry)} />;
+  }
+  const columns: (Sort | NodeSort | PodSort | { label: string; value: (row: Row) => ReactNode })[] = ["name"];
   if (pv) columns.push("claimNamespace", "claimName");
   if (kind.namespaced) columns.push("namespace");
   if (
@@ -638,7 +687,7 @@ function Table({
     columns.push(
       { label: "Cluster IP", value: (row) => row.service?.clusterIp },
       { label: "External IP", value: (row) => row.service?.externalIp },
-      { label: "Ports", value: (row) => row.service?.ports },
+      { label: "Ports", value: (row) => ports(row, row.service?.portEntries) ?? row.service?.ports },
     );
   }
   columns.push("age");
@@ -743,7 +792,7 @@ function Table({
                     <td key={c}>
                       {c === "name" ? <button className="plain" ref={r.uid === uid ? selectedButton : undefined}>{r.name}</button>
                       : pods && c === "ready" ? <ContainerIndicators containers={r.pod?.containers ?? []} />
-                      : isPodSort(c) ? podCell(values!, c)
+                      : isPodSort(c) ? podCell(values!, c, c === "ports" ? ports(r, r.pod?.portEntries) : undefined)
                       : isNodeSort(c) ? nodeCell(r, c) : cell(r, c)}
                     </td>
                   ))}

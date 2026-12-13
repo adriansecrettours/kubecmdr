@@ -1,5 +1,5 @@
 import { Check, CheckCheck, Circle, CircleHelp, Clock, X } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ContainerIndicator, PodUsageSample, Row } from "./host";
 import { amount } from "./metrics";
@@ -138,7 +138,12 @@ export function podValues(
     controlledBy: row.pod?.controlledBy ?? null,
   };
 }
-export function podCell(values: ReturnType<typeof podValues>, key: PodSort) {
+export function podCell(
+  values: ReturnType<typeof podValues>,
+  key: PodSort,
+  ports?: ReactNode,
+) {
+  if (key === "ports" && ports != null) return ports;
   const value = values[key];
   if (value === null) return "—";
   return typeof value === "number"

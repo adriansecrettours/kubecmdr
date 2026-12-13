@@ -8,6 +8,7 @@ import type {
   FileEntry,
   FileResult,
   Frame,
+  Forward,
   Host,
   Kind,
   Mode,
@@ -80,10 +81,26 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
   const kind = { section: "generic", group: "", version: "v1", namespaced: true, watchable: true };
   const baseline = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: api\n  namespace: default\n";
   const draft = { type: "yamlDraft", edit: "edit", baseline, yaml: baseline } as const;
+  let forwards: Forward[] = [];
+  let nextId = 0;
   const call = vi.fn(async (cmd: Command): Promise<Reply> => {
     switch (cmd.type) {
       case "capabilities":
-        return { type: "capabilities", mode, providers: ["google", "adc", "kubeconfig"], yamlEdits };
+        return { type: "capabilities", mode, yamlEdits, portForwarding: mode !== "hosted", providers: ["google", "adc", "kubeconfig"] };
+      case "listForwards":
+      case "stopForward":
+        if (cmd.type === "stopForward") forwards = forwards.filter((f) => f.id !== cmd.id);
+        return { type: "forwards", items: forwards, failures: [] };
+      case "startForward": {
+        const { object, remote, scheme, local } = cmd;
+        const forward: Forward = {
+          id: String(++nextId), kind: object.view.resource === "p" ? "Pod" : "Service",
+          namespace: object.namespace!, name: object.name, uid: object.uid,
+          remote, scheme, local: local ?? 51000 + nextId, status: "active",
+        };
+        forwards = [...forwards, forward];
+        return { type: "forwardStarted", forward };
+      }
       case "sources":
         return {
           type: "sources",
@@ -141,9 +158,11 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
       }
       case "connect":
         filesConnection = undefined;
+        forwards = [];
         return { ...protocol.reply, type: "connected" };
       case "disconnect":
         filesConnection = undefined;
+        forwards = [];
         return { type: "disconnected" };
       case "kinds":
         return {
@@ -384,6 +403,7 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
     endWatch: () => { watch = false; },
     setPod: (object: Resource) => { pod = object; },
     pickFile: vi.fn<NonNullable<Host["pickFile"]>>(),
+    openForward: vi.fn<NonNullable<Host["openForward"]>>(),
     openSignIn: vi.fn<NonNullable<Host["openSignIn"]>>(),
   };
 }

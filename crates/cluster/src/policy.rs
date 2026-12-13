@@ -76,6 +76,7 @@ pub(crate) enum Read<'a> {
     Object(&'a Kind, Option<&'a str>, &'a str),
     Events(Option<&'a str>, &'a str),
     Logs(&'a Kind, &'a str, &'a str, &'a str, bool, bool),
+    SelectedPods(&'a Kind, &'a str, &'a str, &'a str),
     Groups,
     Resources(&'a str, &'a str),
     ApiService(&'a str, &'a str),
@@ -137,6 +138,16 @@ impl Read<'_> {
                     query.append_pair("previous", "true");
                 }
                 format!("{}/log", Self::Object(kind, Some(ns), name).path()?)
+            }
+            Self::SelectedPods(kind, ns, selector, cursor) => {
+                pod_kind(kind)?;
+                query
+                    .append_pair("limit", "500")
+                    .append_pair("labelSelector", selector);
+                if !cursor.is_empty() {
+                    query.append_pair("continue", cursor);
+                }
+                collection(kind, Some(ns))?
             }
             Self::Groups => return Ok("/apis".into()),
             Self::Resources(group, version) => return prefix(group, version),

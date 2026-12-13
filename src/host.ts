@@ -43,6 +43,21 @@ export type View = {
 };
 export type ObjectRef = { view: View; name: string; namespace: string | null; uid: string };
 export type Resource = Record<string, unknown>;
+export type ForwardId = string;
+export type Scheme = "tcp" | "http" | "https";
+export type ForwardStatus = "active" | "reconnecting";
+export type Forward = {
+  id: ForwardId;
+  kind: string;
+  namespace: string;
+  name: string;
+  uid: string;
+  remote: number;
+  local: number;
+  scheme: Scheme;
+  status: ForwardStatus;
+};
+export type ForwardFailure = { id: ForwardId; message: string };
 export type EditCommand =
   | { type: "beginYaml"; object: ObjectRef }
   | { type: "reviewYaml"; edit: string; yaml: string }
@@ -94,6 +109,9 @@ export type Command =
   | { type: "extendVolume"; handle: string }
   | { type: "endVolume"; handle: string }
   | EditCommand
+  | { type: "startForward"; object: ObjectRef; remote: number; local: number | null; scheme: Scheme }
+  | { type: "listForwards"; connection: string }
+  | { type: "stopForward"; connection: string; id: ForwardId }
   | { type: "capabilities" | "sources" | "localChoices" | "signInStart" | "logout" }
   | { type: "activateAdc"; source: string }
   | { type: "saveConnection"; selection: Selection; label: string | null }
@@ -118,7 +136,9 @@ export type Reply =
   | { type: "volumeExtended"; remaining: number }
   | { type: "volumeEnded"; cleanup: Cleanup }
   | EditReply
-  | { type: "capabilities"; mode: Mode; providers: Provider[]; yamlEdits: boolean }
+  | { type: "capabilities"; mode: Mode; providers: Provider[]; yamlEdits: boolean; portForwarding: boolean }
+  | { type: "forwardStarted"; forward: Forward }
+  | { type: "forwards"; items: Forward[]; failures: ForwardFailure[] }
   | {
       type: "sources";
       sources: { id: string; label: string; contexts: { name: string; namespace: string }[] }[];
@@ -307,7 +327,15 @@ export type ContainerIndicator = {
   restarts: number | null;
   running: boolean;
 };
+export type PortEntry = {
+  nodePort?: number;
+  port: number;
+  protocol: string;
+  label: string;
+  target: string | null;
+};
 export type PodFields = {
+  portEntries: PortEntry[];
   ports: string[];
   controlledBy: string | null;
   containers: ContainerIndicator[];
@@ -316,7 +344,7 @@ export type Cell = { label: string; value: string };
 export type SecretSummary = { resourceVersion: string; keys: string[] };
 export type Configuration = { cells: Cell[]; secret?: SecretSummary };
 export type Row = Omit<ObjectRef, "view"> & {
-  service?: { clusterIp: string; externalIp: string; ports: string };
+  service?: { clusterIp: string; externalIp: string; ports: string; portEntries: PortEntry[] };
   configuration?: Configuration;
   node?: {
     ipAddress: string | null;
@@ -372,6 +400,7 @@ export interface Host {
   call(cmd: Command): Promise<Reply>;
   subscribe(request: Subscription, signal: AbortSignal): AsyncIterable<Frame>;
   evaluate(input: ModelInput): Promise<ModelResult>;
+  openForward?(connection: string, forward: Forward): Promise<void>;
   /** Only open an authorization request issued by this host. */
   openSignIn?(attempt: LoginAttempt): Promise<void>;
   oauthStatus?(): Promise<[custom: boolean, valid: boolean, bundled: boolean]>;

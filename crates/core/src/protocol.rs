@@ -26,6 +26,7 @@ macro_rules! ids {
     )*}
 }
 ids!(
+    ForwardId,
     ConnectionId,
     SubscriptionId,
     ResourceId,
@@ -201,6 +202,19 @@ pub enum Command {
         handle: Redacted<String>,
     },
     Capabilities,
+    StartForward {
+        object: ObjectRef,
+        remote: u16,
+        local: Option<u16>,
+        scheme: Scheme,
+    },
+    ListForwards {
+        connection: ConnectionId,
+    },
+    StopForward {
+        connection: ConnectionId,
+        id: ForwardId,
+    },
     Sources,
     LocalChoices,
     ActivateAdc {
@@ -305,7 +319,7 @@ pub enum Command {
     },
     Logout,
 }
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(
     rename_all = "camelCase",
     rename_all_fields = "camelCase",
@@ -329,7 +343,15 @@ pub enum Reply {
     VolumeEnded {
         cleanup: Cleanup,
     },
+    ForwardStarted {
+        forward: Forward,
+    },
+    Forwards {
+        items: Vec<Forward>,
+        failures: Vec<ForwardFailure>,
+    },
     Capabilities {
+        port_forwarding: bool,
         mode: Mode,
         providers: Vec<ProviderKind>,
         yaml_edits: bool,
@@ -423,6 +445,91 @@ pub enum Reply {
     YamlCleared {},
     LoggedOut,
 }
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Scheme {
+    Tcp,
+    Http,
+    Https,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ForwardStatus {
+    Active,
+    Reconnecting,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Forward {
+    pub id: ForwardId,
+    pub kind: String,
+    pub namespace: String,
+    pub name: String,
+    pub uid: String,
+    pub remote: u16,
+    pub local: u16,
+    pub scheme: Scheme,
+    pub status: ForwardStatus,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ForwardFailure {
+    pub id: ForwardId,
+    pub message: String,
+}
+
+// Keep reply payloads out of diagnostics, including future sensitive variants.
+impl std::fmt::Debug for Reply {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::VolumeOffer { .. } => "VolumeOffer",
+            Self::VolumeStarted { .. } => "VolumeStarted",
+            Self::VolumeClaimed { .. } => "VolumeClaimed",
+            Self::VolumeAcknowledged => "VolumeAcknowledged",
+            Self::VolumeExtended { .. } => "VolumeExtended",
+            Self::VolumeEnded { .. } => "VolumeEnded",
+            Self::ForwardStarted { .. } => "ForwardStarted",
+            Self::Forwards { .. } => "Forwards",
+            Self::Capabilities { .. } => "Capabilities",
+            Self::Sources { .. } => "Sources",
+            Self::LocalChoices { .. } => "LocalChoices",
+            Self::AdcActivated { .. } => "AdcActivated",
+            Self::Saved => "Saved",
+            Self::Removed => "Removed",
+            Self::SignInCancelled => "SignInCancelled",
+            Self::SignInStart { .. } => "SignInStart",
+            Self::SignInStatus { .. } => "SignInStatus",
+            Self::Projects { .. } => "Projects",
+            Self::Clusters { .. } => "Clusters",
+            Self::Connected { .. } => "Connected",
+            Self::Kinds { .. } => "Kinds",
+            Self::DeploymentRestartAccess { .. } => "DeploymentRestartAccess",
+            Self::DeploymentRestarted => "DeploymentRestarted",
+            Self::DeploymentScaleAccess { .. } => "DeploymentScaleAccess",
+            Self::DeploymentDeleteAccess { .. } => "DeploymentDeleteAccess",
+            Self::DeploymentScale { .. } => "DeploymentScale",
+            Self::DeploymentScaled => "DeploymentScaled",
+            Self::DeploymentDeleted => "DeploymentDeleted",
+            Self::SecretValue { .. } => "SecretValue",
+            Self::Details { .. } => "Details",
+            Self::Events { .. } => "Events",
+            Self::FileAccess { .. } => "FileAccess",
+            Self::Disconnected => "Disconnected",
+            Self::Forgotten => "Forgotten",
+            Self::YamlDraft { .. } => "YamlDraft",
+            Self::YamlReview { .. } => "YamlReview",
+            Self::YamlConflict { .. } => "YamlConflict",
+            Self::YamlResult { .. } => "YamlResult",
+            Self::YamlCleared { .. } => "YamlCleared",
+            Self::LoggedOut => "LoggedOut",
+        })
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(
     rename_all = "camelCase",

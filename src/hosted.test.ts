@@ -36,6 +36,7 @@ test("hosted tabs clear displayed data and stop requests on sibling logout", asy
     return new Response(null, { status: 401 });
   });
   const host = await createHost();
+  expect(host.openForward).toBeUndefined();
   const fixture = fixtureHost();
   await act(async () => {
     render(createElement(App, { host: { ...host, ...fixture } }));
@@ -76,6 +77,7 @@ test("signed-out hosted bootstrap exposes only delegated Google sign-in", async 
   expect(await host.call({ type: "capabilities" })).toEqual({
     type: "capabilities",
     mode: "hosted",
+    portForwarding: false,
     providers: ["google"],
     yamlEdits: false,
   });
@@ -422,3 +424,185 @@ test("forwards a deployment restart once", async () => {
   await expect(host.call(command)).resolves.toEqual(reply);
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+test("local web detaches the opener before navigating an issued web port and reports blocked tabs", async () => {
+  vi.useFakeTimers();
+  history.replaceState(null, "", "/#" + "a".repeat(64));
+  const forward = {
+    id: "issued", kind: "Pod", name: "api", namespace: "dev", uid: "uid",
+    local: 51001, remote: 443, scheme: "https", status: "active",
+  };
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path.endsWith("mode")) return Response.json("localWeb");
+    if (path.endsWith("launch")) return Response.json({ token: "t", csrf: "c" });
+    return Response.json({
+      type: "forwards", failures: [],
+      items: [forward, ...[0, 65536, 1.1, "80/path"].map((local) => ({ ...forward, local })),
+        { ...forward, scheme: "tcp" }, { ...forward, scheme: "file" }],
+    });
+  });
+  const tab = { opener: window as Window | null, location: { replace: vi.fn(() => {
+    expect(tab.opener).toBeNull();
+  }) } };
+  const open = vi.fn().mockReturnValueOnce(tab).mockReturnValue(null);
+  vi.stubGlobal("open", open);
+  const host = await createHost();
+  const reply = await host.call({ type: "listForwards", connection: "c" });
+  if (reply.type !== "forwards") throw new Error();
+  const [issued, ...invalid] = reply.items;
+  for (const item of invalid) await expect(host.openForward!("c", item)).rejects.toThrow();
+  await expect(host.openForward!("c", { ...issued, local: 1 })).rejects.toThrow();
+  await expect(host.openForward!("other", issued)).rejects.toThrow();
+  expect(open).not.toHaveBeenCalled();
+  await host.openForward!("c", issued);
+  expect(open).toHaveBeenCalledWith("about:blank", "_blank");
+  expect(tab.location.replace).toHaveBeenCalledWith("https://127.0.0.1:51001");
+  await expect(host.openForward!("c", issued)).rejects.toThrow(/blocked/i);
+});
+
+test.each(["connect", "disconnect"] as const)(
+  "lost %s ends local session even with a healthy sources heartbeat",
+  async (type) => {
+    vi.useFakeTimers();
+    history.replaceState(null, "", "/#" + "a".repeat(64));
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      if (path.endsWith("mode")) return Response.json("localWeb");
+      if (path.endsWith("launch"))
+        return Response.json({ token: "t", csrf: "c" });
+      const command = JSON.parse(String(init.body));
+      calls.push(command.type);
+      if (command.type === "sources")
+        return Response.json({ type: "sources", accounts: [], sources: [] });
+      if (command.type === "logout")
+        return Response.json({ type: "loggedOut" });
+      if (calls.length === 1)
+        return Response.json({ type: "connected", connection: "c" });
+      throw new TypeError("Network error");
+    });
+    const host = await createHost();
+    const selection = { type: "local", source: "s", context: "a" } as const;
+    await host.call({ type: "connect", selection });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(calls).toEqual(["connect", "sources"]);
+    await expect(
+      host.call(
+        type === "connect"
+          ? { type, selection: { ...selection, context: "b" } }
+          : { type, connection: "c" },
+      ),
+    ).rejects.toThrow();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(host.session?.signal.aborted).toBe(true);
+    expect(calls).toEqual(["connect", "sources", type, "logout"]);
+  },
+);
+
+test.each(["stopForward", "disconnect"] as const)(
+  "local host revokes issued objects on %s including late lists",
+  async (type) => {
+    vi.useFakeTimers();
+    history.replaceState(null, "", "/#" + "a".repeat(64));
+    const snapshot = {
+      type: "forwards",
+      items: [{ id: "f", scheme: "http", local: 51001, status: "active" }],
+      failures: [],
+    };
+    let lists = 0;
+    let release!: () => void;
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      if (path.endsWith("mode")) return Response.json("localWeb");
+      if (path.endsWith("launch"))
+        return Response.json({ token: "t", csrf: "c" });
+      const command = JSON.parse(String(init.body));
+      if (command.type === "listForwards") {
+        if (++lists > 1)
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+        return Response.json(snapshot);
+      }
+      return Response.json(
+        type === "disconnect"
+          ? { type: "disconnected" }
+          : { ...snapshot, items: [] },
+      );
+    });
+    const open = vi.fn();
+    vi.stubGlobal("open", open);
+    const host = await createHost();
+    const list = async () => {
+      const reply = await host.call({ type: "listForwards", connection: "c" });
+      if (reply.type !== "forwards") throw new Error();
+      return reply.items[0];
+    };
+    const old = await list();
+    const late = list();
+    await host.call(
+      type === "disconnect"
+        ? { type, connection: "c" }
+        : { type, connection: "c", id: "f" },
+    );
+    release();
+    for (const item of [old, await late])
+      await expect(host.openForward!("c", item)).rejects.toThrow(/no longer/);
+    expect(open).not.toHaveBeenCalled();
+  },
+);
+
+test.each(["a", "b", "disconnect"])(
+  "local web only revokes a pending start for its own stop or a session change (%s)",
+  async (action) => {
+    vi.useFakeTimers();
+    history.replaceState(null, "", "/#" + "a".repeat(64));
+    let release!: () => void;
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      if (path.endsWith("mode")) return Response.json("localWeb");
+      if (path.endsWith("launch"))
+        return Response.json({ token: "t", csrf: "c" });
+      const { type } = JSON.parse(String(init.body));
+      if (type === "startForward") {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return Response.json({
+          type: "forwardStarted",
+          forward: { id: "b", scheme: "http", local: 51002, status: "active" },
+        });
+      }
+      return Response.json(
+        type === "disconnect"
+          ? { type: "disconnected" }
+          : { type: "forwards", items: [], failures: [] },
+      );
+    });
+    const replace = vi.fn();
+    vi.stubGlobal("open", () => ({ location: { replace } }));
+    const host = await createHost();
+    const stopping = host.call(
+      action === "disconnect"
+        ? { type: "disconnect", connection: "c" }
+        : { type: "stopForward", connection: "c", id: action },
+    );
+    const starting = host.call({
+      type: "startForward",
+      local: null, remote: 80, scheme: "http",
+      object: {
+        name: "api", uid: "u", namespace: "dev",
+        view: { connection: "c", resource: "p", namespace: null, generation: 1 },
+      },
+    });
+    await stopping;
+    release();
+    const reply = await starting;
+    if (reply.type !== "forwardStarted") throw new Error();
+    const opening = host.openForward!("c", reply.forward);
+    if (action === "a") {
+      await opening;
+      expect(replace).toHaveBeenCalledWith("http://127.0.0.1:51002");
+    } else {
+      await expect(opening).rejects.toThrow(/no longer/);
+      expect(replace).not.toHaveBeenCalled();
+    }
+  },
+);

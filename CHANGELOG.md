@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added [TCP port forwarding](README.md#forward-a-tcp-port) from Pods and Services in the Mac app and local browser. Green buttons show local ports. Manage active connections under **Network → Port Forwards**.
+
 - Added a manual GitHub Actions workflow to show existing release tags above the version field and set the build version directly on main.
 
 - Added **Browse Files** for filesystem PVs and PVCs. A temporary Job mounts the claim read-only in a separate viewer. Hosted access requires an operator allowlist.

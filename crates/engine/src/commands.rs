@@ -44,10 +44,14 @@ impl Engine {
                 return self.end_volume(id, owner, handle.as_str()).await
             }
             Command::Capabilities => Reply::Capabilities {
+                port_forwarding: forwards::supported(r.mode()),
                 mode: r.mode(),
                 providers: r.providers(),
                 yaml_edits: owner.yaml_edits,
             },
+            Command::StartForward { .. }
+            | Command::ListForwards { .. }
+            | Command::StopForward { .. } => return self.forward_command(id, owner, cmd).await,
             Command::Sources => {
                 let mut sources = vec![];
                 let mut accounts = vec![];

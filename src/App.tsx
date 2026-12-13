@@ -220,6 +220,7 @@ function ActiveApp({ host }: { host: Host }) {
               key={active.connection}
               host={host}
               active={active}
+              portForwarding={clusters.caps.portForwarding && mode !== "hosted"}
               yamlEdits={clusters.caps.yamlEdits}
               cluster={cluster}
               dismissGuard={dismissGuard}
