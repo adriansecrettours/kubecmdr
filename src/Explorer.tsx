@@ -6,7 +6,6 @@ import {
   ArrowUp,
   Box,
   Cable,
-  ChevronDown,
   Database,
   FileSliders,
   Layers,
@@ -20,6 +19,7 @@ import {
 import type { Host, Kind, ObjectRef, ResultOf, Row, Sort, View, WorkloadStatus } from "./host";
 import type { Active } from "./App";
 import { message, request } from "./transport";
+import { ToolbarPicker } from "./ToolbarPicker";
 import { Namespaces } from "./Namespaces";
 import { statusLabel } from "./Workloads";
 import { FluxTree, supportsFlux } from "./FluxTree";
@@ -107,6 +107,46 @@ function menuSections(kinds: Kind[]) {
   });
 }
 
+function ResourceOptions({
+  close,
+  renderMenu,
+}: {
+  close: () => void;
+  renderMenu: (query: string) => ReactNode;
+}) {
+  const [query, setQuery] = useState("");
+  const options = useRef<HTMLDivElement>(null);
+  return (
+    <div className="picker-dialog" role="dialog" aria-label="Choose resource">
+      <label className="search">
+        <Search />
+        <input
+          autoFocus
+          type="search"
+          aria-label="Find resource"
+          placeholder="Find resource"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing && query) {
+              options.current?.querySelector("button")?.click();
+            }
+          }}
+        />
+      </label>
+      <div
+        className="picker-options resource-options"
+        ref={options}
+        onClick={(e) => {
+          if ((e.target as Element).closest("button")) close();
+        }}
+      >
+        {renderMenu(query)}
+      </div>
+    </div>
+  );
+}
+
 function useSidebar(sidebar: boolean) {
   const [narrow, setNarrow] = useState(() => window.innerWidth <= 910);
   const [overlay, setOverlay] = useState(false);
@@ -192,7 +232,66 @@ export function Explorer({
   const [filter, setFilter] = useState("");
   const menu = useMemo(() => menuSections(kinds ?? []), [kinds]);
   const namespaceKind = kinds?.find((k) => key(k) === "namespaces");
-  const search = filter.toLowerCase();
+  function renderMenu(query: string) {
+    const search = query.toLowerCase();
+    const results = menu.map(({ section, groups }) => {
+      const [label, Icon] = section;
+      const matches = groups.flatMap(({ name, entries }) => {
+        const buttons = entries
+          .filter(({ full }) => full.toLowerCase().includes(search))
+          .map(({ k, label, full }) => (
+            <button
+              key={k.id}
+              value={k.id}
+              aria-current={k === selected}
+              aria-label={full}
+              title={full}
+              onClick={() => choose(k)}
+            >
+              {label}
+            </button>
+          ));
+        if (!name || !buttons.length) return buttons;
+        return (
+          <div className="api-group" role="group" aria-label={name} key={name}>
+            <h3>{name}</h3>
+            {buttons}
+          </div>
+        );
+      });
+      const showRoutes = label === "Network" && routing && "routes".includes(search);
+      const showFlux = section === sections[0] && available && "fluxcd".includes(search);
+      const info = section === sections[0] && "info".includes(search);
+      return (
+        (showRoutes || info || showFlux || matches.length > 0) && (
+          <div key={label}>
+            <h2>
+              <Icon />
+              {label}
+            </h2>
+            {info && (
+              <button aria-current={!selected && !flux && !routes} onClick={() => choose()}>
+                Info
+              </button>
+            )}
+            {showRoutes && (
+              <button aria-current={routes} onClick={() => choose("routes")}>
+                Routes
+              </button>
+            )}
+            {showFlux && (
+              <button aria-current={flux} onClick={() => choose("flux")}>
+                FluxCD
+              </button>
+            )}
+            {matches}
+          </div>
+        )
+      );
+    });
+    return results.some(Boolean) ? results : <small>No matching resources.</small>;
+  }
+
   function discover() {
     setError("");
     request(host, { type: "kinds", connection }, "kinds").then(
@@ -252,35 +351,9 @@ export function Explorer({
         {open ? <PanelLeftClose /> : <PanelLeftOpen />}
       </button>
       {narrow || !open ? (
-        <label className="kind-select">
-          <select
-            aria-label="Resource kind"
-            title={caption}
-            value={routes ? "routes" : flux ? "flux" : selected?.id ?? "info"}
-            onChange={(e) => e.target.value === "routes" ? choose("routes") : e.target.value === "flux" ? choose("flux") : choose(kinds?.find((k) => k.id === e.target.value))}
-          >
-            <option value="info">Info</option>
-            {routing && <option value="routes">Routes</option>}
-            {available && <option value="flux">FluxCD</option>}
-            {menu.map(({ groups }) =>
-              groups.map(({ name, entries }) => {
-                const options = entries.map(({ k, label, full }) => (
-                  <option key={k.id} value={k.id} aria-label={full} title={full}>
-                    {label}
-                  </option>
-                ));
-                return name ? (
-                  <optgroup key={name} label={name}>
-                    {options}
-                  </optgroup>
-                ) : (
-                  options
-                );
-              }),
-            )}
-          </select>
-          <ChevronDown />
-        </label>
+        <ToolbarPicker label="Resource kind" summary={caption} title={caption}>
+          {(close) => <ResourceOptions close={close} renderMenu={renderMenu} />}
+        </ToolbarPicker>
       ) : (
         <h1 title={caption}>{caption}</h1>
       )}
@@ -307,54 +380,7 @@ export function Explorer({
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
               />
-              {menu.map(({ section, groups }) => {
-                const [label, Icon] = section;
-                const matches = groups.flatMap(({ name, entries }) => {
-                  const buttons = entries
-                    .filter(({ full }) => full.toLowerCase().includes(search))
-                    .map(({ k, label, full }) => (
-                      <button
-                        key={k.id}
-                        aria-current={k === selected}
-                        aria-label={full}
-                        title={full}
-                        onClick={() => choose(k)}
-                      >
-                        {label}
-                      </button>
-                    ));
-                  if (!name || !buttons.length) return buttons;
-                  return (
-                    <div className="api-group" key={name}>
-                      <h3>{name}</h3>
-                      {buttons}
-                    </div>
-                  );
-                });
-                const showRoutes = label === "Network" && routing && "routes".includes(search);
-                const showFlux = section === sections[0] && available && "fluxcd".includes(search);
-                const info = section === sections[0] && "info".includes(search);
-                return (
-                  (showRoutes || info || showFlux || matches.length > 0) && (
-                    <div key={label}>
-                      <h2>
-                        <Icon />
-                        {label}
-                      </h2>
-                      {info && (
-                        <button aria-current={!selected && !flux && !routes} onClick={() => choose()}>
-                          Info
-                        </button>
-                      )}
-                      {showRoutes && <button aria-current={routes} onClick={() => choose("routes")}>Routes</button>}
-                      {showFlux && (
-                        <button aria-current={flux} onClick={() => choose("flux")}>FluxCD</button>
-                      )}
-                      {matches}
-                    </div>
-                  )
-                );
-              })}
+              {renderMenu(filter)}
             </div>
           </nav>
           <div className="resources">

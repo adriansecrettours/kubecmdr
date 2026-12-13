@@ -100,11 +100,13 @@ test("Cluster comes first with Info before Nodes, while Pods remains the default
   expect(screen.getByText("Not ready")).toBeVisible();
   expect(screen.getByRole("meter", { name: "CPU usage" })).toHaveAttribute("value", "25");
   expect(screen.getByRole("meter", { name: "Memory working set" })).toHaveAttribute("value", "25");
+  vi.stubGlobal("localStorage", undefined);
   await user.click(button("Hide sidebar"));
   const picker = screen.getByLabelText("Resource kind");
-  expect(picker).toHaveDisplayValue("Info");
+  expect(picker).toHaveTextContent("Info");
   expect(scans).toHaveLength(1);
-  await user.selectOptions(picker, "p");
+  await user.click(picker);
+  await user.click(screen.getByRole("button", { name: "Pods" }));
   expect(screen.getByLabelText("Namespaces dev")).toBeVisible();
   expect(screen.queryByText("old log")).toBeNull();
 });
@@ -114,7 +116,8 @@ test("the narrow picker offers Info without Nodes and stale samples never inflat
   const info = snapshot();
   info.nodes[1].timestamp = "2020-01-01T00:00:00Z";
   const { user } = await start(info, true);
-  await user.selectOptions(screen.getByLabelText("Resource kind"), "Info");
+  await user.click(screen.getByLabelText("Resource kind"));
+  await user.click(screen.getByRole("button", { name: "Info" }));
   expect(await screen.findByText(/Stale/)).toBeVisible();
   expect(screen.getAllByText(/1 of 2 reporting/).length).toBeGreaterThan(0);
   expect(screen.queryByRole("meter", { name: "CPU usage" })).toBeNull();
