@@ -5,6 +5,7 @@ import { message, request } from "./transport";
 import { Connections } from "./Connections";
 import { ClusterControls } from "./ClusterControls";
 import { describe, key, name, type Catalog } from "./clusters";
+import { VolumeWindows } from "./VolumeBrowse";
 import { Explorer } from "./Explorer";
 import { About, Logo } from "./About";
 import { PanelSizes } from "./ResizeHandle";
@@ -205,32 +206,34 @@ function ActiveApp({ host }: { host: Host }) {
           <About close={() => about.current?.close()} />
         </dialog>
       )}
-      {error && <p role="alert">{error}</p>}
-      {ended ? (
-        <main>You’ve signed out. Reopen kubecmdr to sign in again.</main>
-      ) : closing ? (
-        <main>Closing session…</main>
-      ) : switching ? (
-        <main role="status">Connecting…</main>
-      ) : clusters ? (
-        active ? (
-          <Explorer
-            key={active.connection}
-            host={host}
-            active={active}
-            yamlEdits={clusters.caps.yamlEdits}
-            cluster={cluster}
-            dismissGuard={dismissGuard}
-            navigate={navigate}
-            sidebar={sidebar}
-            setSidebar={setSidebar}
-          />
+      <VolumeWindows>
+        {error && <p role="alert">{error}</p>}
+        {ended ? (
+          <main>You’ve signed out. Reopen kubecmdr to sign in again.</main>
+        ) : closing ? (
+          <main>Closing session…</main>
+        ) : switching ? (
+          <main role="status">Connecting…</main>
+        ) : clusters ? (
+          active ? (
+            <Explorer
+              key={active.connection}
+              host={host}
+              active={active}
+              yamlEdits={clusters.caps.yamlEdits}
+              cluster={cluster}
+              dismissGuard={dismissGuard}
+              navigate={navigate}
+              sidebar={sidebar}
+              setSidebar={setSidebar}
+            />
+          ) : (
+            <Connections {...clusters} />
+          )
         ) : (
-          <Connections {...clusters} />
-        )
-      ) : (
-        !error && <main>Opening kubecmdr…</main>
-      )}
+          !error && <main>Opening kubecmdr…</main>
+        )}
+      </VolumeWindows>
     </div>
   );
 }

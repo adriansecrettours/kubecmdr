@@ -93,6 +93,238 @@ test("signed-out hosted bootstrap exposes only delegated Google sign-in", async 
   ).rejects.toThrow();
 });
 
+test("volume_window reserves synchronously and never starts on popup denial", async () => {
+  const host = await webHost();
+  const open = vi.fn(() => null);
+  vi.stubGlobal("open", open);
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const result = host.openVolumeWindow!();
+  expect(open).toHaveBeenCalledWith("/?volume", "_blank");
+  await expect(result).rejects.toThrow();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("volume_window rejects wrong origin, wrong source, replay and stale connection", async () => {
+  const session = new AbortController();
+  const host = await webHost({
+    headers: {},
+    signal: session.signal,
+    expired() {},
+  });
+  const child = { closed: false, close: vi.fn(), postMessage: vi.fn() };
+  vi.stubGlobal("open", () => child);
+  const api = vi.fn(async (_: string, init: RequestInit) => {
+    const cmd = JSON.parse(String(init.body));
+    return Response.json(
+      cmd.type === "claimVolume"
+        ? { type: "volumeClaimed", handle: "bound" }
+        : {
+            type: "volumeEnded",
+            cleanup: { type: "pending", namespace: "orders", name: "job" },
+          },
+    );
+  });
+  vi.stubGlobal("fetch", api);
+  const opening = host.openVolumeWindow!();
+  const hello = (source: unknown, origin: string) => {
+    const event = new MessageEvent("message", { origin, data: "volume-ready" });
+    Object.defineProperty(event, "source", { value: source });
+    window.dispatchEvent(event);
+  };
+  hello(child, "https://wrong.test");
+  hello(window, location.origin);
+  expect(child.postMessage).not.toHaveBeenCalled();
+  hello(child, location.origin);
+  hello(child, location.origin);
+  expect(child.postMessage).toHaveBeenCalledTimes(1);
+  const [message, origin, [port]] = child.postMessage.mock.calls[0];
+  expect(origin).toBe(location.origin);
+  port.postMessage({ ready: message.nonce });
+  const launch = await opening;
+  await launch.deliver("private-ticket");
+  await expect(launch.deliver("private-ticket")).rejects.toThrow();
+  expect(
+    [
+      location.href,
+      JSON.stringify(window.localStorage),
+      JSON.stringify(window.sessionStorage),
+    ].join(),
+  ).not.toContain("private-ticket");
+  port.postMessage({
+    id: 1,
+    command: { type: "claimVolume", ticket: "private-ticket" },
+  });
+  await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+  port.postMessage({
+    id: 2,
+    command: { type: "claimVolume", ticket: "private-ticket" },
+  });
+  port.postMessage({ ping: true });
+  await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+  expect(JSON.parse(String(api.mock.calls[1][1].body))).toEqual({
+    type: "ackVolume",
+    handle: "bound",
+  });
+  port.postMessage({ id: 3, command: { type: "sources" } });
+  port.postMessage({
+    id: 4,
+    command: { type: "extendVolume", handle: "wrong" },
+  });
+  port.postMessage({ close: true });
+  await expect(launch.cleanup).resolves.toEqual({
+    type: "pending",
+    namespace: "orders",
+    name: "job",
+  });
+  expect(launch.closed.aborted).toBe(true);
+  session.abort();
+  port.postMessage({
+    id: 5,
+    command: { type: "extendVolume", handle: "bound" },
+  });
+  expect(
+    api.mock.calls.map(([, init]) => JSON.parse(String(init.body)).type),
+  ).toEqual(["claimVolume", "ackVolume", "endVolume"]);
+  port.close();
+});
+
+test("volume_window child accepts only its opener and scrubs access on lost channel", async () => {
+  history.replaceState(null, "", "/?volume");
+  const opener = { closed: false, postMessage: vi.fn() };
+  vi.stubGlobal("opener", opener);
+  const api = vi.fn();
+  vi.stubGlobal("fetch", api);
+  const { receiveVolume } = await import("./web");
+  const child = receiveVolume();
+  const { port1, port2 } = new MessageChannel();
+  const handshake = (source: unknown, origin: string) => {
+    const event = new MessageEvent("message", {
+      origin,
+      data: { nonce: "nonce" },
+    });
+    Object.defineProperties(event, {
+      source: { value: source },
+      ports: { value: [port1] },
+    });
+    window.dispatchEvent(event);
+  };
+  handshake(window, location.origin);
+  handshake(opener, "https://wrong.test");
+  expect(port1.onmessage).toBeNull();
+  handshake(opener, location.origin);
+  port2.postMessage({ ticket: "bound" });
+  const { host, ticket } = await child;
+  expect(ticket).toBe("bound");
+  expect(window.opener).toBeNull();
+  const call = host.call({ type: "claimVolume", ticket });
+  port2.postMessage({ close: true });
+  await expect(call).rejects.toThrow("disconnected");
+  expect(host.volumeClosed?.aborted).toBe(true);
+  expect(api).not.toHaveBeenCalled();
+  port2.close();
+  history.replaceState(null, "", "/");
+});
+
+test("volume_window reconnect revokes the old handoff before any request", async () => {
+  const host = await webHost();
+  const child = { closed: false, postMessage: vi.fn(), close: vi.fn() };
+  vi.stubGlobal("open", () => child);
+  const api = vi.fn(async () =>
+    Response.json({
+      type: "connected",
+      connection: "new",
+      namespace: "default",
+    }),
+  );
+  vi.stubGlobal("fetch", api);
+  const opening = host.openVolumeWindow!();
+  const event = new MessageEvent("message", {
+    origin: location.origin,
+    data: "volume-ready",
+  });
+  Object.defineProperty(event, "source", { value: child });
+  window.dispatchEvent(event);
+  const [{ nonce }, , [port]] = child.postMessage.mock.calls[0];
+  port.postMessage({ ready: nonce });
+  const launch = await opening;
+  await launch.deliver("old");
+  await host.call({
+    type: "connect",
+    selection: { type: "local", source: "new", context: "demo" },
+  });
+  expect(launch.closed.aborted).toBe(true);
+  port.postMessage({ id: 1, command: { type: "claimVolume", ticket: "old" } });
+  await launch.cleanup;
+  expect(api).toHaveBeenCalledTimes(1);
+  port.close();
+});
+async function launchVolume(host: Awaited<ReturnType<typeof webHost>>) {
+  const child = { closed: false, postMessage: vi.fn(), close: vi.fn() };
+  vi.stubGlobal("open", () => child);
+  const opening = host.openVolumeWindow!();
+  const event = new MessageEvent("message", {
+    origin: location.origin,
+    data: "volume-ready",
+  });
+  Object.defineProperty(event, "source", { value: child });
+  window.dispatchEvent(event);
+  const [{ nonce }, , [port]] = child.postMessage.mock.calls[0];
+  port.postMessage({ ready: nonce });
+  const launch = await opening;
+  await launch.deliver("ticket");
+  const reply = new Promise((resolve) => {
+    port.onmessage = ({ data }: MessageEvent) => {
+      if (data.id === 1) resolve(data);
+    };
+  });
+  port.postMessage({
+    id: 1,
+    command: { type: "claimVolume", ticket: "ticket" },
+  });
+  return { launch, port, result: await reply, child };
+}
+
+test("volume_window failed claim settles before the error window closes", async () => {
+  const host = await webHost();
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ code: "volumeExpired" }, { status: 403 }),
+  );
+  const failed = await launchVolume(host);
+  expect(failed.result).toMatchObject({ error: { code: "volumeExpired" } });
+  await expect(failed.launch.cleanup).resolves.toBeUndefined();
+  expect(failed.child.close).not.toHaveBeenCalled();
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ type: "volumeClaimed", handle: "new" }),
+  );
+  const next = await launchVolume(host);
+  expect(next.result).toMatchObject({ reply: { handle: "new" } });
+  for (const child of [failed, next]) {
+    child.launch.close();
+    child.port.close();
+  }
+});
+
+test("volume_window disconnect reports cleanup of a revoked handle", async () => {
+  const host = await webHost();
+  const cleanup = { type: "pending", namespace: "ns", name: "owned-job" };
+  vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
+    const cmd = JSON.parse(String(init.body));
+    if (cmd.type === "claimVolume")
+      return Response.json({ type: "volumeClaimed", handle: "old" });
+    if (cmd.type === "disconnect")
+      return Response.json({ type: "disconnected" });
+    if (cmd.type === "endVolume" && cmd.handle === "old")
+      return Response.json({ type: "volumeEnded", cleanup });
+    throw new Error();
+  });
+  const { launch, port } = await launchVolume(host);
+  await host.call({ type: "disconnect", connection: "gone" });
+  expect(launch.closed.aborted).toBe(true);
+  await expect(launch.cleanup).resolves.toEqual(cleanup);
+  port.close();
+});
+
 test("flux lifecycle sends exact parent and reads hosted NDJSON", async () => {
   const end = { ...fluxFrame, sequence: 2, payload: { type: "end" } };
   const fetch = vi.fn(

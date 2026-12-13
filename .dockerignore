@@ -7,6 +7,8 @@
 !crates/cluster/src/edit/*.rs
 !crates/cluster/src/files/*.rs
 !crates/cluster/src/flux/*.rs
+!crates/cluster/src/volume/*.rs
+!crates/cluster/src/volume/session/*.rs
 !crates/core/Cargo.toml
 !crates/core/src/*.rs
 !crates/engine/Cargo.toml

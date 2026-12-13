@@ -183,6 +183,52 @@ Use the [Google setup guide](google.md) or [hosted configuration](hosted.md) wit
 
 The successful ADC check covers the selected account and cluster. For each additional check, record the revision, time, environment, credential type, expected result and observed outcome. Record the operation that failed without expanding consent. Omit identifiers, credentials, manifests and raw logs.
 
+## Volume browser · 13 December 2026
+
+**Automated and synthetic checks only.** The engine tests below use a fake HTTPS API with a running application on ReadWriteOnce storage. Losing the status stream during scheduling and after readiness each produced one Job, no application writes or exec, no subsequent renewals and one foreground deletion with the original Job UID. The ready case observed a helper heartbeat and deadline extension. With the status feed still open, local and hosted web sessions requested deletion after acknowledgements stopped. The hosted session stayed active beyond its initial lease with acknowledgements every five seconds. A headless Chrome run against a synthetic fixture exercised menu confirmation, listing, preview and window close with pending cleanup. The pinned image watchdog exited after 45.31 seconds without renewals in Docker. With the SIGTERM trap, Docker stop took 1.04 seconds.
+
+```sh
+cargo test --locked -p kubecmdr-engine --test explorer volume_lifecycle
+cargo test --locked -p kubecmdr-engine --test explorer web_volume_lease
+```
+
+**Unverified** on a live Mac window and on Kubernetes in all three modes. No authorized disposable test environment was supplied. Docker exit timing does not establish Kubernetes mount release or TTL removal.
+
+### Disposable volume walkthrough
+
+Use only a dedicated test namespace with [operator controls](../../README.md#volume-browser-requirements). Never drain a shared node or use production claims. Repeat using the [Mac app](../../README.md#build-the-mac-app), [local browser](local-web.md) and [hosted browser](hosted.md#volume-browser). Record UTC timestamps, revision, mode and outcomes without publishing identifiers or file data.
+
+1. Prepare disposable filesystem claims, an application reporting a fixed fixture checksum and a separate observer with access to Jobs and Pods. Include a regular file larger than 1 MiB, a link and hidden files. Record application Pod UID, node, restart counts and checksum independently. Start watching Jobs and Pods before confirmation.
+2. Check hosted denial before opt-in and for a namespace outside the list. In browsers block the pop-up once. Try cancelling confirmation. Expect zero Jobs. Then allow the window, confirm the PV, reopen from its PVC and verify one window and one Job.
+3. Check ownership as described below. For active ReadWriteOnce compare the actual Pod node with the application node. Verify the claim source and mount flags and recursive status. Check hidden files, refresh, link metadata and truncated preview. Extend once and verify the deadline changes from 1800 to 3600 seconds. With patch denied the original deadline must stand.
+4. Close the window and observe cleanup. Repeat with **End session** and with **Cancel** while scheduling. On a fresh session introduce an additional authorized disposable consumer on the same node. Verify ReadWriteOnce access stops and cleanup starts. A separate occupied ReadWriteOncePod claim must deny browsing before creation. Recheck the original application UID, restart counts and checksum after each case.
+5. In each web mode, suspend the browser while keeping the backend and API server online. Verify that cleanup begins about 20 seconds after the last acknowledgement. Resume the browser and verify that the expired session cannot read or extend.
+6. For a separate expiry test isolate only the dedicated client backend from the API after a confirmed renewal. Keep controllers, node and independent observer online. Prevent direct client deletion during observation. Record last renewal, container exit (about 45 seconds later), Job finish, TTL eligibility (finish plus 60 seconds), and actual Job and Pod removal separately. Check mount release independently with the storage operator. Repeat loss before scheduling to observe deadline cleanup if the helper cannot start. Restore connectivity and reconcile any remaining resources.
+
+### Disposable released volume walkthrough
+
+On desktop and local web, use a dedicated Released filesystem PV with Retain and known test data. Record its UID, policy and former claim reference. Cancel the confirmation and verify no writes. Reopen, confirm both checkboxes and verify a single PVC in the old namespace targeting the selected PV. Match its UID to the new PV reference before the Job starts. Preview the test file and end the session. Verify Job and Pod removal before PVC deletion, then confirm the same PV UID, Released phase and unchanged Retain policy. Expect the temporary claim reference to remain. Verify the PV annotations and table preserve the original claim name and namespace across two sessions with different temporary names. Check that hosted mode refuses this workflow.
+
+Repeat with a disposable PV whose former namespace is absent. Verify **Claim namespace** and **Claim name** match the former claim reference. Confirm the dropdown preselects `default` if active, excludes terminating namespaces and allows choosing an isolated test namespace. Verify no writes before consent and confirm both the Job and PVC use only the selected namespace.
+
+### Verify volume cleanup
+
+For released volumes, also record the temporary PVC name and UID from a trusted watch or audit log. After helper removal, check that the PVC is gone and the original PV is Released with Retain. If cleanup stalls, have an operator verify the exact claim UID, temporary marker, PV identity, binding, Retain policy and absence of Pod consumers before considering UID-guarded PVC removal. Leave the claim intact if any check is uncertain.
+
+Use a verified test context. Set `NS` to the claim namespace and `JOB` to the exact name reported for pending cleanup or observed during creation. An observer can use the following read-only checks with `jq`.
+
+```sh
+kubectl -n "$NS" get job "$JOB" -o json | jq '{uid:.metadata.uid,deadline:.spec.activeDeadlineSeconds,ttl:.spec.ttlSecondsAfterFinished,conditions:.status.conditions}'
+kubectl -n "$NS" get pods -o json | jq --arg job "$JOB" '
+  .items[] | select(any(.metadata.ownerReferences[]?;
+    .controller and .kind=="Job" and .name==$job)) |
+  {name:.metadata.name,uid:.metadata.uid,owner:.metadata.ownerReferences,
+   grace:.spec.terminationGracePeriodSeconds,node:.spec.nodeName,source:[.spec.volumes[]|select(.name=="data").persistentVolumeClaim],
+   mounts:.spec.containers[0].volumeMounts,actual:.status.containerStatuses[0].volumeMounts}'
+```
+
+Record the Job UID at creation from a trusted watch or audit record. Match it to both the named Job and the Pod controller owner UID. Record the Pod name and UID too. Verify the five-second Pod grace period, the intended claim, both `readOnly: true` flags at the source and `/volume` mount, and `recursiveReadOnly: Enabled` in the mount and actual status. After ending, look up each exact name in the same namespace and verify the original objects are gone. A permission or network error leaves cleanup unconfirmed. Stop on any UID mismatch or unknown ownership. If objects persist, ask the operator to investigate controllers and storage and use foreground deletion only with a verified Job UID precondition. Never delete by label or name alone, modify the binding or force detach.
+
 ## FluxCD manual checks
 
 See [Trace a FluxCD failure](fluxcd.md) for expected states and read permissions.

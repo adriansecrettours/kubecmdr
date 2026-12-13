@@ -292,3 +292,22 @@ async fn files_web_gate() {
     files::wait_for_marker(&cluster.trace, "closed").await;
     assert_eq!(subscribe().await.status(), 403);
 }
+
+#[test]
+fn volume_window_invalid_local_image_blocks_startup() {
+    let dir = tempfile::tempdir().unwrap();
+    Profile::LocalServer
+        .save(
+            dir.path(),
+            &References {
+                volume_helper_image: Some("busybox:latest".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert!(Local::new(dir.path(), ORIGIN, LocalOptions::default()).is_err());
+    let image = format!("mirror.test/helper@sha256:{}", "a".repeat(64));
+    let path = Profile::LocalServer.path(dir.path());
+    fs::write(path, json!({"volumeHelperImage": image}).to_string()).unwrap();
+    assert!(Local::new(dir.path(), ORIGIN, LocalOptions::default()).is_ok());
+}

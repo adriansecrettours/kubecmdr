@@ -1,6 +1,6 @@
 mod exec;
 use crate::{policy, Cluster};
-pub(crate) use exec::ExecRequest;
+pub(crate) use exec::{helper_pulse, helper_read, ExecRequest};
 use kubecmdr_core::{AppError, FileEntry, FileKind, FileResult, KResult};
 use kubecmdr_core::{FileAction, ObjectRef};
 use serde_json::Value;

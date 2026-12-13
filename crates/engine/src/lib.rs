@@ -1,6 +1,8 @@
 mod commands;
 mod streams;
+mod volume;
 mod yaml;
+pub use volume::{HelperImage, VolumePolicy};
 
 use kubecmdr_cluster::Cluster;
 use kubecmdr_core::*;
@@ -20,6 +22,7 @@ struct Owner {
     registry: Registry,
     yaml_edits: bool,
     files_allowed: bool,
+    volume_policy: VolumePolicy,
     file_slots: Arc<tokio::sync::Semaphore>,
     life: CancellationToken,
     state: Mutex<State>,
@@ -33,6 +36,7 @@ struct State {
     connected: Option<Selection>,
     accounts: HashMap<AccountId, CancellationToken>,
     edit: Option<yaml::Slot>,
+    volumes: volume::Volumes,
 }
 fn expired() -> AppError {
     AppError::new("invalidSession", "session", "Session unavailable.", false)
@@ -57,6 +61,16 @@ impl Engine {
         yaml_edits: bool,
         files_allowed: bool,
     ) -> SessionId {
+        self.register_with_volume(registry, yaml_edits, files_allowed, VolumePolicy::Disabled)
+    }
+
+    pub fn register_with_volume(
+        &self,
+        registry: Registry,
+        yaml_edits: bool,
+        files_allowed: bool,
+        volume_policy: VolumePolicy,
+    ) -> SessionId {
         let id = SessionId::new();
         self.owners.lock().unwrap().insert(
             id,
@@ -64,6 +78,7 @@ impl Engine {
                 registry,
                 yaml_edits,
                 files_allowed,
+                volume_policy,
                 file_slots: Arc::new(tokio::sync::Semaphore::new(2)),
                 life: CancellationToken::new(),
                 state: Mutex::default(),
@@ -89,6 +104,7 @@ impl Engine {
     fn clear(&self, id: SessionId, state: &mut State) {
         state.selection.cancel();
         state.edit = None;
+        state.volumes.disconnect();
         state.active = None;
         state.files_enabled = None;
         state.connected = None;

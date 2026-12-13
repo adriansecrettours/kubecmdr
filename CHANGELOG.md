@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added **Browse Files** for filesystem PVs and PVCs. A temporary Job mounts the claim read-only in a separate viewer. Hosted access requires an operator allowlist.
+- Added local recovery for released volumes with the Retain policy. Users confirm temporary rebinding and can choose a trusted namespace if the original was deleted. The PV table keeps the saved claim name and namespace visible after cleanup.
+
 - Limited PR Quality to unit tests and static checks. Full integration and platform tests now gate versioned packages.
 - Skipped the hosted dependency build and scan on PRs that leave dependency inputs unchanged. Daily and versioned scans still run in full.
 - Removed the one-time setup exceptions. Every PR now requires the trusted scanner and changelog from its base commit.
