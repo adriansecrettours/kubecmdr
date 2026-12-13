@@ -25,7 +25,7 @@ class RuntimeTests(unittest.TestCase):
     def test_layers(self):
         base = archive([("etc/base", b"reviewed")])
         app = ("kubecmdr-server", b"binary")
-        pins = {"index": "pinned", "platforms": {"amd64": {
+        pins = {"files": {"etc/base": digest(b"reviewed")[7:]}, "index": "pinned", "platforms": {"amd64": {
             "manifest": "reviewed", "diffIDs": [digest(base)]}}}
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "image.tar"
@@ -42,6 +42,10 @@ class RuntimeTests(unittest.TestCase):
 
             identity = fixture([app])
             self.assertEqual(verify(path, pins, identity)["binary"], digest(app[1]))
+            self.assertEqual(verify(path, pins, identity)["archiveSHA256"], digest(path.read_bytes())[7:])
+            for path_name in ("etc/base", "etc/missing"):
+                with self.assertRaises(ValueError):
+                    verify(path, dict(pins, files={path_name: "wrong"}), identity)
             with self.assertRaises(ValueError):
                 verify(path, pins, digest(b"wrong image"))
             with self.assertRaises(ValueError):

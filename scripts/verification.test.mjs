@@ -1,3 +1,4 @@
+import { loadAttributions, supplement } from "./supply.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -33,18 +34,15 @@ test("repository grants bind the upstream text, revision and original manifest",
 });
 
 test("Debian proof is scoped to the image, platform, package hash and complete inventory", () => {
-  const ids = Object.keys(pins.packages);
-  const approvals = Object.fromEntries(
-    ids.map((id) => [
-      id,
-      {
-        debSHA256: pins.packages[id],
-        index: pins.index,
-        manifests: { amd64: pins.platforms.amd64.manifest },
-      },
-    ]),
-  );
-  const rows = () => ids.map((id) => ({ id }));
+  const ids = Object.keys({ ...pins.packages, ...pins.platforms.amd64.debian });
+  const approvals = read("policy/dependencies.json").approvals;
+  const catalog = loadAttributions();
+  const rows = () =>
+    ids.map((id) => {
+      const r = { id };
+      supplement(r, catalog[id], catalog[id].runtime);
+      return r;
+    });
   const proof = {
     architecture: "amd64",
     index: pins.index,

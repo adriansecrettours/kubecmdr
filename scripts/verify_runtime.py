@@ -27,6 +27,16 @@ def inspect_app(raw):
                 "unexpected overlay data")
         return digest(layer.extractfile(item).read())
 
+def check_files(raw, required, seen):
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as layer:
+        for item in layer:
+            name = item.name.removeprefix("./").lstrip("/")
+            if name in required:
+                require(item.isfile() and name not in seen, "unexpected Debian file")
+                require(hashlib.sha256(layer.extractfile(item).read()).hexdigest() == required[name],
+                        "Debian file mismatch: " + name)
+                seen.add(name)
+
 def verify(path, expected, image_id):
     with tarfile.open(path, mode="r:") as saved:
         names = saved.getnames()
@@ -57,15 +67,26 @@ def verify(path, expected, image_id):
         require(ids[:-1] == pinned["diffIDs"] and len(ids) == len(manifest["Layers"]),
                 "unexpected base layers")
         limit = 128 * 1024 * 1024
+        required = expected["files"]
+        seen = set()
         for file, identity in zip(manifest["Layers"], ids):
             raw = get(file, limit)
             if raw[:2] == b"\x1f\x8b":
                 with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
                     raw = stream.read(limit + 1)
             require(len(raw) <= limit and digest(raw) == identity, "layer hash mismatch")
-        return dict(image=image_id, architecture=arch, index=expected["index"],
+            if file != manifest["Layers"][-1]:
+                check_files(raw, required, seen)
+        require(seen == set(required), "missing Debian files")
+        saved.fileobj.seek(0)
+        archive = hashlib.file_digest(saved.fileobj, "sha256").hexdigest()
+        return dict(image=image_id, archiveSHA256=archive, architecture=arch, index=expected["index"],
                     manifest=pinned["manifest"], applicationLayer=ids[-1], binary=inspect_app(raw))
 
 if __name__ == "__main__":
     pins = json.loads((Path(__file__).resolve().parents[1] / "policy/runtime.json").read_bytes())
+    records = json.loads((Path(__file__).resolve().parents[1] / "policy/debian-files.json").read_bytes())
+    require(len(records) == 50, "incomplete Debian file list")
+    pins["files"] = {name: entry["sha256"] for name, entry in records.items()}
+    pins["files"]["etc/ssl/certs/ca-certificates.crt"] = pins["caBundle"]
     print(json.dumps(verify(sys.argv[1], pins, sys.argv[2]), indent=2))

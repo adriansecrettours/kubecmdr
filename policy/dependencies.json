@@ -39,7 +39,10 @@
     "Apache-2.0/MIT",
     "public-domain",
     "Apache-2.0 / MIT",
-    "BSD-3-Clause/MIT"
+    "BSD-3-Clause/MIT",
+    "GPL-2.0-only",
+    "GPL-2.0-only AND GPL-2.0-or-later AND verbatim",
+    "GPL-2.0-only AND GPL-2.0-or-later AND MPL-2.0"
   ],
   "exceptions": [],
   "evidence": {},
@@ -3989,6 +3992,64 @@
       "license": "ISC",
       "selected": "ISC",
       "integrity": "sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw=="
+    },
+    "pkg:deb/debian/netbase@6.5?arch=all&distro=debian-13": {
+      "license": "GPL-2.0-only",
+      "selected": "GPL-2.0-only",
+      "debSHA256": "76bafa92947ebd37b0a6f9ec6570412041f56edebc1c66d323731216d318471e",
+      "index": "sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
+      "manifests": {
+        "arm64": "sha256:1bc76f0b74a48a40fc9856f2d412d6dded9c796c5bd36d7a3f4381f24b5f6bd3",
+        "amd64": "sha256:89e00a7e78df216bcbf495e7f43135f03ddbd3e98024a4104731872d6c8cf3c6"
+      },
+      "sources": {
+        "netbase_6.5.dsc": "e8691899f57c06fcc383b0f2214b662137df539227d9d7811dc8223f32ebe4c7",
+        "netbase_6.5.tar.xz": "9116047aebbaa1698934052d01c6e09b4c3aed643e93df63d2ddcbec243c26d1"
+      },
+      "noticeSHA256": "86444d64c06f0c4cbb115a0fedba017d86527258d90a34349669c194e4db147b"
+    },
+    "pkg:deb/debian/base-files@13.8%2Bdeb13u8?arch=arm64&distro=debian-13": {
+      "license": "GPL-2.0-only AND GPL-2.0-or-later AND verbatim",
+      "selected": "GPL-2.0-only AND GPL-2.0-or-later AND verbatim",
+      "debSHA256": "893616b7ce203a05a0528652f7d754cc5e3de7e8eff3b396f95383a5b8b1c668",
+      "index": "sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
+      "manifests": {
+        "arm64": "sha256:1bc76f0b74a48a40fc9856f2d412d6dded9c796c5bd36d7a3f4381f24b5f6bd3"
+      },
+      "sources": {
+        "base-files_13.8+deb13u8.dsc": "034d399f488ceb536a407fd1138eb6b564ec709be4c19f636ff9166bb7295472",
+        "base-files_13.8+deb13u8.tar.xz": "a86beb649384499dfa575d52dca5cc8418a51b60b4ea081dd00a68c1abd792c2"
+      },
+      "noticeSHA256": "b53ff941947349a3a8e648be5adedfe16fbf384c0d54502ac38d38f9ee29ad39"
+    },
+    "pkg:deb/debian/ca-certificates@20250419%2Bdeb13u1?arch=all&distro=debian-13": {
+      "license": "GPL-2.0-only AND GPL-2.0-or-later AND MPL-2.0",
+      "selected": "GPL-2.0-only AND GPL-2.0-or-later AND MPL-2.0",
+      "debSHA256": "c10585ac22c7f617a73d394eea29ba71d0356f350ae973b19043d1b017f80f54",
+      "index": "sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
+      "manifests": {
+        "arm64": "sha256:1bc76f0b74a48a40fc9856f2d412d6dded9c796c5bd36d7a3f4381f24b5f6bd3",
+        "amd64": "sha256:89e00a7e78df216bcbf495e7f43135f03ddbd3e98024a4104731872d6c8cf3c6"
+      },
+      "sources": {
+        "ca-certificates_20250419+deb13u1.dsc": "347487e99c0b9f09150c8d78ad03e3552545c3904d5e0d7f731ef2ef79d484d4",
+        "ca-certificates_20250419+deb13u1.tar.xz": "1b2e3d0b90cfc62ac8033d64e18ea4649fbb2a01c937c9ac9d36e762da6b9446"
+      },
+      "noticeSHA256": "a2c057ffb25123164f66e205b47f084a0189628901bd3ed58b0ef0abf0b526f4"
+    },
+    "pkg:deb/debian/base-files@13.8%2Bdeb13u8?arch=amd64&distro=debian-13": {
+      "license": "GPL-2.0-only AND GPL-2.0-or-later AND verbatim",
+      "selected": "GPL-2.0-only AND GPL-2.0-or-later AND verbatim",
+      "debSHA256": "f5a0546098f38bad5843380521781fe7214e5a283d3bed63f79c505545f262af",
+      "index": "sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
+      "manifests": {
+        "amd64": "sha256:89e00a7e78df216bcbf495e7f43135f03ddbd3e98024a4104731872d6c8cf3c6"
+      },
+      "sources": {
+        "base-files_13.8+deb13u8.dsc": "034d399f488ceb536a407fd1138eb6b564ec709be4c19f636ff9166bb7295472",
+        "base-files_13.8+deb13u8.tar.xz": "a86beb649384499dfa575d52dca5cc8418a51b60b4ea081dd00a68c1abd792c2"
+      },
+      "noticeSHA256": "081dd61a516505cada159bca7f455ce95fffddc30684979470c524810ed3cac2"
     }
   }
 }

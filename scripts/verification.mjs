@@ -1,3 +1,4 @@
+import { packagesFor, validDebian } from "./debian.mjs";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -69,11 +70,13 @@ export function bindRuntime(rows, approvals, proof) {
   )
     throw Error("unexpected runtime image");
   const matches = [];
-  for (const [id, digest] of Object.entries(pins.packages)) {
+  const packages = packagesFor(proof.architecture);
+  for (const [id, digest] of Object.entries(packages)) {
     const a = approvals?.[id];
     const found = rows.filter((row) => row.id === id);
     if (
-      !found.length ||
+      found.length !== 1 ||
+      (platform.debian[id] && (!a || !validDebian(found[0], a))) ||
       !/^[a-f0-9]{64}$/.test(digest) ||
       a?.debSHA256 !== digest ||
       a.index !== pins.index ||
@@ -83,7 +86,7 @@ export function bindRuntime(rows, approvals, proof) {
     matches.push(...found);
   }
   for (const row of matches) {
-    row.integrity = pins.packages[row.id];
+    row.integrity = packages[row.id];
     row.runtimeVerified = true;
   }
 }

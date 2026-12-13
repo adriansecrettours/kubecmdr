@@ -382,15 +382,22 @@ test("recorded package approvals match the lockfiles and allowed terms", () => {
     readFileSync("policy/repository-grants.json", "utf8"),
   );
   const pins = JSON.parse(readFileSync("policy/runtime.json", "utf8"));
-  const deb = Object.keys(pins.packages).map((id) => ({ id }));
+  const catalog = loadAttributions();
   for (const [architecture, platform] of Object.entries(pins.platforms)) {
+    const deb = Object.keys({ ...pins.packages, ...platform.debian }).map(
+      (id) => {
+        const r = { id };
+        supplement(r, catalog[id], catalog[id].runtime);
+        return r;
+      },
+    );
     bindRuntime(deb, current.approvals, {
       architecture,
       index: pins.index,
       manifest: platform.manifest,
     });
+    for (const row of deb) locked.set(row.id, row);
   }
-  for (const row of deb) locked.set(row.id, row);
   for (const [id, entry] of Object.entries(current.approvals)) {
     const row = locked.get(id);
     assert.ok(row, id);
@@ -455,7 +462,7 @@ test("recorded package approvals match the lockfiles and allowed terms", () => {
     }
     if (row.runtimeVerified) {
       assert.ok(checkRecord().length, id);
-      record.runtimeVerified = true;
+      Object.assign(record, row);
     }
     assert.deepEqual(checkRecord(), [], id);
   }

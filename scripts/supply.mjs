@@ -1,7 +1,10 @@
+import { stageDebian, validDebian } from "./debian.mjs";
+import { seal } from "./hosted-delivery.mjs";
 import { verifyGrants, verifiedArchive, bindRuntime } from "./verification.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -92,6 +95,8 @@ function validSelection(row, approval) {
   } = row;
   const { selected, choiceSource, treatment, obligations, noticeSHA256 } =
     approval;
+  if (id.startsWith("pkg:deb/") && (approval.sources || approval.noticeSHA256))
+    return validDebian(row, approval);
   const terms = embeddedTerms.get(id);
   if (terms) return validEmbedded(row, approval, terms);
   if (
@@ -698,15 +703,26 @@ export function stageMplSources(
 
 async function main() {
   const {
-    values: { out, desktop, hosted, policy: policyPath },
+    values: { out, desktop, hosted, prepare, policy: policyPath },
   } = parseArgs({
     options: {
       out: { type: "string", default: "target/supply" },
       desktop: { type: "string" },
       hosted: { type: "string" },
+      prepare: { type: "boolean" },
       policy: { type: "string", default: "policy/dependencies.json" },
     },
   });
+  if (
+    prepare &&
+    (!hosted ||
+      desktop ||
+      policyPath !== "policy/dependencies.json" ||
+      existsSync(out))
+  )
+    throw Error(
+      "prepare requires a hosted-only scan, trusted default policy and a fresh output directory",
+    );
   const policy = json(policyPath);
   const dir = mkdtempSync(join(tmpdir(), "kubecmdr-scan-"));
   mkdirSync(out, { recursive: true });
@@ -763,7 +779,8 @@ async function main() {
     } catch (e) {
       errors.push(name + " inventory failed: " + e.message);
     } finally {
-      if (name === "hosted") rmSync(join(dir, "hosted.tar"), { force: true });
+      if (name === "hosted" && !prepare)
+        rmSync(join(dir, "hosted.tar"), { force: true });
     }
   }
   for (const { id, path, changes, digest } of policy.vendored) {
@@ -789,6 +806,18 @@ async function main() {
     sourceNote = stageMplSources(unique, out);
   } catch (e) {
     errors.push("MPL source staging failed: " + e.message);
+  }
+  if (runtimeProof) {
+    try {
+      sourceNote += await stageDebian(
+        unique,
+        policy.approvals,
+        runtimeProof,
+        out,
+      );
+    } catch (e) {
+      errors.push("Debian source staging failed: " + e.message);
+    }
   }
   const sbom = bill(unique);
   sbom.components.push(...systems);
@@ -847,5 +876,18 @@ async function main() {
       join(out, "report.json"),
   );
   if (errors.length) process.exitCode = 1;
+  if (prepare) {
+    const archive = join(dir, "hosted.tar");
+    try {
+      if (!errors.length && runtimeProof) {
+        copyFileSync(archive, join(out, "image.tar"));
+        console.log(
+          "Release manifest SHA-256 " + (await seal(out, runtimeProof)),
+        );
+      }
+    } finally {
+      rmSync(archive, { force: true });
+    }
+  }
 }
 if (import.meta.main) await main();
