@@ -67,7 +67,6 @@ pub async fn deployment(stale_on_apply: bool) -> Server {
     .await
 }
 
-#[cfg(target_os = "macos")]
 #[allow(dead_code)]
 pub fn kubeconfig(home: &std::path::Path, cluster: &Server) {
     let kube = home.join(".kube");

@@ -59,9 +59,8 @@ try {
     if ($result.ExitCode -ne 0) { throw "Setup failed ($($result.ExitCode))" }
     $installed = Join-Path $install 'kubecmdr.exe'
     try {
-        if ((Get-FileHash $installed).Hash -ne (Get-FileHash $portable).Hash) {
-            throw 'Installed and portable binaries differ'
-        }
+        node "$PSScriptRoot/check-windows-binary.mjs" $portable $installed
+        if ($LASTEXITCODE -ne 0) { throw 'Installed binary verification failed' }
     } finally {
         $result = Start-Process "$install/uninstall.exe" -ArgumentList '/S' -Wait -PassThru
         if ($result.ExitCode -ne 0 -or (Test-Path $installed)) { throw 'Uninstall failed' }
