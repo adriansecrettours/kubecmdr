@@ -1,5 +1,6 @@
 mod commands;
 mod shell;
+mod volume;
 
 use kubecmdr_core::*;
 use kubecmdr_engine::Engine;
@@ -16,6 +17,7 @@ pub struct Desktop {
     engine: Arc<Engine>,
     owner: SessionId,
     login: Mutex<Option<LoginAttempt>>,
+    volumes: Mutex<volume::Windows>,
     streams: Mutex<HashMap<SubscriptionId, commands::Stream>>,
 }
 
@@ -26,13 +28,26 @@ impl Desktop {
             host = host.with_desktop_client(json);
         }
         let engine = Arc::new(Engine::default());
-        let owner = engine.register(host.registry()?);
+        let image = Profile::Desktop
+            .load(home)?
+            .volume_helper_image
+            .as_deref()
+            .map(kubecmdr_engine::HelperImage::parse)
+            .transpose()?
+            .unwrap_or_default();
+        let owner = engine.register_with_volume(
+            host.registry()?,
+            true,
+            true,
+            kubecmdr_engine::VolumePolicy::Local { image },
+        );
         Ok(Self {
             host,
             engine,
             owner,
             login: Mutex::default(),
             streams: Mutex::default(),
+            volumes: Mutex::default(),
         })
     }
     pub async fn call(&self, command: Command) -> KResult<Reply> {
@@ -100,7 +115,18 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+            if !matches!(event, tauri::WindowEvent::Destroyed) {
+                return;
+            }
+            if window.label().starts_with("volume-") {
+                window.state::<Desktop>().close_volume(window.label());
+            }
+            if window.label() == "main" {
+                for (label, child) in window.webview_windows() {
+                    if label.starts_with("volume-") {
+                        let _ = child.destroy();
+                    }
+                }
                 window.state::<Desktop>().close();
                 if let Some(about) = window.get_webview_window("about") {
                     let _ = about.destroy();
@@ -108,6 +134,14 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            volume::open_volume,
+            volume::control_volume,
+            volume::deliver_volume,
+            volume::receive_volume,
+            volume::volume_call,
+            volume::volume_subscribe,
+            volume::volume_advance,
+            volume::volume_cancel,
             commands::call,
             commands::evaluate,
             commands::subscribe,
@@ -213,4 +247,16 @@ async fn files_desktop_forwarding() {
     assert!(rx.recv().await.is_none());
     assert_eq!(app.advance(id).unwrap_err().code, "closed");
     app.close();
+}
+
+#[test]
+fn volume_window_once_and_only_for_its_label() {
+    let mut windows = volume::Windows::default();
+    let label = windows.reserve(tauri::ipc::Channel::new(|_| Ok(())));
+    assert!(windows.receive("main").is_err());
+    assert!(windows.receive(&label).is_ok());
+    assert!(windows.receive(&label).is_err());
+    assert!(windows.remove(&label).is_some());
+    assert!(windows.remove(&label).is_none());
+    assert!(windows.receive(&label).is_err());
 }

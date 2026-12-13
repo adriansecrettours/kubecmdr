@@ -17,6 +17,32 @@ impl Engine {
         let r = &owner.registry;
         let google = || r.provider(ProviderKind::Google);
         Ok(match cmd {
+            Command::InspectVolume { object } => {
+                return self.inspect_volume(id, owner, object, false, None).await
+            }
+            Command::CreateVolumePriority { object } => {
+                return self.inspect_volume(id, owner, object, true, None).await
+            }
+            Command::InspectReleasedVolume { object, namespace } => {
+                return self
+                    .inspect_volume(id, owner, object, false, Some(&namespace))
+                    .await
+            }
+            Command::StartVolume {
+                offer,
+                trusted,
+                confirm_rebind,
+            } => return self.confirm_volume(id, owner, offer.as_str(), trusted, confirm_rebind),
+            Command::ClaimVolume { ticket } => {
+                return self.claim_volume(id, owner, ticket.as_str())
+            }
+            Command::AckVolume { handle } => return self.ack_volume(id, owner, handle.as_str()),
+            Command::ExtendVolume { handle } => {
+                return self.extend_volume(id, owner, handle.as_str()).await
+            }
+            Command::EndVolume { handle } => {
+                return self.end_volume(id, owner, handle.as_str()).await
+            }
             Command::Capabilities => Reply::Capabilities {
                 mode: r.mode(),
                 providers: r.providers(),

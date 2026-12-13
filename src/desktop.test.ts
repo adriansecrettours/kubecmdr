@@ -149,6 +149,17 @@ it("forwards the workloads view and aggregate snapshot through IPC", async () =>
   await stream.return!();
   expect(invoke).toHaveBeenCalledWith("cancel", { id: "nodes" });
 });
+it("volume_window closes a cancelled native launch and refuses late delivery", async () => {
+  vi.mocked(invoke).mockResolvedValueOnce("volume-abc");
+  const child = await desktopHost().openVolumeWindow!();
+  child.close();
+  expect(child.closed.aborted).toBe(true);
+  await expect(child.deliver("stale")).rejects.toThrow();
+  expect(invoke).toHaveBeenCalledWith("control_volume", {
+    label: "volume-abc",
+    action: "close",
+  });
+});
 
 it("flux lifecycle forwards exact parent and snapshot over IPC", async () => {
   vi.mocked(invoke).mockResolvedValue("flux");

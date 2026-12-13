@@ -10,6 +10,14 @@ fn main() {
             "oauth_status",
             "reset_oauth_client",
             "pick_file",
+            "open_volume",
+            "control_volume",
+            "deliver_volume",
+            "receive_volume",
+            "volume_call",
+            "volume_subscribe",
+            "volume_advance",
+            "volume_cancel",
         ]),
     ))
     .expect("build Tauri application");

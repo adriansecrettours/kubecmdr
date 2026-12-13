@@ -36,6 +36,52 @@ ids!(
     ReviewId
 );
 
+/// Random bearer capabilities are held in memory and never logged.
+pub fn volume_capability() -> String {
+    Uuid::new_v4().to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VolumeOffer {
+    pub offer: Redacted<String>,
+    pub cluster: String,
+    pub namespace: String,
+    pub claim: String,
+    pub claim_uid: String,
+    pub pv: String,
+    pub pv_uid: String,
+    pub mode: String,
+    pub consumers: Vec<String>,
+    pub image: String,
+    pub can_extend: bool,
+    pub hosted: bool,
+    pub temporary_claim: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, tag = "type")]
+pub enum Cleanup {
+    Released,
+    Pending { namespace: String, name: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VolumeStatus {
+    pub phase: String,
+    pub remaining: u64,
+    pub reason: Option<String>,
+    pub cleanup: Option<Cleanup>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VolumeAction {
+    List,
+    Preview,
+}
+
 /// Wire-compatible data that must not appear in debug output.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -126,6 +172,34 @@ pub enum Selection {
     deny_unknown_fields
 )]
 pub enum Command {
+    CreateVolumePriority {
+        object: ObjectRef,
+    },
+    InspectReleasedVolume {
+        object: ObjectRef,
+        namespace: String,
+    },
+    InspectVolume {
+        object: ObjectRef,
+    },
+    StartVolume {
+        offer: Redacted<String>,
+        trusted: bool,
+        #[serde(default)]
+        confirm_rebind: bool,
+    },
+    ClaimVolume {
+        ticket: Redacted<String>,
+    },
+    AckVolume {
+        handle: Redacted<String>,
+    },
+    ExtendVolume {
+        handle: Redacted<String>,
+    },
+    EndVolume {
+        handle: Redacted<String>,
+    },
     Capabilities,
     Sources,
     LocalChoices,
@@ -239,6 +313,22 @@ pub enum Command {
     deny_unknown_fields
 )]
 pub enum Reply {
+    VolumeOffer {
+        offer: VolumeOffer,
+    },
+    VolumeStarted {
+        ticket: Redacted<String>,
+    },
+    VolumeClaimed {
+        handle: Redacted<String>,
+    },
+    VolumeAcknowledged,
+    VolumeExtended {
+        remaining: u64,
+    },
+    VolumeEnded {
+        cleanup: Cleanup,
+    },
     Capabilities {
         mode: Mode,
         providers: Vec<ProviderKind>,
@@ -341,6 +431,14 @@ pub enum Reply {
     deny_unknown_fields
 )]
 pub enum Subscription {
+    VolumeStatus {
+        handle: Redacted<String>,
+    },
+    VolumeRead {
+        handle: Redacted<String>,
+        path: Redacted<String>,
+        action: VolumeAction,
+    },
     Routes {
         view: ClusterView,
         namespaces: Vec<String>,
@@ -396,6 +494,12 @@ pub enum Subscription {
     deny_unknown_fields
 )]
 pub enum Payload {
+    VolumeStatus {
+        status: VolumeStatus,
+    },
+    VolumeRead {
+        result: Redacted<FileResult>,
+    },
     PodFiles {
         result: FileResult,
     },

@@ -22,6 +22,22 @@ pub use workload::{workload_status, WorkloadStatus};
 /// A Kubernetes API object, including its type metadata and object metadata.
 pub type Resource = serde_json::Value;
 
+pub const ORIGINAL_CLAIM_NAME: &str = "kubecmdr.io/original-claim-name";
+pub const ORIGINAL_CLAIM_NAMESPACE: &str = "kubecmdr.io/original-claim-namespace";
+pub const TEMPORARY_CLAIM_UID: &str = "kubecmdr.io/temporary-claim-uid";
+
+/// A later application binding must never inherit the browser's display identity.
+pub fn saved_claim(pv: &Resource) -> Option<(&str, &str)> {
+    let annotations = &pv["metadata"]["annotations"];
+    if text(&annotations[TEMPORARY_CLAIM_UID])? != text(&pv["spec"]["claimRef"]["uid"])? {
+        return None;
+    }
+    Some((
+        text(&annotations[ORIGINAL_CLAIM_NAMESPACE])?,
+        text(&annotations[ORIGINAL_CLAIM_NAME])?,
+    ))
+}
+
 /// Changes arrive in feed order. Kubernetes resource versions are opaque strings.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(

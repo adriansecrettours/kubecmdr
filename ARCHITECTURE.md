@@ -47,3 +47,11 @@ The shared consumer drops stale frames. It serializes changes through `Host.eval
 
 - [YAML review](docs/guides/yaml-editing.md) uses `get` and `patch` on an eligible existing resource. The browser posts review separately to `/api/v1/yaml/review`. Kubernetes previews with a dry run before an explicit apply. Recheck after an unknown outcome.
 - [Pod Files](README.md#pod-files) requires per-connection consent and exec rights. Even fixed utilities run container code. Cancellation stops waiting and cannot guarantee remote termination. Hosted operators must enable editing and Files separately.
+
+## Volume browsing
+
+[Browse Files](README.md#browse-persistent-volumes) gives a separate window access to one verified helper. The [engine](crates/engine/src/volume.rs) scopes an inspection offer to its connection and session, checks local consent or hosted policy and issues a single-use ticket. The child attaches with that ticket. A blocked window does not start a Job.
+
+The [supervisor](crates/cluster/src/volume/session.rs) validates storage, consumer placement and scheduling policy, watches for changes and verifies the admitted Job and its Pod before allowing fixed file operations. A lost watch revokes access. Cleanup checks resource identities before deletion. A deadline, heartbeat watchdog and Job TTL limit abandoned sessions.
+
+[Released volume recovery](crates/cluster/src/volume/session/retained.rs) is local only. It creates a PVC for an explicitly selected retained disk, then tests the PV identity, version, phase, policy and old claim reference in the same patch that saves the original claim details and sets the new reference. The saved annotations are for display. Authorization and cleanup use current Kubernetes objects. The PVC has no cascading Job owner because deleting it under a changed reclaim policy could destroy storage. See [cleanup verification](docs/guides/acceptance.md#verify-volume-cleanup).

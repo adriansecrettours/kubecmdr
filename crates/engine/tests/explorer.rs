@@ -1,4 +1,6 @@
 mod history;
+#[path = "support/volume.rs"]
+mod volume_owner;
 mod yaml;
 
 use kubecmdr_core::*;

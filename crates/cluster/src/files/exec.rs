@@ -1,5 +1,11 @@
 use super::{error, invalid, listing, preview, usage, LIST_BYTES, MAX_ENTRIES, PREVIEW_BYTES};
-use crate::Cluster;
+use crate::{
+    volume::{
+        job::HelperTarget,
+        read::{physical, ReadOp},
+    },
+    Cluster,
+};
 use futures_util::StreamExt;
 use http::{header, Request};
 use kube_client::client::Body;
@@ -31,6 +37,7 @@ done
 enum Op {
     Stat,
     List,
+    VolumeList,
     Preview,
     Usage,
 }
@@ -50,7 +57,7 @@ fn missing_executable(message: &str, executable: &str) -> bool {
 impl Op {
     fn utility(self) -> &'static str {
         match self {
-            Self::List => "find",
+            Self::List | Self::VolumeList => "find",
             Self::Stat => "stat",
             Self::Preview => "head",
             Self::Usage => "du",
@@ -95,6 +102,7 @@ impl Op {
                     r#"if [ -L "$1" ]; then echo a000; elif [ -d "$1" ]; then echo 4000; elif [ -f "$1" ]; then echo 8000; elif [ -e "$1" ]; then echo 1000; elif [ ! -x "${1%/*}/" ]; then exit 77; else exit 66; fi"#
                 }
                 Self::List => LIST_SCRIPT,
+                Self::VolumeList => return HelperOp::List(path).argv(),
                 Self::Preview => r#"exec dd bs=1 count=1048577 status=none < "$1""#,
                 Self::Usage => r#"exec du -s -k "$1""#,
             };
@@ -102,6 +110,7 @@ impl Op {
         }
         match self {
             Self::Stat => vec!["stat", "-c", "%f", path],
+            Self::VolumeList => HelperOp::List(path).argv(),
             Self::List => vec![
                 "find",
                 path,
@@ -124,7 +133,7 @@ impl Op {
     fn limit(self) -> usize {
         match self {
             Self::Stat => 32,
-            Self::List => LIST_BYTES,
+            Self::List | Self::VolumeList => LIST_BYTES,
             Self::Preview => PREVIEW_BYTES + 1,
             Self::Usage => DIAGNOSTIC_LIMIT,
         }
@@ -176,7 +185,7 @@ struct Remote<'a> {
 }
 
 impl Remote<'_> {
-    async fn execute(&self, op: Op, path: &str, fallback: bool) -> KResult<Output> {
+    async fn execute(&self, op: Op, argv: Vec<&str>, fallback: bool) -> KResult<Output> {
         let exec = {
             let mut query = Serializer::new(String::new());
             query
@@ -185,7 +194,7 @@ impl Remote<'_> {
                 .append_pair("tty", "false")
                 .append_pair("stdout", "true")
                 .append_pair("stderr", "true");
-            for arg in op.argv(path, fallback) {
+            for arg in argv {
                 query.append_pair("command", arg);
             }
             ExecRequest {
@@ -256,7 +265,7 @@ impl Remote<'_> {
     }
 
     async fn read(&self, op: Op, path: &str) -> KResult<Output> {
-        attempt(|fallback| self.execute(op, path, fallback)).await
+        attempt(|fallback| self.execute(op, op.argv(path, fallback), fallback)).await
     }
 }
 
@@ -328,10 +337,22 @@ impl Frames {
         match channel {
             1 => {
                 let room = op.limit() - self.stdout.len();
-                if matches!(op, Op::List | Op::Preview) {
+                if matches!(op, Op::List | Op::VolumeList | Op::Preview) {
                     for &byte in payload {
+                        // BusyBox stat -c writes "mode size mtime\n" and find -print0
+                        // writes the path. Normalize only the three numeric separators,
+                        // even across WebSocket frames. Preserve every byte of the name.
+                        let byte = if matches!(op, Op::VolumeList) {
+                            match (self.fields % 4, byte) {
+                                (0 | 1, b' ') | (2, b'\n') => 0,
+                                (0..=2, 0) => return Err(invalid()),
+                                _ => byte,
+                            }
+                        } else {
+                            byte
+                        };
                         self.stdout.push(byte);
-                        if matches!(op, Op::List) && byte == 0 {
+                        if matches!(op, Op::List | Op::VolumeList) && byte == 0 {
                             self.fields += 1;
                         }
                         if self.stdout.len() == op.limit() || self.fields == MAX_ENTRIES * 4 {
@@ -450,6 +471,128 @@ async fn attempt<F: std::future::Future<Output = KResult<Output>>>(
     }
 }
 
+fn check_type(bytes: &[u8], required: u16) -> KResult<()> {
+    let mode = std::str::from_utf8(bytes)
+        .map_err(|_| invalid())?
+        .strip_suffix('\n')
+        .ok_or_else(invalid)?;
+    if !mode.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(invalid());
+    }
+    let mode = u16::from_str_radix(mode, 16).map_err(|_| invalid())?;
+    if mode & 0xf000 != required {
+        return Err(error(
+            "filesType",
+            "Cannot open links, special files or paths of the wrong type.",
+        ));
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+enum HelperOp<'a> {
+    Stat(&'a str),
+    List(&'a str),
+    Preview(&'a str),
+    Pulse,
+}
+
+impl<'a> HelperOp<'a> {
+    fn argv(self) -> Vec<&'a str> {
+        const BB: &str = "/bin/busybox";
+        match self {
+            Self::Stat(path) => vec![BB, "stat", "-c", "%f", path],
+            Self::List(path) => vec![
+                BB,
+                "find",
+                path,
+                "-mindepth",
+                "1",
+                "-maxdepth",
+                "1",
+                "-exec",
+                BB,
+                "stat",
+                "-c",
+                "%f %s %Y",
+                "{}",
+                ";",
+                "-print0",
+            ],
+            Self::Preview(path) => vec![BB, "head", "-c", "1048577", path],
+            Self::Pulse => vec![BB, "touch", "/run/browser/alive"],
+        }
+    }
+
+    async fn execute(self, cluster: &Cluster, target: &HelperTarget) -> KResult<Output> {
+        let op = match self {
+            Self::Stat(_) | Self::Pulse => Op::Stat,
+            Self::List(_) => Op::VolumeList,
+            Self::Preview(_) => Op::Preview,
+        };
+        let (namespace, pod, container) = target.checked_destination(cluster).await?;
+        // Never use Remote::read, which may fall back to a shell for Pod Files.
+        Remote {
+            cluster,
+            namespace,
+            pod,
+            container,
+        }
+        .execute(op, self.argv(), false)
+        .await
+    }
+}
+
+pub(crate) async fn helper_pulse(cluster: &Cluster, target: &HelperTarget) -> KResult<()> {
+    let output = HelperOp::Pulse.execute(cluster, target).await?;
+    if !output.bytes.is_empty() {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+fn component_checks(path: &str, op: ReadOp) -> impl Iterator<Item = (&str, u16)> {
+    let ancestors = path
+        .match_indices('/')
+        .skip(1)
+        .map(|(i, _)| (&path[..i], 0x4000));
+    let leaf = if op == ReadOp::Preview {
+        0x8000
+    } else {
+        0x4000
+    };
+    ancestors.chain(std::iter::once((path, leaf)))
+}
+
+pub(crate) async fn helper_read(
+    cluster: &Cluster,
+    target: &HelperTarget,
+    op: ReadOp,
+    logical: &str,
+) -> KResult<FileResult> {
+    let path = physical(logical)?;
+    if logical == "/" && op == ReadOp::Preview {
+        return Err(error("filesType", "Cannot preview a directory."));
+    }
+    for (part, required) in component_checks(&path, op) {
+        let stat = HelperOp::Stat(part).execute(cluster, target).await?;
+        check_type(&stat.bytes, required)?;
+    }
+    match op {
+        ReadOp::List => {
+            let out = HelperOp::List(&path).execute(cluster, target).await?;
+            // listing validates physical parents but returns only child basenames.
+            listing(&path, &out.bytes, out.capped)
+        }
+        ReadOp::Preview => Ok(preview(
+            &HelperOp::Preview(&path)
+                .execute(cluster, target)
+                .await?
+                .bytes,
+        )),
+    }
+}
+
 pub(super) async fn run(
     cluster: &Cluster,
     namespace: &str,
@@ -470,25 +613,12 @@ pub(super) async fn run(
         .chain(std::iter::once(path));
     for part in std::iter::once("/").filter(|_| path != "/").chain(prefixes) {
         let stat = remote.read(Op::Stat, part).await?;
-        let mode = std::str::from_utf8(&stat.bytes)
-            .map_err(|_| invalid())?
-            .strip_suffix('\n')
-            .ok_or_else(invalid)?;
-        if !mode.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(invalid());
-        }
-        let mode = u16::from_str_radix(mode, 16).map_err(|_| invalid())?;
         let required = if part == path && action == FileAction::Preview {
             0x8000
         } else {
             0x4000
         };
-        if mode & 0xf000 != required {
-            return Err(error(
-                "filesType",
-                "Cannot open links, special files or paths of the wrong type.",
-            ));
-        }
+        check_type(&stat.bytes, required)?;
     }
     match action {
         FileAction::List => {
@@ -730,5 +860,143 @@ mod tests {
             assert_eq!(output.bytes, b"private-ws-marker");
         }
         assert!(!CAPTURE.0.load(std::sync::atomic::Ordering::Relaxed));
+    }
+}
+
+#[cfg(test)]
+mod volume_read {
+    use super::*;
+    use kubecmdr_core::FileKind;
+
+    #[test]
+    fn no_shell_or_user_supplied_commands() {
+        let path = "/volume/-a\n; $(exit) &command=sh";
+        for fallback in [false, true] {
+            assert_eq!(
+                Op::VolumeList.argv(path, fallback),
+                HelperOp::List(path).argv()
+            );
+        }
+        assert_eq!(
+            HelperOp::Stat(path).argv(),
+            ["/bin/busybox", "stat", "-c", "%f", path]
+        );
+        assert_eq!(
+            HelperOp::Preview(path).argv(),
+            ["/bin/busybox", "head", "-c", "1048577", path]
+        );
+        assert_eq!(
+            HelperOp::List(path).argv(),
+            [
+                "/bin/busybox",
+                "find",
+                path,
+                "-mindepth",
+                "1",
+                "-maxdepth",
+                "1",
+                "-exec",
+                "/bin/busybox",
+                "stat",
+                "-c",
+                "%f %s %Y",
+                "{}",
+                ";",
+                "-print0"
+            ]
+        );
+        assert_eq!(
+            HelperOp::Pulse.argv(),
+            ["/bin/busybox", "touch", "/run/browser/alive"]
+        );
+    }
+
+    #[test]
+    fn checks_root_and_every_ancestor_before_leaf() {
+        let path = "/volume/a/link/file";
+        let checks = component_checks(path, ReadOp::Preview).collect::<Vec<_>>();
+        assert_eq!(
+            checks,
+            [
+                ("/volume", 0x4000),
+                ("/volume/a", 0x4000),
+                ("/volume/a/link", 0x4000),
+                (path, 0x8000)
+            ]
+        );
+        assert_eq!(
+            check_type(b"a1ff\n", checks[2].1).unwrap_err().code,
+            "filesType"
+        );
+        assert_eq!(
+            component_checks(path, ReadOp::List).last(),
+            Some((path, 0x4000))
+        );
+    }
+
+    #[test]
+    fn links_fifo_and_devices_are_metadata_only() {
+        for mode in [b"a1ff\n", b"11ff\n", b"21ff\n", b"61ff\n", b"c1ff\n"] {
+            for required in [0x4000, 0x8000] {
+                assert_eq!(check_type(mode, required).unwrap_err().code, "filesType");
+            }
+        }
+        let mut frames = Frames::default();
+        for b in b"a1ff 5 1\n/volume/-a\n; $(x)\0" {
+            assert!(!frames.push(Op::VolumeList, 1, &[*b]).unwrap());
+        }
+        let FileResult::Listing { entries, partial } =
+            listing("/volume", &frames.stdout, false).unwrap()
+        else {
+            panic!()
+        };
+        assert!(!partial);
+        assert_eq!(entries[0].kind, FileKind::Link);
+        assert_eq!(entries[0].name, "-a\n; $(x)");
+    }
+
+    #[test]
+    fn entry_byte_and_preview_caps() {
+        for len in [1, 500] {
+            let data = (0..5001)
+                .map(|i| format!("81a4 1 1\n/volume/{}{i}\0", "x".repeat(len)))
+                .collect::<String>();
+            let mut frames = Frames::default();
+            assert!(frames.push(Op::VolumeList, 1, data.as_bytes()).unwrap());
+            let FileResult::Listing { entries, partial } =
+                listing("/volume", &frames.stdout, true).unwrap()
+            else {
+                panic!()
+            };
+            assert!(partial);
+            if len == 1 {
+                assert_eq!(entries.len(), 5000)
+            } else {
+                assert_eq!(frames.stdout.len(), 2_097_152);
+                assert!(entries.len() < 5000);
+            }
+        }
+        let FileResult::Text { text, truncated } = preview(&vec![b'a'; 1_048_577]) else {
+            panic!()
+        };
+        assert!(truncated);
+        assert_eq!(text.len(), 1_048_576);
+    }
+
+    #[test]
+    fn permission_denial_is_redacted() {
+        let mut frames = Frames::default();
+        frames
+            .push(
+                Op::Stat,
+                2,
+                b"stat: /volume/private-marker: Permission denied",
+            )
+            .unwrap();
+        let e = frames
+            .finish(Op::Stat, false, serde_json::json!({"status":"Failure"}))
+            .unwrap_err();
+        assert_eq!(e.code, "filesPathDenied");
+        assert!(!e.message.contains("private-marker"));
     }
 }
