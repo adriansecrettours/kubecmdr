@@ -2025,16 +2025,6 @@ test.each(["Scale", "Delete"] as const)("Deployment %s cancels safely", async ac
   expect(calls("deleteDeployment")).toHaveLength(0);
 });
 
-test("Deployment menu allows internal scrolling but closes when the page scrolls", async () => {
-  const { user, trigger } = await openActionMenu();
-  await user.click(trigger);
-  const menu = screen.getByRole("menu", { name: "Deployment actions" });
-  fireEvent.scroll(menu);
-  expect(menu).toBeVisible();
-  fireEvent.scroll(window);
-  expect(menu).not.toBeInTheDocument();
-});
-
 test.each(["Restart", "Scale", "Delete"])("StatefulSet %s uses its own permissions and confirmation", async action => {
   const { host, user, trigger, calls } = await openActionMenu(false, "StatefulSet");
   host.call.mockResolvedValueOnce({ type: "statefulSetRestartAccess", allowed: action === "Restart" })
@@ -2084,4 +2074,39 @@ test("StatefulSet actions stay hidden for a custom kind with the same name", asy
   expect(screen.queryByRole("columnheader", { name: "Actions" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Actions for api in default" })).toBeNull();
   expect(calls("checkStatefulSetRestart")).toHaveLength(0);
+});
+
+test("Deployment menu allows internal scrolling but closes when the page scrolls", async () => {
+  const { user, trigger } = await openActionMenu();
+  await user.click(trigger);
+  const menu = screen.getByRole("menu", { name: "Deployment actions" });
+  fireEvent.scroll(menu);
+  expect(menu).toBeVisible();
+  fireEvent.scroll(window);
+  expect(menu).not.toBeInTheDocument();
+});
+
+test("Lease renewals render as local table timestamps", async () => {
+  const host = fixtureHost();
+  const user = userEvent.setup();
+  host.extraKinds.push({
+    version: "v1", watchable: true, section: "Configuration", namespaced: true,
+    id: "lease", group: "coordination.k8s.io", kind: "Lease", plural: "leases",
+  });
+  await connectUnsaved(user, host);
+  const renewal = "2026-12-13T13:35:07.123456Z";
+  host.evaluate.mockImplementation(async ({ state }) => ({
+    state, rows: [{
+      name: "leader", namespace: "default", uid: "u", createdAt: null, ageSeconds: 30,
+      ready: null, status: "", restarts: null,
+      configuration: { cells: [
+        { label: "Holder", value: "controller" },
+        { label: "Duration", value: "30" },
+        { label: "Last renewal", value: renewal },
+      ] },
+    }],
+  }));
+  await user.click(screen.getByText("Leases"));
+  const cell = await screen.findByRole("cell", { name: /2026-12-\d\d \d\d:\d\d:07 [A-Z]+/ });
+  expect(cell.querySelector("time")).toHaveAttribute("datetime", renewal);
 });

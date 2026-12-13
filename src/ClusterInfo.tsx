@@ -1,3 +1,4 @@
+import { formatTimestamp } from "./timestamp";
 import { CloudGraphs, useCloudHistory } from "./CloudGraphs";
 import type { ReactNode } from "react";
 import { Cpu, MemoryStick, RefreshCw, Server } from "lucide-react";
@@ -204,12 +205,10 @@ function Dashboard({
                       {n.sample ? (
                         <time
                           dateTime={n.timestamp!}
-                          title={n.timestamp!}
                           className={n.sample.stale ? "bad" : ""}
                         >
-                          {n.sample.stale
-                            ? "Stale · " + new Date(n.sample.time).toLocaleString()
-                            : new Date(n.sample.time).toLocaleTimeString()}
+                          {n.sample.stale && "Stale · "}
+                          {formatTimestamp(n.sample.time)}
                         </time>
                       ) : (
                         "—"
@@ -275,7 +274,7 @@ export function ClusterInfo({
                 : "Kubeconfig context"}
             </p>
           </div>
-          {result && <small>Checked {new Date(result.point.checked).toLocaleTimeString()}</small>}
+          {result && <small>Checked {formatTimestamp(result.point.checked)}</small>}
         </div>
         {gke && <CloudGraphs cloud={cloud} />}
         {error && <p role="alert">{error}</p>}

@@ -115,7 +115,9 @@ test("the narrow picker offers Info without Nodes and stale samples never inflat
   info.nodes[1].timestamp = "2020-01-01T00:00:00Z";
   const { user } = await start(info, true);
   await user.selectOptions(screen.getByLabelText("Resource kind"), "Info");
-  expect(await screen.findByText(/Stale/)).toBeVisible();
+  const stale = await screen.findByText(/Stale/);
+  expect(stale).toHaveTextContent(/Stale · \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [A-Z]+/);
+  expect(stale).toHaveAttribute("datetime", "2020-01-01T00:00:00Z");
   expect(screen.getAllByText(/1 of 2 reporting/).length).toBeGreaterThan(0);
   expect(screen.queryByRole("meter", { name: "CPU usage" })).toBeNull();
   expect(screen.getByText("worker-b")).toBeVisible();

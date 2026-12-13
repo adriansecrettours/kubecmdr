@@ -1,3 +1,4 @@
+import { formatTimestamp } from "./timestamp";
 import { CloudGraphs, useCloudHistory } from "./CloudGraphs";
 import { Cpu, MemoryStick, RefreshCw } from "lucide-react";
 import type { Host, ObjectRef } from "./host";
@@ -26,7 +27,7 @@ export function PodMetrics({ host, object, gke, highlight }: { highlight?: strin
     <section className="pod-metrics" aria-label="Pod metrics" aria-busy={pending}>
       <div className="line">
         <small>
-          {pod?.reading && "Sampled " + new Date(pod.reading.time).toLocaleTimeString() + " · "}
+          {pod?.reading && "Sampled " + formatTimestamp(pod.reading.time) + " · "}
           {pending ? "Refreshing…" : cloud.data ? "Containers · 30s" : "Auto-refresh · 30s"}
         </small>
         <button
