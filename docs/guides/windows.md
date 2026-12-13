@@ -1,6 +1,6 @@
 # kubecmdr for Windows x64
 
-Run **Windows EXE** from GitHub Actions or push a version tag matching the package version, such as `v0.1.0`. Manual runs are available once the workflow is on the default branch. Download one of the two private artifacts from a successful run and extract the ZIP.
+Run **Windows EXE** from GitHub Actions or push a version tag matching the package version, such as `v0.2.0`. Manual runs are available once the workflow is on the default branch. Download one of the two private artifacts from a successful run and extract the ZIP.
 
 | Artifact suffix | File | Use |
 | --- | --- | --- |
@@ -19,6 +19,6 @@ The two builds share settings in `%USERPROFILE%\AppData\Local\kubecmdr` and Goog
 
 ## Verification
 
-The job tests desktop code, checks the portable app architecture and startup, silently installs the package, compares the installed executable with the portable file and runs the uninstaller. It uploads both executables and their checksums only after verification.
+The job builds the shared WebAssembly model for Explorer tests, tests desktop code, checks the portable app architecture and startup, silently installs the package, compares the installed executable with the portable file and runs the uninstaller. The files must match byte for byte except for Tauri’s bundle marker, which can change from `UNK` to `NSS` during NSIS packaging. It uploads both executables and their checksums only after verification.
 
 For an interactive check, open a trusted kubeconfig, confirm contexts load, then follow the [Google sign-in guide](google.md). Verify the default browser opens, sign-in completes and the account works after restarting. Forget the test account and verify it stays removed after restart.
