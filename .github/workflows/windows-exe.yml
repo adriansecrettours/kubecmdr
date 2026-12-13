@@ -2,6 +2,11 @@ name: Windows EXE
 
 on:
   workflow_dispatch:
+    inputs:
+      self_sign:
+        description: Self-sign branch previews with a temporary test certificate (tags always require trusted signing)
+        type: boolean
+        default: true
   push:
     tags: ["v*"]
 
@@ -12,6 +17,12 @@ jobs:
   windows:
     name: Build and verify Windows x64 portable app and installer
     runs-on: windows-2022
+    environment: ${{ github.ref_type == 'tag' && 'windows-signing' || 'windows-preview' }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      WINDOWS_SIGNER_SUBJECT: ${{ vars.WINDOWS_SIGNER_SUBJECT }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,6 +42,18 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Test Windows signing policy
+        run: pwsh -NoProfile -File scripts/windows-signature.test.ps1
+      - name: Require signing configuration for release tags
+        if: github.ref_type == 'tag'
+        env:
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          SIGNING_ENDPOINT: ${{ vars.SIGNING_ENDPOINT }}
+          SIGNING_ACCOUNT: ${{ vars.SIGNING_ACCOUNT }}
+          SIGNING_PROFILE: ${{ vars.SIGNING_PROFILE }}
+        run: ./scripts/prepare-windows-signing.ps1
       - name: Prepare Rust and npm
         shell: bash
         run: |
@@ -50,23 +73,41 @@ jobs:
           npm run typecheck
           npm test -- --run src/About.test.tsx src/desktop.test.ts src/Explorer.test.tsx src/Connections.test.tsx src/ClusterInfo.test.tsx src/PodMetrics.test.tsx src/Trend.test.tsx src/Metadata.test.tsx src/Yaml.test.tsx
           cargo test --locked -p kubecmdr-desktop -p kubecmdr-local -p kubecmdr-engine -p kubecmdr-cluster -p kubecmdr-google -p kubecmdr-core
-      - name: Build Windows app and NSIS installer
+      - name: Build unsigned Windows preview
+        if: github.ref_type == 'branch' && !inputs.self_sign
         run: npm run tauri build -- --bundles nsis -- --locked
+      - name: Build and verify self-signed Windows preview
+        if: github.ref_type == 'branch' && inputs.self_sign
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          PREVIEW_RUNNER: ${{ runner.environment }}
+        run: ./scripts/build-windows-preview.ps1 -Version $env:VERSION
+      - name: Authenticate to Microsoft Artifact Signing
+        if: github.ref_type == 'tag'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign NSIS payload, installer and portable app
+        if: github.ref_type == 'tag'
+        run: ./scripts/build-signed-windows.ps1
       - name: Verify startup, installation and removal
+        if: github.ref_type == 'tag' || !inputs.self_sign
         timeout-minutes: 5
         env:
           VERSION: ${{ steps.release.outputs.version }}
-        run: ./scripts/verify-windows.ps1 -Version $env:VERSION
+        run: ./scripts/verify-windows.ps1 -Version $env:VERSION -RequireSignature:($env:GITHUB_REF_TYPE -eq 'tag')
       - name: Upload portable app and checksum
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: kubecmdr-${{ steps.release.outputs.version }}-windows-x64-portable
+          name: kubecmdr-${{ steps.release.outputs.version }}-${{ github.ref_type == 'tag' && 'signed' || inputs.self_sign && 'self-signed' || 'unsigned' }}-windows-x64-portable
           path: target/windows/portable/
           if-no-files-found: error
       - name: Upload installer and checksum
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: kubecmdr-${{ steps.release.outputs.version }}-windows-x64-installer
+          name: kubecmdr-${{ steps.release.outputs.version }}-${{ github.ref_type == 'tag' && 'signed' || inputs.self_sign && 'self-signed' || 'unsigned' }}-windows-x64-installer
           path: target/windows/installer/
           if-no-files-found: error
           compression-level: 0
