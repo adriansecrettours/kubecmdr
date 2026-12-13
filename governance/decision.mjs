@@ -1,15 +1,7 @@
 import { branchErrors } from "../scripts/branch.mjs";
 import { checkRelease } from "../scripts/release.mjs";
 
-const required = [
-  "docs-release",
-  "frontend",
-  "rust-desktop",
-  "windows-tests",
-  "windows-desktop",
-  "hosted-image",
-  "dependencies",
-];
+const required = ["docs-release", "unit-tests", "dependencies"];
 const positive = (n) => Number.isSafeInteger(n) && n > 0;
 const sha = (value) =>
   typeof value === "string" && /^[a-f0-9]{40}$/.test(value);
@@ -33,21 +25,6 @@ function matches(s, item) {
 function unique(items, predicate) {
   const found = items.filter(predicate);
   return found.length === 1 ? found[0] : undefined;
-}
-
-function verifiedBootstrap(s) {
-  const base = s.release?.base;
-  const proof = base?.changelogAbsence;
-  return (
-    s.repoId === 1493706001 &&
-    s.sourceRepoId === s.repoId &&
-    s.prNumber === 19 &&
-    base?.changelog === "" &&
-    proof?.verified === true &&
-    proof.source === "git-tree" &&
-    proof.path === "CHANGELOG.md" &&
-    proof.baseSha === s.baseSha
-  );
 }
 
 // Only the trusted adapter may assemble this snapshot. It resolves astachowiak's
@@ -99,10 +76,7 @@ export function preflight(s) {
       typeof impact.visible !== "boolean"
     )
       errors.push("Verified maintainer impact declaration required.");
-    if (
-      (!text(s.release?.base?.changelog) && !verifiedBootstrap(s)) ||
-      !text(s.release?.head?.changelog)
-    )
+    if (!text(s.release?.base?.changelog) || !text(s.release?.head?.changelog))
       errors.push("Missing changelog.");
     else
       errors.push(

@@ -8,6 +8,9 @@
 - Added local recovery for released volumes with the Retain policy. Users confirm temporary rebinding and can choose a trusted namespace if the original was deleted. The PV table keeps the saved claim name and namespace visible after cleanup.
 - Documented how to [trace HTTP and gRPC requests](docs/guides/routes.md), compare Gateway reports and diagnose partial route inventories.
 
+- Limited PR Quality to unit tests and static checks. Full integration and platform tests now gate versioned packages.
+- Skipped the hosted dependency build and scan on PRs that leave dependency inputs unchanged. The Dependencies summary lists the files behind each decision and links to their diffs. Daily and versioned scans still run in full.
+- Removed the one-time setup exceptions. Every PR now requires the trusted scanner and changelog from its base commit.
 - Kept macOS distribution on hold while allowing verified Windows and hosted builds without Apple dependencies.
 - Reused the scanned hosted image for HTTPS checks, parallelized Windows tests and packaging, and cancelled superseded PR runs.
 

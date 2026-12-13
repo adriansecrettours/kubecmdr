@@ -117,9 +117,8 @@ for (const [label, change] of Object.entries({
   "wrong workflow path": (s) => (s.run.path = "untrusted.yml"),
   "stale run": (s) => (s.run.headSha = "d".repeat(40)),
   "nonisolated runner": (s) => (s.run.isolated = false),
-  "failed Windows job": (s) =>
-    (s.jobs.find((job) => job.name === "windows-desktop").conclusion =
-      "failure"),
+  "failed unit tests": (s) =>
+    (s.jobs.find((job) => job.name === "unit-tests").conclusion = "failure"),
   "second page branch reuse": (s) =>
     (s.merged = [
       [2, s.name],

@@ -198,3 +198,21 @@ test("structural CI defers prose authorization while enforcing historical dates"
     ).length,
   );
 });
+
+test("a missing base history always blocks release validation", () => {
+  const candidate = snapshot(
+    "0.2.0",
+    pending + entry.replace("0.2.1", "0.2.0") + history,
+  );
+  for (const changelog of [undefined, "", "  ", "# No release history"]) {
+    for (const options of [
+      {},
+      { structureOnly: true },
+      { correction: "Restore history" },
+    ])
+      assert.match(
+        checkRelease({ ...base, changelog }, candidate, options).join("\n"),
+        /base changelog/,
+      );
+  }
+});
