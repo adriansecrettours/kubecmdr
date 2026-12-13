@@ -527,3 +527,25 @@ test("restores trigger focus after leaving the editor", async () => {
     trigger.remove();
   }
 });
+test("find unsaved text without changing draft or calling host", async () => {
+  const { host, user, close } = setup(() => undefined);
+  const input = await screen.findByRole("textbox", { name: "Deployment YAML" });
+  const value = baseline + "\n# LOCAL-only";
+  fireEvent.change(input, { target: { value } });
+  const calls = host.call.mock.calls.length;
+  fireEvent.keyDown(input, { key: "f", ctrlKey: true });
+  const field = screen.getByRole("searchbox");
+  expect(field).toHaveFocus();
+  await user.keyboard("local-only{Enter}");
+  expect(screen.getByText("1 of 1")).toBeVisible();
+  fireEvent.change(input, {
+    target: { value: value.replace("LOCAL-only", "removed") },
+  });
+  expect(screen.getByText("No matches")).toBeVisible();
+  fireEvent.change(input, { target: { value } });
+  await user.keyboard("{Escape}");
+  expect(textbox()).toBe(input);
+  expect(input).toHaveValue(value);
+  expect(close).not.toHaveBeenCalled();
+  expect(host.call).toHaveBeenCalledTimes(calls);
+});
