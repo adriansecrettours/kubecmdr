@@ -60,6 +60,8 @@ The Mac app and local browser each keep a separate profile. Hosted GKE entries l
 
 Use **Hide sidebar** at the left of the resource toolbar to make more room for the table and details. The resource kind dropdown stays available when the sidebar is hidden. On narrow screens, **Show sidebar** opens the list over the table. Choose a resource kind or press Escape to close it.
 
+To browse cluster events, choose **Cluster → Events** in the sidebar or **Events** in the resource kind dropdown. Both menus show one entry even when the cluster exposes two Events APIs. kubecmdr prefers `events.k8s.io` and uses core `v1` when discovery lists only the core Events API.
+
 Drag the sidebar’s right edge or the top edge of the details panel to resize it. You can also focus a divider with Tab and use the arrow keys, Home or End. Double-click a divider to reset it. The app remembers the sizes for the current session, with a separate width for the narrow-screen sidebar.
 
 **Discovered** groups resources by API group, such as `apps` or `monitoring.coreos.com`. Search by kind, group or version. Hover over a kind to see its complete name. Select a row to inspect labels and annotations in **Overview**. Expand long values with **Show value**. The **YAML** tab highlights syntax and preserves the original text for copying. Large or densely tokenized documents display as plain text.
