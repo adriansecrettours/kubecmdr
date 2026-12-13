@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Version)
+param([Parameter(Mandatory)][string]$Version, [switch]$RequireSignature, [string]$TestThumbprint)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
@@ -33,6 +33,13 @@ function Stage-File($source, $name) {
 
 $portable = Stage-File $exe 'portable/kubecmdr.exe'
 $setup = Stage-File $setups[0].FullName 'installer/kubecmdr-setup.exe'
+$comparisonArgs = @()
+if ($RequireSignature) {
+    . "$PSScriptRoot/windows-signature.ps1"
+    Assert-ReleaseSignature $portable $TestThumbprint
+    Assert-ReleaseSignature $setup $TestThumbprint
+    $comparisonArgs = @('--signed')
+}
 $temp = [IO.Directory]::CreateTempSubdirectory('kubecmdr-').FullName
 try {
     $copy = Join-Path $temp 'kubecmdr.exe'
@@ -59,7 +66,8 @@ try {
     if ($result.ExitCode -ne 0) { throw "Setup failed ($($result.ExitCode))" }
     $installed = Join-Path $install 'kubecmdr.exe'
     try {
-        node "$PSScriptRoot/check-windows-binary.mjs" $portable $installed
+        if ($RequireSignature) { Assert-ReleaseSignature $installed $TestThumbprint }
+        node "$PSScriptRoot/check-windows-binary.mjs" $portable $installed @comparisonArgs
         if ($LASTEXITCODE -ne 0) { throw 'Installed binary verification failed' }
     } finally {
         $result = Start-Process "$install/uninstall.exe" -ArgumentList '/S' -Wait -PassThru

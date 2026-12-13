@@ -12,48 +12,81 @@ const workflows = readdirSync(directory)
 const jobs = new Map();
 
 for (const [filename, workflow] of workflows) {
-  test(
-    workflow.name + " runs without elevated permissions or mutable actions",
-    () => {
-      assert.deepEqual(workflow.permissions, { contents: "read" });
-      assert.equal(Object.hasOwn(workflow.on, "pull_request_target"), false);
-      const checked = structuredClone(workflow);
-      if (filename === "macos-dmg.yml") {
-        assert.deepEqual(checked.on, {
-          workflow_dispatch: null,
-          push: { tags: ["v*"] },
-        });
-        const job = checked.jobs.dmg;
-        assert.equal(
-          job.if,
-          "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))",
-        );
-        const installer = job.steps.find(
-          (step) => step.name === "Build and inspect installer",
-        );
-        assert.match(
-          installer.run,
-          /^ *npm run build:dmg -- --runner "\$runner"$/m,
-        );
-        assert.deepEqual(installer.env, {
-          KUBECMDR_DESKTOP_OAUTH_JSON:
-            "${{ secrets.KUBECMDR_DESKTOP_OAUTH_JSON }}",
-        });
-        delete installer.env;
+  test(workflow.name + " uses reviewed permissions and pinned actions", () => {
+    assert.deepEqual(workflow.permissions, { contents: "read" });
+    assert.equal(Object.hasOwn(workflow.on, "pull_request_target"), false);
+    const checked = structuredClone(workflow);
+    if (filename === "macos-dmg.yml") {
+      assert.deepEqual(checked.on, {
+        workflow_dispatch: null,
+        push: { tags: ["v*"] },
+      });
+      const job = checked.jobs.dmg;
+      assert.equal(
+        job.if,
+        "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))",
+      );
+      const installer = job.steps.find(
+        (step) => step.name === "Build and inspect installer",
+      );
+      assert.match(
+        installer.run,
+        /^ *npm run build:dmg -- --runner "\$runner"$/m,
+      );
+      assert.deepEqual(installer.env, {
+        KUBECMDR_DESKTOP_OAUTH_JSON:
+          "${{ secrets.KUBECMDR_DESKTOP_OAUTH_JSON }}",
+      });
+      delete installer.env;
+    }
+    if (filename === "windows-exe.yml") {
+      assert.deepEqual(Object.keys(checked.on).sort(), [
+        "push",
+        "workflow_dispatch",
+      ]);
+      assert.deepEqual(checked.on.push, { tags: ["v*"] });
+      const job = checked.jobs.windows;
+      assert.deepEqual(job.permissions, {
+        contents: "read",
+        "id-token": "write",
+      });
+      assert.equal(
+        job.environment,
+        "${{ github.ref_type == 'tag' && 'windows-signing' || 'windows-preview' }}",
+      );
+      const login = job.steps.filter((s) => s.uses?.startsWith("azure/login@"));
+      assert.equal(login.length, 1);
+      assert.equal(login[0].if, "github.ref_type == 'tag'");
+      const signed = job.steps.find(
+        (s) => s.run === "./scripts/build-signed-windows.ps1",
+      );
+      assert.equal(signed.if, "github.ref_type == 'tag'");
+      assert.ok(job.steps.indexOf(login[0]) < job.steps.indexOf(signed));
+      assert.match(
+        readFileSync("scripts/build-signed-windows.ps1", "utf8"),
+        /tauri build -- --runner "\$temp\/audit-runner\.cmd"/,
+      );
+      assert.ok(
+        job.steps.some((s) =>
+          s.run?.includes(
+            'tauri build -- --runner "$env:RUNNER_TEMP/audit-runner.cmd"',
+          ),
+        ),
+      );
+      delete job.permissions;
+    }
+    assert.doesNotMatch(JSON.stringify(checked), /\bsecrets\b/i);
+    for (const job of Object.values(checked.jobs)) {
+      assert.equal(job.permissions, undefined);
+      assert.match(job["runs-on"], /^(ubuntu-24\.04|macos-15|windows-2022)$/);
+      for (const step of job.steps) {
+        if (!step.uses) continue;
+        assert.match(step.uses, /@[a-f0-9]{40}$/);
+        if (step.uses.startsWith("actions/checkout@"))
+          assert.equal(step.with["persist-credentials"], false);
       }
-      assert.doesNotMatch(JSON.stringify(checked), /\bsecrets\b/i);
-      for (const job of Object.values(workflow.jobs)) {
-        assert.equal(job.permissions, undefined);
-        assert.match(job["runs-on"], /^(ubuntu-24\.04|macos-15|windows-2022)$/);
-        for (const step of job.steps) {
-          if (!step.uses) continue;
-          assert.match(step.uses, /@[a-f0-9]{40}$/);
-          if (step.uses.startsWith("actions/checkout@"))
-            assert.equal(step.with["persist-credentials"], false);
-        }
-      }
-    },
-  );
+    }
+  });
   if (Object.hasOwn(workflow.on, "pull_request")) {
     for (const [id, job] of Object.entries(workflow.jobs)) {
       jobs.set(job.name ?? id, job);
