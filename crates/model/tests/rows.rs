@@ -862,10 +862,11 @@ fn service_network_rows() {
         ("10.96.0.23", "Pending", "80, 443/TCP"),
         ("10.96.0.34", "—", "6379:30679/TCP"),
     ]) {
-        assert_eq!(
-            json!(row)["service"],
-            json!({"clusterIp":ip,"externalIp":external,"ports":ports})
-        );
+        let service = &json!(row)["service"];
+        assert_eq!(service["clusterIp"], ip);
+        assert_eq!(service["externalIp"], external);
+        assert_eq!(service["ports"], ports);
+        assert!(!service["portEntries"].as_array().unwrap().is_empty());
     }
     let fields = |spec| json!(resource_row(&service("test", spec), None))["service"].clone();
     let dual = fields(
@@ -879,7 +880,7 @@ fn service_network_rows() {
     );
     assert_eq!(
         fields(json!({"type":"ExternalName","externalName":"db.example.org"})),
-        json!({"clusterIp":"—","externalIp":"db.example.org","ports":"—"})
+        json!({"clusterIp":"—","externalIp":"db.example.org","ports":"—","portEntries":[]})
     );
     let mut custom = service("custom", json!({}));
     custom["apiVersion"] = json!("example.org/v1");
@@ -1026,4 +1027,54 @@ fn released_pv_displays_saved_claim_only_for_recorded_temporary_uid() {
             })
         );
     }
+}
+
+#[test]
+fn port_entries_preserve_protocol_and_node_port() {
+    let service = resource_row(
+        &json!({
+            "kind":"Service","apiVersion":"v1","spec":{"ports":[
+                {"port":80,"nodePort":30080,"targetPort":"http"},
+                {"port":80,"protocol":"UDP"},
+                {"port":443,"nodePort":65536,"targetPort":8443},
+                {"port":0},{"port":65536}
+            ]}
+        }),
+        None,
+    )
+    .service
+    .unwrap();
+    let entries = service.port_entries;
+    assert_eq!(entries.len(), 3);
+    assert_eq!(
+        serde_json::to_value(&entries[0]).unwrap()["nodePort"],
+        30080
+    );
+    assert_eq!(entries[0].label, "80:30080/TCP");
+    assert_eq!(entries[0].port, 80);
+    assert_eq!(entries[0].protocol, "TCP");
+    assert_eq!(entries[1].protocol, "UDP");
+    assert_eq!(entries[1].port, 80);
+    assert_eq!(entries[0].target.as_deref(), Some("http"));
+    assert_eq!(entries[2].target.as_deref(), Some("8443"));
+    assert_eq!(service.ports, "80:30080, 443/TCP, 80/UDP");
+}
+
+#[test]
+fn port_entries_deduplicate_pod_ports_in_spec_order() {
+    let pod = resource_row(&json!({
+        "kind":"Pod","apiVersion":"v1","spec":{"containers":[
+            {"ports":[{"containerPort":80},{"containerPort":0},{"containerPort":65536}]},
+            {"ports":[{"containerPort":80,"protocol":"TCP"},{"containerPort":80,"protocol":"UDP"}]}
+        ],"initContainers":[{"ports":[{"containerPort":65535}]}]}
+    }), None).pod.unwrap();
+    assert_eq!(pod.ports, ["80/TCP", "80/UDP", "65535/TCP"]);
+    assert_eq!(
+        json!(pod.port_entries),
+        json!([
+            {"port":80,"protocol":"TCP","label":"80/TCP","target":null},
+            {"port":80,"protocol":"UDP","label":"80/UDP","target":null},
+            {"port":65535,"protocol":"TCP","label":"65535/TCP","target":null}
+        ])
+    );
 }

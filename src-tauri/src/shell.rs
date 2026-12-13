@@ -88,3 +88,56 @@ pub fn oauth_status(app: State<'_, Desktop>) -> KResult<(bool, bool, bool)> {
 pub fn reset_oauth_client(app: State<'_, Desktop>) -> KResult<()> {
     app.host.reset_oauth_client()
 }
+
+#[cfg(target_os = "macos")]
+fn forward_url(scheme: Scheme, local: u16) -> Option<String> {
+    let protocol = match scheme {
+        Scheme::Http => "http",
+        Scheme::Https => "https",
+        Scheme::Tcp => return None,
+    };
+    (local != 0).then(|| format!("{protocol}://127.0.0.1:{local}"))
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn open_forward(
+    app: State<'_, Desktop>,
+    connection: ConnectionId,
+    id: ForwardId,
+) -> KResult<()> {
+    let unavailable = || {
+        AppError::new(
+            "forwardOpen",
+            "browser",
+            "Could not open this forward.",
+            true,
+        )
+    };
+    let Reply::Forwards { items, .. } = app.call(Command::ListForwards { connection }).await?
+    else {
+        return Err(unavailable());
+    };
+    let address = items
+        .into_iter()
+        .find(|f| f.id == id && matches!(f.status, ForwardStatus::Active))
+        .and_then(|f| forward_url(f.scheme, f.local))
+        .ok_or_else(unavailable)?;
+    open_browser(&address).then_some(()).ok_or_else(unavailable)
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_web_schemes_with_assigned_ports_can_open() {
+        assert_eq!(forward_url(Scheme::Tcp, 80), None);
+        assert_eq!(forward_url(Scheme::Https, 0), None);
+        assert_eq!(forward_url(Scheme::Http, 1).unwrap(), "http://127.0.0.1:1");
+        assert_eq!(
+            forward_url(Scheme::Https, 65535).unwrap(),
+            "https://127.0.0.1:65535"
+        );
+    }
+}

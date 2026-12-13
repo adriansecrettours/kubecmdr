@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ContainerIndicators } from "./PodCells";
+import { ContainerIndicators, podCell } from "./PodCells";
 
 afterEach(cleanup);
 
@@ -33,4 +33,20 @@ it("moves the focused tooltip with its pod when usage sorting reorders rows", ()
   y = 80;
   rerender(<>{rows(["worker", "api"])}</>);
   expect(screen.getByRole("tooltip").style.top).toBe("102px");
+});
+
+it("keeps the original sort value when rendering interactive ports", () => {
+  const values = {
+    ports: "80/TCP, 53/UDP",
+    cpu: null,
+    memory: null,
+    controlledBy: null,
+  };
+  const scales = { cpu: 1, memory: 1 };
+  expect(podCell(values, "ports", scales)).toBe("80/TCP, 53/UDP");
+  render(
+    <>{podCell(values, "ports", scales, <button>80/TCP → :51001</button>)}</>,
+  );
+  expect(screen.getByRole("button").textContent).toBe("80/TCP → :51001");
+  expect(values.ports).toBe("80/TCP, 53/UDP");
 });

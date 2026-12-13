@@ -52,9 +52,9 @@ async fn fixture_server(script: Vec<(u16, &'static str)>, wrong_ca: bool) -> (Cl
     routed_server(wrong_ca, move |_| replies.next()).await
 }
 
-async fn routed_server(
+async fn routed_server<B: AsRef<str> + Send>(
     wrong_ca: bool,
-    mut respond: impl FnMut(&str) -> Option<(u16, &'static str)> + Send + 'static,
+    mut respond: impl FnMut(&str) -> Option<(u16, B)> + Send + 'static,
 ) -> (Cluster, Trace) {
     let cert = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
     #[allow(deprecated)] // Test server uses the same ring provider as kube-rs.
@@ -126,6 +126,7 @@ async fn routed_server(
                 });
                 continue;
             }
+            let body = body.as_ref();
             let location = if status == 302 {
                 "Location: /forbidden\r\n"
             } else {
@@ -1514,4 +1515,215 @@ _=>panic!("unexpected {path}")
     };
     assert!(snapshot.issues.is_empty());
     assert!(snapshot.sources[0].parents[0].gateway_known);
+}
+
+async fn forward_object(cluster: &Cluster, kind: &str, name: &str, uid: &str) -> ObjectRef {
+    let resource = cluster
+        .kinds()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|k| k.kind == kind)
+        .unwrap()
+        .id;
+    ObjectRef {
+        view: view(resource),
+        name: name.into(),
+        namespace: Some("app".into()),
+        uid: uid.into(),
+    }
+}
+
+const FORWARD_CORE: &str = r#"{"resources":[
+    {"name":"pods","kind":"Pod","namespaced":true,"verbs":["list"]},
+    {"name":"services","kind":"Service","namespaced":true,"verbs":["list"]},
+    {"name":"other","kind":"Pod","namespaced":true,"verbs":["list"]}
+]}"#;
+
+fn forward_service() -> Value {
+    json!({"apiVersion":"v1","kind":"Service","metadata":{"name":"api","namespace":"app","uid":"svc"},
+        "spec":{"selector":{"example.org/app":"api"},"ports":[
+            {"port":80,"protocol":"UDP","targetPort":53},
+            {"port":80,"targetPort":"web","nodePort":30080}]}})
+}
+
+fn forward_pod(name: &str, ready: bool) -> Value {
+    json!({"apiVersion":"v1","kind":"Pod",
+        "metadata":{"name":name,"namespace":"app","uid":name,"deletionTimestamp":null,"labels":{"example.org/app":"api"}},
+        "spec":{"containers":[{"ports":[{"name":"web","containerPort":8080}]}]},
+        "status":{"phase":"Running","conditions":[{"type":"Ready","status":if ready {"True"} else {"False"}}]}})
+}
+
+async fn forward_server(replies: Vec<Value>) -> (Cluster, Trace) {
+    let mut replies = replies.into_iter();
+    let mut pages = 0;
+    routed_server(false, move |path| match path {
+        "/api/v1" => Some((200, FORWARD_CORE.to_owned())),
+        "/apis" => Some((200, r#"{"groups":[]}"#.to_owned())),
+        p if p.contains("/pods?") && pages >= 2 => Some((
+            200,
+            json!({"items":[forward_pod("api-a",true),forward_pod("api-b",false)]}).to_string(),
+        )),
+        _ => replies.next().map(|value| {
+            if path.contains("/pods?") {
+                pages += 1;
+            }
+            match value.as_u64() {
+                Some(status) => (status as u16, "private upstream error".to_owned()),
+                None => (200, value.to_string()),
+            }
+        }),
+    })
+    .await
+}
+
+#[tokio::test]
+async fn forward_target_pins_ready_pod() {
+    let svc = forward_service();
+    let pinned = forward_pod("api-b", false);
+    let mut replies = vec![
+        svc.clone(),
+        json!({"metadata":{"continue":"x+y"},"items":[forward_pod("api-c",true),forward_pod("api-a",false)]}),
+        json!({"items":[forward_pod("api-b",true)]}),
+        svc.clone(),
+        pinned.clone(),
+    ];
+    for (field, value) in [
+        ("/metadata/uid", json!("new")),
+        ("/metadata/labels", json!({})),
+        ("/metadata/deletionTimestamp", json!("now")),
+        ("/spec/containers/0/ports/0/containerPort", json!(9090)),
+        ("/status/phase", json!("Failed")),
+    ] {
+        let mut changed = pinned.clone();
+        *changed
+            .pointer_mut(field)
+            .unwrap_or_else(|| panic!("{field}")) = value;
+        replies.extend([svc.clone(), changed]);
+    }
+    let mut remapped = svc.clone();
+    remapped["spec"]["ports"][1]["targetPort"] = json!(9090);
+    replies.extend([remapped, pinned, json!(503), json!(403)]);
+    let (cluster, trace) = forward_server(replies).await;
+    let object = forward_object(&cluster, "Service", "api", "svc").await;
+    let target = cluster.resolve_forward(&object, 80).await.unwrap();
+    assert_eq!((&*target.pod_name, target.pod_port), ("api-b", 8080));
+    cluster.recheck_forward(&target).await.unwrap();
+    for _ in 0..6 {
+        assert!(
+            !cluster
+                .recheck_forward(&target)
+                .await
+                .unwrap_err()
+                .retryable
+        );
+    }
+    for retryable in [true, false] {
+        let error = cluster.recheck_forward(&target).await.unwrap_err();
+        assert_eq!(error.retryable, retryable);
+        assert!(!error.message.contains("private"));
+    }
+    let trace = trace.lock().unwrap();
+    let pods: Vec<_> = trace.iter().filter(|r| r.path.contains("/pods")).collect();
+    assert!(pods[0]
+        .path
+        .contains("labelSelector=example.org%2Fapp%3Dapi"));
+    assert!(pods[1].path.contains("continue=x%2By"));
+    assert_eq!(pods.len(), 9);
+    assert!(pods[2..]
+        .iter()
+        .all(|r| r.path == "/api/v1/namespaces/app/pods/api-b"));
+}
+
+#[tokio::test]
+async fn forward_target_service_rules() {
+    let pod = forward_pod("api-b", true);
+    let list = json!({"items":[pod]});
+    for (mapping, expected) in [
+        (json!({"port":80}), 80),
+        (json!({"port":80,"targetPort":9090}), 9090),
+    ] {
+        let mut svc = forward_service();
+        svc["spec"]["ports"][1] = mapping;
+        let (cluster, _) = forward_server(vec![svc, list.clone()]).await;
+        let object = forward_object(&cluster, "Service", "api", "svc").await;
+        assert_eq!(
+            cluster.resolve_forward(&object, 80).await.unwrap().pod_port,
+            expected
+        );
+    }
+    let mut ambiguous = pod.clone();
+    ambiguous["spec"]["containers"][0]["ports"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name":"web","containerPort":8081}));
+    for (field, value, remote, items) in [
+        ("type", json!("ExternalName"), 80, list.clone()),
+        ("selector", json!({}), 80, list.clone()),
+        (
+            "ports",
+            json!([{"port":80,"protocol":"UDP"}]),
+            80,
+            list.clone(),
+        ),
+        ("ports", json!([{"port":80},{"port":80}]), 80, list.clone()),
+        ("type", json!("NodePort"), 30080, list),
+        (
+            "type",
+            json!("ClusterIP"),
+            80,
+            json!({"items":[forward_pod("api-a",false)]}),
+        ),
+        ("type", json!("ClusterIP"), 80, json!({"items":[ambiguous]})),
+    ] {
+        let mut svc = forward_service();
+        svc["spec"][field] = value;
+        let (cluster, _) = forward_server(vec![svc, items]).await;
+        let object = forward_object(&cluster, "Service", "api", "svc").await;
+        assert!(
+            !cluster
+                .resolve_forward(&object, remote)
+                .await
+                .unwrap_err()
+                .retryable
+        );
+    }
+}
+
+#[tokio::test]
+async fn forward_target_direct_pod_and_scope() {
+    let mut pod = forward_pod("api", false);
+    pod["spec"]["initContainers"] = json!([{"ports":[{"containerPort":8081}]}]);
+    pod["spec"]["ephemeralContainers"] = json!([{"ports":[{"containerPort":8082}]}]);
+    let mut replacement = pod.clone();
+    replacement["metadata"]["uid"] = json!("new");
+    let (cluster, trace) = forward_server(vec![pod.clone(), pod.clone(), pod, replacement]).await;
+    let object = forward_object(&cluster, "Pod", "api", "api").await;
+    let mut bad = object.clone();
+    bad.view.namespace = Some("other".into());
+    assert!(cluster.resolve_forward(&bad, 8080).await.is_err());
+    bad = object.clone();
+    bad.view.resource = cluster
+        .kinds()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|k| k.plural == "other")
+        .unwrap()
+        .id;
+    assert!(cluster.resolve_forward(&bad, 8080).await.is_err());
+    assert_eq!(trace.lock().unwrap().len(), 2);
+    for port in 8080..=8082 {
+        let target = cluster.resolve_forward(&object, port).await.unwrap();
+        assert_eq!(target.pod_port, port);
+        if port == 8082 {
+            assert!(
+                !cluster
+                    .recheck_forward(&target)
+                    .await
+                    .unwrap_err()
+                    .retryable
+            );
+        }
+    }
 }

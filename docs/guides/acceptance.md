@@ -71,6 +71,18 @@ For a manual check in local browser mode, restart the server between runs and op
 - Directory commands produced valid records in isolated read-only Docker containers with Debian bookworm-slim GNU tools and with the BusyBox 1.37.0 fallback.
 - Live Kubernetes exec remains unverified, including RBAC denial and shell-free or tool-free workloads. The Docker checks exercised utilities directly. The hosted route used synthetic access.
 
+## Connection-scoped port forwarding · 13 December 2026
+
+| Check | Result |
+| --- | --- |
+| Initial feature branch before integration | **Pass**. Web and desktop frontend builds, TypeScript and 259 Vitest tests passed. The locked offline Rust workspace suite passed 208 tests. Its hosted HTTPS image test was ignored because it requires the separate image harness. |
+| Synthetic hosts and cluster API | **Pass**. Fixture tests covered Pod and Service controls, cross-namespace navigation, blocked browser opening, copy, stop, reconnecting, terminal notices and unsupported hosts. Real loopback sockets against a synthetic API exercised simultaneous clients, port conflicts, reuse and cancellation. |
+| Browser interaction with a sample host | **Pass**. Started forwards from Pod and Service buttons with automatic and explicit ports. Escape returned focus to the port. Network showed both forwards and stopping one left the other running. |
+| Mac app against a disposable cluster | **Unverified**. No disposable cluster was available. |
+| Local browser against a disposable cluster | **Unverified**. No disposable cluster was available. |
+
+For each unverified host, forward one Pod and one selector-backed Service. Check real application responses from two simultaneous clients, automatic allocation, an explicit port and an occupied port. Change namespace and confirm both entries remain in **Network → Port Forwards**. Stop one, reuse its port immediately, then switch clusters and confirm the remaining listeners and streams close.
+
 ## Version 0.1.0 · 12 December 2026
 
 [Build revision `d0ea0f2`](https://github.com/dadasco/kubecmdr/commit/d0ea0f2da736c2833aa39488582b52fd833c97ab) includes GKE history. The [private GitHub Actions run](https://github.com/dadasco/kubecmdr/actions/runs/48971616190) passed and uploaded the [Apple Silicon DMG and SHA-256 checksum](https://github.com/dadasco/kubecmdr/actions/runs/48971616190/artifacts/16615861141). See [Mac installation](../../README.md#install-on-an-apple-silicon-mac) for verification and first launch.

@@ -150,6 +150,8 @@ pub fn run() {
             shell::open_sign_in,
             shell::oauth_status,
             shell::reset_oauth_client,
+            #[cfg(target_os = "macos")]
+            shell::open_forward,
             shell::pick_file
         ])
         .run(tauri::generate_context!())

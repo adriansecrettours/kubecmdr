@@ -55,7 +55,8 @@
             "containers": [
               {
                 "name": "api",
-                "image": "example.invalid/tools"
+                "image": "example.invalid/tools",
+                "ports": [{ "containerPort": 8080 }]
               }
             ]
           },
@@ -144,6 +145,7 @@
       "restarts": 5,
       "pod": {
         "ports": [],
+        "portEntries": [],
         "controlledBy": null,
         "containers": [
           {
@@ -175,7 +177,10 @@
       "status": "Running",
       "restarts": 0,
       "pod": {
-        "ports": [],
+        "ports": ["8080/TCP"],
+        "portEntries": [
+          { "port": 8080, "protocol": "TCP", "label": "8080/TCP", "target": null }
+        ],
         "controlledBy": null,
         "containers": [
           {

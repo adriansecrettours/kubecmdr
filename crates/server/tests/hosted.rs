@@ -499,3 +499,27 @@ async fn secret_reveal_requires_owned_connection_and_never_caches() {
     assert_eq!(denied.status(), 403);
     assert_eq!(denied.headers()["cache-control"], "no-store");
 }
+
+#[tokio::test]
+async fn hosted_denies_forwarding_before_connection_lookup() {
+    let app = server().router();
+    let c = cookie(&login(&app, "alice").await);
+    let auth = tab(&app, &c).await;
+    let call = |cmd| send(&app, "/api/v1/call", &c, &auth, cmd);
+    assert_eq!(
+        data(call(json!({"type":"capabilities"})).await).await["portForwarding"],
+        false
+    );
+    let connection = ConnectionId::new();
+    for cmd in [
+        json!({"type":"startForward","object":{"view":{"connection":connection,"resource":ResourceId::new(),"namespace":null,"generation":1},"namespace":"app","uid":"uid","name":"api"},"remote":80,"local":null,"scheme":"http"}),
+        json!({"type":"listForwards","connection":connection}),
+        json!({"type":"stopForward","connection":connection,"id":kubecmdr_core::ForwardId::new()}),
+    ] {
+        let res = call(cmd).await;
+        assert_eq!(res.status(), 403);
+        let body: Value =
+            serde_json::from_slice(&to_bytes(res.into_body(), 65536).await.unwrap()).unwrap();
+        assert_eq!(body["code"], "forwardUnsupported");
+    }
+}

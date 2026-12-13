@@ -61,8 +61,7 @@ fn yaml_wire_is_closed() {
             "{invalid}"
         );
     }
-    let reply: Value =
-        json!({"type":"capabilities","mode":"hosted","providers":[],"yamlEdits":false});
+    let reply: Value = json!({"type":"capabilities","mode":"hosted","providers":[],"yamlEdits":false,"portForwarding":false});
     assert_eq!(
         serde_json::to_value(serde_json::from_value::<Reply>(reply.clone()).unwrap()).unwrap(),
         reply

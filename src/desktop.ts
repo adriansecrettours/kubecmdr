@@ -49,6 +49,7 @@ export function desktopHost(): Host {
     call: (command) => invoke("call", { command }),
     openVolumeWindow,
     evaluate: (input) => invoke("evaluate", { input }),
+    openForward: (connection, { id }) => invoke("open_forward", { connection, id }),
     openSignIn: ({ id }) => invoke("open_sign_in", { attempt: id }),
     oauthStatus: () => invoke("oauth_status"),
     resetOAuthClient: () => invoke("reset_oauth_client"),

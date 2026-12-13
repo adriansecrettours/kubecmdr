@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
+import { readFileSync } from "node:fs";
 import { configurationHeaders } from "./Explorer";
 import configurationCases from "../fixtures/configuration.json";
 import { fixtureHost, volumeFixture } from "./fixtureHost.test-support";
@@ -226,6 +227,7 @@ test("groups discovered kinds by full API prefix and keeps versions distinct whi
     "Info",
     "Nodes",
     "Pods",
+    "Port Forwards 0",
     "Secrets",
     "Binding",
     "Thing",
@@ -711,7 +713,7 @@ test("saves the current entry from Manage and edits its trusted context without 
   const user = userEvent.setup();
   const host = fixtureHost("desktop", false);
   host.call
-    .mockResolvedValueOnce({ type: "capabilities", mode: "desktop", providers: ["kubeconfig"], yamlEdits: true })
+    .mockResolvedValueOnce({ type: "capabilities", mode: "desktop", providers: ["kubeconfig"], yamlEdits: true, portForwarding: true })
     .mockResolvedValueOnce({
       type: "sources",
       accounts: [],
@@ -803,7 +805,7 @@ test.each([true, false])(
     const contexts = [{ name: "prod team", namespace: "dev" }];
     if (listed) contexts.push({ name: "prod  team", namespace: "prod" });
     host.call
-      .mockResolvedValueOnce({ type: "capabilities", mode: "desktop", providers: ["kubeconfig"], yamlEdits: true })
+      .mockResolvedValueOnce({ type: "capabilities", mode: "desktop", providers: ["kubeconfig"], yamlEdits: true, portForwarding: true })
       .mockResolvedValueOnce({
         type: "sources",
         accounts: [],
@@ -1605,6 +1607,7 @@ test("pod health inspection preserves selection and usage sorts numerically with
     for (const row of model.rows) {
       row.pod = {
         ports: ["8080/TCP"],
+        portEntries: [{ port: 8080, protocol: "TCP", label: "8080/TCP", target: null }],
         controlledBy: "ReplicaSet/" + row.name,
         containers: [
           { name: "app", role: "app", running: true, reason: null, restarts: 0, state: "ready" },
@@ -2467,6 +2470,76 @@ test("Deployment menu allows internal scrolling but closes when the page scrolls
   expect(menu).toBeVisible();
   fireEvent.scroll(window);
   expect(menu).not.toBeInTheDocument();
+});
+
+test("Port Forwards stays available in the compact picker without Network discovery", async () => {
+  const user = userEvent.setup();
+  const host = fixtureHost();
+  const call = host.call.getMockImplementation()!;
+  host.call.mockImplementation(async (cmd) => cmd.type === "listForwards" ? {
+    type: "forwards",
+    items: [{ id: "one", kind: "Pod", namespace: "dev", name: "db", uid: "db1",
+      remote: 5432, local: 51001, scheme: "tcp", status: "reconnecting" }],
+    failures: [{ id: "two", message: "The target Pod was replaced." }],
+  } : call(cmd));
+  await connectUnsaved(user, host);
+  expect(await screen.findByText("The target Pod was replaced.")).toBeVisible();
+  await user.click(screen.getByLabelText("Dismiss forward failure"));
+  await user.click(screen.getByLabelText("Hide sidebar"));
+  await user.click(screen.getByLabelText("Resource kind"));
+  await user.type(screen.getByLabelText("Find resource"), "port for");
+  await user.click(screen.getByRole("button", { name: /Port Forwards 1/ }));
+  expect(screen.getByText("Reconnecting")).toBeVisible();
+  expect(screen.queryByText("The target Pod was replaced.")).toBeNull();
+  expect(screen.queryByText("Open")).toBeNull();
+  await user.click(screen.getByLabelText("Show sidebar"));
+});
+
+test("keeps Port Forwards reachable during a discovery failure", async () => {
+  const user = userEvent.setup();
+  const host = fixtureHost();
+  const call = host.call.getMockImplementation()!;
+  host.call.mockImplementation(async (cmd) => {
+    if (cmd.type === "kinds") throw new Error("Discovery unavailable");
+    return call(cmd);
+  });
+  render(<App host={host} />);
+  await user.click(await screen.findByText("old-cluster"));
+  await screen.findByText(/Discovery unavailable/);
+  await user.click(screen.getByLabelText("Hide sidebar"));
+  await user.click(screen.getByLabelText("Resource kind"));
+  await user.click(screen.getByRole("button", { name: /Port Forwards 0/ }));
+  await user.click(screen.getByLabelText("Show sidebar"));
+  expect(screen.getByText(/Pods or Services/)).toBeVisible();
+  expect(screen.getByText("Retry")).toBeVisible();
+});
+
+test("unsupported desktop omits forwarding commands and navigation", async () => {
+  const user = userEvent.setup();
+  const host = fixtureHost();
+  host.call.mockResolvedValueOnce({ type: "capabilities", mode: "desktop", portForwarding: false, yamlEdits: true, providers: ["kubeconfig"] });
+  await connectUnsaved(user, host);
+  expect(screen.queryByText(/Port Forwards/)).toBeNull();
+  expect(host.call).not.toHaveBeenCalledWith(expect.objectContaining({ type: "listForwards" }));
+});
+
+test("keeps forward failures visible and dismissible in the expanded Pod inspector", async () => {
+  // Vitest stubs ordinary CSS imports. Exercise the inspector's real visibility rules.
+  render(<style>{readFileSync("src/PodInspector.css", "utf8")}</style>);
+  const user = userEvent.setup();
+  const host = fixtureHost();
+  const call = host.call.getMockImplementation()!;
+  host.call.mockImplementation(async (cmd) => cmd.type === "listForwards" ? {
+    type: "forwards", items: [], failures: [{ id: "one", message: "Forward lost its target." }],
+  } : call(cmd));
+  await connectUnsaved(user, host);
+  await user.click(screen.getByText("api"));
+  await user.click(await screen.findByLabelText("Expand"));
+  expect(screen.getByLabelText("Search by name")).not.toBeVisible();
+  expect(screen.getByText("Forward lost its target.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Dismiss forward failure" }));
+  expect(screen.queryByText("Forward lost its target.")).toBeNull();
+  expect(screen.getByLabelText("Restore")).toBeVisible();
 });
 
 function stubPanelStorage() {

@@ -1,4 +1,4 @@
-use crate::{items, text, Resource};
+use crate::{items, ports, text, PortEntry, Resource};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -8,6 +8,7 @@ pub struct ServiceFields {
     pub cluster_ip: String,
     pub external_ip: String,
     pub ports: String,
+    pub port_entries: Vec<PortEntry>,
 }
 
 fn display(values: &[impl AsRef<str>]) -> String {
@@ -49,24 +50,20 @@ pub fn service_fields(object: &Resource) -> Option<ServiceFields> {
     let mut seen = HashSet::new();
     external.retain(|address| seen.insert(*address));
 
+    let port_entries = ports::entries(object);
     Some(ServiceFields {
         cluster_ip: display(&cluster),
         external_ip: display(&external),
-        ports: service_ports(items(&spec["ports"])),
+        ports: service_ports(&port_entries),
+        port_entries,
     })
 }
 
-fn service_ports(ports: &[Resource]) -> String {
+fn service_ports(ports: &[PortEntry]) -> String {
     let mut groups: Vec<(&str, Vec<String>)> = Vec::new();
     for port in ports {
-        let Some(number) = port["port"].as_u64() else {
-            continue;
-        };
-        let protocol = text(&port["protocol"]).unwrap_or("TCP");
-        let value = match port["nodePort"].as_u64().filter(|n| *n > 0) {
-            Some(node) => format!("{number}:{node}"),
-            None => number.to_string(),
-        };
+        let protocol = port.protocol.as_str();
+        let value = ports::port_numbers(port.port, port.node_port);
         if let Some((_, values)) = groups.iter_mut().find(|(key, _)| *key == protocol) {
             values.push(value);
         } else {

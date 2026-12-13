@@ -241,3 +241,11 @@ it("forwards a deployment restart once", async () => {
   await expect(desktopHost().call(command)).resolves.toEqual(reply);
   expect(invoke).toHaveBeenLastCalledWith("call", { command });
 });
+
+it("only sends the connection and opaque ID to open a forward", async () => {
+  await desktopHost().openForward!("c", {
+    id: "issued", kind: "Pod", name: "api", namespace: "dev", uid: "uid",
+    local: 51001, remote: 80, scheme: "http", status: "active",
+  });
+  expect(invoke).toHaveBeenLastCalledWith("open_forward", { connection: "c", id: "issued" });
+});

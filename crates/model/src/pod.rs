@@ -1,12 +1,13 @@
-use crate::{items, text};
+use crate::{items, ports, text, PortEntry};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PodFields {
     pub ports: Vec<String>,
+    pub port_entries: Vec<PortEntry>,
     pub controlled_by: Option<String>,
     pub containers: Vec<ContainerIndicator>,
 }
@@ -71,8 +72,7 @@ pub fn pod_fields(object: &Value) -> Option<PodFields> {
         .find(|o| o["controller"] == true)
         .and_then(|o| Some(format!("{}/{}", text(&o["kind"])?, text(&o["name"])?)));
     let mut containers = Vec::new();
-    let mut ports = Vec::new();
-    let mut seen = HashSet::new();
+    let port_entries = ports::entries(object);
     for (role, key, statuses) in [
         ("app", "containers", "containerStatuses"),
         ("init", "initContainers", "initContainerStatuses"),
@@ -94,18 +94,14 @@ pub fn pod_fields(object: &Value) -> Option<PodFields> {
                     by_name.get(name).copied().unwrap_or(&Value::Null),
                 ));
             }
-            for port in items(&container["ports"]) {
-                if let Some(n @ 1..=65535) = port["containerPort"].as_u64() {
-                    let protocol = text(&port["protocol"]).unwrap_or("TCP");
-                    if seen.insert((n, protocol)) {
-                        ports.push(format!("{n}/{protocol}"));
-                    }
-                }
-            }
         }
     }
     Some(PodFields {
-        ports,
+        ports: port_entries
+            .iter()
+            .map(|entry| entry.label.clone())
+            .collect(),
+        port_entries,
         controlled_by,
         containers,
     })

@@ -9,8 +9,9 @@ async fn desktop_launch_is_offline() {
         Reply::Capabilities {
             mode: Mode::Desktop,
             yaml_edits: true,
+            port_forwarding,
             ..
-        }
+        } if port_forwarding == cfg!(target_os = "macos")
     ));
     assert!(
         matches!(app.call(Command::Sources).await.unwrap(),Reply::Sources{accounts,sources} if accounts.is_empty() && sources.is_empty())
