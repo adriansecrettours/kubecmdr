@@ -237,6 +237,8 @@ Open **Cluster → Nodes** to compare each node’s first internal IP address, k
 
 ### Find a route
 
+[Trace a request to its destination](docs/guides/routes.md) and troubleshoot missing paths or incomplete controller reports.
+
 Open **Network → Routes** when Ingress, HTTPRoute or GRPCRoute is available. The **URL** column shows each declared hostname once. **Matchers** lists its paths or RPCs, match types and destinations. For example, `GET /orders` and `POST /orders` appear together under `api.example.com`. A matcher attached to multiple gateways appears once.
 
 Select a matcher or focus it and press Enter to inspect its source, namespace, gateway or Ingress class, parent statuses, listeners, conditions, filters and weighted destinations. **Open source** opens the declaring resource. Header values are hidden in the inventory.
