@@ -58,20 +58,41 @@ test("compare the whole proposed tree, including deletions, renames and nested m
   const blob = git("rev-parse", "HEAD:README.md");
   function check(sha, expected) {
     const output = join(root, "outputs");
+    const summary = join(root, "summary");
+    writeFileSync(summary, "");
     writeFileSync(output, "");
     const result = spawnSync("bash", ["-ec", detector.run], {
       cwd: trusted,
       encoding: "utf8",
-      env: { ...process.env, GITHUB_OUTPUT: output, TRUSTED_SHA: sha },
+      env: {
+        ...process.env,
+        GITHUB_OUTPUT: output,
+        TRUSTED_SHA: sha,
+        GITHUB_STEP_SUMMARY: summary,
+        GITHUB_REPOSITORY: "owner/repo",
+        GITHUB_SERVER_URL: "https://github.com",
+        PR_NUMBER: "42",
+      },
     });
     assert.equal(result.status === 0, expected !== null, result.stderr);
     assert.equal(
       readFileSync(output, "utf8").includes("unchanged=true"),
       expected === true,
     );
+    const report = readFileSync(summary, "utf8");
+    if (expected !== null) {
+      assert.match(
+        report,
+        expected ? /Skip hosted build and scan/ : /Run hosted build and scan/,
+      );
+      assert.ok(report.includes(sha));
+      assert.ok(report.includes("https://github.com/owner/repo/pull/42/files"));
+      assert.ok(result.stdout.includes(report.trim()));
+    }
+    return report;
   }
-  function change(path) {
-    git("update-index", "--add", "--cacheinfo", "100644", blob, path);
+  function change(path, contents = blob) {
+    git("update-index", "--add", "--cacheinfo", "100644", contents, path);
   }
   git("read-tree", "HEAD");
   for (const path of [
@@ -83,7 +104,27 @@ test("compare the whole proposed tree, including deletions, renames and nested m
     "docs/package.json.md",
   ])
     change(path);
-  check(git("write-tree"), true);
+  const docs = check(git("write-tree"), true);
+  assert.match(docs, /0 of 6/);
+  assert.match(docs, /README-new\.md/);
+  assert.match(docs, /src\/App\.tsx/);
+  git("read-tree", "HEAD");
+  const fixture = join(root, "input");
+  writeFileSync(
+    fixture,
+    '{"dependencies": {\n "react": "^18.2.0",\n "private": "https://fake-token@example.invalid"\n}}\n',
+  );
+  change("package.json", git("hash-object", "-w", fixture));
+  change(".npmrc", git("hash-object", "-w", fixture));
+  change("docs/line\n::warning::unsafe|<a>.md");
+  const mixed = check(git("write-tree"), false);
+  assert.match(mixed, /2 of 3/);
+  assert.match(mixed, /package\.json.*\+\d+.*-\d+/);
+  assert.match(mixed, /\*\*npm\*\*.*\.npmrc/);
+  assert.match(mixed, /\- "react": "\^18\.2\.0"/);
+  assert.match(mixed, /\+ "react": "/);
+  assert.doesNotMatch(mixed, /fake-token|::warning::|<a>/);
+  assert.match(mixed, /#diff-[a-f0-9]{64}/);
   for (const path of [
     "Cargo.lock",
     "Cargo.toml",
@@ -102,7 +143,8 @@ test("compare the whole proposed tree, including deletions, renames and nested m
   ]) {
     git("read-tree", "HEAD");
     change(path);
-    check(git("write-tree"), false);
+    const report = check(git("write-tree"), false);
+    assert.ok(report.includes(path.replaceAll(" ", "%20")), path);
   }
   git("read-tree", "HEAD");
   git("update-index", "--force-remove", "Cargo.lock");
@@ -114,6 +156,8 @@ test("compare the whole proposed tree, including deletions, renames and nested m
     git("rev-parse", "HEAD:Cargo.lock"),
     "unrelated.txt",
   );
-  check(git("write-tree"), false);
+  const renamed = check(git("write-tree"), false);
+  assert.match(renamed, /Rust build.*Cargo\.lock/);
+  assert.match(renamed, /No.*unrelated\.txt/);
   check("0".repeat(40), null);
 });

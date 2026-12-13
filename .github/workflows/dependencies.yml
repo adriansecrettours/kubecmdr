@@ -41,13 +41,22 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Explain mandatory scan
+        if: github.event_name != 'pull_request'
+        run: |
+          reason="Versioned build"
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then reason="Daily schedule"; fi
+          echo "### $reason requires a full dependency scan of $GITHUB_SHA regardless of file changes." | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Compare dependency inputs with the PR base
         id: inputs
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         if: github.event_name == 'pull_request'
         working-directory: trusted
         run: |
           node --input-type=module <<'JS'
-          import { spawnSync } from "node:child_process";
+          import { execFileSync } from "node:child_process";
+          import { createHash } from "node:crypto";
           import { appendFileSync, readFileSync } from "node:fs";
 
           const { vendored } = JSON.parse(readFileSync("policy/dependencies.json"));
@@ -61,19 +70,75 @@ jobs:
             "scripts/debian.mjs", "scripts/verification.mjs", "scripts/verify_runtime.py",
             "scripts/hosted-delivery.mjs", "scripts/check-image.mjs",
           ];
-          // Compare the merge tree with its base, including both sides of renames.
-          const diff = spawnSync("git", [
-            "-C", "../candidate", "diff", "--quiet", "--no-renames", "--ignore-submodules=none",
-            process.env.TRUSTED_SHA, "HEAD", "--",
+          const { TRUSTED_SHA, GITHUB_SERVER_URL, GITHUB_REPOSITORY, PR_NUMBER } = process.env;
+          const files = GITHUB_SERVER_URL + "/" + GITHUB_REPOSITORY + "/pull/" + PR_NUMBER + "/files";
+          const git = (...args) => execFileSync("git", ["-C", "../candidate", ...args],
+            { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+          const head = git("rev-parse", "HEAD").trim();
+          const diff = (format, ...paths) => git("diff", "--no-renames", "--ignore-submodules=none",
+            "--no-ext-diff", "--no-textconv", "--no-color", format, "-z", TRUSTED_SHA, head, "--", ...paths);
+          // Keep the decision independent of display limits, previews and filename escaping.
+          const inputs = new Set(diff("--name-only",
             ...patterns.map(p => ":(glob,icase)" + p),
             ...vendored.map(v => ":(literal)" + v.path),
-          ], { stdio: "inherit" });
-          if (diff.status === 0) {
-            appendFileSync(process.env.GITHUB_OUTPUT, "unchanged=true\n");
-            console.log("Dependency inputs unchanged. Skipping the hosted build and scan.");
-          } else if (diff.status !== 1) {
-            throw diff.error ?? Error("Cannot compare dependency inputs");
+          ).split("\0").filter(Boolean));
+          const changes = diff("--numstat").split("\0").filter(Boolean).map(row => {
+            const [added, removed, ...name] = row.split("\t");
+            const path = name.join("\t");
+            return { path, input: inputs.has(path), stats: added === "-" ? "binary" : "+" + added + " / -" + removed };
+          }).sort((a, b) => b.input - a.input);
+
+          function reason(path) {
+            if (vendored.some(v => v.path === path)) return "Vendored file";
+            if (/^\.github\/workflows\//i.test(path)) return "CI workflow";
+            if (/^policy\//i.test(path)) return "Supply policy";
+            if (/(^|\/)(Dockerfile[^/]*|\.dockerignore)$/i.test(path)) return "Container build";
+            if (/(^|\/)(Cargo\.(lock|toml)|build\.rs|rust-toolchain[^/]*)$|(^|\/)\.cargo\//i.test(path)) return "Rust build";
+            if (/(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|\.npmrc)$/i.test(path)) return "npm";
+            return "Build or inventory";
           }
+
+          // Preview only recognized declarations.
+          // Registry credentials, arbitrary code and URLs stay in the linked PR diff.
+          function preview(path) {
+            let rule;
+            if (/(^|\/)(package(-lock)?|npm-shrinkwrap)\.json$/i.test(path))
+              rule = /^"[@\w./-]+":\s*"[~^<>=\d. *]+"[,]?$/;
+            else if (/(^|\/)Cargo\.(lock|toml)$/i.test(path))
+              rule = /^[\w-]+\s*=\s*"[~^<>=\d. *]+"$/;
+            else if (/^\.github\/workflows\//i.test(path))
+              rule = /^(?:- )?(?:uses: [\w./-]+(?:@[\w.-]+)?|node-version: \d+)$/;
+            else if (/(^|\/)Dockerfile/i.test(path))
+              rule = /^FROM [\w./:-]+(?:@sha256:[a-f0-9]{64})?(?: AS [\w-]+)?$/i;
+            else if (/(^|\/)\.dockerignore$/i.test(path))
+              rule = /^!?[\w./*-]+$/;
+            else if (/^src-tauri\/build\.rs$/i.test(path))
+              rule = /^"[a-z_]+",$/;
+            if (!rule) return "";
+            const lines = diff("--unified=0", ":(literal)" + path).split("\n")
+              .filter(line => /^[+-]/.test(line) && line.length <= 160 && rule.test(line.slice(1).trim()))
+              .map(line => line[0] + " " + line.slice(1).trim().replace(/^- /, ""));
+            return lines.slice(0, 8).join("<br>") + (lines.length > 8 ? "<br>…" : "");
+          }
+
+          const report = [
+            "## " + (inputs.size ? "Run" : "Skip") + " hosted build and scan",
+            inputs.size + " of " + changes.length + " changed files matched dependency input paths. Any change to a matched file triggers the scan.",
+            "Base " + TRUSTED_SHA + " → proposed merge " + head + ". [All changes](" + files + ")",
+            "", "| Dependency input | File diff | Lines | Selected changes (− old, + new) |", "| --- | --- | --- | --- |",
+          ];
+          for (const [i, { path, input, stats }] of changes.slice(0, 500).entries()) {
+            const hash = createHash("sha256").update(path).digest("hex");
+            const name = encodeURIComponent(path).replaceAll("%2F", "/").replaceAll("(", "%28").replaceAll(")", "%29").slice(0, 300);
+            const link = "[" + name + "](" + files + "#diff-" + hash + ")";
+            const details = input && i < 30 ? preview(path) : "";
+            report.push("| " + (input ? "**" + reason(path) + "**" : "No") + " | " + link + " | " + stats + " | " + (details || "See diff") + " |");
+          }
+          if (changes.length > 500) report.push("", "Showing 500 files, inputs first. See All changes for the rest.");
+          const summary = report.join("\n") + "\n";
+          console.log(summary);
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+          if (!inputs.size) appendFileSync(process.env.GITHUB_OUTPUT, "unchanged=true\n");
           JS
       - run: npm ci --ignore-scripts --no-audit
         if: steps.inputs.outputs.unchanged != 'true'
