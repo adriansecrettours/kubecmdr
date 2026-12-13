@@ -1,0 +1,2 @@
+# The notice catalog and source kits pin the exact bytes delivered on all platforms.
+policy/notices/*.txt text eol=lf
