@@ -11,11 +11,9 @@ export type RouteRow = {
   source: RouteSource;
   rule: RouteRule;
   match: RouteMatch;
-  parent: RouteParent;
   host: string;
 };
 type HostRows = { label: string; rows: RouteRow[] };
-export type RouteGroup = { key: string; label: string; hosts: HostRows[] };
 
 export function parentLabel(p: RouteParent) {
   const name = [p.namespace, p.name].filter(Boolean).join("/");
@@ -30,19 +28,9 @@ export function routeRows(snapshot: RouteSnapshot): RouteRow[] {
     for (const [ri, rule] of source.rules.entries()) {
       for (const [mi, match] of rule.matches.entries()) {
         for (const [hi, host] of rule.hosts.entries()) {
-          for (const [pi, parent] of source.parents.entries()) {
-            if (rows.length >= Math.min(64000, snapshot.matchLimit))
-              break outer;
-            const id = JSON.stringify([
-              source.kind,
-              source.row.uid,
-              ri,
-              mi,
-              hi,
-              pi,
-            ]);
-            rows.push({ id, source, rule, match, parent, host });
-          }
+          if (rows.length >= Math.min(64000, snapshot.matchLimit)) break outer;
+          const id = JSON.stringify([source.kind, source.row.uid, ri, mi, hi]);
+          rows.push({ id, source, rule, match, host });
         }
       }
     }
@@ -63,7 +51,7 @@ export function filterRoutes(rows: RouteRow[], query: string) {
   if (!term) return rows;
   const includes = (v: string) => v.toLowerCase().includes(term);
   return rows.filter(
-    ({ source, rule, match, parent, host }) =>
+    ({ source, rule, match, host }) =>
       [
         host,
         match.path,
@@ -71,31 +59,18 @@ export function filterRoutes(rows: RouteRow[], query: string) {
         source.kind,
         source.row.name,
         source.row.namespace ?? "",
-        parentLabel(parent),
       ].some(includes) ||
+      source.parents.some((parent) => includes(parentLabel(parent))) ||
       rule.backends.some((b) => includes(b.namespace + "/" + b.label)) ||
       rule.filters.some(includes),
   );
 }
-export function groupRoutes(rows: RouteRow[]): RouteGroup[] {
-  const groups = new Map<string, Map<string, HostRows>>();
+export function groupRoutes(rows: RouteRow[]): HostRows[] {
+  const groups = new Map<string, HostRows>();
   for (const row of rows) {
-    const key = parentLabel(row.parent);
-    let hosts = groups.get(key);
-    if (!hosts) {
-      hosts = new Map();
-      groups.set(key, hosts);
-    }
-    let host = hosts.get(row.host);
-    if (!host) {
-      host = { label: row.host, rows: [] };
-      hosts.set(row.host, host);
-    }
-    host.rows.push(row);
+    const group = groups.get(row.host);
+    if (group) group.rows.push(row);
+    else groups.set(row.host, { label: row.host, rows: [row] });
   }
-  return Array.from(groups, ([key, hosts]) => ({
-    key,
-    label: key,
-    hosts: [...hosts.values()],
-  }));
+  return [...groups.values()];
 }

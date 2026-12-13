@@ -56,20 +56,25 @@ function setup() {
 it("routes detail lifetime", async () => {
   const user = userEvent.setup();
   const snapshot = setup();
-  expect(await screen.findByText("8 matches")).toBeVisible();
-  const row = screen.getAllByText("/orders")[0].closest("tr")!;
+  expect(await screen.findByText("2 hostnames")).toBeVisible();
+  expect(screen.queryByText("Gateway → Host")).toBeNull();
+  expect(screen.getAllByText("api.example.com")).toHaveLength(1);
+  expect(screen.getAllByText("/orders")).toHaveLength(2);
+  const row = screen.getAllByText("/orders")[0].closest("button")!;
   row.focus();
   await user.keyboard("{Enter}");
   expect(screen.getByText("orders-canary:8080")).toBeVisible();
   expect(screen.queryByText("private-token")).toBeNull();
-  await user.click(screen.getByText("Gateway → Host"));
+  expect(screen.getAllByText("Accepted")).toHaveLength(2);
+  expect(screen.getByText(/edge-1\/public/)).toBeVisible();
+  expect(screen.getByText(/edge-2\/public/)).toBeVisible();
   const open = screen.getByRole("button", { name: "Open source" });
   await user.click(open);
   await user.click(await screen.findByLabelText("Close details"));
   expect(open).toHaveFocus();
   const search = screen.getByLabelText("Search routes");
   await user.type(search, "api.");
-  expect(screen.getByText("4 matches")).toBeVisible();
+  expect(screen.getByText("1 hostname")).toBeVisible();
   snapshot.sources[0].rules[0].matches[0].path = "/changed";
   await user.click(screen.getByLabelText("Refresh"));
   await screen.findAllByText("/changed");
@@ -86,39 +91,29 @@ it("distinguishes partial and unavailable results", async () => {
   await userEvent.click(screen.getByLabelText("Refresh"));
   expect(await screen.findByText("Routes unavailable.")).toBeVisible();
 });
-it("reveals collapsed hosts during search", async () => {
-  const user = userEvent.setup();
-  setup();
-  await screen.findByText("8 matches");
-  await user.click(screen.getByText("Gateway → Host"));
-  const hosts = screen.getAllByRole("button", { name: /api.example.com/ });
-  await user.click(hosts[0]);
-  expect(hosts[0]).toHaveAttribute("aria-expanded", "false");
-  await user.type(screen.getByLabelText("Search routes"), "canary");
-  expect(hosts[0]).toHaveAttribute("aria-expanded", "true");
+it("keeps different methods on the same path under one hostname", async () => {
+  const s = setup();
+  const rule = s.sources[0].rules[0];
+  rule.matches[1] = { ...rule.matches[0], method: "GET" };
+  await userEvent.click(screen.getByLabelText("Refresh"));
+  await screen.findByText("2 hostnames");
+  expect(document.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(screen.getAllByText("/orders")).toHaveLength(4);
+  await userEvent.type(screen.getByLabelText("Search routes"), "GET");
+  expect(screen.getAllByText("/orders")).toHaveLength(2);
 });
-it("bounds initial rendering and keeps the full inventory searchable", async () => {
+it("batches complete hostname rows", async () => {
   const s = setup();
   s.sources[0].rules[0].hosts = Array.from(
-    { length: 100 },
+    { length: 300 },
     (_, i) => "host-" + i,
   );
   await userEvent.click(screen.getByLabelText("Refresh"));
-  await screen.findByText("400 matches");
+  await screen.findByText("300 hostnames");
   expect(document.querySelectorAll("tbody tr")).toHaveLength(250);
+  expect(document.querySelectorAll("tbody button")).toHaveLength(500);
   await userEvent.click(screen.getByText(/Show more/));
-  expect(document.querySelectorAll("tbody tr")).toHaveLength(400);
-});
-it("counts grouped matches across rendering batches", async () => {
-  const s = setup();
-  s.sources[0].rules[0].hosts = Array.from(
-    { length: 100 },
-    (_, i) => "host-" + i,
-  );
-  await userEvent.click(screen.getByLabelText("Refresh"));
-  await screen.findByText("400 matches");
-  await userEvent.click(screen.getByText("Gateway → Host"));
-  expect(screen.getAllByText("200")).toHaveLength(2);
+  expect(document.querySelectorAll("tbody tr")).toHaveLength(300);
 });
 it("only shows listener evidence for the selected hostname", async () => {
   const s = setup();
@@ -130,17 +125,4 @@ it("only shows listener evidence for the selected hostname", async () => {
   await userEvent.click((await screen.findAllByText("/orders"))[0]);
   expect(screen.getByText("api only")).toBeVisible();
   expect(screen.queryByText("app only")).toBeNull();
-});
-it("limits host headings as well as match rows", async () => {
-  const s = setup();
-  s.sources[0].rules[0].hosts = Array.from(
-    { length: 300 },
-    (_, i) => "host-" + i,
-  );
-  await userEvent.click(screen.getByLabelText("Refresh"));
-  await screen.findByText("1200 matches");
-  await userEvent.click(screen.getByText("Gateway → Host"));
-  expect(document.querySelectorAll(".route-host").length).toBeLessThanOrEqual(
-    250,
-  );
 });
