@@ -43,6 +43,12 @@ Desktop advances a Tauri channel on demand and cancels in cleanup. In the browse
 
 The shared consumer drops stale frames. It serializes changes through `Host.evaluate` using the native [model](crates/model/src) or its [WASM wrapper](crates/wasm/src/lib.rs). [Configuration](crates/model/src/configuration.rs) builds kind-specific cells for discovered resources such as quotas, autoscalers and Secrets. Missing values and measured zero have different meanings. See [Configuration examples](README.md#configuration).
 
+## Follow a Routes snapshot
+
+[useRoutes](src/useRoutes.ts) requests one snapshot on entry, namespace changes and manual refresh. The [cluster reader](crates/cluster/src/routes.rs) lists discovered routing resources and looks up referenced Gateways. The [route model](crates/model/src/routes.rs) projects matches and hides header values. [Parent evidence](crates/model/src/routes/evidence.rs) keeps controller decisions separate from listener hostname intersections.
+
+[Route rows](src/routeRows.ts) expand rules by match and declared hostname, retaining all parents on the same matcher. [Routes](src/Routes.tsx) filters locally before grouping by hostname and paginating. A partial snapshot keeps readable rules visible. See the [Routes guide](docs/guides/routes.md) for status meanings and scope limits.
+
 ## Operations beyond ordinary reads
 
 - [YAML review](docs/guides/yaml-editing.md) uses `get` and `patch` on an eligible existing resource. The browser posts review separately to `/api/v1/yaml/review`. Kubernetes previews with a dry run before an explicit apply. Recheck after an unknown outcome.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Documented how to [trace HTTP and gRPC requests](docs/guides/routes.md), compare Gateway reports and diagnose partial route inventories.
+
 - Kept macOS distribution on hold while allowing verified Windows and hosted builds without Apple dependencies.
 - Reused the scanned hosted image for HTTPS checks, parallelized Windows tests and packaging, and cancelled superseded PR runs.
 
