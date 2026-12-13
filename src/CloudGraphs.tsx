@@ -1,3 +1,4 @@
+import { formatTimestamp } from "./timestamp";
 import { useEffect, useState } from "react";
 import { Cpu, MemoryStick, Server } from "lucide-react";
 import type { Host, MetricHistory, ObjectRef } from "./host";
@@ -126,7 +127,7 @@ export function CloudGraphs({ cloud }: { cloud: ReturnType<typeof useCloudHistor
                 </strong>
                 <small>
                   {latest
-                    ? "Last sample · " + new Date(latest.checked).toLocaleTimeString()
+                    ? "Last sample · " + formatTimestamp(latest.checked)
                     : "No samples"}
                 </small>
                 <Trend

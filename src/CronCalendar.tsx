@@ -1,3 +1,4 @@
+import { formatTimestamp } from "./timestamp";
 import { useMemo, useRef, useState, type ReactElement } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { ModelResult } from "./host";
@@ -10,13 +11,6 @@ function currentMonday(zone: string) {
   );
   return shiftDate(today, -((new Date(today).getUTCDay() + 6) % 7));
 }
-const dateLabel = (date: string, year = false) =>
-  new Date(date).toLocaleDateString("en-GB", {
-    timeZone: "UTC",
-    day: "numeric",
-    month: "short",
-    year: year ? "numeric" : undefined,
-  });
 const cadence = (n: number) =>
   n === 1 ? "Every minute" : "Every " + n + " minutes";
 const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -37,15 +31,6 @@ function HourList({
   const { starts, frequent } = hour;
   const total = starts.length + frequent.reduce((sum, j) => sum + j.count, 0);
   const jobs = new Set([...starts, ...frequent].map((j) => j.uid)).size;
-  const time = new Intl.DateTimeFormat("en-GB", {
-    timeZone: zone,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  const date = new Date(hour.start).toLocaleDateString("en-GB", {
-    timeZone: zone,
-    dateStyle: "medium",
-  });
   return (
     <div
       role="complementary"
@@ -55,19 +40,8 @@ function HourList({
       <button className="plain" aria-label="Close list" onClick={close}>
         <X size={16} />
       </button>
-      <strong>{date}</strong>
-      <p>
-        {hour.label} –{" "}
-        {hour.label.includes("GMT")
-          ? new Intl.DateTimeFormat("en-GB", {
-              timeZone: zone,
-              hour: "2-digit",
-              minute: "2-digit",
-              timeZoneName: "longOffset",
-            }).format(end)
-          : time.format(end)}{" "}
-        · {zone}
-      </p>
+      <strong>{formatTimestamp(hour.start, zone)}</strong>
+      <p>Until {formatTimestamp(end, zone)}</p>
       {uncertain && (
         <div role="alert">
           Incomplete or stale schedule. Some starts may be missing.
@@ -89,7 +63,7 @@ function HourList({
       <ul>
         {starts.map((j) => (
           <li key={j.uid + "-" + j.at}>
-            <time>{time.format(j.at)}</time>
+            <time>{formatTimestamp(j.at, zone)}</time>
             <b>{j.name}</b>
             <small>{j.namespace}</small>
           </li>
@@ -172,7 +146,7 @@ export function CronCalendar({
           <ChevronLeft size={15} />
         </button>
         <strong>
-          {dateLabel(monday)} – {dateLabel(week.days[6].date, true)}
+          {monday} – {week.days[6].date}
         </strong>
         <button aria-label="Next week" onClick={() => move(7)}>
           <ChevronRight size={15} />

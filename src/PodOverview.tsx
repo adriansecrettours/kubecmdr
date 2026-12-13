@@ -1,3 +1,4 @@
+import { formatTimestamp } from "./timestamp";
 import type { Resource } from "./host";
 import type { OpenPodTab } from "./PodInspector";
 import { list, podContainers, stateLabel } from "./podDetails";
@@ -82,8 +83,8 @@ export function PodOverview({
               ["Node", s.nodeName],
               ["Pod IP", status.podIP],
               ["Host IP", status.hostIP],
-              ["Created", meta.creationTimestamp],
-              ["Started", status.startTime],
+              ["Created", formatTimestamp(text(meta.creationTimestamp))],
+              ["Started", formatTimestamp(text(status.startTime))],
               ["UID", meta.uid],
             ]}
           />
@@ -113,7 +114,7 @@ export function PodOverview({
                 {[text(c.reason), text(c.message)].filter(Boolean).join(" · ")}
               </div>
               {!!c.lastTransitionTime && (
-                <small>Condition transition · {text(c.lastTransitionTime)}</small>
+                <small>Condition transition · {formatTimestamp(text(c.lastTransitionTime))}</small>
               )}
             </div>
           ))}
