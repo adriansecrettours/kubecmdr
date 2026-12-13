@@ -382,7 +382,15 @@ test("recorded package approvals match the lockfiles and allowed terms", () => {
     if (row.license) assert.equal(row.license, entry.license, id);
     assert.deepEqual(
       findings(
-        [{ ...sample, id, integrity: row.integrity, license: entry.license }],
+        [
+          {
+            ...sample,
+            id,
+            integrity: row.integrity,
+            npmDev: row.npmDev,
+            license: entry.license,
+          },
+        ],
         [],
         current,
         current.reviewedOn,
@@ -396,4 +404,58 @@ test("secondary copyright credits supplement the root holder", () => {
   const row = { ...sample };
   supplement(row, { ...sample, attribution: "Other author" });
   assert.equal(row.attribution, "Example\nOther author");
+});
+
+test("legacy Cargo alternatives require a package-specific source for the MIT choice", () => {
+  const cargoId = "pkg:cargo/legacy@1.2.3";
+  const attempt = (license, selected, choiceSource, packageId = cargoId) =>
+    check({ id: packageId, license }, [], {
+      allowed: [license],
+      approvals: {
+        [packageId]: { ...approval, license, selected, choiceSource },
+      },
+    });
+  for (const license of ["MIT/Apache-2.0", "Apache-2.0/MIT", "Unlicense/MIT"]) {
+    assert.ok(attempt(license, "MIT").length);
+    assert.ok(attempt(license, "MIT", "Cargo.toml").length);
+    assert.ok(attempt(license, license, "README.md").length);
+    assert.ok(attempt(license, "MIT", "README.md", id).length);
+    assert.deepEqual(attempt(license, "MIT", "README.md"), []);
+  }
+  assert.ok(attempt("BSD-3-Clause/MIT", "MIT", "README.md").length);
+  assert.ok(attempt("GPL-2.0-only/MIT", "MIT", "README.md").length);
+});
+
+test("active license families cannot authorize an unlisted package", () => {
+  const current = JSON.parse(readFileSync("policy/dependencies.json", "utf8"));
+  const [id, entry] = Object.entries(current.approvals)[0];
+  const row = {
+    ...sample,
+    id: id + "-unreviewed",
+    license: entry.license,
+    integrity: entry.integrity,
+  };
+  assert.match(
+    findings([row], [], current, current.reviewedOn).join(" "),
+    /package approval/,
+  );
+});
+
+test("development-only approval rejects runtime use, unknown scope and mixed installs", () => {
+  const scoped = (scope) => ({
+    ...policy,
+    approvals: { [id]: { ...approval, scope } },
+  });
+  const dev = { ...sample, npmDev: true };
+  assert.deepEqual(findings([dev], [], scoped("npm-dev"), today), []);
+  for (const rows of [
+    [sample],
+    [dev, { ...sample, npmDev: false }],
+    [{ ...dev, id: "pkg:cargo/test@1" }],
+  ])
+    assert.match(
+      findings(rows, [], scoped("npm-dev"), today).join(" "),
+      /package approval/,
+    );
+  assert.ok(findings([dev], [], scoped("anything"), today).length);
 });

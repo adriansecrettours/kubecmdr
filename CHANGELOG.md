@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added the second approved dependency batch and embedded notices for math routines, benchmarks and Wayland protocols.
 - Restricted dependency approvals to reviewed versions, checksums and license choices. Generated notices now include nested license files.
 - Added checksum-verified license texts and attribution records for locked dependencies and the hosted Debian image.
 - Updated Tauri to 2.13.1 and switched the hosted image to a statically linked server on Distroless Debian 13. The runtime no longer includes a shell or package manager.

@@ -23,7 +23,18 @@ const validDate = (date) =>
 
 // Permit a whole grant or an explicit alternative. Keep all conjuncts and
 // exceptions intact. Unrecognized syntax requires separate review.
-function validSelection(expression, selected) {
+function validSelection(id, expression, { selected, choiceSource }) {
+  // A slash alone cannot establish a choice. Limit the exception to the
+  // reviewed archive forms and require the upstream grant location.
+  if (expression.includes("/"))
+    return (
+      id.startsWith("pkg:cargo/") &&
+      ["MIT/Apache-2.0", "Apache-2.0/MIT", "Unlicense/MIT"].includes(
+        expression,
+      ) &&
+      selected === "MIT" &&
+      ["README.md", "src/lib.rs"].includes(choiceSource)
+    );
   if (!text(selected)) return false;
   if (selected === expression) return true;
   const group = expression.match(/^\(([^()]+)\) AND ([^()]+)$/);
@@ -60,6 +71,7 @@ export function findings(inventory, advisories, policy, today) {
     attribution,
     coverage,
     integrity,
+    npmDev,
   } of inventory) {
     ids.add(id);
     if (!/^pkg:[^/]+\/.+@.+$/.test(id) || coverage)
@@ -77,7 +89,13 @@ export function findings(inventory, advisories, policy, today) {
         !text(integrity) ||
         approval?.integrity !== integrity ||
         approval.license !== license ||
-        !validSelection(license, approval.selected)
+        (approval.scope !== undefined &&
+          !(
+            approval.scope === "npm-dev" &&
+            id.startsWith("pkg:npm/") &&
+            npmDev === true
+          )) ||
+        !validSelection(id, license, approval)
       )
         errors.push(id + " missing or mismatched package approval");
     }
@@ -304,6 +322,7 @@ export function inventoryFromLocks(evidence = {}) {
       json(join(path, "package.json")),
     );
     row.integrity = pkg.integrity;
+    row.npmDev = pkg.dev === true;
     const reviewed = evidence[id];
     if (
       pkg.optional &&

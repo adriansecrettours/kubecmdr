@@ -9,6 +9,7 @@
     "1d85bd754b04ceec93e98e890edd1fa3c6a22e81bcb32135806beeccefa51cd1": "LICENSE-MIT-1d85bd754b04.txt",
     "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5": "MPL-2.0-1f256ecad192.txt",
     "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734": "LICENSE-23ecfff35a5a.txt",
+    "25c383f9fc0b40a4c12c0cea5ed21b9e7669662f012adad62c24ab247c826900": "wayland-client-0.31.15-25c383f9fc0b.txt",
     "278f0e5c23f023a2f1af8d528dd5c29dc3a5ea2dd63558aa8d4f077c09e037c7": "Apache-LICENSE-278f0e5c23f0.txt",
     "2a8a5d6197bb97a018b8a190dd3ed853d750ca87c8e80c17aad41d6c6ff448e1": "LICENSE-2a8a5d6197bb.txt",
     "39fa265207450e77c62e90c5594a06c085b655d8374c7ced4bf7894b6bd95dd2": "LICENSE-39fa26520745.txt",
@@ -16,8 +17,11 @@
     "461e5728a9271d59e99da4514e697d4a31922122cadbdeaf0653f5c1e137e9aa": "Closure-Compiler-BSD-461e5728a927.txt",
     "4e9bfee1d0ed0a8bdacbdc1acf0a999b17054aa7bfc52eff00e869472be2a5cc": "AUTHORS-4e9bfee1d0ed.txt",
     "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1": "LICENSE-MIT-508a77d2e7b5.txt",
+    "5872d5a9a64c41446eb33a68e3302b01eaaa7d5c98b5c4562915b65996939ed4": "wayland-protocols-0.32.13-5872d5a9a64c.txt",
     "5ded7c53199b6a1d089b0b7e231d77e5c84081c7156b372b3f11ad9c1c2c5cc7": "media-types-copyright-5ded7c53199b.txt",
+    "5e2c955a5b6d005ec341ddcd24fe9fc1efae565d198b1cf887b11ca039963b82": "libm-0.2.16-5e2c955a5b6d.txt",
     "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e": "LICENSE-5eba353fe507.txt",
+    "6d2de777aaa1578e90d38bc5de3c9b451af9a7defdd22e8e0d60568c202f9260": "crypto-primes-0.7.2-6d2de777aaa1.txt",
     "72b672113d642cbb8ef5dcc76938db801983c56e50b1400ab930f1a64d6dc8d9": "LGPL-2.1-72b672113d64.txt",
     "795b66147ea5ad692991caa7008ece551fb0fa88b9c53656223bd1518dc58ab2": "netbase-copyright-795b66147ea5.txt",
     "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54": "LICENSE.md-7f976f7e9cb2.txt",
@@ -27,6 +31,7 @@
     "a5fe7fa0c6e92903feb544166a42404b617dc468301df3c9d722b56ed52bd143": "LICENSE-a5fe7fa0c6e9.txt",
     "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2": "LICENSE-APACHE-a60eea817514.txt",
     "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72": "MIT.txt-ac5e4894af57.txt",
+    "aef0c962e267452bd4ba4e41dc38706bf17e0e888f91a6dcf5274a05a01dd1ce": "num-bigint-0.4.8-aef0c962e267.txt",
     "af801bc476150587be123542a74500b22e1e6fe1302eaa8a3d5e2fea6ffe6c82": "MurmurHash3-MIT-af801bc47615.txt",
     "b154c4cabeeb587f5cc63a41d0551ae69504460762d189a72ae141558ec5d184": "V8-BSD-b154c4cabeeb.txt",
     "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1": "LICENSE-APACHE-b40930bbcf80.txt",
@@ -354,6 +359,12 @@
     },
     "pkg:cargo/crypto-primes@0.7.2": {
       "attribution": "Upstream project: https://github.com/entropyxyz/crypto-primes\nCopyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.",
+      "documents": [
+        {
+          "sha256": "6d2de777aaa1578e90d38bc5de3c9b451af9a7defdd22e8e0d60568c202f9260",
+          "source": "License headers in the archive paths listed in this document"
+        }
+      ],
       "integrity": "3633a51a39c69ebbaa4feaa694bd83d241e4093901c84a0963b19d9bb3f0cf8f",
       "license": "Apache-2.0 OR MIT",
       "source": "Cargo.toml repository + Headers in src/hazmat/libm.rs"
@@ -866,6 +877,12 @@
     },
     "pkg:cargo/libm@0.2.16": {
       "attribution": "Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.\nCopyright (c) 2021-2022 Alexei Sibidanov.\nCopyright (C) 2004 by Sun Microsystems, Inc. All rights reserved.\nCopyright (c) 2005 David Schultz <das@FreeBSD.ORG>\nCopyright 2004 Sun Microsystems, Inc.  All Rights Reserved.",
+      "documents": [
+        {
+          "sha256": "5e2c955a5b6d005ec341ddcd24fe9fc1efae565d198b1cf887b11ca039963b82",
+          "source": "License headers in the archive paths listed in this document"
+        }
+      ],
       "integrity": "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981",
       "license": "MIT",
       "source": "Headers in src/math/acos.rs, src/math/cbrt.rs, src/math/exp.rs, src/math/exp2.rs, src/math/k_tan.rs"
@@ -980,6 +997,12 @@
     },
     "pkg:cargo/num-bigint@0.4.8": {
       "attribution": "Copyright (c) 2013-2014 The Rust Project Developers\nCopyright 2013-2014 The Rust Project Developers. See the COPYRIGHT",
+      "documents": [
+        {
+          "sha256": "aef0c962e267452bd4ba4e41dc38706bf17e0e888f91a6dcf5274a05a01dd1ce",
+          "source": "License headers in the archive paths listed in this document"
+        }
+      ],
       "integrity": "c89e69e7e0f03bea5ef08013795c25018e101932225a656383bd384495ecc367",
       "license": "MIT OR Apache-2.0",
       "source": "Headers in benches/shootout-pidigits.rs, src/lib.rs"
@@ -2154,12 +2177,24 @@
     },
     "pkg:cargo/wayland-client@0.31.15": {
       "attribution": "Copyright © 2008-2011 Kristian Høgsberg\nCopyright © 2010-2011 Intel Corporation\nCopyright © 2012-2013 Collabora, Ltd.",
+      "documents": [
+        {
+          "sha256": "25c383f9fc0b40a4c12c0cea5ed21b9e7669662f012adad62c24ab247c826900",
+          "source": "License headers in the archive paths listed in this document"
+        }
+      ],
       "integrity": "e3c36a0f861ad76d0901f2800b46321410d9f73f2ea88aac0650d86c32688073",
       "license": "MIT",
       "source": "Headers in wayland.xml"
     },
     "pkg:cargo/wayland-protocols@0.32.13": {
       "attribution": "Copyright © 2014, 2015 Collabora, Ltd.\nCopyright © 2013-2014 Collabora, Ltd.\nCopyright 2014 © Stephen \"Lyude\" Chandler Paul\nCopyright 2015-2024 © Red Hat, Inc.\nCopyright © 2013-2016 Collabora, Ltd.\nCopyright © 2015-2017 Samsung Electronics Co., Ltd\nCopyright © 2015-2017 Red Hat Inc.\nCopyright © 2024 Xaver Hugl\nCopyright 2019 Sebastian Wick\nCopyright 2019 Erwin Burema\nCopyright 2020 AMD\nCopyright 2020-2024 Collabora, Ltd.\nCopyright 2024 Xaver Hugl\nCopyright 2022-2025 Red Hat, Inc.\nCopyright 2022 Simon Ser\nCopyright 2022 Red Hat, Inc.\nCopyright 2022 Collabora, Ltd.\nCopyright © 2023 Valve Corporation\nCopyright © 2021 Emmanuel Gil Peyrot\nCopyright © 2022 Xaver Hugl\nCopyright 2018 The Chromium Authors\nCopyright 2023 Simon Ser\nCopyright © 2018 NXP\nCopyright © 2019 Status Research & Development GmbH.\nCopyright © 2021 Xaver Hugl\nCopyright (C) 2015 Martin Gräßlin\nCopyright (C) 2015 Marco Martin\nCopyright (C) 2020 Vlad Zahorodnii\nCopyright (C) 2024 Xaver Hugl\nCopyright © 2018 Simon Ser\nCopyright © 2019 Ivan Molodetskikh\nCopyright © 2024 Neal Gompa\nCopyright © 2018 Ilia Bozhinov\nCopyright © 2020 Isaac Freund\nCopyright © 2022 wb9688\nCopyright © 2023 i509VCB\nCopyright © 2015 Martin Gräßlin\nCopyright © 2022 Simon Ser\nCopyright © 2022 Andri Yngvason\nCopyright © 2024 Simon Ser\nCopyright © 2021-2023 Andri Yngvason\nCopyright 2021 Isaac Freund\nCopyright © 2020 - 2023 Andri Yngvason\nCopyright © 2019 Christopher Billington\nCopyright © 2020 Ilia Bozhinov\nCopyright © 2022 Victoria Brekenfeld\nCopyright © 2022 Kenny Levinsen\nCopyright 2016 The Chromium Authors.\nCopyright 2017 Intel Corporation\nCopyright 2018 Collabora, Ltd\nCopyright 2021 Simon Ser\nCopyright © 2024 Matthias Klumpp\nCopyright © 2024 Vlad Zahorodnii\nCopyright © 2021 Simon Ser\nCopyright © 2020 Aleix Pol Gonzalez <aleixpol@kde.org>\nCopyright © 2020 Carlos Garnacho <carlosg@gnome.org>\nCopyright © 2023 Carlos Garnacho\nCopyright 2018 Mike Blumenkrantz\nCopyright 2018 Samsung Electronics Co., Ltd\nCopyright 2018 Red Hat Inc.\nCopyright © 2016, 2023 Red Hat\nCopyright 2023 David Redondo\nCopyright © 2023-2024 Matthias Klumpp\nCopyright ©      2024 David Edmundson\nCopyright © 2022 Joshua Ashton\nCopyright © 2016 Yong Bakos\nCopyright © 2015 Jason Ekstrand\nCopyright © 2015 Jonas Ådahl\nCopyright © 2015 Samsung Electronics Co., Ltd\nCopyright © 2012, 2013 Intel Corporation\nCopyright © 2017 Collabora, Ltd.\nCopyright © 2017 Red Hat Inc.\nCopyright © 2015, 2021 Red Hat Inc.\nCopyright © 2015, 2016 Red Hat\nCopyright 2015-2016 © Red Hat, Inc.\nCopyright © 2015, 2016 Jan Arne Petersen\nCopyright © 2017, 2018 Red Hat, Inc.\nCopyright © 2018       Purism SPC\nCopyright © 2015-2016 Red Hat Inc.",
+      "documents": [
+        {
+          "sha256": "5872d5a9a64c41446eb33a68e3302b01eaaa7d5c98b5c4562915b65996939ed4",
+          "source": "License headers in the archive paths listed in this document"
+        }
+      ],
       "integrity": "23d0c813de3daa2ed6520af85a3bd49b0e722a3078506899aa9686fea58dc4b6",
       "license": "MIT",
       "source": "Headers in protocols/stable/linux-dmabuf/linux-dmabuf-v1.xml, protocols/stable/presentation-time/presentation-time.xml, protocols/stable/tablet/tablet-v2.xml, protocols/stable/viewporter/viewporter.xml, protocols/stable/xdg-shell/xdg-shell.xml, protocols/staging/alpha-modifier/alpha-modifier-v1.xml, protocols/staging/color-management/color-management-v1.xml, protocols/staging/color-representation/color-representation-v1.xml, protocols/staging/commit-timing/commit-timing-v1.xml, protocols/staging/content-type/content-type-v1.xml, protocols/staging/cursor-shape/cursor-shape-v1.xml, protocols/staging/drm-lease/drm-lease-v1.xml, protocols/staging/ext-background-effect/ext-background-effect-v1.xml, protocols/staging/ext-data-control/ext-data-control-v1.xml, protocols/staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1.xml, protocols/staging/ext-idle-notify/ext-idle-notify-v1.xml, protocols/staging/ext-image-capture-source/ext-image-capture-source-v1.xml, protocols/staging/ext-image-copy-capture/ext-image-copy-capture-v1.xml, protocols/staging/ext-session-lock/ext-session-lock-v1.xml, protocols/staging/ext-transient-seat/ext-transient-seat-v1.xml, protocols/staging/ext-workspace/ext-workspace-v1.xml, protocols/staging/fractional-scale/fractional-scale-v1.xml, protocols/staging/linux-drm-syncobj/linux-drm-syncobj-v1.xml, protocols/staging/pointer-warp/pointer-warp-v1.xml, protocols/staging/security-context/security-context-v1.xml, protocols/staging/xdg-activation/xdg-activation-v1.xml, protocols/staging/xdg-dialog/xdg-dialog-v1.xml, protocols/staging/xdg-session-management/xdg-session-management-v1.xml, protocols/staging/xdg-system-bell/xdg-system-bell-v1.xml, protocols/staging/xdg-toplevel-drag/xdg-toplevel-drag-v1.xml, protocols/staging/xdg-toplevel-icon/xdg-toplevel-icon-v1.xml, protocols/staging/xwayland-shell/xwayland-shell-v1.xml, protocols/unstable/fullscreen-shell/fullscreen-shell-unstable-v1.xml, protocols/unstable/idle-inhibit/idle-inhibit-unstable-v1.xml, protocols/unstable/input-method/input-method-unstable-v1.xml, protocols/unstable/input-timestamps/input-timestamps-unstable-v1.xml, protocols/unstable/keyboard-shortcuts-inhibit/keyboard-shortcuts-inhibit-unstable-v1.xml, protocols/unstable/pointer-gestures/pointer-gestures-unstable-v1.xml, protocols/unstable/primary-selection/primary-selection-unstable-v1.xml, protocols/unstable/tablet/tablet-unstable-v1.xml, protocols/unstable/text-input/text-input-unstable-v3.xml, protocols/unstable/xdg-foreign/xdg-foreign-unstable-v1.xml"
