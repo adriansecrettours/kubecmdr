@@ -39,15 +39,17 @@ Hosted YAML editing is disabled by default, including after an upgrade. To enabl
 
 Patching a workload can restart or rescale it, change the code it runs and change what mounted data or workload credentials that code can read. Core Secrets cannot be edited. Enable editing only for deployments where these consequences are acceptable.
 
-## Deployment actions
+## Deployment and StatefulSet actions
 
-**Before upgrading**, review existing Kubernetes grants. [Restart, Scale and Delete](../../README.md#deployment-actions) use the signed-in user’s permissions even when `allow_yaml_edits` is false. No additional privileges are granted by the application. Keep permissions read-only for users who should only inspect workloads.
+**Before upgrading**, review existing Kubernetes grants. [Restart, Scale and Delete](../../README.md#deployment-and-statefulset-actions) use the signed-in user’s permissions even when `allow_yaml_edits` is false. No additional privileges are granted by the application. Keep permissions read-only for users who should only inspect workloads.
 
-| Action | Required verbs | Resource in the `apps` API group |
-| --- | --- | --- |
-| Restart | `patch` | `deployments` |
-| Scale | `get`, `update` | `deployments/scale` |
-| Delete | `delete` | `deployments` |
+Review the following resources in the `apps` API group. Grant access only for the workload types and operations users need.
+
+| Action | Required verbs | Deployment resource | StatefulSet resource |
+| --- | --- | --- | --- |
+| Restart | `patch` | `deployments` | `statefulsets` |
+| Scale | `get`, `update` | `deployments/scale` | `statefulsets/scale` |
+| Delete | `delete` | `deployments` | `statefulsets` |
 
 The menu checks each action separately using Kubernetes `SelfSubjectAccessReview` for the specific name and namespace. A denied or unavailable check disables that action. The server repeats the write permission check on confirmation. Kubernetes authorizes each request.
 
@@ -109,7 +111,7 @@ Allow browser access to Google sign-in at `accounts.google.com`. Allow server DN
 - `oauth2.googleapis.com`, `www.googleapis.com` and `openidconnect.googleapis.com` for token exchange, signing keys and identity checks
 - `cloudresourcemanager.googleapis.com` and `container.googleapis.com` for discovery
 - `monitoring.googleapis.com` for one-hour GKE graphs
-- the approved GKE control plane endpoints for Kubernetes reads, permission checks, Deployment restarts and optional YAML edits
+- the approved GKE control plane endpoints for Kubernetes reads, permission checks, Deployment and StatefulSet actions and optional YAML edits
 
 For private clusters verify DNS, routes, firewall rules and authorized source ranges from the server network. A route from the user's laptop alone is insufficient. Preserve TLS verification.
 

@@ -174,17 +174,18 @@ impl Engine {
             }
             Command::CheckDeploymentScale { object } => {
                 let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
-                let allowed = cluster.check_deployment_scale(&object).await?;
+                let allowed = cluster.deployment(&object)?.check_scale().await?;
                 Reply::DeploymentScaleAccess { allowed }
             }
             Command::CheckDeploymentDelete { object } => {
                 let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
-                let allowed = cluster.check_deployment_delete(&object).await?;
+                let allowed = cluster.deployment(&object)?.check_delete().await?;
                 Reply::DeploymentDeleteAccess { allowed }
             }
             Command::ReadDeploymentScale { object } => {
                 let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
-                let (replicas, resource_version) = cluster.read_deployment_scale(&object).await?;
+                let (replicas, resource_version) =
+                    cluster.deployment(&object)?.read_scale().await?;
                 Reply::DeploymentScale {
                     replicas,
                     resource_version,
@@ -197,24 +198,71 @@ impl Engine {
             } => {
                 let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
                 cluster
-                    .scale_deployment(&object, replicas, &resource_version)
+                    .deployment(&object)?
+                    .scale(replicas, &resource_version)
                     .await?;
                 Reply::DeploymentScaled
             }
             Command::DeleteDeployment { object } => {
                 let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
-                cluster.delete_deployment(&object).await?;
+                cluster.deployment(&object)?.delete().await?;
                 Reply::DeploymentDeleted
             }
             Command::CheckDeploymentRestart { object } => {
                 let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
-                let allowed = cluster.check_deployment_restart(&object).await?;
+                let allowed = cluster.deployment(&object)?.check_restart().await?;
                 Reply::DeploymentRestartAccess { allowed }
             }
             Command::RestartDeployment { object } => {
                 let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
-                cluster.restart_deployment(&object).await?;
+                cluster.deployment(&object)?.restart().await?;
                 Reply::DeploymentRestarted
+            }
+            Command::CheckStatefulSetScale { object } => {
+                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let allowed = cluster.stateful_set(&object)?.check_scale().await?;
+                Reply::StatefulSetScaleAccess { allowed }
+            }
+            Command::CheckStatefulSetDelete { object } => {
+                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let allowed = cluster.stateful_set(&object)?.check_delete().await?;
+                Reply::StatefulSetDeleteAccess { allowed }
+            }
+            Command::ReadStatefulSetScale { object } => {
+                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let (replicas, resource_version) =
+                    cluster.stateful_set(&object)?.read_scale().await?;
+                Reply::StatefulSetScale {
+                    replicas,
+                    resource_version,
+                }
+            }
+            Command::ScaleStatefulSet {
+                object,
+                replicas,
+                resource_version,
+            } => {
+                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                cluster
+                    .stateful_set(&object)?
+                    .scale(replicas, &resource_version)
+                    .await?;
+                Reply::StatefulSetScaled
+            }
+            Command::DeleteStatefulSet { object } => {
+                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                cluster.stateful_set(&object)?.delete().await?;
+                Reply::StatefulSetDeleted
+            }
+            Command::CheckStatefulSetRestart { object } => {
+                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let allowed = cluster.stateful_set(&object)?.check_restart().await?;
+                Reply::StatefulSetRestartAccess { allowed }
+            }
+            Command::RestartStatefulSet { object } => {
+                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                cluster.stateful_set(&object)?.restart().await?;
+                Reply::StatefulSetRestarted
             }
             Command::RevealSecret {
                 object,

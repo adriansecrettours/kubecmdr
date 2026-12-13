@@ -66,27 +66,32 @@ Drag the sidebar’s right edge or the top edge of the details panel to resize i
 
 **Discovered** groups resources by API group, such as `apps` or `monitoring.coreos.com`. Search by kind, group or version. Hover over a kind to see its complete name. Select a row to inspect labels and annotations in **Overview**. Expand long values with **Show value**. The **YAML** tab highlights syntax and preserves the original text for copying. Large or densely tokenized documents display as plain text.
 
-### Deployment actions
+### Deployment and StatefulSet actions
 
-In **Workloads → Deployments**, open **⋮** in the **Actions** column. Check the cluster, namespace and Deployment name before confirming. **Cancel** leaves the Deployment unchanged.
+Under **Workloads**, choose **Deployments** or **StatefulSets**. Open **⋮** in the **Actions** column for the workload. Check the cluster, namespace and name before confirming. **Cancel** leaves the workload unchanged.
 
-Each action uses the connected identity and has its own [permission check](docs/guides/hosted.md#deployment-actions). An action stays disabled if its check fails or access is denied. Stale rows cannot be changed. These actions work independently of YAML editing on desktop, in the local browser and in hosted sessions.
+Each action uses the connected identity and has its own [permission check](docs/guides/hosted.md#deployment-and-statefulset-actions). An action stays disabled if its check fails or access is denied. Stale rows cannot be changed. These actions work independently of YAML editing on desktop, in the local browser and in hosted sessions.
 
-#### Restart a Deployment
+**Before scaling down or deleting a StatefulSet**, check its [volume claim retention policy](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#persistentvolumeclaim-retention). Setting `whenScaled` or `whenDeleted` to `Delete` can remove persistent volume claims for the affected Pods.
 
-Choose **Restart** and confirm. Restart updates the pod template’s `kubectl.kubernetes.io/restartedAt` annotation. Kubernetes follows the Deployment’s rollout strategy, which may interrupt service. Paused Deployments wait until resumed. Watch the ready replica count and Pod status to follow progress.
+#### Restart
 
-#### Scale a Deployment
+Choose **Restart** and confirm to update the Pod template’s `kubectl.kubernetes.io/restartedAt` annotation. Watch Pod status and the ready replica count to follow progress.
 
-Choose **Scale** to see the current desired replica count. Enter a whole number or use **−** and **+**, then choose **Scale** to apply the change. **Zero stops all replicas** and keeps the Deployment so you can scale it back up later.
+- Deployments follow their rollout strategy. Paused Deployments wait until resumed.
+- StatefulSets follow their update strategy. With `OnDelete`, existing Pods keep running until manually deleted. A rolling update partition can limit which Pods restart.
 
-If the Deployment changes while the dialog is open, Kubernetes can reject the update. Reopen Scale to review the latest count before retrying.
+#### Scale
 
-#### Delete a Deployment
+Choose **Scale** to see the desired replica count. Enter a whole number or use **−** and **+**, then choose **Scale** to apply the change. **Zero stops all replicas** and keeps the workload so you can scale it back up later.
 
-Choose **Delete**, type the exact Deployment name, then choose **Delete** again. Case and whitespace must match. Kubernetes removes the Deployment and cleans up its managed ReplicaSets and Pods in the background.
+If the workload changes while the dialog is open, Kubernetes can reject the update. Reopen Scale to review the latest count before retrying.
 
-A request acknowledgement means Kubernetes accepted the action. Check live status for completion. If the result is uncertain, check the Deployment and its Pods before retrying.
+#### Delete
+
+Choose **Delete**, type the exact workload name, then choose **Delete** again. Case and whitespace must match. Kubernetes removes the workload and cleans up its managed Pods in the background. For Deployments, this also removes managed ReplicaSets.
+
+A request acknowledgement means Kubernetes accepted the action. Check live status for completion. If the result is uncertain, check the workload and its Pods before retrying.
 
 ### Read resource status
 
@@ -369,7 +374,7 @@ npm run typecheck
 
 ## Build the browser UI
 
-The browser runs the shared Rust resource model as WebAssembly. Both browser modes use the Rust server for authentication, cluster reads, streaming, Deployment actions and eligible YAML edits. The server embeds the web assets at build time.
+The browser runs the shared Rust resource model as WebAssembly. Both browser modes use the Rust server for authentication, cluster reads, streaming, Deployment and StatefulSet actions and eligible YAML edits. The server embeds the web assets at build time.
 
 With `npm ci` complete, bootstrap the web tools once from the repository root on Apple Silicon. This installs a separate stable compiler and matching WASM standard library under `target/tools`, leaving Homebrew Rust and your shell profile unchanged. Repeat after `cargo clean`.
 

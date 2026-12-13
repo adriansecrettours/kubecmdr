@@ -261,6 +261,29 @@ pub enum Command {
     RestartDeployment {
         object: ObjectRef,
     },
+    CheckStatefulSetScale {
+        object: ObjectRef,
+    },
+    CheckStatefulSetDelete {
+        object: ObjectRef,
+    },
+    ReadStatefulSetScale {
+        object: ObjectRef,
+    },
+    ScaleStatefulSet {
+        object: ObjectRef,
+        replicas: i32,
+        resource_version: String,
+    },
+    DeleteStatefulSet {
+        object: ObjectRef,
+    },
+    CheckStatefulSetRestart {
+        object: ObjectRef,
+    },
+    RestartStatefulSet {
+        object: ObjectRef,
+    },
     RevealSecret {
         object: ObjectRef,
         resource_version: String,
@@ -384,6 +407,22 @@ pub enum Reply {
     },
     DeploymentScaled,
     DeploymentDeleted,
+    StatefulSetRestartAccess {
+        allowed: bool,
+    },
+    StatefulSetRestarted,
+    StatefulSetScaleAccess {
+        allowed: bool,
+    },
+    StatefulSetDeleteAccess {
+        allowed: bool,
+    },
+    StatefulSetScale {
+        replicas: i32,
+        resource_version: String,
+    },
+    StatefulSetScaled,
+    StatefulSetDeleted,
     SecretValue {
         value: Redacted<String>,
         encoding: String,

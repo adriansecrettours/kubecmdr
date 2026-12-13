@@ -1797,10 +1797,10 @@ test("Services shows network columns and updates assigned addresses", async () =
   expect(screen.queryByRole("columnheader", { name: "Cluster IP" })).toBeNull();
 });
 
-async function openDeployments(removeOnRelease = false) {
+async function openActionMenu(removeOnRelease = false, workload = "Deployment") {
   const host = fixtureHost();
   const user = userEvent.setup();
-  const kind = { kind: "Deployment", plural: "deployments", version: "v1", namespaced: true, watchable: true };
+  const kind = { kind: workload, plural: workload.toLowerCase() + "s", version: "v1", namespaced: true, watchable: true };
   host.extraKinds.push(
     { ...kind, id: "deploy", group: "apps", section: "Workloads" },
     { ...kind, id: "custom", group: "example.org", section: "generic" },
@@ -1818,15 +1818,15 @@ async function openDeployments(removeOnRelease = false) {
     }
   });
   await connectUnsaved(user, host);
-  await user.click(screen.getByRole("button", { name: "Deployments" }));
+  await user.click(screen.getByRole("button", { name: workload + "s" }));
   const trigger = await screen.findByRole("button", { name: "Actions for api in default" });
   const calls = (type: string) => host.call.mock.calls.filter(([cmd]) => cmd.type === type);
-  expect(calls("checkDeploymentRestart")).toHaveLength(0);
+  expect(calls("check" + workload + "Restart")).toHaveLength(0);
   return { host, user, trigger, calls };
 }
 
 test("Deployment actions check each opening, explain denials and ignore custom kinds", async () => {
-  const { host, user, trigger, calls } = await openDeployments();
+  const { host, user, trigger, calls } = await openActionMenu();
   host.call.mockResolvedValueOnce({ type: "deploymentRestartAccess", allowed: false });
   await user.click(trigger);
   expect(await screen.findByText(/no permission/i)).toBeVisible();
@@ -1843,7 +1843,7 @@ test("Deployment actions check each opening, explain denials and ignore custom k
 });
 
 test.each(["accepted", "forbidden", "network", "invalidResponse"])("Deployment restart confirms once and reports %s", async outcome => {
-  const { host, user, trigger, calls } = await openDeployments();
+  const { host, user, trigger, calls } = await openActionMenu();
   const open = async () => {
     host.call.mockResolvedValueOnce({ type: "deploymentRestartAccess", allowed: true });
     await user.click(trigger);
@@ -1872,7 +1872,7 @@ test.each(["accepted", "forbidden", "network", "invalidResponse"])("Deployment r
 });
 
 test("Deployment confirmation closes on Escape or live removal", async () => {
-  const { host, user, trigger, calls } = await openDeployments(true);
+  const { host, user, trigger, calls } = await openActionMenu(true);
   for (const escape of [true, false]) {
     host.call.mockResolvedValueOnce({ type: "deploymentRestartAccess", allowed: true });
     await user.click(trigger);
@@ -1889,7 +1889,7 @@ test("Deployment confirmation closes on Escape or live removal", async () => {
 });
 
 test("Deployment permission results cannot follow a cluster switch", async () => {
-  const { host, user, trigger, calls } = await openDeployments();
+  const { host, user, trigger, calls } = await openActionMenu();
   let resolve!: () => void;
   host.call.mockImplementationOnce(() => new Promise(done => {
     resolve = () => done({ type: "deploymentRestartAccess", allowed: true });
@@ -1953,7 +1953,7 @@ test("resource status follows live results, semantic conditions and search", asy
 });
 
 async function openDeploymentAction(action: "Scale" | "Delete", remove = false) {
-  const state = await openDeployments(remove);
+  const state = await openActionMenu(remove);
   const { host, user, trigger } = state;
   host.call.mockResolvedValueOnce({ type: "deploymentRestartAccess", allowed: false })
     .mockResolvedValueOnce({ type: "deploymentScaleAccess", allowed: action === "Scale" })
@@ -2026,11 +2026,62 @@ test.each(["Scale", "Delete"] as const)("Deployment %s cancels safely", async ac
 });
 
 test("Deployment menu allows internal scrolling but closes when the page scrolls", async () => {
-  const { user, trigger } = await openDeployments();
+  const { user, trigger } = await openActionMenu();
   await user.click(trigger);
   const menu = screen.getByRole("menu", { name: "Deployment actions" });
   fireEvent.scroll(menu);
   expect(menu).toBeVisible();
   fireEvent.scroll(window);
   expect(menu).not.toBeInTheDocument();
+});
+
+test.each(["Restart", "Scale", "Delete"])("StatefulSet %s uses its own permissions and confirmation", async action => {
+  const { host, user, trigger, calls } = await openActionMenu(false, "StatefulSet");
+  host.call.mockResolvedValueOnce({ type: "statefulSetRestartAccess", allowed: action === "Restart" })
+    .mockResolvedValueOnce({ type: "statefulSetScaleAccess", allowed: action === "Scale" })
+    .mockResolvedValueOnce({ type: "statefulSetDeleteAccess", allowed: action === "Delete" });
+  await user.click(trigger);
+  const menu = within(screen.getByRole("menu", { name: "StatefulSet actions" }));
+  for (const key of ["Restart", "Scale", "Delete"]) {
+    expect(calls("checkStatefulSet" + key)).toHaveLength(1);
+    if (key !== action) expect(menu.getByRole("menuitem", { name: key })).toBeDisabled();
+  }
+  if (action === "Scale") host.call.mockResolvedValueOnce({ type: "statefulSetScale", replicas: 2, resourceVersion: "7" });
+  await user.click(menu.getByRole("menuitem", { name: action }));
+  const dialog = within(screen.getByRole("dialog", { name: action + " StatefulSet?" }));
+  const submit = dialog.getByRole("button", { name: action });
+  expect(dialog.queryByText(/deployment|ReplicaSet/i)).toBeNull();
+  if (action === "Restart") {
+    expect(dialog.getByText(/OnDelete/)).toBeVisible();
+    host.call.mockResolvedValueOnce({ type: "statefulSetRestarted" });
+  } else if (action === "Scale") {
+    expect(dialog.getByRole("spinbutton")).toHaveValue(2);
+    expect(submit).toBeDisabled();
+    await user.click(dialog.getByRole("button", { name: "Decrease replicas" }));
+    expect(dialog.getByText(/volume claims/i)).toBeVisible();
+    await user.click(dialog.getByRole("button", { name: "Decrease replicas" }));
+    expect(dialog.getByText(/stop all replicas/i)).toBeVisible();
+    host.call.mockResolvedValueOnce({ type: "statefulSetScaled" });
+  } else {
+    expect(dialog.getByText(/volume claims/i)).toBeVisible();
+    const input = dialog.getByRole("textbox");
+    await user.type(input, "api ");
+    expect(submit).toBeDisabled();
+    await user.keyboard("{Backspace}");
+    host.call.mockResolvedValueOnce({ type: "statefulSetDeleted" });
+  }
+  await user.click(submit);
+  const writes = calls(action.toLowerCase() + "StatefulSet");
+  expect(writes).toHaveLength(1);
+  expect(writes[0][0]).toMatchObject({ object: { name: "api", namespace: "default", uid: "uid" },
+    ...(action === "Scale" ? { replicas: 0, resourceVersion: "7" } : {}) });
+  expect(await screen.findByText(/requested for default\/api/)).toBeVisible();
+});
+
+test("StatefulSet actions stay hidden for a custom kind with the same name", async () => {
+  const { user, calls } = await openActionMenu(false, "StatefulSet");
+  await user.click(screen.getByRole("button", { name: /StatefulSet · example.org/ }));
+  expect(screen.queryByRole("columnheader", { name: "Actions" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Actions for api in default" })).toBeNull();
+  expect(calls("checkStatefulSetRestart")).toHaveLength(0);
 });

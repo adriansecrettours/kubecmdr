@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added [Restart, Scale and Delete for StatefulSets](README.md#deployment-and-statefulset-actions), with separate permission checks, exact name confirmation for deletion and warnings about volume claim retention.
+
 - Added a manual GitHub Actions workflow to show existing release tags above the version field and set the build version directly on main.
 
 - Added **Browse Files** for filesystem PVs and PVCs. A temporary Job mounts the claim read-only in a separate viewer. Hosted access requires an operator allowlist.
