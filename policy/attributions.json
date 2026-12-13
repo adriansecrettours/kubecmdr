@@ -1,0 +1,3182 @@
+{
+  "documents": {
+    "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0": "THIRD-PARTY-LICENSE-06ca95d152ce.txt",
+    "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff": "Apache-2.0.txt-074e6e32c86a.txt",
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594": "LICENSE-APACHE-2.0-0d542e0c8804.txt",
+    "0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73": "LICENSE-0dcf41516e60.txt",
+    "0fac2374380621b22e6b50451057721a9c52935b02d16d106a9f04897f061d0e": "LICENSE-0fac23743806.txt",
+    "1d85bd754b04ceec93e98e890edd1fa3c6a22e81bcb32135806beeccefa51cd1": "LICENSE-MIT-1d85bd754b04.txt",
+    "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5": "MPL-2.0-1f256ecad192.txt",
+    "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734": "LICENSE-23ecfff35a5a.txt",
+    "278f0e5c23f023a2f1af8d528dd5c29dc3a5ea2dd63558aa8d4f077c09e037c7": "Apache-LICENSE-278f0e5c23f0.txt",
+    "2a8a5d6197bb97a018b8a190dd3ed853d750ca87c8e80c17aad41d6c6ff448e1": "LICENSE-2a8a5d6197bb.txt",
+    "39fa265207450e77c62e90c5594a06c085b655d8374c7ced4bf7894b6bd95dd2": "LICENSE-39fa26520745.txt",
+    "3dd30063cdb4a378736348c215cb84b78b0711ba7e39903162cae5ce71dc9757": "MIT-LICENSE-3dd30063cdb4.txt",
+    "4e9bfee1d0ed0a8bdacbdc1acf0a999b17054aa7bfc52eff00e869472be2a5cc": "AUTHORS-4e9bfee1d0ed.txt",
+    "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1": "LICENSE-MIT-508a77d2e7b5.txt",
+    "5ded7c53199b6a1d089b0b7e231d77e5c84081c7156b372b3f11ad9c1c2c5cc7": "media-types-copyright-5ded7c53199b.txt",
+    "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e": "LICENSE-5eba353fe507.txt",
+    "72b672113d642cbb8ef5dcc76938db801983c56e50b1400ab930f1a64d6dc8d9": "LGPL-2.1-72b672113d64.txt",
+    "795b66147ea5ad692991caa7008ece551fb0fa88b9c53656223bd1518dc58ab2": "netbase-copyright-795b66147ea5.txt",
+    "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54": "LICENSE.md-7f976f7e9cb2.txt",
+    "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d": "LICENSE-MIT-9dd42ea92cff.txt",
+    "a5c61b93b6ee1d104af9920cf020ff3c7efe818e31fe562c72261847a728f513": "LICENSE-MIT-a5c61b93b6ee.txt",
+    "a5fe7fa0c6e92903feb544166a42404b617dc468301df3c9d722b56ed52bd143": "LICENSE-a5fe7fa0c6e9.txt",
+    "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2": "LICENSE-APACHE-a60eea817514.txt",
+    "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72": "MIT.txt-ac5e4894af57.txt",
+    "b154c4cabeeb587f5cc63a41d0551ae69504460762d189a72ae141558ec5d184": "V8-BSD-b154c4cabeeb.txt",
+    "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1": "LICENSE-APACHE-b40930bbcf80.txt",
+    "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d": "Zlib.txt-bfb1112d49db.txt",
+    "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae": "LICENSE-c0c56f26d9c0.txt",
+    "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4": "LICENSE-APACHE-c71d239df917.txt",
+    "c84c664bce3a83eaa327bb9e354c0df588bc535b5e95474aab7ca3cce74937cd": "base-files-copyright-c84c664bce3a.txt",
+    "cb61132bc0fc7b26ef5a82ee18b2fb644a1362f4f286ed980ff22e408471f59a": "tzdata-copyright-cb61132bc0fc.txt",
+    "ce7bc3499fee93d5022ef430d5e4201e79a6d9154f3974e42f41349f0569e09b": "i686-MIT-ce7bc3499fee.txt",
+    "cfb1806058da831762bbfd08d2f44da0f4cba49339e0782d8985ed84d42de75e": "AUTHORS-cfb1806058da.txt",
+    "e85e1bcad3a915dc7e6f41412bc5bdeba275cadd817896ea0451f2140a93967c": "ca-certificates-copyright-e85e1bcad3a9.txt",
+    "eb227437252b2a7a9c1fc342c93ade1f3d7ce38cc6dd754f613db07d53ceff0b": "LICENSE-MIT-eb227437252b.txt",
+    "ed80bd7cef632e261d2d4e5d4dc96ea900429825fd6076008e7ebffd962466b9": "LICENSE-ed80bd7cef63.txt",
+    "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6": "GPL-2-edaef632cbb6.txt",
+    "ff92bed461f50338dd703a9ba9aee496a425957873df1d91192776e4bdf5dda7": "AUTHORS-ff92bed461f5.txt"
+  },
+  "packages": {
+    "pkg:cargo/adler2@2.0.1": {
+      "attribution": "Copyright (C) Jonas Schievink <jonasschievink@gmail.com>",
+      "integrity": "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa",
+      "license": "0BSD OR MIT OR Apache-2.0",
+      "source": "LICENSE-0BSD, LICENSE-APACHE, LICENSE-MIT"
+    },
+    "pkg:cargo/alloc-stdlib@0.3.0": {
+      "attribution": "Copyright (c) 2016 Dropbox, Inc.",
+      "documents": [
+        {
+          "sha256": "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae",
+          "source": "https://github.com/dropbox/rust-alloc-no-stdlib/blob/0a81fd6928ea3b33c8cd484aa4575d50ffb98012/LICENSE"
+        }
+      ],
+      "integrity": "0b5c1865780388bfa186411ab5f247819487fc4864c6e9c3106611fa347586e1",
+      "license": "BSD-3-Clause",
+      "source": "https://github.com/dropbox/rust-alloc-no-stdlib/blob/0a81fd6928ea3b33c8cd484aa4575d50ffb98012/LICENSE"
+    },
+    "pkg:cargo/anyhow@1.0.105": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/ar_archive_writer@0.5.5": {
+      "attribution": "Upstream project: https://github.com/rust-lang/ar_archive_writer",
+      "integrity": "523e5e187fff36fcb8d1d19ccf0ca4ca43ec3d158316057f66dc6f72716bc5ec",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/asn1-rs-impl@0.2.0": {
+      "attribution": "Copyright (c) 2017 Pierre Chifflier",
+      "documents": [
+        {
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "source": "https://github.com/rusticata/asn1-rs/blob/a20e5f7319c896737ad0f2557037817b91ad854f/LICENSE-APACHE"
+        },
+        {
+          "sha256": "a5c61b93b6ee1d104af9920cf020ff3c7efe818e31fe562c72261847a728f513",
+          "source": "https://github.com/rusticata/asn1-rs/blob/a20e5f7319c896737ad0f2557037817b91ad854f/LICENSE-MIT"
+        }
+      ],
+      "integrity": "7b18050c2cd6fe86c3a76584ef5e0baf286d038cda203eb6223df2cc413565f7",
+      "license": "MIT/Apache-2.0",
+      "source": "https://github.com/rusticata/asn1-rs/blob/a20e5f7319c896737ad0f2557037817b91ad854f/LICENSE-MIT"
+    },
+    "pkg:cargo/async-channel@2.5.0": {
+      "attribution": "Package authors: Stjepan Glavina <stjepang@gmail.com>",
+      "integrity": "924ed96dd52d1b75e9c1a3e6275715fd320f5f9439fb5a4a11fa51f4221158d2",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/async-executor@1.14.1": {
+      "attribution": "Package authors: Stjepan Glavina <stjepang@gmail.com>, John Nunley <dev@notgull.net>",
+      "integrity": "f426a31126c735126297bc5ea7a521263c9faff4f63ca415267ee625651c4f37",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/async-fs@2.3.0": {
+      "attribution": "Package authors: Stjepan Glavina <stjepang@gmail.com>",
+      "integrity": "2f319ad0f5af5f8636ef319f7402fabb05ebb7aedcefe74dc62364280c24a7a6",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/async-io@2.6.0": {
+      "attribution": "Package authors: Stjepan Glavina <stjepang@gmail.com>",
+      "integrity": "456b8a8feb6f42d237746d4b3e9a178494627745c3c56c6ea55d92ba50d026fc",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/async-lock@3.5.0": {
+      "attribution": "Package authors: Stjepan Glavina <stjepang@gmail.com>",
+      "integrity": "0876700b0d007ad25d5508865a4259c3af9af6d296bf663a0d586d0bc3369f6f",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/async-net@2.0.0": {
+      "attribution": "Package authors: Stjepan Glavina <stjepang@gmail.com>",
+      "integrity": "b948000fad4873c1c9339d60f2623323a0cfd3816e5181033c6a5cb68b2accf7",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/async-process@2.6.0": {
+      "attribution": "Package authors: Stjepan Glavina <stjepang@gmail.com>",
+      "integrity": "9d70bec07044e0c42fcd4189783da1f378c3664e63145570fe43599b76a7dfba",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/async-recursion@1.2.0": {
+      "attribution": "Package authors: Robert Usher <266585+dcchut@users.noreply.github.com>",
+      "integrity": "4f8abc12baad266b1c8cec146854c195b5864b4221d4b2ca7296a7ae82d9e451",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/async-signal@0.2.15": {
+      "attribution": "Package authors: John Nunley <dev@notgull.net>",
+      "integrity": "779776577c3b472c39320a898d999b19e3d31f416bfb5818df71c2f50dc5b17b",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/async-task@4.8.0": {
+      "attribution": "Package authors: Stjepan Glavina <stjepang@gmail.com>",
+      "integrity": "ba73fde82d895a41b0f864a3657264424d9804474e343edc5ca2a4a804218736",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/async-trait@0.1.92": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "82f6aeea286b8eb4dd3431a1be1b59d290ace00f5bfd8e2a159bc2a05e2c1667",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/atk-sys@0.19.0": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "56fd0f13d1dedae306538653b8e42034a2260d1ac3ee920e7a5c31475d7184a5",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/atk@0.19.0": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "780a62f5d3373a8461bdc9258527bd03fe9299779446681199005712b24cc1d7",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/block2@0.6.2": {
+      "attribution": "Package authors: Mads Marquart <mads@marquart.dk>",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/b4167b582b2f75f9a1be75495c41b765344fd03c/LICENSE.md"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "cdeb9d870516001442e364c5220d3574d2da8dc765554b4a617230d33fa58ef5",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/blocking@1.7.0": {
+      "attribution": "Upstream project: https://github.com/smol-rs/blocking",
+      "integrity": "a70e4329df6cb94385eed412ec92375c3cdd8a6e502493d1229b6414e4036dfa",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/cairo-rs@0.22.11": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "62bf7f026ae17fe688938438ec1da2b69f69832f1428a17258f6ee9a7f6e1815",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/cairo-sys-rs@0.22.9": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "ee548131103ad8f698c6725669647b9c757b3b66992dd6a026037596417bee21",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/camino@1.2.6": {
+      "attribution": "Package authors: Without Boats <saoirse@without.boats>, Ashley Williams <ashley666ashley@gmail.com>, Steve Klabnik <steve@steveklabnik.com>, Rain <rain@sunshowers.io>",
+      "integrity": "bbbad30e4b4c14a39e3cc8aed085a12a327257c316619c93581e017bc52be591",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/cargo-platform@0.3.3": {
+      "attribution": "Upstream project: https://github.com/rust-lang/cargo",
+      "integrity": "dd0061da739915fae12ea00e16397555ed4371a6bb285431aab930f61b0aa4ba",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/cargo_metadata@0.23.1": {
+      "attribution": "Package authors: Oliver Schneider <git-spam-no-reply9815368754983@oli-obk.de>",
+      "integrity": "ef987d17b0a113becdd19d3d0022d04d7ef41f9efe4f3fb63ac44ba61df3ade9",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/cargo_toml@1.0.1": {
+      "attribution": "Package authors: Kornel <kornel@geekhood.net>",
+      "integrity": "82f4b26e751e711a5302649417f2da046dce6391b2ea30a4820f37462314f0b9",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/cesu8@1.1.0": {
+      "attribution": "Package authors: Eric Kidd <git@randomhacks.net>",
+      "documents": [
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt"
+        }
+      ],
+      "integrity": "6d43a04d8753f35258c91f8ec639f792891f748a1edbd759cf1dcea3382ad83c",
+      "license": "Apache-2.0/MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/chrono@0.4.46": {
+      "attribution": "Copyright (c) 2014, Kang Seonghoon.",
+      "integrity": "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb",
+      "license": "MIT OR Apache-2.0",
+      "source": "LICENSE.txt"
+    },
+    "pkg:cargo/concurrent-queue@2.5.0": {
+      "attribution": "Package authors: Stjepan Glavina <stjepang@gmail.com>, Taiki Endo <te316e89@gmail.com>, John Nunley <dev@notgull.net>",
+      "integrity": "4ca0197aee26d1ae37445ee532fefce43251d24cc7c166799f4d46817f1d3973",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/crypto-primes@0.7.2": {
+      "attribution": "Upstream project: https://github.com/entropyxyz/crypto-primes",
+      "integrity": "3633a51a39c69ebbaa4feaa694bd83d241e4093901c84a0963b19d9bb3f0cf8f",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/cssparser-macros@0.7.1": {
+      "attribution": "Package authors: Simon Sapin <simon.sapin@exyr.org>",
+      "integrity": "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a",
+      "license": "MPL-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/cssparser@0.38.0": {
+      "attribution": "Package authors: Simon Sapin <simon.sapin@exyr.org>",
+      "integrity": "11119743ad110e8c1bdccd930d7f5c30c99e5fc76a7b63ec9807e84eef0c5f59",
+      "license": "MPL-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/ctor@1.0.14": {
+      "attribution": "Package authors: Matt Mastracci <matthew@mastracci.com>",
+      "integrity": "ea691ed9f36489d087419b8b2ba3ef27d89621380b4178c73e2445a379e4e0f4",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/curve25519-dalek-derive@0.1.1": {
+      "attribution": "Upstream project: https://github.com/dalek-cryptography/curve25519-dalek",
+      "integrity": "f46882e17999c6cc590af592290432be3bce0428cb0d5f8b6715e4dc7b383eb3",
+      "license": "MIT/Apache-2.0",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/dispatch2@0.3.1": {
+      "attribution": "Package authors: Mads Marquart <mads@marquart.dk>, Mary <mary@mary.zone>",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/8852b424193ca41602281b3d7540d7c8ed51e49a/LICENSE.md"
+        },
+        {
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt"
+        },
+        {
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "1e0e367e4e7da84520dedcac1901e4da967309406d1e51017ae1abfb97adbd38",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/displaydoc@0.2.7": {
+      "attribution": "Package authors: Jane Lusby <jlusby@yaah.dev>",
+      "integrity": "c6232dd377dcc64799954cbd3a9bb882e9cdc1308ccd87b1c098f1fb2eaf82a8",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/dlopen2@0.8.2": {
+      "attribution": "Copyright (c) 2017 Szymon Wieloch",
+      "documents": [
+        {
+          "sha256": "39fa265207450e77c62e90c5594a06c085b655d8374c7ced4bf7894b6bd95dd2",
+          "source": "https://github.com/OpenByteDev/dlopen2/blob/cc80e4a0a90d499b677fdf7743699b4b3a43a989/LICENSE"
+        }
+      ],
+      "integrity": "5e2c5bd4158e66d1e215c49b837e11d62f3267b30c92f1d171c4d3105e3dc4d4",
+      "license": "MIT",
+      "source": "https://github.com/OpenByteDev/dlopen2/blob/cc80e4a0a90d499b677fdf7743699b4b3a43a989/LICENSE"
+    },
+    "pkg:cargo/dlopen2_derive@0.4.3": {
+      "attribution": "Copyright (c) 2017 Szymon Wieloch",
+      "documents": [
+        {
+          "sha256": "39fa265207450e77c62e90c5594a06c085b655d8374c7ced4bf7894b6bd95dd2",
+          "source": "https://github.com/OpenByteDev/dlopen2/blob/cc80e4a0a90d499b677fdf7743699b4b3a43a989/LICENSE"
+        }
+      ],
+      "integrity": "0fbbb781877580993a8707ec48672673ec7b81eeba04cfd2310bd28c08e47c8f",
+      "license": "MIT",
+      "source": "https://github.com/OpenByteDev/dlopen2/blob/cc80e4a0a90d499b677fdf7743699b4b3a43a989/LICENSE"
+    },
+    "pkg:cargo/dtoa-short@0.3.5": {
+      "attribution": "Package authors: Xidorn Quan <me@upsuper.org>",
+      "integrity": "cd1511a7b6a56299bd043a9c167a6d2bfb37bf84a6dfceaba651168adfb43c87",
+      "license": "MPL-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/dtoa@1.0.11": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "4c3cf4824e2d5f025c7b531afcb2325364084a16806f6d47fbc1f5fbd9960590",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/dunce@1.0.5": {
+      "attribution": "Package authors: Kornel <kornel@geekhood.net>",
+      "integrity": "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813",
+      "license": "CC0-1.0 OR MIT-0 OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/dyn-clone@1.0.20": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/either@1.19.0": {
+      "attribution": "Upstream project: https://github.com/rayon-rs/either",
+      "integrity": "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/endi@1.1.1": {
+      "attribution": "Package authors: Zeeshan Ali Khan <zeenix@gmail.com>",
+      "integrity": "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/equivalent@1.0.3": {
+      "attribution": "Upstream project: https://github.com/indexmap-rs/equivalent",
+      "integrity": "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/erased-serde@0.4.11": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "1e59b668157f32d3459d4bd634861a06ffa2503a461ca5f0916b9f0252605e66",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/event-listener-strategy@0.5.4": {
+      "attribution": "Package authors: John Nunley <dev@notgull.net>",
+      "integrity": "8be9f3dfaaffdae2972880079a491a1a8bb7cbed0b8dd7a347f668b4150a3b93",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/event-listener@5.4.2": {
+      "attribution": "Package authors: Stjepan Glavina <stjepang@gmail.com>, John Nunley <dev@notgull.net>",
+      "integrity": "5a23add41df1562121a9393cb065eab5146a1242410f23a644851e90cfd669d2",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/fastrand@2.5.0": {
+      "attribution": "Package authors: Stjepan Glavina <stjepang@gmail.com>",
+      "integrity": "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/fdeflate@0.3.7": {
+      "attribution": "Package authors: The image-rs Developers",
+      "integrity": "1e6853b52649d4ac5c0bd02320cddc5ba956bdb407c4b75a2c6b75bf51500f8c",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/gdk-pixbuf-sys@0.22.9": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "9d5209294ba3775f9b650bf78bfadeba4332089f2329b3e2f6ce0a4957a45bff",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/gdk-pixbuf@0.22.11": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "aabb44971913eb9f7bf6747f6e88889386007d8ce8cfd1ca2735751b664e7079",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/gdk-sys@0.19.0": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "463ac2e2f204918dcaeb3c34810bd7fe94448d2b8d4fa13a5ab45a4fc3e88e50",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/gdk@0.19.0": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "50b79a7fa8b0e9fe6c77118e48cc00a23eb41052c190434d9cda7746418efca6",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/gdkwayland-sys@0.19.0": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "82559ece0c0952519a3513ecd90638e5db59e00c851f1d3ea05ac7ff2a46942e",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/gdkx11-sys@0.19.0": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "a103facf2056ce28125a49501f98beb01d1e3c9477257a8e05cfc5d3d677709e",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/gdkx11@0.19.0": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "bad7a698a74652ddba8dc348f9933f6f209fbcf3ab318f2c1fd72c6b2fa99505",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/gio-sys@0.22.11": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "b9c253490f9a475047f109bf6ccb68c407e9d186b7bfab01849188f4e669e669",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/gio@0.22.11": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "536990682bab3b8bf68a78d298ccae69702a114290b096edf2bec6eb2e4013b3",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/glib-macros@0.22.11": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "d4014e54e2049108c93cf278b64e89f490849402e09b455a25dfa2098cc35093",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/glib-sys@0.22.11": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "8b01e8b94529c2698b98f765b887f1e001b76195c1e25d1139aa9336019e745d",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/glib@0.22.11": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "c9c4cbf1972a07741ae5ce9b23a582a90efc69745fc713f8b037b8d962f604da",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/gobject-sys@0.22.9": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "07595c9ba696bd9819cb6a8df39f08078f3dd679508fe052dd558492c2053834",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/group@0.14.0": {
+      "attribution": "Package authors: Sean Bowe <ewillbefull@gmail.com>, Jack Grigg <jack@z.cash>",
+      "integrity": "7fd1a1c7a5206c5b7a3f5a0d7ccd3ff85d0c8f5133d62a02680255b0004af5f4",
+      "license": "MIT/Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/gtk-sys@0.19.0": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "a0e6f055c4a2ce6598b32373595b0c9985f1c7cc448afe4f09fee33fb738b488",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/gtk3-macros@0.19.0": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "5fcce21fcb0c4c4fc48bab8d4eee5aacdb361f85d234756430e6e793bd3d95cf",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/gtk@0.19.0": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "a86cafafc177054a1d555a0b302044d2b5f82e1c1e23d152a7ba252dc6bfced0",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/hashlink@0.12.3": {
+      "attribution": "Upstream project: https://github.com/djc/hashlink",
+      "integrity": "8fe4badf6aa94b0c8888a01da97c6c5b5757556ca683880f3bc77ff3ca3d2aae",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/hermit-abi@0.5.3": {
+      "attribution": "Upstream project: https://github.com/hermit-os/hermit-rs",
+      "integrity": "e17592d60ebacc7d5e169f4663c5f84f9161cc90328abcfe8456f41e4dfcb284",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/home@0.5.12": {
+      "attribution": "Package authors: Brian Anderson <andersrb@gmail.com>",
+      "integrity": "cc627f471c528ff0c4a49e1d5e60450c8f6461dd6d10ba9dcd3a61d3dff7728d",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/ident_case@1.0.1": {
+      "attribution": "Package authors: Ted Driggs <ted.driggs@outlook.com>",
+      "integrity": "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39",
+      "license": "MIT/Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/idna_adapter@1.2.2": {
+      "attribution": "Copyright (c) The rust-url developers",
+      "integrity": "cb68373c0d6620ef8105e855e7745e18b0d00d3bdb07fb532e434244cdb9a714",
+      "license": "Apache-2.0 OR MIT",
+      "source": "LICENSE-APACHE, LICENSE-MIT"
+    },
+    "pkg:cargo/indexmap@1.9.3": {
+      "attribution": "Upstream project: https://github.com/bluss/indexmap",
+      "integrity": "bd070e393353796e801d209ad339e89596eb4c8d430d18ede6a1cced8fafbd99",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/indexmap@2.15.0": {
+      "attribution": "Upstream project: https://github.com/indexmap-rs/indexmap",
+      "integrity": "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/itertools@0.14.0": {
+      "attribution": "Package authors: bluss",
+      "integrity": "2b192c782037fadd9cfa75548310488aabdbf3d2da73885b31bd0abd03351285",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/itoa@1.0.19": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/javascriptcore-rs-sys@2.1.0": {
+      "attribution": "Copyright (c) 2013-2017, The Gtk-rs Project Developers.",
+      "integrity": "a6d0ad3598dd4db3a85224e1447764b62f3762c9298892474a2cf3ccd1cd11ff",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:cargo/javascriptcore-rs@2.1.0": {
+      "attribution": "Copyright (c) 2013-2021, The Gtk-rs Project Developers.",
+      "integrity": "7481d6ae0ba570cd25ac36481911395bb00715859d520da3444ad77c08762baa",
+      "license": "MIT",
+      "source": ".license_template, LICENSE"
+    },
+    "pkg:cargo/jni-sys-macros@0.4.1": {
+      "attribution": "Copyright (c) 2015 The rust-jni-sys Developers",
+      "documents": [
+        {
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+          "source": "https://github.com/jni-rs/jni-sys/blob/64d77b7a5f119d7b55b4e2c169a4668067ff59e6/LICENSE-APACHE"
+        },
+        {
+          "sha256": "1d85bd754b04ceec93e98e890edd1fa3c6a22e81bcb32135806beeccefa51cd1",
+          "source": "https://github.com/jni-rs/jni-sys/blob/64d77b7a5f119d7b55b4e2c169a4668067ff59e6/LICENSE-MIT"
+        }
+      ],
+      "integrity": "38c0b942f458fe50cdac086d2f946512305e5631e720728f2a61aabcd47a6264",
+      "license": "MIT OR Apache-2.0",
+      "source": "https://github.com/jni-rs/jni-sys/blob/64d77b7a5f119d7b55b4e2c169a4668067ff59e6/LICENSE-MIT"
+    },
+    "pkg:cargo/jsonpath-rust@0.7.5": {
+      "attribution": "Copyright (c) [2021] [Boris Zhguchev]",
+      "integrity": "0c00ae348f9f8fd2d09f82a98ca381c60df9e0820d8d79fce43e649b4dc3128b",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:cargo/k8s-openapi@0.25.0": {
+      "attribution": "Package authors: Arnav Singh <me@arnavion.dev>",
+      "integrity": "aa60a41b57ae1a0a071af77dbcf89fc9819cfe66edaf2beeb204c34459dcf0b2",
+      "license": "Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/kube-client@1.1.0": {
+      "attribution": "Package authors: clux <sszynrae@gmail.com>, Natalie Klestrup Röijezon <nat@nullable.se>, kazk <kazk.dev@gmail.com>",
+      "documents": [
+        {
+          "sha256": "ed80bd7cef632e261d2d4e5d4dc96ea900429825fd6076008e7ebffd962466b9",
+          "source": "https://github.com/kube-rs/kube/blob/1ba4b2ad63bddd21d43c9c0c3f40078ec2b05922/LICENSE"
+        }
+      ],
+      "integrity": "7cb276b85b6e94ded00ac8ea2c68fcf4697ea0553cb25fddc35d4a0ab718db8d",
+      "license": "Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/kube-core@1.1.0": {
+      "attribution": "Package authors: clux <sszynrae@gmail.com>, Natalie Klestrup Röijezon <nat@nullable.se>, kazk <kazk.dev@gmail.com>",
+      "documents": [
+        {
+          "sha256": "ed80bd7cef632e261d2d4e5d4dc96ea900429825fd6076008e7ebffd962466b9",
+          "source": "https://github.com/kube-rs/kube/blob/1ba4b2ad63bddd21d43c9c0c3f40078ec2b05922/LICENSE"
+        }
+      ],
+      "integrity": "e3c56ff45deb0031f2a476017eed60c06872251f271b8387ad8020b8fef60960",
+      "license": "Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/lazy_static@1.5.1": {
+      "attribution": "Package authors: Marvin Löbel <loebel.marvin@gmail.com>",
+      "integrity": "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/libappindicator-sys@0.10.0": {
+      "attribution": "Copyright (c) 2017-2021 qDot",
+      "documents": [
+        {
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "source": "https://github.com/tauri-apps/libappindicator-rs/blob/d9cfa26a20f9f1f91869d0253acd7d5adeda9999/LICENSE-APACHE"
+        },
+        {
+          "sha256": "eb227437252b2a7a9c1fc342c93ade1f3d7ce38cc6dd754f613db07d53ceff0b",
+          "source": "https://github.com/tauri-apps/libappindicator-rs/blob/d9cfa26a20f9f1f91869d0253acd7d5adeda9999/LICENSE-MIT"
+        }
+      ],
+      "integrity": "0b76d3d67eb285f611b14654cd097f52eb7e83acc2b59913147f8ac695b61149",
+      "license": "Apache-2.0 OR MIT",
+      "source": "https://github.com/tauri-apps/libappindicator-rs/blob/d9cfa26a20f9f1f91869d0253acd7d5adeda9999/LICENSE-MIT"
+    },
+    "pkg:cargo/libc@0.2.191": {
+      "attribution": "Copyright (c) The Rust Project Developers",
+      "integrity": "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a",
+      "license": "MIT OR Apache-2.0",
+      "source": "LICENSE-APACHE, LICENSE-MIT"
+    },
+    "pkg:cargo/libloading@0.8.9": {
+      "attribution": "Copyright © 2015, Simonas Kazlauskas",
+      "integrity": "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55",
+      "license": "ISC",
+      "source": "LICENSE"
+    },
+    "pkg:cargo/libloading@0.9.1": {
+      "attribution": "Copyright © 2015, Simonas Kazlauskas",
+      "integrity": "a1832accd5a4ca2795ace4d05d15c4039be15b62d3b950eff99746a990e3cc10",
+      "license": "ISC",
+      "source": "LICENSE"
+    },
+    "pkg:cargo/libredox@0.1.25": {
+      "attribution": "Copyright (c) 2023 4lDO2",
+      "integrity": "61ff90caf6077a803a240f62fdbe88645a890bbca49ef8174c3cb0404362171d",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:cargo/link-section@0.19.4": {
+      "attribution": "Package authors: Matt Mastracci <matthew@mastracci.com>",
+      "integrity": "4d9aae57673c1a235149777a74d152f3210ebd3e3b13346d2cdb6809e566bd3c",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/linux-raw-sys@0.12.1": {
+      "attribution": "Package authors: Dan Gohman <dev@sunfishcode.online>",
+      "integrity": "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/ndk-context@0.1.1": {
+      "attribution": "Package authors: The Rust Windowing contributors",
+      "documents": [
+        {
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "source": "https://github.com/rust-windowing/android-ndk-rs/blob/10f2ba388fca20f7349996ebae26ccda7a6fda5c/LICENSE-APACHE"
+        },
+        {
+          "sha256": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1",
+          "source": "https://github.com/rust-windowing/android-ndk-rs/blob/10f2ba388fca20f7349996ebae26ccda7a6fda5c/LICENSE-MIT"
+        }
+      ],
+      "integrity": "27b02d87554356db9e9a873add8782d4ea6e3e58ea071a9adb9a2e8ddb884a8b",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/ndk-sys@0.6.0%2B11769913": {
+      "attribution": "Package authors: The Rust Windowing contributors",
+      "documents": [
+        {
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "source": "https://github.com/rust-mobile/ndk/blob/49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25/LICENSE-APACHE"
+        },
+        {
+          "sha256": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1",
+          "source": "https://github.com/rust-mobile/ndk/blob/49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25/LICENSE-MIT"
+        }
+      ],
+      "integrity": "ee6cda3051665f1fb8d9e08fc35c96d5a244fb1be711a03b71118828afc9a873",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/ndk@0.9.0": {
+      "attribution": "Package authors: The Rust Mobile contributors",
+      "documents": [
+        {
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "source": "https://github.com/rust-mobile/ndk/blob/49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25/LICENSE-APACHE"
+        },
+        {
+          "sha256": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1",
+          "source": "https://github.com/rust-mobile/ndk/blob/49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25/LICENSE-MIT"
+        }
+      ],
+      "integrity": "c3f42e7bbe13d351b6bead8286a43aac9534b82bd3cc43e47037f012ebfd62d4",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/num-conv@0.2.2": {
+      "attribution": "Copyright (c) Jacob Pratt",
+      "integrity": "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441",
+      "license": "MIT OR Apache-2.0",
+      "source": "LICENSE-Apache, LICENSE-MIT"
+    },
+    "pkg:cargo/num_enum@0.7.6": {
+      "attribution": "Copyright (c) 2018, Daniel Wagner-Hall",
+      "integrity": "5d0bca838442ec211fa11de3a8b0e0e8f3a4522575b5c4c06ed722e005036f26",
+      "license": "BSD-3-Clause OR MIT OR Apache-2.0",
+      "source": "LICENSE-APACHE, LICENSE-BSD, LICENSE-MIT"
+    },
+    "pkg:cargo/num_enum_derive@0.7.6": {
+      "attribution": "Copyright (c) 2018, Daniel Wagner-Hall",
+      "integrity": "680998035259dcfcafe653688bf2aa6d3e2dc05e98be6ab46afb089dc84f1df8",
+      "license": "BSD-3-Clause OR MIT OR Apache-2.0",
+      "source": "LICENSE-APACHE, LICENSE-BSD, LICENSE-MIT"
+    },
+    "pkg:cargo/objc2-app-kit@0.3.2": {
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+        },
+        {
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt"
+        },
+        {
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/objc2-cloud-kit@0.3.2": {
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+        },
+        {
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt"
+        },
+        {
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "73ad74d880bb43877038da939b7427bba67e9dd42004a18b809ba7d87cee241c",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/objc2-core-data@0.3.2": {
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+        },
+        {
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt"
+        },
+        {
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "0b402a653efbb5e82ce4df10683b6b28027616a2715e90009947d50b8dd298fa",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/objc2-core-foundation@0.3.2": {
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+        },
+        {
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt"
+        },
+        {
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "2a180dd8642fa45cdb7dd721cd4c11b1cadd4929ce112ebd8b9f5803cc79d536",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/objc2-core-graphics@0.3.2": {
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+        },
+        {
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt"
+        },
+        {
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "e022c9d066895efa1345f8e33e584b9f958da2fd4cd116792e15e07e4720a807",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/objc2-core-image@0.3.2": {
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+        },
+        {
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt"
+        },
+        {
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "e5d563b38d2b97209f8e861173de434bd0214cf020e3423a52624cd1d989f006",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/objc2-core-location@0.3.2": {
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+        },
+        {
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt"
+        },
+        {
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "ca347214e24bc973fc025fd0d36ebb179ff30536ed1f80252706db19ee452009",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/objc2-core-text@0.3.2": {
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+        },
+        {
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt"
+        },
+        {
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "0cde0dfb48d25d2b4862161a4d5fcc0e3c24367869ad306b0c9ec0073bfed92d",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/objc2-encode@4.1.0": {
+      "attribution": "Package authors: Mads Marquart <mads@marquart.dk>",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/8d214f5477365ffcbcbb7de058c86ed9a518efb7/LICENSE.md"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "ef25abbcd74fb2609453eb695bd2f860d389e457f67dc17cafc8b8cbc89d0c33",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/objc2-exception-helper@0.1.1": {
+      "attribution": "Package authors: Mads Marquart <mads@marquart.dk>",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/8d214f5477365ffcbcbb7de058c86ed9a518efb7/LICENSE.md"
+        },
+        {
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt"
+        },
+        {
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "c7a1c5fbb72d7735b076bb47b578523aedc40f3c439bea6dfd595c089d79d98a",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/objc2-foundation@0.3.2": {
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272",
+      "license": "MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/objc2-io-surface@0.3.2": {
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+        },
+        {
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt"
+        },
+        {
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "180788110936d59bab6bd83b6060ffdfffb3b922ba1396b312ae795e1de9d81d",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/objc2-quartz-core@0.3.2": {
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+        },
+        {
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt"
+        },
+        {
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "96c1358452b371bf9f104e21ec536d37a650eb10f7ee379fff67d2e08d537f1f",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/objc2-ui-kit@0.3.2": {
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+        },
+        {
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt"
+        },
+        {
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "d87d638e33c06f577498cbcc50491496a3ed4246998a7fbba7ccb98b1e7eab22",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/objc2-user-notifications@0.3.2": {
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+        },
+        {
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt"
+        },
+        {
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "9df9128cbbfef73cda168416ccf7f837b62737d748333bfe9ab71c245d76613e",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/objc2-web-kit@0.3.2": {
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md"
+        },
+        {
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt"
+        },
+        {
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "b2e5aaab980c433cf470df9d7af96a7b46a9d892d521a2cbbb2f8a4c16751e7f",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/objc2@0.6.5": {
+      "attribution": "Package authors: Mads Marquart <mads@marquart.dk>",
+      "documents": [
+        {
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+          "source": "https://github.com/madsmtm/objc2/blob/d7d2fa23ceaa5e6096c923b081040e5d81b3b9df/LICENSE.md"
+        },
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        }
+      ],
+      "integrity": "08849bbd4767dfae9457696856ae1c84fe4e0281bbe4a7abff2d0e06fb7981f8",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/once_cell@1.21.4": {
+      "attribution": "Package authors: Aleksey Kladov <aleksey.kladov@gmail.com>",
+      "integrity": "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/option-ext@0.2.0": {
+      "attribution": "Package authors: Simon Ochsenreither <simon@ochsenreither.de>",
+      "integrity": "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d",
+      "license": "MPL-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/ordered-stream@0.2.0": {
+      "attribution": "Package authors: Daniel De Graaf <code@danieldg.net>, Zeeshan Ali Khan <zeeshanak@gnome.org>",
+      "integrity": "9aa2b01e1d916879f73a53d01d1d6cee68adbb31d6d9177a8cfce093cced1d50",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/pango-sys@0.22.11": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "dd6be7bdb6cde4c49703315c1818a14382ce500dce57179a8d05f1c5efe4955f",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/pango@0.22.9": {
+      "attribution": "Package authors: The gtk-rs Project Developers",
+      "integrity": "0b2022dbbd82e1c42bd950a6f1df9b98c796e725dce5ec275e03cbf9772e4efa",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/pest@2.9.7": {
+      "attribution": "Package authors: Dragoș Tiselice <dragostiselice@gmail.com>",
+      "integrity": "44cf434b793f79ab490e99ae3b2f9acce4ef02cdac3eee541a69de78c1aadd7c",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/pest_derive@2.9.7": {
+      "attribution": "Package authors: Dragoș Tiselice <dragostiselice@gmail.com>",
+      "integrity": "082f5f21b49230a02b9ee78a8a39d5771fd0ed6dc4d88ecc9fd583cb781e5751",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/pest_generator@2.9.7": {
+      "attribution": "Package authors: Dragoș Tiselice <dragostiselice@gmail.com>",
+      "integrity": "5e4725db179c5bc5ea719d3312ce518f4b70d368139d630f4c9309d9117a3ac1",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/pest_meta@2.9.7": {
+      "attribution": "Package authors: Dragoș Tiselice <dragostiselice@gmail.com>",
+      "integrity": "8363b5d48f0960fc3db68b1c8aa0bdc1a370d465a8c74287172ed5093a4cf293",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/pin-project-lite@0.2.19": {
+      "attribution": "Upstream project: https://github.com/taiki-e/pin-project-lite",
+      "integrity": "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/piper@0.2.5": {
+      "attribution": "Package authors: Stjepan Glavina <stjepang@gmail.com>, John Nunley <dev@notgull.net>",
+      "integrity": "c835479a4443ded371d6c535cbfd8d31ad92c5d23ae9770a61bc155e4992a3c1",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/polling@3.12.0": {
+      "attribution": "Package authors: Stjepan Glavina <stjepang@gmail.com>, John Nunley <dev@notgull.net>",
+      "integrity": "7ef68681b8567f8908e84dbaf3e0ca8d6200671d9c4b6b791b6ced20341465bb",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/portable-atomic-util@0.2.8": {
+      "attribution": "Upstream project: https://github.com/taiki-e/portable-atomic-util",
+      "integrity": "10ab3eb7f3becc3a1cbc4f2c6f20267996cfc1a6467a873763411b136a122715",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/portable-atomic@1.15.0": {
+      "attribution": "Upstream project: https://github.com/taiki-e/portable-atomic",
+      "integrity": "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/proc-macro-crate@3.5.0": {
+      "attribution": "Package authors: Bastian Köcher <git@kchr.de>",
+      "integrity": "e67ba7e9b2b56446f1d419b1d807906278ffa1a658a8a5d8a39dcb1f5a78614f",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/proc-macro2@1.0.107": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>, Alex Crichton <alex@alexcrichton.com>",
+      "integrity": "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/psm@0.1.32": {
+      "attribution": "Copyright © 2018, Simonas Kazlauskas",
+      "integrity": "4dcd034599e63b970727f70d79e02d62390a4a84f7c6b827c27c46d5ac3fa622",
+      "license": "MIT OR Apache-2.0",
+      "source": "LICENSE-APACHE, LICENSE-MIT"
+    },
+    "pkg:cargo/quote@1.0.47": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/r-efi@5.3.0": {
+      "attribution": "Upstream project: https://github.com/r-efi/r-efi",
+      "documents": [
+        {
+          "sha256": "ff92bed461f50338dd703a9ba9aee496a425957873df1d91192776e4bdf5dda7",
+          "source": "AUTHORS"
+        },
+        {
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt"
+        },
+        {
+          "sha256": "72b672113d642cbb8ef5dcc76938db801983c56e50b1400ab930f1a64d6dc8d9",
+          "source": "/usr/share/common-licenses/LGPL-2.1 in gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
+        }
+      ],
+      "integrity": "69cdb34c158ceb288df11e18b4bd39de994f6657d83847bdffdbd7f346754b0f",
+      "license": "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/r-efi@7.2.0": {
+      "attribution": "Upstream project: https://github.com/r-efi/r-efi",
+      "documents": [
+        {
+          "sha256": "cfb1806058da831762bbfd08d2f44da0f4cba49339e0782d8985ed84d42de75e",
+          "source": "AUTHORS"
+        },
+        {
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt"
+        },
+        {
+          "sha256": "72b672113d642cbb8ef5dcc76938db801983c56e50b1400ab930f1a64d6dc8d9",
+          "source": "/usr/share/common-licenses/LGPL-2.1 in gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
+        }
+      ],
+      "integrity": "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4",
+      "license": "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/ref-cast-impl@1.0.27": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "92ecd8964f8453721699a1ed72037b0db49ce2f5a5138486ee89bed6f67cdf3a",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/ref-cast@1.0.27": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "7e440fb4e4b4147295338efb76001ab9e4efc0e5839df2c47fc5ac2381d365c3",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/rsa@0.10.0": {
+      "attribution": "Package authors: RustCrypto Developers, dignifiedquire <dignifiedquire@gmail.com>",
+      "integrity": "23e77fd77e0dea28b3011fd62d15445b7de7959333b0276d930e03be0f755699",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/rsa@0.9.10": {
+      "attribution": "Package authors: RustCrypto Developers, dignifiedquire <dignifiedquire@gmail.com>",
+      "integrity": "b8573f03f5883dcaebdfcf4725caa1ecb9c15b2ef50c43a07b816e06799bb12d",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/rustc-hash@2.1.4": {
+      "attribution": "Package authors: The Rust Project Developers",
+      "integrity": "ca420ddf5554e546a707e0ecb8bd311d505ee00b40982a7064b8bdc48aa59336",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/rustix@1.1.6": {
+      "attribution": "Package authors: Dan Gohman <dev@sunfishcode.online>, Jakub Konka <kubkon@jakubkonka.com>",
+      "integrity": "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/rustversion@1.0.23": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/ryu@1.0.23": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f",
+      "license": "Apache-2.0 OR BSL-1.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/selectors@0.41.0": {
+      "attribution": "Package authors: The Servo Project Developers",
+      "documents": [
+        {
+          "sha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5",
+          "source": "/usr/share/common-licenses/MPL-2.0 in gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
+        }
+      ],
+      "integrity": "8322aebea94a6cc288ff884e8a49bdbceef60206c400c6c46d22e62fc4fd91a6",
+      "license": "MPL-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/semver@1.0.28": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/serde-untagged@0.1.9": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "f9faf48a4a2d2693be24c6289dbe26552776eb7737074e6722891fadbe6c5058",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/serde@1.0.230": {
+      "attribution": "Package authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>",
+      "integrity": "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/serde_core@1.0.230": {
+      "attribution": "Package authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>",
+      "integrity": "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/serde_derive@1.0.230": {
+      "attribution": "Package authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>",
+      "integrity": "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/serde_derive_internals@0.29.1": {
+      "attribution": "Package authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>",
+      "integrity": "18d26a20a969b9e3fdf2fc2d9f21eda6c40e2de84c9408bb5d3b05d499aae711",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/serde_json@1.0.157": {
+      "attribution": "Upstream project: https://github.com/serde-rs/json",
+      "integrity": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/serde_path_to_error@0.1.20": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "10a9ff822e371bb5403e391ecd83e182e0e77ba7f6fe0160b795797109d1b457",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/serde_repr@0.1.21": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "8d3b1629de253c70a0508c3899572da79ca359fdab27c7920ff00406df418906",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/serde_spanned@1.1.3": {
+      "attribution": "Copyright (c) Individual contributors",
+      "integrity": "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782",
+      "license": "MIT OR Apache-2.0",
+      "source": "LICENSE-APACHE, LICENSE-MIT"
+    },
+    "pkg:cargo/serde_with@3.25.0": {
+      "attribution": "Package authors: Jonas Bushart, Marcin Kaźmierczak",
+      "integrity": "56cb1ca7c93ae63d6439b5250f6b6b040f7e121f32e5dd2f5d523dd4149b3204",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/serde_with_macros@3.25.0": {
+      "attribution": "Package authors: Jonas Bushart",
+      "integrity": "cff15a7c864bbec77d9586ca6822bc7c369bdf19e9243134a62b0b51ce26b31f",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/serde_yaml@0.9.34%2Bdeprecated": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "6a8b1a1a2ebf674015cc02edccce75287f1a0130d394307b36743c2f5d504b47",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/servo_arc@0.5.0": {
+      "attribution": "Package authors: The Servo Project Developers",
+      "integrity": "b4eceb519ec34d8290aaf6e46f435102f2bfa63f22b05a144fb16ab266d3b198",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/simd-adler32@0.3.10": {
+      "attribution": "Copyright (c) [2021] [Marvin Countryman]",
+      "integrity": "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea",
+      "license": "MIT",
+      "source": "LICENSE.md"
+    },
+    "pkg:cargo/soup3-sys@0.9.0": {
+      "attribution": "Copyright (c) 2013-2017, The Gtk-rs Project Developers.",
+      "integrity": "79d5d25225bb06f83b78ff8cc35973b56d45fcdd21af6ed6d2bbd67f5a6f9bea",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:cargo/soup3@0.9.0": {
+      "attribution": "Copyright (c) 2013-2017, The Gtk-rs Project Developers.",
+      "integrity": "92d38b59ff6d302538efd337e15d04d61c5b909ec223c60ae4061d74605a962a",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:cargo/syn@2.0.119": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "872831b642d1a07999a962a351ed35b955ea2cfc8f3862091e2a240a84f17297",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/syn@3.0.10": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/sync_wrapper@1.0.3": {
+      "attribution": "Package authors: Actyx AG <developer@actyx.io>",
+      "integrity": "38e2e59f9899319b8392d162b49e5c1aa92bea310f46378de43eba6e47f5aebb",
+      "license": "Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/system-deps@7.0.8": {
+      "attribution": "Package authors: Guillaume Desmottes <guillaume.desmottes@collabora.com>, Josh Triplett <josh@joshtriplett.org>",
+      "integrity": "396a35feb67335377e0251fcbc1092fc85c484bd4e3a7a54319399da127796e7",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/system-deps@9.0.1": {
+      "attribution": "Package authors: Guillaume Desmottes <guillaume.desmottes@collabora.com>, Josh Triplett <josh@joshtriplett.org>",
+      "integrity": "db551ad38aac61d5e0343e0eeeb0163be3115c4e23b6a025959570ee0c03c67d",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/tao-macros@0.1.4": {
+      "attribution": "Copyright (c) 2022 - Present Tauri Apps Contributors",
+      "integrity": "5f7eeb6d99155545da6150a1795945f16ac9c178deb2a5f2e74d776107bd5849",
+      "license": "MIT OR Apache-2.0",
+      "source": "LICENSE-APACHE, LICENSE-MIT, LICENSE.spdx"
+    },
+    "pkg:cargo/tao@0.38.0": {
+      "attribution": "Package authors: Tauri Programme within The Commons Conservancy, The winit contributors",
+      "integrity": "018765afffb658648fbdfa825af8f117ceee0499296811802d8359663932e7b7",
+      "license": "Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/target-lexicon@0.13.5": {
+      "attribution": "Package authors: Dan Gohman <sunfish@mozilla.com>",
+      "integrity": "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/tauri-build@2.8.1": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "integrity": "a797d51e2e7e59c3679aa4b32019ce5c6c21769eaf05846364d41024c76ab9c1",
+      "license": "Apache-2.0 OR MIT",
+      "source": "LICENSE-APACHE-2.0, LICENSE-MIT"
+    },
+    "pkg:cargo/tauri-codegen@2.8.1": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "integrity": "9c8908ff0e39e23bcec88b9a4690378b1065b33e087d2fbf1d36c2401afab899",
+      "license": "Apache-2.0 OR MIT",
+      "source": "LICENSE-APACHE-2.0, LICENSE-MIT"
+    },
+    "pkg:cargo/tauri-macros@2.8.1": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "integrity": "87e5d52e34fceb07fedb6588d448922ac8111027bb505da6af848956e15e1872",
+      "license": "Apache-2.0 OR MIT",
+      "source": "LICENSE-APACHE-2.0, LICENSE-MIT"
+    },
+    "pkg:cargo/tauri-runtime-wry@2.14.0": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "integrity": "cb55eb3c9eb37c2da7a83e79444c96776cada9fb05e2bd800a17b65f11daf118",
+      "license": "Apache-2.0 OR MIT",
+      "source": "LICENSE-APACHE-2.0, LICENSE-MIT"
+    },
+    "pkg:cargo/tauri-runtime@2.13.1": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "integrity": "3b97aa45bcc3530bd699cd8d329fa113fdfb98d24742cf035a54da269d7423e3",
+      "license": "Apache-2.0 OR MIT",
+      "source": "LICENSE-APACHE-2.0, LICENSE-MIT"
+    },
+    "pkg:cargo/tauri-utils@2.11.1": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "integrity": "08abe4436b8c4f1e616aa25f54e226bb51342fe490472cdf65465c814ab62015",
+      "license": "Apache-2.0 OR MIT",
+      "source": "LICENSE-APACHE-2.0, LICENSE-MIT"
+    },
+    "pkg:cargo/tauri@2.13.1": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "integrity": "f32140a0823ba467697848cbe41f0b5dd1f90daf82bcef4ac35f37c59ad220cf",
+      "license": "Apache-2.0 OR MIT",
+      "source": "LICENSE-APACHE-2.0, LICENSE-MIT"
+    },
+    "pkg:cargo/thiserror-impl@1.0.69": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "4fee6c4efc90059e10f81e6d42c60a18f76588c3d74cb83a0b242a2b6c7504c1",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/thiserror-impl@2.0.21": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/thiserror@1.0.69": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "b6aaf5339b578ea85b50e080feb250a3e8ae8cfcdff9a461c9ec2904bc923f52",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/thiserror@2.0.21": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/time-core@0.1.9": {
+      "attribution": "Copyright (c) Jacob Pratt et al.",
+      "integrity": "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109",
+      "license": "MIT OR Apache-2.0",
+      "source": "LICENSE-Apache, LICENSE-MIT"
+    },
+    "pkg:cargo/time-macros@0.2.32": {
+      "attribution": "Copyright (c) Jacob Pratt et al.",
+      "integrity": "7e689342a48d2ea927c87ea50cabf8594854bf940e9310208848d680d668ed85",
+      "license": "MIT OR Apache-2.0",
+      "source": "LICENSE-Apache, LICENSE-MIT"
+    },
+    "pkg:cargo/time@0.3.55": {
+      "attribution": "Copyright (c) Jacob Pratt et al.",
+      "integrity": "cdb87b95ec50ddfa440816d227a17b2ccbdda963a316a727fda0fc4334f7d134",
+      "license": "MIT OR Apache-2.0",
+      "source": "LICENSE-Apache, LICENSE-MIT"
+    },
+    "pkg:cargo/tokio-util@0.7.20": {
+      "attribution": "Copyright (c) Tokio Contributors",
+      "integrity": "e464cf451ba96ebfc6f9b6542f17ee8b8956e33f1e40d9690624e59d7a7f8a4b",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:cargo/tokio@1.54.2": {
+      "attribution": "Copyright (c) Tokio Contributors",
+      "integrity": "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:cargo/toml@1.2.3%2Bspec-1.1.0": {
+      "attribution": "Copyright (c) Individual contributors",
+      "integrity": "26b1f26e9485c1fa43ee89fe76e9f3fb9e2e52bb227f8594b4d687496b83d073",
+      "license": "MIT OR Apache-2.0",
+      "source": "LICENSE-APACHE, LICENSE-MIT"
+    },
+    "pkg:cargo/toml_datetime@1.1.3%2Bspec-1.1.0": {
+      "attribution": "Copyright (c) Individual contributors",
+      "integrity": "173f25c883cd2176a2d8212155638c0a60d484a9d84546d270866f40f56b6e49",
+      "license": "MIT OR Apache-2.0",
+      "source": "LICENSE-APACHE, LICENSE-MIT"
+    },
+    "pkg:cargo/toml_edit@0.25.21%2Bspec-1.1.0": {
+      "attribution": "Copyright (c) Individual contributors",
+      "integrity": "88497dab46de5bf343ec66b05c251e48c6213f3e9170c70a70a823f7abe886a4",
+      "license": "MIT OR Apache-2.0",
+      "source": "LICENSE-APACHE, LICENSE-MIT"
+    },
+    "pkg:cargo/toml_parser@1.1.7%2Bspec-1.1.0": {
+      "attribution": "Copyright (c) Individual contributors",
+      "integrity": "0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a",
+      "license": "MIT OR Apache-2.0",
+      "source": "LICENSE-APACHE, LICENSE-MIT"
+    },
+    "pkg:cargo/toml_writer@1.2.0%2Bspec-1.1.0": {
+      "attribution": "Copyright (c) Individual contributors",
+      "integrity": "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a",
+      "license": "MIT OR Apache-2.0",
+      "source": "LICENSE-APACHE, LICENSE-MIT"
+    },
+    "pkg:cargo/typeid@1.0.3": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "bc7d623258602320d5c55d1bc22793b57daff0ec7efc270ea7d55ce1d5f5471c",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/uds_windows@1.2.1": {
+      "attribution": "Copyright (c) Microsoft Corporation. All rights reserved.",
+      "integrity": "f2f6fb2847f6742cd76af783a2a2c49e9375d0a111c7bef6f71cd9e738c72d6e",
+      "license": "MIT",
+      "source": "LICENSE, THIRDPARTYNOTICES"
+    },
+    "pkg:cargo/unsafe-libyaml@0.2.11": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "673aac59facbab8a9007c7f6108d11f63b603f7cabff99fabf650fea5c32b861",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/untrusted@0.9.0": {
+      "attribution": "Package authors: Brian Smith <brian@briansmith.org>",
+      "integrity": "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1",
+      "license": "ISC",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/utf-8@0.7.6": {
+      "attribution": "Package authors: Simon Sapin <simon.sapin@exyr.org>",
+      "integrity": "09cc8ee72d2a9becf2f2febe0205bbed8fc6615b7cb429ad062dc7b7ddd036a9",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/utf8_iter@1.1.0": {
+      "attribution": "Package authors: Henri Sivonen <hsivonen@hsivonen.fi>",
+      "integrity": "af3bd9d3e571c26fcce9d033b87ea5ab061b8d2ffe9b7a5675d810d68f03edf0",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/utf_types@1.0.0": {
+      "attribution": "Package authors: Henri Sivonen <hsivonen@hsivonen.fi>",
+      "integrity": "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6",
+      "license": "Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/wasi@0.11.1%2Bwasi-snapshot-preview1": {
+      "attribution": "Package authors: The Cranelift Project Developers",
+      "integrity": "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/wasip2@1.0.4%2Bwasi-0.2.12": {
+      "attribution": "Upstream project: https://github.com/bytecodealliance/wasi-rs",
+      "integrity": "b67efb37e106e55ce722a510d6b5f9c17f083e5fc79afc2badeb12cc313d9487",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/wasm-streams@0.5.0": {
+      "attribution": "Package authors: Mattias Buelens <mattias@buelens.com>",
+      "integrity": "9d1ec4f6517c9e11ae630e200b2b65d193279042e28edd4a2cda233e46670bbb",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/webpki-roots@1.0.12": {
+      "attribution": "Upstream project: https://github.com/rustls/webpki-roots",
+      "integrity": "7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297",
+      "license": "CDLA-Permissive-2.0",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/webview2-com-macros@0.8.1": {
+      "attribution": "Copyright (c) 2021 Bill Avery",
+      "documents": [
+        {
+          "sha256": "0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73",
+          "source": "https://github.com/wravery/webview2-rs/blob/dffa41a8a46d3f5565eefbff2de57d38d399f158/LICENSE"
+        }
+      ],
+      "integrity": "67a921c1b6914c367b2b823cd4cde6f96beec77d30a939c8199bb377cf9b9b54",
+      "license": "MIT",
+      "source": "https://github.com/wravery/webview2-rs/blob/dffa41a8a46d3f5565eefbff2de57d38d399f158/LICENSE"
+    },
+    "pkg:cargo/webview2-com-sys@0.39.1": {
+      "attribution": "Copyright (c) 2021 Bill Avery",
+      "documents": [
+        {
+          "sha256": "0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73",
+          "source": "https://github.com/wravery/webview2-rs/blob/edc2caf886175ccaebe86078c9cfe1ae2a187328/LICENSE"
+        }
+      ],
+      "integrity": "b3a07132775117d6065853d9d1178157b8c90e228de47129d6bce2c7edebedfb",
+      "license": "MIT",
+      "source": "https://github.com/wravery/webview2-rs/blob/edc2caf886175ccaebe86078c9cfe1ae2a187328/LICENSE"
+    },
+    "pkg:cargo/webview2-com@0.39.1": {
+      "attribution": "Copyright (c) 2021 Bill Avery",
+      "documents": [
+        {
+          "sha256": "0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73",
+          "source": "https://github.com/wravery/webview2-rs/blob/edc2caf886175ccaebe86078c9cfe1ae2a187328/LICENSE"
+        }
+      ],
+      "integrity": "3f89fca7a704cee10dcb3654c1dbb8941d1783132f1917358af75bec37a7d7e6",
+      "license": "MIT",
+      "source": "https://github.com/wravery/webview2-rs/blob/edc2caf886175ccaebe86078c9cfe1ae2a187328/LICENSE"
+    },
+    "pkg:cargo/winapi-i686-pc-windows-gnu@0.4.0": {
+      "attribution": "Package authors: Peter Atashian <retep998@gmail.com>",
+      "documents": [
+        {
+          "sha256": "ce7bc3499fee93d5022ef430d5e4201e79a6d9154f3974e42f41349f0569e09b",
+          "source": "https://github.com/retep998/winapi-rs/blob/0.3.9/i686/LICENSE-MIT"
+        },
+        {
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+          "source": "https://github.com/retep998/winapi-rs/blob/0.3.9/i686/LICENSE-APACHE"
+        }
+      ],
+      "integrity": "ac3b87c63620426dd9b991e5ce0329eff545bccbbb34f3be09ff6fb6ab51b7b6",
+      "license": "MIT/Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/winapi-x86_64-pc-windows-gnu@0.4.0": {
+      "attribution": "Package authors: Peter Atashian <retep998@gmail.com>",
+      "documents": [
+        {
+          "sha256": "ce7bc3499fee93d5022ef430d5e4201e79a6d9154f3974e42f41349f0569e09b",
+          "source": "https://github.com/retep998/winapi-rs/blob/0.3.9/x86_64/LICENSE-MIT"
+        },
+        {
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+          "source": "https://github.com/retep998/winapi-rs/blob/0.3.9/x86_64/LICENSE-APACHE"
+        }
+      ],
+      "integrity": "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f",
+      "license": "MIT/Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/windows-collections@0.3.2": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "23b2d95af1a8a14a3c7367e1ed4fc9c20e0a26e79551b1454d72583c97cc6610",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows-core@0.62.2": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "b8e83a14d34d0623b51dce9581199302a221863196a1dde71a7663a4c2be9deb",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows-future@0.3.2": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "e1d6f90251fe18a279739e78025bd6ddc52a7e22f921070ccdc67dde84c605cb",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows-implement@0.60.2": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "053e2e040ab57b9dc951b72c264860db7eb3b0200ba345b4e4c3b14f67855ddf",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows-interface@0.59.3": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "3f316c4a2570ba26bbec722032c4099d8c8bc095efccdc15688708623367e358",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows-link@0.101.0": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows-link@0.2.1": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows-numerics@0.3.1": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "6e2e40844ac143cdb44aead537bbf727de9b044e107a0f1220392177d15b0f26",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows-result@0.4.1": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows-strings@0.5.1": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "7837d08f69c77cf6b07689544538e017c1bfcf57e34b4c0ff58e6c2cd3b37091",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows-sys@0.101.0": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows-sys@0.45.0": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "75283be5efb2831d37ea142365f009c02ec203cd29a3ebecbc093d52315b66d0",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows-sys@0.52.0": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows-sys@0.59.0": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows-sys@0.61.2": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows-targets@0.42.2": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "8e5180c00cd44c9b1c88adb3693291f1cd93605ded80c250a75d472756b4d071",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows-targets@0.52.6": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "9b724f72796e036ab90c1021d4780d4d3d648aca59e491e6b98e725b84e99973",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows-threading@0.2.1": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "3949bd5b99cafdf1c7ca86b43ca564028dfe27d66958f2470940f73d86d75b37",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows-version@0.1.7": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "e4060a1da109b9d0326b7262c8e12c84df67cc0dbc9e33cf49e01ccc2eb63631",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows@0.62.2": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "527fadee13e0c05939a6a05d5bd6eec6cd2e3dbd648b9f8e447c6518133d8580",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows_aarch64_gnullvm@0.42.2": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "597a5118570b68bc08d8d59125332c54f1ba9d9adeedeef5b99b02ba2b0698f8",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows_aarch64_gnullvm@0.52.6": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "32a4622180e7a0ec044bb555404c800bc9fd9ec262ec147edd5989ccd0c02cd3",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows_aarch64_msvc@0.42.2": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "e08e8864a60f06ef0d0ff4ba04124db8b0fb3be5776a5cd47641e942e58c4d43",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows_aarch64_msvc@0.52.6": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "09ec2a7bb152e2252b53fa7803150007879548bc709c039df7627cabbd05d469",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows_i686_gnu@0.42.2": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "c61d927d8da41da96a81f029489353e68739737d3beca43145c8afec9a31a84f",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows_i686_gnu@0.52.6": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "8e9b5ad5ab802e97eb8e295ac6720e509ee4c243f69d781394014ebfe8bbfa0b",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows_i686_gnullvm@0.52.6": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "0eee52d38c090b3caa76c563b86c3a4bd71ef1a819287c19d586d7334ae8ed66",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows_i686_msvc@0.42.2": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "44d840b6ec649f480a41c8d80f9c65108b92d89345dd94027bfe06ac444d1060",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows_i686_msvc@0.52.6": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "240948bc05c5e7c6dabba28bf89d89ffce3e303022809e73deaefe4f6ec56c66",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows_x86_64_gnu@0.42.2": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "8de912b8b8feb55c064867cf047dda097f92d51efad5b491dfb98f6bbb70cb36",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows_x86_64_gnu@0.52.6": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "147a5c80aabfbf0c7d901cb5895d1de30ef2907eb21fbbab29ca94c5b08b1a78",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows_x86_64_gnullvm@0.42.2": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "26d41b46a36d453748aedef1486d5c7a85db22e56aff34643984ea85514e94a3",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows_x86_64_gnullvm@0.52.6": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "24d5b23dc417412679681396f2b49f3de8c1473deb516bd34410872eff51ed0d",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows_x86_64_msvc@0.42.2": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "9aec5da331524158c6d1a4ac0ab1541149c0b9505fde06423b02f5ef0106b9f0",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/windows_x86_64_msvc@0.52.6": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec",
+      "license": "MIT OR Apache-2.0",
+      "source": "license-apache-2.0, license-mit"
+    },
+    "pkg:cargo/winnow@1.0.5": {
+      "attribution": "Upstream project: https://github.com/winnow-rs/winnow",
+      "integrity": "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef",
+      "license": "MIT",
+      "source": "Cargo.toml repository"
+    },
+    "pkg:cargo/wit-bindgen@0.57.1": {
+      "attribution": "Package authors: Alex Crichton <alex@alexcrichton.com>",
+      "integrity": "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/x11-dl@2.21.0": {
+      "attribution": "Package authors: daggerbot <daggerbot@gmail.com>, Erle Pereira <erle@erlepereira.com>, AltF02 <contact@altf2.dev>",
+      "integrity": "38735924fedd5314a6e548792904ed8c6de6636285cb9fec04d5b1db85c1516f",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/x11@2.21.0": {
+      "attribution": "Package authors: daggerbot <daggerbot@gmail.com>, Erle Pereira <erle@erlepereira.com>, AltF02 <contact@altf2.dev>",
+      "integrity": "502da5464ccd04011667b11c435cb992822c2c0dbde1770c988480d312a0db2e",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/yaml-rust2@0.13.2": {
+      "attribution": "Package authors: Yuheng Chen <yuhengchen@sensetime.com>, Ethiraric <ethiraric@gmail.com>, David Aguilar <davvid@gmail.com>",
+      "documents": [
+        {
+          "sha256": "278f0e5c23f023a2f1af8d528dd5c29dc3a5ea2dd63558aa8d4f077c09e037c7",
+          "source": "Apache-LICENSE"
+        },
+        {
+          "sha256": "3dd30063cdb4a378736348c215cb84b78b0711ba7e39903162cae5ce71dc9757",
+          "source": "MIT-LICENSE"
+        }
+      ],
+      "integrity": "4a8af4469040402b7fe43c26575bab9a3069f0717c4a2931ecf4fb8728ee4cec",
+      "license": "MIT OR Apache-2.0",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/zmij@1.0.23": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",
+      "integrity": "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:cargo/zvariant_utils@4.2.0": {
+      "attribution": "Package authors: Zeeshan Ali Khan <zeeshanak@gnome.org>, turbocooler <turbocooler@cocaine.ninja>",
+      "integrity": "bad0294361a320b694a328460dc73add56c306150f5cb6bfafc44446120008a3",
+      "license": "MIT",
+      "source": "Cargo.toml"
+    },
+    "pkg:deb/debian/base-files@13.8%2Bdeb13u8?arch=amd64&distro=debian-13": {
+      "attribution": "Copyright: (C) 1995-2011 Software in the Public Interest\nCopyright: 1989-2008 Free Software Foundation, Inc.\nCopyright: 2000-2006, The Perl Foundation.",
+      "documents": [
+        {
+          "sha256": "c84c664bce3a83eaa327bb9e354c0df588bc535b5e95474aab7ca3cce74937cd",
+          "source": "/usr/share/doc/base-files/copyright"
+        },
+        {
+          "sha256": "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6",
+          "source": "/usr/share/common-licenses/GPL-2 in gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
+        }
+      ],
+      "license": "GPL-2.0-only AND GPL-2.0-or-later AND verbatim",
+      "runtime": "gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
+      "source": "/usr/share/doc/base-files/copyright"
+    },
+    "pkg:deb/debian/base-files@13.8%2Bdeb13u8?arch=arm64&distro=debian-13": {
+      "attribution": "Copyright: (C) 1995-2011 Software in the Public Interest\nCopyright: 1989-2008 Free Software Foundation, Inc.\nCopyright: 2000-2006, The Perl Foundation.",
+      "documents": [
+        {
+          "sha256": "c84c664bce3a83eaa327bb9e354c0df588bc535b5e95474aab7ca3cce74937cd",
+          "source": "/usr/share/doc/base-files/copyright"
+        },
+        {
+          "sha256": "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6",
+          "source": "/usr/share/common-licenses/GPL-2 in gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
+        }
+      ],
+      "license": "GPL-2.0-only AND GPL-2.0-or-later AND verbatim",
+      "runtime": "gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
+      "source": "/usr/share/doc/base-files/copyright"
+    },
+    "pkg:deb/debian/ca-certificates@20250419%2Bdeb13u1?arch=all&distro=debian-13": {
+      "attribution": "Copyright: 2003 Fumitoshi UKAI <ukai@debian.or.jp>\n           2009 Philipp Kern <pkern@debian.org>\n           2011 Michael Shuler <michael@pbandjelly.org>\n           Various Debian Contributors\nCopyright: Mozilla Contributors",
+      "documents": [
+        {
+          "sha256": "e85e1bcad3a915dc7e6f41412bc5bdeba275cadd817896ea0451f2140a93967c",
+          "source": "/usr/share/doc/ca-certificates/copyright"
+        },
+        {
+          "sha256": "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6",
+          "source": "/usr/share/common-licenses/GPL-2 in gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
+        },
+        {
+          "sha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5",
+          "source": "/usr/share/common-licenses/MPL-2.0 in gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
+        }
+      ],
+      "license": "GPL-2.0-only AND GPL-2.0-or-later AND MPL-2.0",
+      "runtime": "gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
+      "source": "/usr/share/doc/ca-certificates/copyright"
+    },
+    "pkg:deb/debian/media-types@13.0.0?arch=all&distro=debian-13": {
+      "attribution": "Copyright: public-domain",
+      "documents": [
+        {
+          "sha256": "5ded7c53199b6a1d089b0b7e231d77e5c84081c7156b372b3f11ad9c1c2c5cc7",
+          "source": "/usr/share/doc/media-types/copyright"
+        }
+      ],
+      "license": "ad-hoc",
+      "runtime": "gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
+      "source": "/usr/share/doc/media-types/copyright"
+    },
+    "pkg:deb/debian/netbase@6.5?arch=all&distro=debian-13": {
+      "attribution": "Copyright:\n Copyright (c) 1994-1998 Peter Tobias\n Copyright (c) 1998-2001 Anthony Towns\n Copyright (c) 2002-2022 Marco d'Itri",
+      "documents": [
+        {
+          "sha256": "795b66147ea5ad692991caa7008ece551fb0fa88b9c53656223bd1518dc58ab2",
+          "source": "/usr/share/doc/netbase/copyright"
+        },
+        {
+          "sha256": "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6",
+          "source": "/usr/share/common-licenses/GPL-2 in gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
+        }
+      ],
+      "license": "GPL-2.0-only",
+      "runtime": "gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
+      "source": "/usr/share/doc/netbase/copyright"
+    },
+    "pkg:deb/debian/tzdata-legacy@2026f-0%2Bdeb13u1?arch=all&distro=debian-13&upstream=tzdata": {
+      "attribution": "Copyright: The Internet Assigned Numbers Authority (IANA)",
+      "documents": [
+        {
+          "sha256": "cb61132bc0fc7b26ef5a82ee18b2fb644a1362f4f286ed980ff22e408471f59a",
+          "source": "/usr/share/doc/tzdata-legacy/copyright"
+        }
+      ],
+      "license": "public-domain",
+      "runtime": "gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
+      "source": "/usr/share/doc/tzdata-legacy/copyright"
+    },
+    "pkg:deb/debian/tzdata@2026f-0%2Bdeb13u1?arch=all&distro=debian-13": {
+      "attribution": "Copyright: The Internet Assigned Numbers Authority (IANA)",
+      "documents": [
+        {
+          "sha256": "cb61132bc0fc7b26ef5a82ee18b2fb644a1362f4f286ed980ff22e408471f59a",
+          "source": "/usr/share/doc/tzdata/copyright"
+        }
+      ],
+      "license": "public-domain",
+      "runtime": "gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
+      "source": "/usr/share/doc/tzdata/copyright"
+    },
+    "pkg:npm/%40babel/code-frame@7.29.17": {
+      "attribution": "Copyright (c) 2014-present Sebastian McKenzie and other contributors",
+      "integrity": "sha512-IdlVpcDeoDATtN2cfmnVk0A4XJKhu7SlpGuSaiOFdko09YC1MD07WokWUSEdw5R2o4o8VObX2LzViQW6VXnzkA==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40babel/helper-validator-identifier@7.29.17": {
+      "attribution": "Copyright (c) 2014-present Sebastian McKenzie and other contributors",
+      "integrity": "sha512-AG+olLB+teKhkQ2WYJeaZqJwNLjtWTz1waQIP/tEYITzVzpdHLP7IXx2c/bH2JTsNCgvWlkqdCv91xcb8lul8Q==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40babel/runtime@7.29.19": {
+      "attribution": "Copyright (c) 2014-present Sebastian McKenzie and other contributors",
+      "integrity": "sha512-+JezpAGYSxs8/Yd+4fNxF/LkLzqd/YXn6RGpTsU4peX1EhXkUUYJ/A4fgEDh74BRCaznV/1jaN7ovUS+xN/Hbg==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40csstools/color-helpers@6.1.3": {
+      "attribution": "Copyright © CSSTools Contributors",
+      "integrity": "sha512-c6CpX5G1pvuOKTXiRFJ54Lzc8zQrZ3qUjp44QC5DJNt1OmA1vmfUxOMCcKdDqsvffVDG0/MHnY63J+Mn0nmdUg==",
+      "license": "MIT-0",
+      "source": "LICENSE.md"
+    },
+    "pkg:npm/%40csstools/css-syntax-patches-for-csstree@1.1.17": {
+      "attribution": "Copyright © CSSTools Contributors",
+      "integrity": "sha512-IPx9W33+t0Yt5TVb+Y7oICrThOIry0TY6GuXfSHOatxA0uiHqbzi98Gai905lpBAX1m/LH7iI96e9jcI7Dkvxw==",
+      "license": "MIT-0",
+      "source": "LICENSE.md"
+    },
+    "pkg:npm/%40rolldown/binding-android-arm-eabi@1.4.0": {
+      "attribution": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
+      "documents": [
+        {
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "source": "npm/rolldown@1.4.0/LICENSE"
+        },
+        {
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "source": "npm/rolldown@1.4.0/THIRD-PARTY-LICENSE"
+        }
+      ],
+      "integrity": "sha512-XvouOmCwiV6erLhn4u3gtzT3RE/tXmtG+0HS4r7t1sbUmSLzK4ZUsi8/dexfb/jGEgmjdh+9vWjsOz6pjpHw0Q==",
+      "license": "MIT",
+      "source": "npm/rolldown@1.4.0/LICENSE"
+    },
+    "pkg:npm/%40rolldown/binding-android-arm64@1.4.0": {
+      "attribution": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
+      "documents": [
+        {
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "source": "npm/rolldown@1.4.0/LICENSE"
+        },
+        {
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "source": "npm/rolldown@1.4.0/THIRD-PARTY-LICENSE"
+        }
+      ],
+      "integrity": "sha512-Yp+iVZ3jPyljcLjH+0uJvcWZ4Gn92+hSoWyEJ76YL7LlPT1D5jxIdhi7tFdAJcszVVHn0bE3XnjWtoeMrQnGjA==",
+      "license": "MIT",
+      "source": "npm/rolldown@1.4.0/LICENSE"
+    },
+    "pkg:npm/%40rolldown/binding-darwin-arm64@1.4.0": {
+      "attribution": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
+      "documents": [
+        {
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "source": "npm/rolldown@1.4.0/LICENSE"
+        },
+        {
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "source": "npm/rolldown@1.4.0/THIRD-PARTY-LICENSE"
+        }
+      ],
+      "integrity": "sha512-vROGxLbehwpEJznzoVmAt6unArrRCBVTXAaBnldxHCASDhenMULoPjqZzkWwnQ3/20C/pERj/adTTr9PQynl6w==",
+      "license": "MIT",
+      "source": "npm/rolldown@1.4.0/LICENSE"
+    },
+    "pkg:npm/%40rolldown/binding-darwin-x64@1.4.0": {
+      "attribution": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
+      "documents": [
+        {
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "source": "npm/rolldown@1.4.0/LICENSE"
+        },
+        {
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "source": "npm/rolldown@1.4.0/THIRD-PARTY-LICENSE"
+        }
+      ],
+      "integrity": "sha512-A12NhHpNYUBQn6zyQ3Di58VvGdcJID2Knd0+fjOiEA9AnOYl/A4D61skc/J/2DNU4XUB6v59ALhuJQwPUFxXXw==",
+      "license": "MIT",
+      "source": "npm/rolldown@1.4.0/LICENSE"
+    },
+    "pkg:npm/%40rolldown/binding-freebsd-x64@1.4.0": {
+      "attribution": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
+      "documents": [
+        {
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "source": "npm/rolldown@1.4.0/LICENSE"
+        },
+        {
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "source": "npm/rolldown@1.4.0/THIRD-PARTY-LICENSE"
+        }
+      ],
+      "integrity": "sha512-JQEGbCIyh3JiOZwWd4R4AJUSo0g6f4jdsJIkgFizVqw/57rc8j4a3VAw8gJUehSXTH0ZDPSUJWTvuexqZj63lQ==",
+      "license": "MIT",
+      "source": "npm/rolldown@1.4.0/LICENSE"
+    },
+    "pkg:npm/%40rolldown/binding-linux-arm-gnueabihf@1.4.0": {
+      "attribution": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
+      "documents": [
+        {
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "source": "npm/rolldown@1.4.0/LICENSE"
+        },
+        {
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "source": "npm/rolldown@1.4.0/THIRD-PARTY-LICENSE"
+        }
+      ],
+      "integrity": "sha512-uIqIOaVL+fXepn9456vCfc6kd1Vej9juCiQHP55tifjtKOvl6k4zVTeEUNcJUHXCSSmDgcTuvMtQU8o9SaDQrQ==",
+      "license": "MIT",
+      "source": "npm/rolldown@1.4.0/LICENSE"
+    },
+    "pkg:npm/%40rolldown/binding-linux-arm64-gnu@1.4.0": {
+      "attribution": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
+      "documents": [
+        {
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "source": "npm/rolldown@1.4.0/LICENSE"
+        },
+        {
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "source": "npm/rolldown@1.4.0/THIRD-PARTY-LICENSE"
+        }
+      ],
+      "integrity": "sha512-OLLIjbthXdV25tvt0t/Jg1lOQb3BIIBRd3FwBpIR8w5pLJW5RkWwEEU6izcmh8kTBFOz79MKukqNrt5BNuYLCw==",
+      "license": "MIT",
+      "source": "npm/rolldown@1.4.0/LICENSE"
+    },
+    "pkg:npm/%40rolldown/binding-linux-arm64-musl@1.4.0": {
+      "attribution": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
+      "documents": [
+        {
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "source": "npm/rolldown@1.4.0/LICENSE"
+        },
+        {
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "source": "npm/rolldown@1.4.0/THIRD-PARTY-LICENSE"
+        }
+      ],
+      "integrity": "sha512-m82cq/8eVjEwNHiqY50PWlMUH7H41PJVuj4B5i6oHjRLvst5uelqfE4ssd+pOcRW0bFn4cyzZ50gXimZghlwSg==",
+      "license": "MIT",
+      "source": "npm/rolldown@1.4.0/LICENSE"
+    },
+    "pkg:npm/%40rolldown/binding-linux-ppc64-gnu@1.4.0": {
+      "attribution": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
+      "documents": [
+        {
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "source": "npm/rolldown@1.4.0/LICENSE"
+        },
+        {
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "source": "npm/rolldown@1.4.0/THIRD-PARTY-LICENSE"
+        }
+      ],
+      "integrity": "sha512-PE0c4F0YSFEu8Ce0QnCoI63gtFQqT2WrJM2PGN3lcR0iXL6CNLMx9h2NrGf4nOWurIvjKBUx8SJ0ol11jNvj+Q==",
+      "license": "MIT",
+      "source": "npm/rolldown@1.4.0/LICENSE"
+    },
+    "pkg:npm/%40rolldown/binding-linux-s390x-gnu@1.4.0": {
+      "attribution": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
+      "documents": [
+        {
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "source": "npm/rolldown@1.4.0/LICENSE"
+        },
+        {
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "source": "npm/rolldown@1.4.0/THIRD-PARTY-LICENSE"
+        }
+      ],
+      "integrity": "sha512-dZdyz6Jopus+HPoGUnFu+y2zJoBdueWw+WV1B3nOaKi//sUnxp6gjLNYlb/srfPnFR/aSX4n3JbdhclzZgDRDA==",
+      "license": "MIT",
+      "source": "npm/rolldown@1.4.0/LICENSE"
+    },
+    "pkg:npm/%40rolldown/binding-linux-x64-gnu@1.4.0": {
+      "attribution": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
+      "documents": [
+        {
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "source": "npm/rolldown@1.4.0/LICENSE"
+        },
+        {
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "source": "npm/rolldown@1.4.0/THIRD-PARTY-LICENSE"
+        }
+      ],
+      "integrity": "sha512-ORhO42q6+vHmpu9jns2WB3WoBYGLJLJYqtFJLRow0J+WqdGls0W6WTfYIPS6U0/j4JRzkcdH/KEAi1Pa83mcjQ==",
+      "license": "MIT",
+      "source": "npm/rolldown@1.4.0/LICENSE"
+    },
+    "pkg:npm/%40rolldown/binding-linux-x64-musl@1.4.0": {
+      "attribution": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
+      "documents": [
+        {
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "source": "npm/rolldown@1.4.0/LICENSE"
+        },
+        {
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "source": "npm/rolldown@1.4.0/THIRD-PARTY-LICENSE"
+        }
+      ],
+      "integrity": "sha512-7vfFdVAExGFf2Kh9RDJKtID/M/p/BDohXjWXHonANmFu+cPgYqpTFjsm7KgBkKnBo1LYcz4yTn1QISl+W9GGzw==",
+      "license": "MIT",
+      "source": "npm/rolldown@1.4.0/LICENSE"
+    },
+    "pkg:npm/%40rolldown/binding-openharmony-arm64@1.4.0": {
+      "attribution": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
+      "documents": [
+        {
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "source": "npm/rolldown@1.4.0/LICENSE"
+        },
+        {
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "source": "npm/rolldown@1.4.0/THIRD-PARTY-LICENSE"
+        }
+      ],
+      "integrity": "sha512-xR9cPk5OrPYlvVfbnI9VdomeeGweeuVAlcZ+KepplkhRkmG3+ySWW7tAvdPCfH0qXprZUSYUrK5zeGH8/YsyEw==",
+      "license": "MIT",
+      "source": "npm/rolldown@1.4.0/LICENSE"
+    },
+    "pkg:npm/%40rolldown/binding-wasm32-wasi@1.4.0": {
+      "attribution": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
+      "documents": [
+        {
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "source": "https://registry.npmjs.org/@rolldown/binding-wasm32-wasi/-/binding-wasm32-wasi-1.4.0.tgz#package/LICENSE"
+        }
+      ],
+      "integrity": "sha512-Bi7qc/VJz4duyeXTJ1nI0HO/D+maonNcInrCFx3llXWWVJvZWRWpWUPNnGcdmf9X+cZtX0vJaFWC7dVUKFGpvw==",
+      "license": "MIT",
+      "source": "package/LICENSE"
+    },
+    "pkg:npm/%40rolldown/binding-win32-arm64-msvc@1.4.0": {
+      "attribution": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
+      "documents": [
+        {
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "source": "npm/rolldown@1.4.0/LICENSE"
+        },
+        {
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "source": "npm/rolldown@1.4.0/THIRD-PARTY-LICENSE"
+        }
+      ],
+      "integrity": "sha512-/MMbq8Mi+juPmbS28EBuGF9ehP3iN2ExyxuZFae8msWHV0bOsxGD4/9GS/awOTy351CakTPUMBWRHFXdKYjFgw==",
+      "license": "MIT",
+      "source": "npm/rolldown@1.4.0/LICENSE"
+    },
+    "pkg:npm/%40rolldown/binding-win32-x64-msvc@1.4.0": {
+      "attribution": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
+      "documents": [
+        {
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "source": "npm/rolldown@1.4.0/LICENSE"
+        },
+        {
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "source": "npm/rolldown@1.4.0/THIRD-PARTY-LICENSE"
+        }
+      ],
+      "integrity": "sha512-5o9rlhYacTJjg6lmW/FxDNzVUhXja0OIsEZ0eexT5aauCaFlWu4bv5zCt2ZcXq3Wq2C6RWSEHjBemldmwIOj4A==",
+      "license": "MIT",
+      "source": "npm/rolldown@1.4.0/LICENSE"
+    },
+    "pkg:npm/%40rolldown/pluginutils@1.1.2": {
+      "attribution": "Copyright (c) 2026-present, rolldown/plugins repository contributors",
+      "integrity": "sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40tauri-apps/api@2.13.0": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "integrity": "sha512-O0uLpOZcFxbHMtkSv8sE6WNTuoUu4pOHtKQn0R6GPAFNJaOgaFa+LrR3emw1jRWA9ebVC8PZUS3Q2p881yFNrA==",
+      "license": "Apache-2.0 OR MIT",
+      "source": "LICENSE-APACHE-2.0, LICENSE-MIT"
+    },
+    "pkg:npm/%40tauri-apps/cli-darwin-arm64@2.13.1": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "documents": [
+        {
+          "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+        },
+        {
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-APACHE-2.0"
+        }
+      ],
+      "integrity": "sha512-tO1ccskWjKL93g2o4Qw6NxWQ8zV9EnVMzhjmGQ5neW/H7++sZxYIac3ZhHEVyMtxTrmWZVh+oH+m1xYFDrY7sg==",
+      "license": "Apache-2.0 OR MIT",
+      "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+    },
+    "pkg:npm/%40tauri-apps/cli-darwin-x64@2.13.1": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "documents": [
+        {
+          "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+        },
+        {
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-APACHE-2.0"
+        }
+      ],
+      "integrity": "sha512-h9c+VZtlbKSbROsfbfbx7KP8c9uygLz4F2XySO3Bk7h+W33G5LTMF5pMGvciVY3JlngQpIe3W4rydIDg7BPiuQ==",
+      "license": "Apache-2.0 OR MIT",
+      "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+    },
+    "pkg:npm/%40tauri-apps/cli-linux-arm-gnueabihf@2.13.1": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "documents": [
+        {
+          "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+        },
+        {
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-APACHE-2.0"
+        }
+      ],
+      "integrity": "sha512-WosgxkgUFoMz0XjZSRzR1vZRaA0mpssVQzmf2VslYDnOB/XM7NfkFNR3dz35FhI5qFq2/zeRBrJosXMkK7gdRg==",
+      "license": "Apache-2.0 OR MIT",
+      "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+    },
+    "pkg:npm/%40tauri-apps/cli-linux-arm64-gnu@2.13.1": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "documents": [
+        {
+          "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+        },
+        {
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-APACHE-2.0"
+        }
+      ],
+      "integrity": "sha512-kR7W7lELOx6FEYd/cRZuIO1qK1awXoFn40r48koTfQLSb21vLu9PoZl/X+R5YADCB0AU+Eb1KDfApIB5+sCHbw==",
+      "license": "Apache-2.0 OR MIT",
+      "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+    },
+    "pkg:npm/%40tauri-apps/cli-linux-arm64-musl@2.13.1": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "documents": [
+        {
+          "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+        },
+        {
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-APACHE-2.0"
+        }
+      ],
+      "integrity": "sha512-NzRx+LrGMY/u5hW+h/sAbBqe0r36sSGm4GjUaarT28Pnpstul7KTSdCMUiCJQToln6Nd462QpUg1I810ejbnzA==",
+      "license": "Apache-2.0 OR MIT",
+      "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+    },
+    "pkg:npm/%40tauri-apps/cli-linux-riscv64-gnu@2.13.1": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "documents": [
+        {
+          "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+        },
+        {
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-APACHE-2.0"
+        }
+      ],
+      "integrity": "sha512-a1v72wjti1IMfG7xpMsqPmMyZ+c2886ExQI291SBDfDZgTbWKYd6NdXrK0jrRGUk09guHJ+AdMPLdhtqhKmzMw==",
+      "license": "Apache-2.0 OR MIT",
+      "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+    },
+    "pkg:npm/%40tauri-apps/cli-linux-x64-gnu@2.13.1": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "documents": [
+        {
+          "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+        },
+        {
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-APACHE-2.0"
+        }
+      ],
+      "integrity": "sha512-zwjFjOipdz2X6W9H77yCQGPVPrHy7qQheYKzVXXXoQR39IWsSqylgjgIZ+atq/HOoaEMyn5OxnhggHgjB7NgUg==",
+      "license": "Apache-2.0 OR MIT",
+      "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+    },
+    "pkg:npm/%40tauri-apps/cli-linux-x64-musl@2.13.1": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "documents": [
+        {
+          "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+        },
+        {
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-APACHE-2.0"
+        }
+      ],
+      "integrity": "sha512-EWHL1zb0dzwohPR1mZb101qMzx+xW6aKHAwvGggnjTfMirksql9yj55+y7lCdDQ8gEC1SbhW6pgc7+2sHmQoiA==",
+      "license": "Apache-2.0 OR MIT",
+      "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+    },
+    "pkg:npm/%40tauri-apps/cli-win32-arm64-msvc@2.13.1": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "documents": [
+        {
+          "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+        },
+        {
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-APACHE-2.0"
+        }
+      ],
+      "integrity": "sha512-NT8LAAH6WrSGfnLgF+LKCoNlXWzzsRw/dwO2zFt3c583JZhMKrHu+ClDwgkOe3L/erzlTTNSzsYIe3OnNROUXg==",
+      "license": "Apache-2.0 OR MIT",
+      "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+    },
+    "pkg:npm/%40tauri-apps/cli-win32-ia32-msvc@2.13.1": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "documents": [
+        {
+          "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+        },
+        {
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-APACHE-2.0"
+        }
+      ],
+      "integrity": "sha512-a3AwEh4b4Xd5cnfltTZU+IBLYJBpixAmzadGlZNr2BzjJ2ZRETpehE587ab0NYCt4LSnCaHEHtFPuI5SlRnu7w==",
+      "license": "Apache-2.0 OR MIT",
+      "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+    },
+    "pkg:npm/%40tauri-apps/cli-win32-x64-msvc@2.13.1": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "documents": [
+        {
+          "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+        },
+        {
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+          "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-APACHE-2.0"
+        }
+      ],
+      "integrity": "sha512-FR5e6ti5NKQxoq8fZ3CIYHg+vXIToeLqoZrWmxFvL4RexfKSzdXvm/1ZBtjSYL6EEZoXqYGn/iLzxUT6CrHJFQ==",
+      "license": "Apache-2.0 OR MIT",
+      "source": "npm/@tauri-apps/cli@2.13.1/LICENSE-MIT"
+    },
+    "pkg:npm/%40tauri-apps/cli@2.13.1": {
+      "attribution": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "integrity": "sha512-vWZwWKQonYVj82KWxLXXfY4v6wao53t+yFaDvwe+widsox7UJ2yJlzM/RKPFRyjNABkg9RTG6m7QprmZuyHk7g==",
+      "license": "Apache-2.0 OR MIT",
+      "source": "LICENSE-APACHE-2.0, LICENSE-MIT"
+    },
+    "pkg:npm/%40testing-library/react@16.3.3": {
+      "attribution": "Copyright (c) 2017-Present Kent C. Dodds",
+      "integrity": "sha512-Uo193NgQbPMz6lrrhtRQQFcMC6Re/ELLFbbuVL30WDlZxlpZf9/lMHTAVxPRLw1q1iu9OJmR1c2BLiENRstdBg==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40types/aria-query@5.0.4": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "sha512-rfT93uj5s0PRL7EzccGMs3brplhcrghnDoV26NqKhCAS1hVo+WdNsPvE/yb6ilfr5hi2MEk6d5EWJTKdxg8jVw==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40types/chai@5.2.3": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40types/deep-eql@4.0.2": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40types/estree@1.0.11": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40types/node@24.19.5": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "sha512-ec/rFZqAUZi/EC7ULlCz+5PA1LhVyJRuKosNWxIwxqmTBl2s3HrNfHePxJboPKzzjPl4POoSp1b0bSyrjz2sRQ==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40types/react-dom@19.3.0": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "sha512-ZI7bU42mZXXKHn/qNLEw2IrbiINU7X5+vfgdixBHkCNpYWXjKgfQ/P+uyGb5CjOLB9UcnTeg3rylQtV2hym44Q==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40types/react@19.3.3": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40vitejs/plugin-react@6.3.1": {
+      "attribution": "Copyright (c) 2019-present, Yuxi (Evan) You and Vite contributors",
+      "integrity": "sha512-kYc/mQZ8hnpFXNJXdrbm6kUbLya+V+Q5o3V2j06tR+4lVSyY9Pgx0eBw+eYTVseNUiMY2hr/3PM/EHVOYNKuHw==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40vitest/expect@4.1.12": {
+      "attribution": "Copyright (c) 2021-Present VoidZero Inc. and Vitest contributors",
+      "integrity": "sha512-vFlTt+YEu9WBpNjdGayNmlMVzrWPi1+sv853/7t2FU7hpO5gAFBKHzQmkCq5Xjpr+evegF2994LQT3hF3mRlqQ==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40vitest/mocker@4.1.12": {
+      "attribution": "Copyright (c) 2021-Present VoidZero Inc. and Vitest contributors",
+      "integrity": "sha512-fKShNpKZzupWZuY0z7egydvL0sqW4INEZBEExMBMAa6izlENEVHwoXgdaTCaBZ5fwlr4xf2o1wXC83n9RpO+NA==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40vitest/pretty-format@4.1.12": {
+      "attribution": "Copyright (c) 2021-Present VoidZero Inc. and Vitest contributors",
+      "integrity": "sha512-XW9O8+Mxx4VpCtkYdMJLZQQwsVryP9wk7cPKDxtXFfwSak6yRh5+2fep/Y0XF/ElBvJHq8bcYdi6aeuai0opZA==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40vitest/runner@4.1.12": {
+      "attribution": "Copyright (c) 2021-Present VoidZero Inc. and Vitest contributors",
+      "integrity": "sha512-NKlVKCr5QnCe8jijdMnmkpHHU+WTqiLFR6G0pHji9uRjXK9xJl1k1nTw6F3pOOj2PDcsDt2GKQMI7wIsaT491w==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40vitest/snapshot@4.1.12": {
+      "attribution": "Copyright (c) 2021-Present VoidZero Inc. and Vitest contributors",
+      "integrity": "sha512-ko1y1Qgb/slzQ9mr+b89Cuqud8WG1TKtsPD8r7ZUBdvVOGt85Af2HwCqHujrhwJq95hs/9RM7fcAPg57o1vlzw==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40vitest/spy@4.1.12": {
+      "attribution": "Copyright (c) 2021-Present VoidZero Inc. and Vitest contributors",
+      "integrity": "sha512-RGq9x4JNGNTZHEJxvN0oSiJjeSCExm0n2gZKKJZHY9cX5AVA6M7VJILBT3ZJ/tJ/0J9uWT7fETV9/btoi//vSg==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40vitest/utils@4.1.12": {
+      "attribution": "Copyright (c) 2021-Present VoidZero Inc. and Vitest contributors",
+      "integrity": "sha512-Q3awXrwOfEV+qc3WmO5ONyE0yO7Q1gQ9/oyHxGLZ/pl7N3NO/ZztqQwKLuwMkV+CA1JYSIeO3gkHnRDIo4AVaA==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/ansi-regex@5.0.1": {
+      "attribution": "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)",
+      "integrity": "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==",
+      "license": "MIT",
+      "source": "license"
+    },
+    "pkg:npm/ansi-styles@5.2.0": {
+      "attribution": "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)",
+      "integrity": "sha512-Cxwpt2SfTzTtXcfOlzGEee8O+c+MmUgGrNiBcXnuWxuFJHe6a5Hz7qwhwe5OgaSYI0IJvkLqWX1ASG+cJOkEiA==",
+      "license": "MIT",
+      "source": "license"
+    },
+    "pkg:npm/css.escape@1.5.1": {
+      "attribution": "Package authors: Mathias Bynens",
+      "integrity": "sha512-YUifsXXuknHlUsmlgyY0PKzgPOr7/FjCePfHNt0jxm83wHZi44VDMQ7/fGNkjY3/jV1MC+1CmZbaHzugyeRtpg==",
+      "license": "MIT",
+      "source": "package.json"
+    },
+    "pkg:npm/data-urls@7.0.0": {
+      "attribution": "Copyright © Domenic Denicola <d@domenic.me>",
+      "integrity": "sha512-23XHcCF+coGYevirZceTVD7NdJOqVn+49IHyxgszm+JIiHLoB2TkmPtsYkNWT1pvRSGkc35L6NHs0yHkN2SumA==",
+      "license": "MIT",
+      "source": "LICENSE.txt"
+    },
+    "pkg:npm/dequal@2.0.3": {
+      "attribution": "Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)",
+      "integrity": "sha512-0je+qPKHEMohvfRTCEo3CrPG6cAzAYgmzKyxRiYSSDkS6eGJdyVJm7WaYA5ECaAD9wLB2T4EEeymA5aFVcYXCA==",
+      "license": "MIT",
+      "source": "license"
+    },
+    "pkg:npm/detect-libc@2.1.2": {
+      "attribution": "Package authors: Lovell Fuller <npm@lovell.info>",
+      "integrity": "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==",
+      "license": "Apache-2.0",
+      "source": "package.json"
+    },
+    "pkg:npm/entities@9.0.0": {
+      "attribution": "Copyright (c) Felix Böhm",
+      "integrity": "sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg==",
+      "license": "BSD-2-Clause",
+      "source": "LICENSE"
+    },
+    "pkg:npm/estree-walker@3.0.3": {
+      "attribution": "Copyright (c) 2015-20 [these people](https://github.com/Rich-Harris/estree-walker/graphs/contributors)",
+      "integrity": "sha512-7RUKfXgSMMkzt6ZuXmqapOurLGPPfgj6l9uRZ7lRGolvk0y2yocc35LdcxKC5PQZdn2DMqioAQ2NoWcrTKmm6g==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/fsevents@2.3.3": {
+      "attribution": "Copyright (C) 2010-2020 by Philipp Dunkel, Ben Noordhuis, Elan Shankar, Paul Miller",
+      "documents": [
+        {
+          "sha256": "2a8a5d6197bb97a018b8a190dd3ed853d750ca87c8e80c17aad41d6c6ff448e1",
+          "source": "https://registry.npmjs.org/fsevents/-/fsevents-2.3.3.tgz#package/LICENSE"
+        }
+      ],
+      "integrity": "sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==",
+      "license": "MIT",
+      "source": "package/LICENSE"
+    },
+    "pkg:npm/github-slugger@2.0.0": {
+      "attribution": "Copyright (c) 2015, Dan Flettre <fletd01@yahoo.com>",
+      "integrity": "sha512-IaOQ9puYtjrkq7Y0Ygl9KDZnrf/aiUJYUpVf89y8kyaxbRG7Y1SrX/jaumrv81vc61+kiMempujsM3Yw7w5qcw==",
+      "license": "ISC",
+      "source": "LICENSE"
+    },
+    "pkg:npm/html-encoding-sniffer@6.0.0": {
+      "attribution": "Copyright © Domenic Denicola <d@domenic.me>",
+      "integrity": "sha512-CV9TW3Y3f8/wT0BRFc1/KAVQ3TUHiXmaAb6VW9vtiMFf7SLoMd1PdAc4W3KFOFETBJUb90KatHqlsZMWV+R9Gg==",
+      "license": "MIT",
+      "source": "LICENSE.txt"
+    },
+    "pkg:npm/indent-string@4.0.0": {
+      "attribution": "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)",
+      "integrity": "sha512-EdDDZu4A2OyIK7Lr/2zG+w5jmbuk1DVBnEwREQvBzspBJkCEbRa8GxU1lghYcaGJCnRWibjDXlq779X1/y5xwg==",
+      "license": "MIT",
+      "source": "license"
+    },
+    "pkg:npm/is-potential-custom-element-name@1.0.1": {
+      "attribution": "Package authors: Mathias Bynens",
+      "integrity": "sha512-bCYeRA2rVibKZd+s2625gGnGF/t7DSqDs4dP7CrLA1m7jKWz6pps0LpYLJN8Q64HtmPKJ1hrN3nzPNKFEKOUiQ==",
+      "license": "MIT",
+      "source": "package.json"
+    },
+    "pkg:npm/lightningcss-android-arm64@1.33.0": {
+      "attribution": "Upstream project: https://github.com/parcel-bundler/lightningcss",
+      "documents": [
+        {
+          "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e",
+          "source": "https://registry.npmjs.org/lightningcss-android-arm64/-/lightningcss-android-arm64-1.33.0.tgz#package/LICENSE"
+        }
+      ],
+      "integrity": "sha512-gEpRTalKdosp4Bb8qWtc2iOgE5SeIHlpS1up9bFq2wAyYhl1UdTObYiHe98zEM9SQvSoqQZ1IQD0JNpg3Ml5pg==",
+      "license": "MPL-2.0",
+      "source": "package.json repository"
+    },
+    "pkg:npm/lightningcss-darwin-arm64@1.33.0": {
+      "attribution": "Upstream project: https://github.com/parcel-bundler/lightningcss",
+      "documents": [
+        {
+          "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e",
+          "source": "https://registry.npmjs.org/lightningcss-darwin-arm64/-/lightningcss-darwin-arm64-1.33.0.tgz#package/LICENSE"
+        }
+      ],
+      "integrity": "sha512-Sciaz8eenNTKn9b3t7+xr0ipTp9YxKQY4npwQ3mrRuL0BAVHBLyZxofhaKBAVtzmtRZ/zTyo0/to4B1uWG/Djg==",
+      "license": "MPL-2.0",
+      "source": "package.json repository"
+    },
+    "pkg:npm/lightningcss-darwin-x64@1.33.0": {
+      "attribution": "Upstream project: https://github.com/parcel-bundler/lightningcss",
+      "documents": [
+        {
+          "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e",
+          "source": "https://registry.npmjs.org/lightningcss-darwin-x64/-/lightningcss-darwin-x64-1.33.0.tgz#package/LICENSE"
+        }
+      ],
+      "integrity": "sha512-Z5UPAxzrjlWNNyGy6i65cJzzvgJ5D3T6wMvs+gWpY9d7qRhANrxqAp6LhxIgZhWEw18RfJTGcRxjuLIBr+m8XQ==",
+      "license": "MPL-2.0",
+      "source": "package.json repository"
+    },
+    "pkg:npm/lightningcss-freebsd-x64@1.33.0": {
+      "attribution": "Upstream project: https://github.com/parcel-bundler/lightningcss",
+      "documents": [
+        {
+          "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e",
+          "source": "https://registry.npmjs.org/lightningcss-freebsd-x64/-/lightningcss-freebsd-x64-1.33.0.tgz#package/LICENSE"
+        }
+      ],
+      "integrity": "sha512-QQM/Ti/hQajJwCY+RiWuCZ9sdtI/XQk7nDK5vC8kkdwixezOlDgvDx7+RT+QjK6FcFT4MpsuoBnHIo/O3StRRg==",
+      "license": "MPL-2.0",
+      "source": "package.json repository"
+    },
+    "pkg:npm/lightningcss-linux-arm-gnueabihf@1.33.0": {
+      "attribution": "Upstream project: https://github.com/parcel-bundler/lightningcss",
+      "documents": [
+        {
+          "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e",
+          "source": "https://registry.npmjs.org/lightningcss-linux-arm-gnueabihf/-/lightningcss-linux-arm-gnueabihf-1.33.0.tgz#package/LICENSE"
+        }
+      ],
+      "integrity": "sha512-N7FVBe6iS24MlM6R/4RBTxGhQheZGs7tiQ9U32UtF75NzP5Q7xWPRqLBCKxlRQRk3rY1jCIPLzx7WzOhuUIRLQ==",
+      "license": "MPL-2.0",
+      "source": "package.json repository"
+    },
+    "pkg:npm/lightningcss-linux-arm64-gnu@1.33.0": {
+      "attribution": "Upstream project: https://github.com/parcel-bundler/lightningcss",
+      "documents": [
+        {
+          "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e",
+          "source": "https://registry.npmjs.org/lightningcss-linux-arm64-gnu/-/lightningcss-linux-arm64-gnu-1.33.0.tgz#package/LICENSE"
+        }
+      ],
+      "integrity": "sha512-j2v/itmy4HlNxlc6voKXYgBqNi0Ng2LShg4z7GufpEgs05P+2suBVyi9I6YHq5uoVFx9ETin3eCEhLVyXGQnKg==",
+      "license": "MPL-2.0",
+      "source": "package.json repository"
+    },
+    "pkg:npm/lightningcss-linux-arm64-musl@1.33.0": {
+      "attribution": "Upstream project: https://github.com/parcel-bundler/lightningcss",
+      "documents": [
+        {
+          "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e",
+          "source": "https://registry.npmjs.org/lightningcss-linux-arm64-musl/-/lightningcss-linux-arm64-musl-1.33.0.tgz#package/LICENSE"
+        }
+      ],
+      "integrity": "sha512-yiO5ROMuYQgXbC60yjZU5CYSFZGKXL0HFATXt9mHJn1+zW55oCtMI9NfcVhYLMFDL7gV7oBPon/EmMMGg2OvtQ==",
+      "license": "MPL-2.0",
+      "source": "package.json repository"
+    },
+    "pkg:npm/lightningcss-linux-x64-gnu@1.33.0": {
+      "attribution": "Upstream project: https://github.com/parcel-bundler/lightningcss",
+      "documents": [
+        {
+          "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e",
+          "source": "https://registry.npmjs.org/lightningcss-linux-x64-gnu/-/lightningcss-linux-x64-gnu-1.33.0.tgz#package/LICENSE"
+        }
+      ],
+      "integrity": "sha512-ar+Ju7LmcN0Jo4FpL4hpFybwNG9/3A/Br5KW2n2jyODg3MEZXaDYADdemoNS+BDNfMgKvylJLj4S5tyRActuAg==",
+      "license": "MPL-2.0",
+      "source": "package.json repository"
+    },
+    "pkg:npm/lightningcss-linux-x64-musl@1.33.0": {
+      "attribution": "Upstream project: https://github.com/parcel-bundler/lightningcss",
+      "documents": [
+        {
+          "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e",
+          "source": "https://registry.npmjs.org/lightningcss-linux-x64-musl/-/lightningcss-linux-x64-musl-1.33.0.tgz#package/LICENSE"
+        }
+      ],
+      "integrity": "sha512-RYiYbkokw0trfKqqzfF55lginwEPrD3OJDfTuJzFs1MK6iFnDenaz1fqLLtX4ITG3OktJQXOeTaw1awrBAlZPw==",
+      "license": "MPL-2.0",
+      "source": "package.json repository"
+    },
+    "pkg:npm/lightningcss-win32-arm64-msvc@1.33.0": {
+      "attribution": "Upstream project: https://github.com/parcel-bundler/lightningcss",
+      "documents": [
+        {
+          "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e",
+          "source": "https://registry.npmjs.org/lightningcss-win32-arm64-msvc/-/lightningcss-win32-arm64-msvc-1.33.0.tgz#package/LICENSE"
+        }
+      ],
+      "integrity": "sha512-1K+MPfLSFVpphzpdbfkhlWk6wBrTObBzS2T6db10PNOZgR9GoVsAWzwNyuhUYYbTp23j+4RrncfujZ4uAzXvwA==",
+      "license": "MPL-2.0",
+      "source": "package.json repository"
+    },
+    "pkg:npm/lightningcss-win32-x64-msvc@1.33.0": {
+      "attribution": "Upstream project: https://github.com/parcel-bundler/lightningcss",
+      "documents": [
+        {
+          "sha256": "5eba353fe5076ac3432177f8ab1cf75e3afcd0584251e37c3bfead5f447d040e",
+          "source": "https://registry.npmjs.org/lightningcss-win32-x64-msvc/-/lightningcss-win32-x64-msvc-1.33.0.tgz#package/LICENSE"
+        }
+      ],
+      "integrity": "sha512-OlEICDx/Xl0FqSp4bry8zFnCvGpig3Gl4gCquvYwHuqJKEC1+n9NgDniFvqHGmMv1ZkqDJrDqKKSykTDX+ehuA==",
+      "license": "MPL-2.0",
+      "source": "package.json repository"
+    },
+    "pkg:npm/lightningcss@1.33.0": {
+      "attribution": "Upstream project: https://github.com/parcel-bundler/lightningcss.git",
+      "integrity": "sha512-WkUDrojuJs0xkgGf2udWxa3yGBRxPtxUkB79i6aCZLRgc7PM8fZe9TosfPDcvEpQZbuFASnHYmRLBLUbmLOIIA==",
+      "license": "MPL-2.0",
+      "source": "package.json repository"
+    },
+    "pkg:npm/lru-cache@11.6.0": {
+      "attribution": "Package authors: Isaac Z. Schlueter <i@izs.me>",
+      "integrity": "sha512-YkzBl7mf6lJnQyG73hQg/cP4ScPVne3glI5MWlBRdHawpugolNHSQE6hQQ98JhSLldiMpC0JC38DUgZsKqXrDQ==",
+      "license": "BlueOak-1.0.0",
+      "source": "package.json"
+    },
+    "pkg:npm/marked@18.4.1": {
+      "attribution": "Copyright (c) 2018+, MarkedJS (https://github.com/markedjs/)",
+      "integrity": "sha512-t0LCLuEv9HH38OZDnLhwUQZ/bwCeg0tK8eY3ssZHKEtiYW0nS5CKWqwETSt/pP6OC46Zwa26S1m5bwbjKTJgPA==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/mdn-data@2.27.1": {
+      "attribution": "Package authors: Mozilla Developer Network",
+      "integrity": "sha512-9Yubnt3e8A0OKwxYSXyhLymGW4sCufcLG6VdiDdUGVkPhpqLxlvP5vl1983gQjJl3tqbrM731mjaZaP68AgosQ==",
+      "license": "CC0-1.0",
+      "source": "package.json"
+    },
+    "pkg:npm/min-indent@1.0.1": {
+      "attribution": "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com), James Kyle <me@thejameskyle.com> (thejameskyle.com)",
+      "integrity": "sha512-I9jwMn07Sy/IwOj3zVkVik2JTvgpaykDZEigL6Rx6N9LbMywwUSMtxET+7lVoDLLd3O3IXwJwvuuns8UB/HeAg==",
+      "license": "MIT",
+      "source": "license"
+    },
+    "pkg:npm/napi-windows-process-start-time@0.1.0": {
+      "attribution": "Copyright (c) 2026 napi-windows-process-start-time contributors",
+      "documents": [
+        {
+          "sha256": "a5fe7fa0c6e92903feb544166a42404b617dc468301df3c9d722b56ed52bd143",
+          "source": "https://registry.npmjs.org/napi-windows-process-start-time/-/napi-windows-process-start-time-0.1.0.tgz#package/LICENSE"
+        }
+      ],
+      "integrity": "sha512-zHxhzKsIFu3elch3eFw69WEUGc79DFhbc3nD/WEOzWL/pFFLZRW13EHnuO0c+0YjncE5uCaS9ICHxOBXkb6vPw==",
+      "license": "MIT",
+      "source": "package/LICENSE"
+    },
+    "pkg:npm/pathe@2.0.3": {
+      "attribution": "Copyright (c) Pooya Parsa <pooya@pi0.io> - Daniel Roe <daniel@roe.dev>",
+      "integrity": "sha512-WUjGcAqP1gQacoQe+OBJsFA7Ld4DyXuUIjZ5cc75cLHvJ7dtNsTugphxIADwspS+AraAUePCKrSVtPLFj/F88w==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/picomatch@4.0.7": {
+      "attribution": "Copyright (c) 2017-present, Jon Schlinkert.",
+      "integrity": "sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/prettier@3.10.2": {
+      "attribution": "Copyright © James Long and contributors",
+      "integrity": "sha512-VQGIFOC0JNYLvfT57+Tre9wvgpc1Njx0JcnTDwRD6IFQGPTfPMghvi2A7gSwa/I0emKTK4KpBIN4mWYHyCDNDQ==",
+      "license": "MIT",
+      "source": "LICENSE, THIRD-PARTY-NOTICES.md"
+    },
+    "pkg:npm/pretty-format@27.5.1": {
+      "attribution": "Copyright (c) Facebook, Inc. and its affiliates.",
+      "integrity": "sha512-Qb1gy5OrP5+zDf2Bvnzdl3jsTf1qXVMazbvCoKhtKqVs4/YK4ozX4gKQJJVyNe+cajNPn0KoC0MC3FUmaHWEmQ==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/punycode@2.3.1": {
+      "attribution": "Package authors: Mathias Bynens",
+      "integrity": "sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==",
+      "license": "MIT",
+      "source": "package.json"
+    },
+    "pkg:npm/react-dom@19.3.1": {
+      "attribution": "Copyright (c) Meta Platforms, Inc. and affiliates.",
+      "integrity": "sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/react-is@17.0.2": {
+      "attribution": "Copyright (c) Facebook, Inc. and its affiliates.",
+      "integrity": "sha512-w2GsyukL62IJnlaff/nRegPQR94C/XXamvMWmSHRJ4y7Ts/4ocGRmTHvOs8PSE6pB3dWOrD/nueuU5sduBsQ4w==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/react@19.3.1": {
+      "attribution": "Copyright (c) Meta Platforms, Inc. and affiliates.",
+      "integrity": "sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/redent@3.0.0": {
+      "attribution": "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)",
+      "integrity": "sha512-6tDA8g98We0zd0GvVeMT9arEOnTw9qM03L9cJXaCjrip1OO764RDBLBfrB4cwzNGDj5OA5ioymC9GkizgWJDUg==",
+      "license": "MIT",
+      "source": "license"
+    },
+    "pkg:npm/require-from-string@2.0.2": {
+      "attribution": "Copyright (c) Vsevolod Strukchinsky <floatdrop@gmail.com> (github.com/floatdrop)",
+      "integrity": "sha512-Xf0nWe6RseziFMu+Ap9biiUbmplq6S9/p+7w7YXP/JBHhrUDDUhwa+vANyubuqfZWTveU//DYVGsDG7RKL/vEw==",
+      "license": "MIT",
+      "source": "license"
+    },
+    "pkg:npm/rolldown@1.4.0": {
+      "attribution": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
+      "documents": [
+        {
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "source": "rolldown package THIRD-PARTY-LICENSE"
+        }
+      ],
+      "integrity": "sha512-Ta8smLdthVphb6Zmlyv4YisqDiIYDEbBq1YredOKKeZ2BiA20iQNdXH2Ox6k8y0g+sqH3JOu46rvnaU2MmO8nQ==",
+      "license": "MIT",
+      "source": "LICENSE, THIRD-PARTY-LICENSE"
+    },
+    "pkg:npm/saxes@6.0.0": {
+      "attribution": "Package authors: Louis-Dominique Dubeau <ldd@lddubeau.com>",
+      "documents": [
+        {
+          "sha256": "0fac2374380621b22e6b50451057721a9c52935b02d16d106a9f04897f061d0e",
+          "source": "https://github.com/lddubeau/saxes/blob/v6.0.0/LICENSE"
+        },
+        {
+          "sha256": "4e9bfee1d0ed0a8bdacbdc1acf0a999b17054aa7bfc52eff00e869472be2a5cc",
+          "source": "https://github.com/lddubeau/saxes/blob/v6.0.0/AUTHORS"
+        }
+      ],
+      "integrity": "sha512-xAg7SOnEhrm5zI3puOOKyy1OMcMlIJZYNJY7xLBwSze0UjhPLnWfj2GF2EpT0jmzaJKIWKHLsaSSajf35bcYnA==",
+      "license": "ISC",
+      "source": "package.json"
+    },
+    "pkg:npm/scheduler@0.28.0": {
+      "attribution": "Copyright (c) Meta Platforms, Inc. and affiliates.",
+      "integrity": "sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/semver@7.8.6": {
+      "attribution": "Copyright (c) Isaac Z. Schlueter and Contributors",
+      "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
+      "license": "ISC",
+      "source": "LICENSE"
+    },
+    "pkg:npm/siginfo@2.0.0": {
+      "attribution": "Copyright (c) 2017, Emil Bay <github@tixz.dk>",
+      "integrity": "sha512-ybx0WO1/8bSBLEWXZvEd7gMW3Sn3JFlW3TvX1nREbDLRNQNaeNN8WK0meBwPdAaOI7TtRRRJn/Es1zhrrCHu7g==",
+      "license": "ISC",
+      "source": "LICENSE"
+    },
+    "pkg:npm/smol-toml@1.9.1": {
+      "attribution": "Copyright (c) Squirrel Chat et al., All rights reserved.",
+      "integrity": "sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==",
+      "license": "BSD-3-Clause",
+      "source": "LICENSE"
+    },
+    "pkg:npm/source-map-js@1.3.0": {
+      "attribution": "Copyright (c) 2009-2011, Mozilla Foundation and contributors",
+      "integrity": "sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==",
+      "license": "BSD-3-Clause",
+      "source": "LICENSE"
+    },
+    "pkg:npm/stackback@0.0.2": {
+      "attribution": "Package authors: Roman Shtylman <shtylman@gmail.com>",
+      "documents": [
+        {
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72",
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt"
+        },
+        {
+          "sha256": "b154c4cabeeb587f5cc63a41d0551ae69504460762d189a72ae141558ec5d184",
+          "source": "formatstack.js lines 1-26"
+        }
+      ],
+      "integrity": "sha512-1XMJE5fQo1jGH6Y/7ebnwPOBEkIEnT4QF32d5R1+VXdXveM0IBMJt8zfaxX1P3QhVwrYe+576+jkANtSS2mBbw==",
+      "license": "MIT",
+      "source": "package.json"
+    },
+    "pkg:npm/std-env@4.3.0": {
+      "attribution": "Copyright (c) Pooya Parsa <pooya@pi0.io>",
+      "integrity": "sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==",
+      "license": "MIT",
+      "source": "LICENCE"
+    },
+    "pkg:npm/strip-indent@3.0.0": {
+      "attribution": "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)",
+      "integrity": "sha512-laJTa3Jb+VQpaC6DseHhF7dXVqHTfJPCRDaEbid/drOhgitgYku/letMUqOXFoWV0zIIUbjpdH2t+tYj4bQMRQ==",
+      "license": "MIT",
+      "source": "license"
+    },
+    "pkg:npm/tough-cookie@6.1.1": {
+      "attribution": "Copyright (c) 2015, Salesforce.com, Inc.",
+      "integrity": "sha512-rc1lW5ADTz0l5vDXcz/9SU9ud2n5c3eNyDHOaQjf1Qxiu6F4s/DcyCDRsRQ1E2jrgxrS9ig3WhK50nZtuoQ0Dw==",
+      "license": "BSD-3-Clause",
+      "source": "LICENSE"
+    },
+    "pkg:npm/tr46@6.0.0": {
+      "attribution": "Copyright (c) Sebastian Mayr",
+      "integrity": "sha512-bLVMLPtstlZ4iMQHpFHTR7GAGj2jxi8Dg0s2h2MafAE4uSWF98FC/3MomU51iQAMf8/qDUbKWf5GxuvvVcXEhw==",
+      "license": "MIT",
+      "source": "LICENSE.md"
+    },
+    "pkg:npm/typescript@6.0.3": {
+      "attribution": "Package authors: Microsoft Corp.",
+      "integrity": "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==",
+      "license": "Apache-2.0",
+      "source": "package.json"
+    },
+    "pkg:npm/undici-types@7.24.6": {
+      "attribution": "Copyright (c) Matteo Collina and Undici contributors",
+      "integrity": "sha512-WRNW+sJgj5OBN4/0JpHFqtqzhpbnV0GuB+OozA9gCL7a993SmU+1JBZCzLNxYsbMfIeDL+lTsphD5jN5N+n0zg==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/undici@7.30.5": {
+      "attribution": "Copyright (c) Matteo Collina and Undici contributors",
+      "integrity": "sha512-i3Q7zyqV+qOwVSWUtILr0mXTQt0oUevFobbyCKiQ2MZKgYufbel4+RtdTcfvFt89g0kIaLkTzuYsNZNrUNnwHA==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/vite@8.4.2": {
+      "attribution": "Copyright (c) 2019-present, VoidZero Inc. and Vite contributors",
+      "integrity": "sha512-d4dCHvfwICKgIMhjM/z7jeDck0b8i/Wx+gXXKNPeJ/kWiwssd8b0euHVSV1AXPJfnT/WcTIaxsueWBemexUpzw==",
+      "license": "MIT",
+      "source": "LICENSE.md"
+    },
+    "pkg:npm/vitest@4.1.12": {
+      "attribution": "Copyright (c) 2021-Present VoidZero Inc. and Vitest contributors",
+      "integrity": "sha512-5eWdz2yb3ajxWF3C8C4TjkXl7FGm3n2E/VlazALrQHzK7nYMSGFnCZto0bbPNl77AwkOZVLk0YnBAejUu0NiWA==",
+      "license": "MIT",
+      "source": "LICENSE.md"
+    },
+    "pkg:npm/w3c-xmlserializer@5.0.0": {
+      "attribution": "Copyright © Sebastian Mayr",
+      "integrity": "sha512-o8qghlI8NZHU1lLPrpi2+Uq7abh4GGPpYANlalzWxyWteJOCsr/P+oPBA49TOLu5FTZO4d3F9MnWJfiMo4BkmA==",
+      "license": "MIT",
+      "source": "LICENSE.md"
+    },
+    "pkg:npm/webidl-conversions@8.0.1": {
+      "attribution": "Copyright (c) 2014, Domenic Denicola",
+      "integrity": "sha512-BMhLD/Sw+GbJC21C/UgyaZX41nPt8bUTg+jWyDeg7e7YN4xOM05YPSIXceACnXVtqyEw/LMClUQMtMZ+PGGpqQ==",
+      "license": "BSD-2-Clause",
+      "source": "LICENSE.md"
+    },
+    "pkg:npm/whatwg-mimetype@5.0.0": {
+      "attribution": "Copyright © Domenic Denicola <d@domenic.me>",
+      "integrity": "sha512-sXcNcHOC51uPGF0P/D4NVtrkjSU2fNsm9iog4ZvZJsL3rjoDAzXZhkm2MWt1y+PUdggKAYVoMAIYcs78wJ51Cw==",
+      "license": "MIT",
+      "source": "LICENSE.txt"
+    },
+    "pkg:npm/whatwg-url@16.0.1": {
+      "attribution": "Copyright (c) Sebastian Mayr",
+      "integrity": "sha512-1to4zXBxmXHV3IiSSEInrreIlu02vUOvrhxJJH5vcxYTBDAx51cqZiKdyTxlecdKNSjj8EcxGBxNf6Vg+945gw==",
+      "license": "MIT",
+      "source": "LICENSE.txt"
+    },
+    "pkg:npm/xml-name-validator@5.0.0": {
+      "attribution": "Package authors: Domenic Denicola <d@domenic.me> (https://domenic.me/)",
+      "integrity": "sha512-EvGK8EJ3DhaHfbRlETOWAS5pO9MZITeauHKJyb8wyajUfQUenkIg2MvLDTZ4T/TgIcm3HU0TFBgWWboAZ30UHg==",
+      "license": "Apache-2.0",
+      "source": "package.json"
+    },
+    "pkg:npm/xmlchars@2.2.0": {
+      "attribution": "Package authors: Louis-Dominique Dubeau <ldd@lddubeau.com>",
+      "integrity": "sha512-JZnDKK8B0RCDw84FNdDAIpZK+JuJw+s7Lz8nksI7SIuU3UXJJslUthsi+uWBUYOwPFwW7W7PRLRfUKpxjtjFCw==",
+      "license": "MIT",
+      "source": "package.json"
+    },
+    "pkg:npm/yaml@2.9.1": {
+      "attribution": "Package authors: Eemeli Aro <eemeli@gmail.com>",
+      "integrity": "sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==",
+      "license": "ISC",
+      "source": "package.json"
+    }
+  }
+}

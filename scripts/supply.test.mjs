@@ -9,6 +9,9 @@ import {
   consolidate,
   findings,
   inventoryFromLocks,
+  loadAttributions,
+  supplement,
+  isDistribution,
   reconcile,
 } from "./supply.mjs";
 
@@ -222,4 +225,68 @@ test("a generic copyright reference or a NOTICE alone cannot satisfy license rev
   writeFileSync(join(dir, "LICENSE"), "Permission granted");
   assert.deepEqual(findings([inspect()], [], policy, today), []);
   assert.ok(inspect().notice.includes("Copyright 2024 Example Org"));
+});
+
+test("trusted notice catalog verifies contents and covers locked npm variants", () => {
+  const catalog = JSON.parse(readFileSync("policy/attributions.json", "utf8"));
+  const evidence = loadAttributions();
+  for (const row of inventoryFromLocks(evidence).filter((r) =>
+    r.id.startsWith("pkg:npm/"),
+  )) {
+    supplement(row, evidence[row.id]);
+    assert.ok(!row.coverage && row.notice && row.attribution, row.id);
+  }
+  const file = Object.values(catalog.documents)[0];
+  assert.throws(
+    () => loadAttributions({ ...catalog, documents: { bad: file } }),
+    /checksum/,
+  );
+  assert.throws(
+    () => loadAttributions({ ...catalog, documents: { bad: "../other.txt" } }),
+    /path/,
+  );
+  assert.throws(
+    () => loadAttributions({ ...catalog, documents: {} }),
+    /reference/,
+  );
+});
+test("supplemental notices preserve originals and reject mismatches", () => {
+  const entry = { ...sample, integrity: "locked" };
+  const row = { id, integrity: "locked", supplement: "Original NOTICE" };
+  supplement(row, entry);
+  assert.equal(row.notice, "Original NOTICE\n" + sample.notice);
+  supplement(row, entry);
+  assert.equal(row.notice, "Original NOTICE\n" + sample.notice);
+  for (const change of [
+    { integrity: "different" },
+    { license: "ISC" },
+    { runtime: "other" },
+  ]) {
+    const target = { id, license: "MIT", integrity: "locked" };
+    supplement(target, { ...entry, ...change }, "pinned");
+    assert.equal(target.coverage, "evidence mismatch");
+    assert.equal(target.notice, undefined);
+  }
+  const incomplete = { id, coverage: "manifest mismatch", integrity: "locked" };
+  supplement(incomplete, entry);
+  assert.equal(incomplete.coverage, "manifest mismatch");
+});
+test("only the hosted Debian descriptor is separate from package checks", () => {
+  const os = {
+    type: "operating-system",
+    "bom-ref": "os:debian@13",
+    name: "debian",
+    version: "13",
+  };
+  assert.ok(isDistribution(os));
+  for (const change of [
+    { type: "library" },
+    { "bom-ref": "other" },
+    { name: "other" },
+    { version: "" },
+    { purl: id },
+  ])
+    assert.ok(!isDistribution({ ...os, ...change }));
+  const [missing] = reconcile([{ ...os, type: "library" }], [sample]);
+  assert.equal(missing.coverage, "missing purl");
 });

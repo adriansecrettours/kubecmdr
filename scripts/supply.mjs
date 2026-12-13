@@ -139,6 +139,76 @@ const internal = new Set(
     .map((p) => "pkg:cargo/" + p.name + "@" + p.version),
 );
 
+// Read supplemental material from the trusted checker checkout, never the candidate.
+export function loadAttributions(
+  catalog = json(new URL("../policy/attributions.json", import.meta.url)),
+) {
+  const documents = new Map();
+  for (const [digest, name] of Object.entries(catalog.documents)) {
+    if (!/^[a-zA-Z0-9._-]+\.txt$/.test(name))
+      throw Error("Invalid notice path");
+    const body = readFileSync(
+      new URL("../policy/notices/" + name, import.meta.url),
+      "utf8",
+    ).replaceAll("\r\n", "\n");
+    if (!text(body) || sha(body) !== digest)
+      throw Error("Notice checksum failure: " + name);
+    documents.set(digest, body);
+  }
+  const entries = {};
+  for (const [id, entry] of Object.entries(catalog.packages)) {
+    const deb = id.startsWith("pkg:deb/");
+    if (
+      ![
+        entry.license,
+        entry.attribution,
+        entry.source,
+        deb ? entry.runtime : entry.integrity,
+      ].every(text)
+    )
+      throw Error("Incomplete attribution: " + id);
+    const notice = (entry.documents ?? [])
+      .map(({ source, sha256 }) => {
+        if (!text(source) || !documents.has(sha256))
+          throw Error("Invalid notice reference: " + id);
+        return documents.get(sha256);
+      })
+      .join("\n");
+    entries[id] = { ...entry, notice };
+  }
+  return entries;
+}
+
+export function supplement(row, evidence, runtime) {
+  if (!evidence) return;
+  if (
+    ((row.integrity || evidence.integrity) &&
+      row.integrity !== evidence.integrity) ||
+    (evidence.runtime && evidence.runtime !== runtime) ||
+    (row.license && row.license !== evidence.license)
+  ) {
+    row.coverage = "evidence mismatch";
+    return;
+  }
+  row.license ??= evidence.license;
+  row.attribution ||= evidence.attribution;
+  if (text(evidence.notice) && !row.notice?.includes(evidence.notice.trim()))
+    row.notice = [row.notice || row.supplement, evidence.notice]
+      .filter(text)
+      .join("\n");
+}
+
+// Syft also describes the distribution itself, separately from installed packages.
+export function isDistribution(c) {
+  return (
+    c.type === "operating-system" &&
+    c["bom-ref"] === "os:debian@13" &&
+    c.name === "debian" &&
+    c.version === "13" &&
+    !c.purl
+  );
+}
+
 export function inventoryFromLocks(evidence = {}) {
   const rows = [];
   for (const [path, pkg] of Object.entries(
@@ -374,7 +444,16 @@ async function main() {
     writeFileSync(path, JSON.stringify(data, null, 2));
     return path;
   }
-  const inventory = inventoryFromLocks(policy.evidence);
+  const evidence = { ...loadAttributions(), ...policy.evidence };
+  const inventory = inventoryFromLocks(evidence);
+  const systems = [];
+  const runtime = hosted
+    ? readFileSync("Dockerfile", "utf8")
+        .match(/^FROM (\S+)\s*$/gm)
+        ?.at(-1)
+        ?.trim()
+        .slice(5)
+    : undefined;
   const errors = [];
   const scans = [];
   for (const [name, target] of [
@@ -388,10 +467,16 @@ async function main() {
         execute(syft, [target, "-o", "cyclonedx-json"], dir),
       );
       scans.push(save(name + ".cdx.json", result));
+      if (name === "hosted")
+        systems.push(...result.components.filter(isDistribution));
       inventory.push(
-        ...reconcile(result.components, inventory, name).filter(
-          (row) => !inventory.includes(row),
-        ),
+        ...reconcile(
+          name === "hosted"
+            ? result.components.filter((c) => !isDistribution(c))
+            : result.components,
+          inventory,
+          name,
+        ).filter((row) => !inventory.includes(row)),
       );
     } catch (e) {
       errors.push(name + " inventory failed: " + e.message);
@@ -406,16 +491,11 @@ async function main() {
           : "unverified vendored changes",
     });
   }
-  for (const row of inventory) {
-    const evidence = policy.evidence[row.id];
-    if (!evidence) continue;
-    row.license ??= evidence.license;
-    row.attribution ||= evidence.attribution;
-    if (!row.notice && text(evidence.notice))
-      row.notice = [evidence.notice, row.supplement].filter(text).join("\n");
-  }
+  for (const row of inventory) supplement(row, evidence[row.id], runtime);
   const unique = consolidate(inventory);
-  scans.unshift(save("dependencies.cdx.json", bill(unique)));
+  const sbom = bill(unique);
+  sbom.components.push(...systems);
+  scans.unshift(save("dependencies.cdx.json", sbom));
   writeFileSync(
     join(out, "THIRD-PARTY-NOTICES.txt"),
     unique
