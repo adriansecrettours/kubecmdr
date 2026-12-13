@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          ref: 087a337fba6cfb67779b74c857b6376beeb5a26c
+          ref: 12d154148fd2c16a86013bfb681517f5d57a7602
           path: trusted
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
