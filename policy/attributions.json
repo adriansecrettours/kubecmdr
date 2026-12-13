@@ -12,6 +12,7 @@
     "25c383f9fc0b40a4c12c0cea5ed21b9e7669662f012adad62c24ab247c826900": "wayland-client-0.31.15-25c383f9fc0b.txt",
     "278f0e5c23f023a2f1af8d528dd5c29dc3a5ea2dd63558aa8d4f077c09e037c7": "Apache-LICENSE-278f0e5c23f0.txt",
     "2a8a5d6197bb97a018b8a190dd3ed853d750ca87c8e80c17aad41d6c6ff448e1": "LICENSE-2a8a5d6197bb.txt",
+    "3093d421ddb2695d20eccc698f558c47491f1f366a4543e469930f1794ca8f1e": "minimal-lexical-0.2.1-3093d421ddb2.txt",
     "39fa265207450e77c62e90c5594a06c085b655d8374c7ced4bf7894b6bd95dd2": "LICENSE-39fa26520745.txt",
     "3dd30063cdb4a378736348c215cb84b78b0711ba7e39903162cae5ce71dc9757": "MIT-LICENSE-3dd30063cdb4.txt",
     "461e5728a9271d59e99da4514e697d4a31922122cadbdeaf0653f5c1e137e9aa": "Closure-Compiler-BSD-461e5728a927.txt",
@@ -930,7 +931,13 @@
       "source": "Headers in src/raw_field.rs"
     },
     "pkg:cargo/minimal-lexical@0.2.1": {
-      "attribution": "Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.",
+      "attribution": "Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.\nCopyright (C) 2004 by Sun Microsystems, Inc. All rights reserved.",
+      "documents": [
+        {
+          "sha256": "3093d421ddb2695d20eccc698f558c47491f1f366a4543e469930f1794ca8f1e",
+          "source": "All four permission headers in src/libm.rs"
+        }
+      ],
       "integrity": "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a",
       "license": "MIT/Apache-2.0",
       "source": "Headers in src/libm.rs"

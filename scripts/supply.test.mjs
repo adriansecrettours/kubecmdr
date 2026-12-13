@@ -540,3 +540,18 @@ test("MPL source kits require the exact locked Cargo archives", async (t) => {
   assert.match(read("LICENSE.txt"), /Mozilla Public License/);
   assert.match(read("README.txt"), /tar -xzf/);
 });
+
+test("minimal-lexical preserves all four Sun math permission notices", () => {
+  const { notice } = loadAttributions()["pkg:cargo/minimal-lexical@0.2.1"];
+  assert.equal(
+    notice.match(/Permission to use, copy, modify, and distribute/g)?.length,
+    4,
+  );
+  for (const name of [
+    "SunPro",
+    "SunSoft",
+    "2004 by Sun Microsystems",
+    "Ian Lance Taylor",
+  ])
+    assert.ok(notice.includes(name), name);
+});
