@@ -22,14 +22,19 @@ export function message(error: unknown) {
 }
 
 export async function* payloads(host: Host, request: Subscription, signal: AbortSignal) {
-  const view = "object" in request ? request.object.view : request.view;
+  // Volume subscriptions carry a private handle. The engine stamps the
+  // generation from the inspection that issued it.
+  let generation = "handle" in request
+    ? undefined
+    : ("object" in request ? request.object.view : request.view).generation;
   let last = 0;
   for await (const frame of host.subscribe(request, signal)) {
     if (signal.aborted) return;
-    if (frame.generation !== view.generation || frame.sequence <= last) continue;
+    generation ??= frame.generation;
+    if (frame.generation !== generation || frame.sequence <= last) continue;
     last = frame.sequence;
     const payload = frame.payload;
-    if (payload.type === "change" && payload.change.generation !== view.generation) continue;
+    if (payload.type === "change" && payload.change.generation !== generation) continue;
     yield payload;
     if (payload.type === "end") return;
   }

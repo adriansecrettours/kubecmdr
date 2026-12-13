@@ -53,6 +53,18 @@ impl Local {
                 return Err(problem("Startup files must be readable regular files."));
             }
         }
+        let profile = Profile::LocalServer.load(home)?;
+        let image = profile
+            .volume_helper_image
+            .as_deref()
+            .map(kubecmdr_engine::HelperImage::parse)
+            .transpose()?;
+        let image = crate::hosted::setting("KUBECMDR_VOLUME_IMAGE")?
+            .as_deref()
+            .map(kubecmdr_engine::HelperImage::parse)
+            .transpose()?
+            .or(image)
+            .unwrap_or_default();
         let host = LocalHost::new(Profile::LocalServer, home)?;
         if let Some(path) = options.kubeconfig {
             host.add_kubeconfig(path)?;
@@ -63,7 +75,7 @@ impl Local {
         if let Some(path) = options.oauth_client {
             host.set_oauth_client(path)?;
         }
-        Ok(Arc::new(Self::from_host(origin, host)))
+        Ok(Arc::new(Self::from_host(origin, host, image)))
     }
     pub fn router(self: &Arc<Self>) -> Router {
         let routes = Router::new()

@@ -2,7 +2,7 @@
 
 Copyright © 2026 Dadasco sp. z o.o. · [Business Source License 1.1](LICENSE)
 
-kubecmdr is a Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and metrics in the Mac or Windows app, a browser on your Mac or a privately hosted browser session. Review and apply YAML edits to an existing resource using your Kubernetes permissions. Optional [Pod Files](#pod-files) uses Kubernetes exec. The Rust host calls Kubernetes and Google APIs directly. You can connect without installing `kubectl` or `gcloud`.
+kubecmdr is a Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and metrics in the Mac or Windows app, a browser on your Mac or a privately hosted browser session. Review and apply YAML edits to an existing resource using your Kubernetes permissions. [Pod Files](#pod-files) uses Kubernetes exec. [Browse Files](#browse-persistent-volumes) mounts persistent storage read-only in a temporary Job. The Rust host calls Kubernetes and Google APIs directly. You can connect without installing `kubectl` or `gcloud`.
 
 | Mode | Where credentials stay | Start here |
 | --- | --- | --- |
@@ -147,6 +147,79 @@ Choose a running Linux container. Files tries `stat`, `find`, `head` and `du` di
 - Expand folders on demand. Counts and bytes cover visible immediate entries, with logical sizes for regular files. Listings stop at 5,000 entries or 2 MiB.
 - Select a regular file to preview up to 1 MiB of UTF-8 text. One additional byte checks for truncation. Links and special files show metadata only.
 - **Calculate total size** requests recursive disk usage once, including hidden entries and nested mounts, without following symlinks. **Cancel** stops waiting. Browsing times out after 10 seconds and disk usage after 30 seconds. Closing the transport cannot guarantee the remote process stops.
+
+### Browse persistent volumes
+
+The PersistentVolumes table shows **Claim namespace** and **Claim name** from `spec.claimRef`. After temporary browsing, released PVs show their saved original claim when the temporary UID matches. Choose **Browse Files** from a PersistentVolume or PersistentVolumeClaim row. Check the cluster, namespace, binding, consumers and image before confirming. Desktop and local web require you to attest to the [trust and admission controls](#volume-browser-requirements) below. [Hosted web](docs/guides/hosted.md#volume-browser) requires operator opt-in. Allow pop-ups and keep the parent open. Cancelling confirmation or blocking the pop-up creates no Job.
+
+**The entire claim is visible**, even outside application subpaths. Only browse trusted storage with trusted writers. A writer can change a file between checks and reads. Reads compete for I/O and provide no snapshot. kubecmdr creates one temporary Job in the claim namespace. For bound volumes it leaves the application and binding alone and runs fixed commands only in the verified helper. This consent grants no terminal, Pod Files or YAML editing access.
+
+- Use a Bound filesystem claim and matching Bound PV, or follow the [released volume workflow](#browse-a-released-volume). Block volumes and hostPath are excluded. ReadWriteMany and ReadOnlyMany need driver support for a concurrent mount. ReadWriteOncePod requires an unused claim.
+- With active ReadWriteOnce consumers, all must be running on the same known, ready, schedulable node. The scheduler must place the helper there. An unused claim can schedule normally. A new consumer, replacement, termination or loss of safe placement ends exclusive browsing. Binding changes or lost monitoring also end access. **A mount can delay application relocation or failover**, especially during outages. Never force detach.
+- Open folders on demand and refresh to see changes. Each listing stops at 5,000 entries or 2 MiB. Two reads can run at once. The 10-second timeout can arrive first on large or slow directories. Preview up to 1 MiB per regular file. Links and special files show metadata only. Files inaccessible to UID/GID 65532 stay inaccessible. No recursive usage scans, downloads, uploads, edits or execution of file content.
+- Startup times out after 90 seconds while connected. The Job deadline starts at 30 minutes. **Extend** adds 30 minutes after safety and permission checks. A denied patch leaves the deadline unchanged. Choose **Cancel** while starting or **End session** when ready. Closing or disconnecting also stops renewals and requests cleanup.
+- Local and hosted web windows acknowledge the session every five seconds. The server starts cleanup after 20 seconds without an acknowledgement, even if the status connection appears open. A suspended or heavily throttled browser can lose its session. Reopen **Browse Files** to start again.
+- Volume watches request a 24-hour timeout. Losing any required watch ends the session even if the Job deadline was extended. The API server or a proxy may close watches earlier.
+- The backend renews every 10 seconds. On deletion the helper exits on SIGTERM with a five-second Pod grace period. A running helper exits after 45 seconds without renewal. **Loss before startup can leave a pending Job until its deadline.** Finished Jobs become eligible for TTL cleanup after 60 seconds. Actual removal and mount release can lag. For pending cleanup, [verify the exact Job and Pod](docs/guides/acceptance.md#verify-volume-cleanup).
+
+#### Browse a released volume
+
+On desktop or local web, select **Browse Files** on a **Released** filesystem PV with reclaim policy **Retain**. If the former namespace exists, the old claim name must be unused and no Pod may still reference it. If it was deleted, select an existing trusted namespace and choose **Check namespace**. The dropdown preselects `default` when available. If you cannot list namespaces, enter the name manually. Review the proposed temporary PVC and explicitly approve replacing the old claim reference. The browser checks the PV again, creates a matching PVC in the confirmed namespace and replaces the stale reference directly with the new claim identity. BusyBox starts only after both sides report Bound.
+
+Only proceed in a trusted namespace. Other users able to create Pods there could mount the temporary claim. **Keep the policy at Retain throughout the session and cleanup.** Kubernetes cannot atomically check PV policy and delete a PVC. On close, kubecmdr removes the helper first, then checks the PV and unused claim before deleting the temporary PVC. The PV normally returns to Released with the deleted temporary claim's reference. The original reference is permanently replaced.
+
+Before mounting, kubecmdr saves the original PVC name and namespace in `kubecmdr.io/original-claim-name` and `kubecmdr.io/original-claim-namespace` on the PV in the same patch as the binding change. The temporary claim and Job use a shortened name with a unique `-kubecmdr-…` suffix. The `kubecmdr.io/temporary-claim-uid` annotation ties the saved values to that binding. Repeated browsing keeps the original values. An older anonymous helper reference alone cannot identify the original claim.
+
+A crash or failed safety check can leave a PVC behind. Job TTL does not clean up claims. [Verify cleanup](docs/guides/acceptance.md#verify-volume-cleanup) before reusing storage.
+
+#### Troubleshoot volume startup
+
+- **Missing PriorityClass**. Follow the [setup instructions](#volume-browser-requirements). End any earlier session before creating the class, since a pending Job can start when the class appears.
+- **Missing namespace**. For a released PV, check who can create Pods in the selected namespace before accepting the preselection. A terminating namespace cannot host the temporary PVC.
+- **AttachVolume failed**. Inspect the helper Pod’s events. If the storage provider reports a missing disk, check its identifier, project and zone against the PV. A retained PV can outlive its disk. Rebinding cannot recover deleted files. Ask the storage operator to verify backups and restore to a separate disk if needed.
+- **Cleanup pending**. [Check the Job, Pod and temporary claim](docs/guides/acceptance.md#verify-volume-cleanup). Keep the reclaim policy at Retain and leave unfamiliar objects alone.
+
+#### Volume browser requirements
+
+The connected identity needs API discovery, access to list the resources being browsed and `create` on `selfsubjectaccessreviews.authorization.k8s.io`. The browser checks the following additional rights. Enable WebSocket upgrades to Kubernetes.
+
+| Scope | Resource | Verbs |
+| --- | --- | --- |
+| Cluster | persistentvolumes | get, watch |
+| Cluster | priorityclasses.scheduling.k8s.io | get on `kubecmdr-volume-browser`. Optional create for local setup only. |
+| Cluster, active ReadWriteOnce only | nodes | get, watch |
+| Claim namespace | persistentvolumeclaims | get, watch |
+| Claim namespace | pods | get, list, watch |
+| Claim namespace | pods/exec | get, create |
+| Claim namespace | jobs.batch | create, get, watch, delete. Add patch for extension only. |
+
+For released volumes, you also need `patch` on the selected PV plus `get` on the former and target namespaces and both `create` and `delete` on PVCs in the target namespace. Restrict PV patch rights to trusted operators.
+
+Job creation and exec rights can allow arbitrary code outside kubecmdr. Limit them to trusted identities and namespaces. **Operators must enforce the helper template at admission** on Jobs and Pods, including updates. kubecmdr checks the admitted Job and owned Pod before exec. These checks cannot undo admission changes or make a Pod name lookup and exec atomic. It installs no policy.
+
+Require a single Linux worker with the approved digest and command, `terminationGracePeriodSeconds: 5`, no retries (`restartPolicy: Never`, `backoffLimit: 0`), `podReplacementPolicy: Failed`, no preemption, no host access, token, injected credentials, extra containers or mounts. Require UID/GID 65532, no fsGroup, no privilege escalation, all capabilities dropped, RuntimeDefault seccomp and a read-only root filesystem. Only allow the intended claim at `/volume` with both PVC source and mount `readOnly: true`, plus a 1 MiB memory emptyDir at `/run/browser` for heartbeats. The runtime must support `recursiveReadOnly: Enabled` and report it in Pod status. Require Job deadline and TTL controllers. Check quota for requests of 10m CPU and 16 MiB memory and limits of 100m and 64 MiB.
+
+The browser checks the following PriorityClass before offering a session and again before Job creation. If it is missing, desktop and local web users with permission to create PriorityClasses can review the cluster, confirm the settings and choose **Create PriorityClass**. This persistent, cluster-wide change is separate from opening the browser. Existing classes are never modified. Before creating the class, check for pending helper Jobs from earlier sessions. Kubernetes may retry them once the class exists. For hosted use or restricted accounts, ask a cluster operator to provision it once.
+
+```yaml
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: kubecmdr-volume-browser
+value: -1
+globalDefault: false
+preemptionPolicy: Never
+```
+
+The default Linux amd64/arm64 image is `docker.io/library/busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662`. Use a trusted mirror that preserves the digest or verify a replacement with compatible `/bin/busybox` applets including sh, sleep, rm, touch, stat, find and head. Only `repository@sha256:<64 hex digits>` is accepted. For example, with the Mac app closed, merge this setting into `~/Library/Application Support/kubecmdr/app.kubecmdr.desktop/profile.json`, preserving other entries.
+
+```json
+{
+  "volumeHelperImage": "registry.example.org/library/busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"
+}
+```
+
+See [local web settings](docs/guides/local-web.md#volume-browser) or [hosted settings](docs/guides/hosted.md#volume-browser) for server overrides.
 
 ### CronJob calendar
 

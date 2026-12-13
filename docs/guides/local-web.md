@@ -41,3 +41,18 @@ Local browser sessions support [YAML editing](yaml-editing.md) with the selected
 ## Pod Files
 
 Open **Files** on a Pod and enable it separately for each tab’s connection. Disconnect to end consent. The local server opens a WebSocket to Kubernetes with the connected user’s credentials. Review the [permissions, Linux tools and limits](../../README.md#pod-files) first. OAuth scopes stay unchanged. Fixed utilities can execute untrusted image code and expose mounted credentials in the browser. Cancelling a read closes the stream but the process may continue inside the container.
+
+## Volume browser
+
+Review the [trust, admission and permission requirements](../../README.md#volume-browser-requirements) before confirming **Browse Files** on a PV or PVC. Allow pop-ups and keep the original tab and terminal open. The new window uses its parent session. No additional launch link or Pod Files consent is needed. Losing the parent connection ends access. Browser throttling can interrupt an idle window.
+
+For [released volume recovery](../../README.md#browse-a-released-volume), confirm the target namespace and temporary binding separately. The namespace dropdown preselects `default` if active. Only proceed if the namespace is trusted. [Startup troubleshooting](../../README.md#troubleshoot-volume-startup) covers missing disks and pending cleanup.
+
+For a verified image mirror, merge the [desktop image setting](../../README.md#volume-browser-requirements) into the local server’s own `profile.json` in the directory above while stopped. Alternatively, start with this override.
+
+```sh
+KUBECMDR_VOLUME_IMAGE=registry.example.org/library/busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662 \
+  target/release/kubecmdr-server local
+```
+
+The environment overrides `volumeHelperImage`. Both values must be valid if supplied. If cleanup is pending, [check ownership and release](acceptance.md#verify-volume-cleanup) before assuming another mount can proceed.

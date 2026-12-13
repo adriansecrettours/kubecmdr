@@ -3,6 +3,7 @@ import protocol from "../fixtures/protocol.json";
 import type {
   Account,
   Change,
+  Cleanup,
   Command,
   FileEntry,
   FileResult,
@@ -236,6 +237,7 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
     signal: AbortSignal,
   ): AsyncGenerator<Frame> {
     signals.push(signal);
+    if ("handle" in req) throw new Error("Volume session unavailable.");
     const generation = ("object" in req ? req.object.view : req.view).generation;
     const base = { ...protocol.frame, generation };
     if (req.type === "clusterHistory" || req.type === "podHistory") {
@@ -384,6 +386,94 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
     pickFile: vi.fn<NonNullable<Host["pickFile"]>>(),
     openSignIn: vi.fn<NonNullable<Host["openSignIn"]>>(),
   };
+}
+
+export function volumeFixture(namespaceNames: string[] | null = ["trusted-recovery", "default", "alpha"]) {
+  const host = fixtureHost("localWeb");
+  const original = host.call.getMockImplementation()!;
+  const closed = new AbortController();
+  let finish!: (value: Cleanup | undefined) => void;
+  const launcher = {
+    closed: closed.signal,
+    close: () => closed.abort(),
+    focus: vi.fn(),
+    cleanup: new Promise<Cleanup | undefined>((resolve) => {
+      finish = resolve;
+    }),
+    deliver: vi.fn(async () => {}),
+  };
+  const offer = {
+    offer: "single-use",
+    claim: "orders",
+    claimUid: "pvc1",
+    pvUid: "pv1",
+    pv: "disk",
+    namespace: "default",
+    cluster: "prod",
+    mode: "ReadWriteOnce",
+    consumers: ["writer"],
+    image: "busybox@sha256:" + "a".repeat(64),
+    hosted: false,
+    canExtend: true,
+    temporaryClaim: false,
+  };
+  host.call.mockImplementation(async (cmd) => {
+    if (cmd.type === "kinds") {
+      const result = await original(cmd);
+      if (result.type !== "kinds") throw new Error();
+      const core = { ...result.kinds[0], section: "Storage" };
+      result.kinds.push(
+        { ...core, kind: "Namespace", id: "ns", namespaced: false, plural: "namespaces" },
+        {
+          ...core,
+          kind: "PersistentVolume",
+          id: "pv",
+          namespaced: false,
+          plural: "persistentvolumes",
+        },
+        { ...core, kind: "PersistentVolumeClaim", id: "pvc", plural: "persistentvolumeclaims" },
+      );
+      return result;
+    }
+    if (cmd.type === "inspectVolume") return { type: "volumeOffer", offer: { ...offer } };
+    if (cmd.type === "startVolume") return { type: "volumeStarted", ticket: "ticket" };
+    return original(cmd);
+  });
+  const subscribe = host.subscribe.getMockImplementation()!;
+  host.subscribe.mockImplementation(async function* (req, signal) {
+    for await (const frame of subscribe(req, signal)) {
+      if (req.type === "view" && req.view.resource === "ns" &&
+          frame.payload.type === "change" && frame.payload.change.type === "snapshot") {
+        if (!namespaceNames) throw new Error("Forbidden");
+        frame.payload.change.objects = [...namespaceNames, "retiring"].map((name) => ({
+          metadata: { name, uid: name },
+          status: { phase: name === "retiring" ? "Terminating" : "Active" },
+        }));
+      }
+      if (
+        "view" in req &&
+        "resource" in req.view &&
+        ["pv", "pvc"].includes(req.view.resource) &&
+        frame.payload.type === "change" &&
+        frame.payload.change.type === "snapshot"
+      ) {
+        frame.payload.change.objects = [
+          {
+            apiVersion: "v1",
+            kind: req.view.resource === "pv" ? "PersistentVolume" : "PersistentVolumeClaim",
+            spec: { claimRef: { namespace: "old-app", name: "old-orders" } },
+            status: { phase: "Released" },
+            metadata:
+              req.view.resource === "pv"
+                ? { name: "disk", uid: offer.pvUid }
+                : { name: "orders", namespace: "default", uid: offer.claimUid },
+          },
+        ];
+      }
+      yield frame;
+    }
+  });
+  return { ...host, openVolumeWindow: vi.fn(async () => launcher), launcher, finish, offer };
 }
 
 export function fluxNode(

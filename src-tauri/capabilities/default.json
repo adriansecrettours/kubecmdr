@@ -2,6 +2,9 @@
   "identifier": "main",
   "windows": ["main"],
   "permissions": [
+    "allow-open-volume",
+    "allow-control-volume",
+    "allow-deliver-volume",
     "allow-call",
     "allow-evaluate",
     "allow-subscribe",

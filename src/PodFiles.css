@@ -202,3 +202,158 @@
   background: #f8fafd;
   user-select: none;
 }
+
+.volume-actions {
+  width: 1%;
+}
+.volume-actions button.plain {
+  justify-content: center;
+  width: 30px;
+}
+.volume-actions button[aria-expanded="true"] {
+  background: var(--tint);
+  color: var(--blue);
+}
+.volume-menu {
+  position: fixed;
+  z-index: 20;
+  padding: 4px;
+  background: white;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 20px #172a4521;
+}
+.volume-menu button.plain {
+  gap: 8px;
+  padding: 5px 12px;
+}
+.volume-menu svg,
+.volume-confirm h1 svg,
+.volume-window header > svg {
+  color: var(--blue);
+}
+.volume-confirm {
+  width: min(540px, 96vw);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 20px;
+  font-size: 13px;
+  color: inherit;
+  box-shadow: 0 12px 40px #172a4530;
+}
+.volume-confirm::backdrop {
+  background: #16294352;
+}
+.volume-confirm[open] {
+  display: grid;
+  gap: 12px;
+}
+.volume-confirm h1 {
+  font-size: 18px;
+}
+.volume-confirm h1 svg {
+  height: 20px;
+  width: 20px;
+}
+.volume-confirm dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 16px;
+  padding: 12px;
+  background: #f6f8fb;
+  border-radius: 8px;
+}
+.volume-confirm dd {
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.volume-confirm code {
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+.volume-risk {
+  border-left: 3px solid #d39a43;
+  padding-left: 10px;
+  color: #794610;
+}
+.volume-confirm label {
+  display: flex;
+  overflow-wrap: anywhere;
+  gap: 8px;
+}
+.volume-confirm input[type="checkbox"] {
+  flex: none;
+  height: 15px;
+  margin: 2px 0;
+  accent-color: var(--blue);
+}
+.volume-namespace {
+  display: grid;
+  gap: 12px;
+}
+.volume-namespace label {
+  flex-direction: column;
+}
+.volume-namespace .line,
+.volume-confirm > div {
+  justify-content: flex-end;
+}
+.volume-notice {
+  margin: 6px var(--inset);
+  justify-content: space-between;
+}
+.volume-window header {
+  flex: none;
+  flex-wrap: wrap;
+  padding-block: 9px;
+  gap: 9px;
+}
+.volume-window h1 {
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: 15px;
+  letter-spacing: -0.2px;
+}
+.volume-window header span {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.volume-window header span:first-of-type {
+  color: #15664f;
+  background: #e7f7f1;
+  border-radius: 6px;
+  padding: 4px 7px;
+}
+.volume-countdown {
+  font-variant-numeric: tabular-nums;
+}
+.volume-window main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  margin: 0;
+  padding: var(--inset);
+  background: white;
+}
+.volume-window .pod-files {
+  flex: 1;
+}
+.volume-progress {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  margin: auto;
+  text-align: center;
+  max-width: 56ch;
+  accent-color: var(--blue);
+}
+.volume-progress [role="status"] {
+  font-size: 16px;
+  font-weight: 600;
+  color: #192437;
+}

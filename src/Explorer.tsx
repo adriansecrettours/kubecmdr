@@ -35,6 +35,7 @@ import {
   ContainerIndicators, comparePodValues, isPodSort, podCell, podHeaders, podValues, type PodSort,
 } from "./PodCells";
 import { useRows } from "./useRows";
+import { VolumeBrowse } from "./VolumeBrowse";
 import { YamlEditor } from "./YamlEditor";
 
 type DismissGuard = RefObject<((proceed: () => void) => void) | null>;
@@ -190,6 +191,7 @@ export function Explorer({
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
   const menu = useMemo(() => menuSections(kinds ?? []), [kinds]);
+  const namespaceKind = kinds?.find((k) => key(k) === "namespaces");
   const search = filter.toLowerCase();
   function discover() {
     setError("");
@@ -373,6 +375,7 @@ export function Explorer({
                 kind={selected}
                 gke={active.selection.type === "google"}
                 view={view}
+                namespaceKind={namespaceKind}
                 namespaces={selected.namespaced && namespaces.length > 1 ? namespaces : undefined}
                 yamlEdits={yamlEdits}
                 cluster={cluster}
@@ -387,7 +390,7 @@ export function Explorer({
                   <Namespaces
                     host={host}
                     connection={connection}
-                    kind={kinds.find((k) => key(k) === "namespaces")}
+                    kind={namespaceKind}
                     value={namespaces}
                     choose={(ns) => choose(selected, ns)}
                   />
@@ -412,6 +415,12 @@ export function Explorer({
       )}
     </>
   );
+}
+
+function columnTitle(column: Sort) {
+  if (column === "claimNamespace") return "Claim namespace";
+  if (column === "claimName") return "Claim name";
+  return column[0].toUpperCase() + column.slice(1);
 }
 
 function statusLabelForRow(row: Row) {
@@ -470,9 +479,11 @@ function Table({
   workloadStatus,
   clearStatus,
   namespaces,
+  namespaceKind,
   children,
 }: {
   gke: boolean;
+  namespaceKind?: Kind;
   namespaces?: string[];
   children: ReactNode;
   host: Host;
@@ -585,6 +596,10 @@ function Table({
     });
   }
 
+  const volumes =
+    !!host.openVolumeWindow && ["persistentvolumes", "persistentvolumeclaims"].includes(key(kind));
+  const pv = key(kind) === "persistentvolumes";
+  const searchLabel = pv ? "Search name or claim" : "Search by name";
   const samples = usePodUsage(host, pods ? view : undefined, namespaces);
   const visible = useMemo(() => {
     const now = Date.now();
@@ -599,6 +614,7 @@ function Table({
   }, [result, samples, pods, sort, descending]);
   const headers = kind.section === "Configuration" ? configurationHeaders[kind.kind] : undefined;
   const columns: (Sort | NodeSort | PodSort | { label: string; value: (row: Row) => string | undefined })[] = ["name"];
+  if (pv) columns.push("claimNamespace", "claimName");
   if (kind.namespaced) columns.push("namespace");
   if (
     [
@@ -633,8 +649,8 @@ function Table({
         <label className="search">
           <Search />
           <input
-            aria-label="Search by name"
-            placeholder="Search by name"
+            aria-label={searchLabel}
+            placeholder={searchLabel}
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -705,12 +721,13 @@ function Table({
                         setSort(c);
                       }}
                     >
-                      {pods && c === "ready" ? "Containers" : isNodeSort(c) ? nodeHeaders[c] : isPodSort(c) ? podHeaders[c] : c[0].toUpperCase() + c.slice(1)}
+                      {pods && c === "ready" ? "Containers" : isNodeSort(c) ? nodeHeaders[c] : isPodSort(c) ? podHeaders[c] : columnTitle(c)}
                       {c === sort && (descending ? <ArrowDown /> : <ArrowUp />)}
                     </button>
                   </th>
                 ))}
                 {deployments && <th className="deployment-actions">Actions</th>}
+                {volumes && <th aria-label="Actions" />}
               </tr>
             </thead>
             <tbody>
@@ -730,6 +747,17 @@ function Table({
                       : isNodeSort(c) ? nodeCell(r, c) : cell(r, c)}
                     </td>
                   ))}
+                  {volumes && (
+                    <td className="volume-actions" onClick={(event) => event.stopPropagation()}>
+                      <VolumeBrowse
+                        cluster={cluster}
+                        namespaceKind={namespaceKind}
+                        key={view.generation}
+                        host={host}
+                        object={{ view, name: r.name, namespace: r.namespace ?? null, uid: r.uid }}
+                      />
+                    </td>
+                  )}
                   {deployments && (
                     <td className="deployment-actions" onClick={event => event.stopPropagation()}>
                       <DeploymentActions key={view.generation} host={host} cluster={cluster}

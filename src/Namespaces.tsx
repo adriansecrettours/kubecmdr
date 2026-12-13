@@ -67,11 +67,15 @@ export function Namespaces(props: Props) {
   );
 }
 
-function Options({ host, connection, kind, value, choose }: Props) {
-  const search = useRef<HTMLInputElement>(null);
-  const [filter, setFilter] = useState("");
+export function useNamespaceOptions(
+  host: Host,
+  connection: string,
+  kind: Kind | undefined,
+  activeOnly = false,
+) {
   const [options, setOptions] = useState<string[] | null>();
   useEffect(() => {
+    setOptions(undefined);
     if (!kind) return;
     const c = new AbortController();
     async function list(resource: string) {
@@ -89,7 +93,9 @@ function Options({ host, connection, kind, value, choose }: Props) {
               now: new Date().toISOString(),
             },
           });
-          return result.rows.map((row) => row.name);
+          return result.rows
+            .filter((row) => !activeOnly || row.status === "Active")
+            .map((row) => row.name);
         }
       }
       return null;
@@ -101,7 +107,14 @@ function Options({ host, connection, kind, value, choose }: Props) {
         c.abort();
       });
     return () => c.abort();
-  }, [host, connection, kind]);
+  }, [host, connection, kind, activeOnly]);
+  return kind ? options : null;
+}
+
+function Options({ host, connection, kind, value, choose }: Props) {
+  const search = useRef<HTMLInputElement>(null);
+  const [filter, setFilter] = useState("");
+  const options = useNamespaceOptions(host, connection, kind);
   const text = filter.trim().toLowerCase();
   const names = new Set([...(options ?? []), ...value]);
   const matches = [...names].filter((name) => name.includes(text));
