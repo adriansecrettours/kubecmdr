@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Clarified [which CronJob starts affect the calendar](docs/guides/cronjob-calendar.md#which-starts-affect-the-color) and how to check maintenance windows across two hours.
+
 - Kept macOS distribution on hold while allowing verified Windows and hosted builds without Apple dependencies.
 - Reused the scanned hosted image for HTTPS checks, parallelized Windows tests and packaging, and cancelled superseded PR runs.
 
