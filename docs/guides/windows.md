@@ -12,8 +12,11 @@ Both builds are unsigned. Windows may show an unknown publisher warning. Open Po
 ```powershell
 $file = 'kubecmdr.exe'
 $expected = (Get-Content "$file.sha256" -Raw -ErrorAction Stop).Split(' ')[0]
-if ((Get-FileHash $file -Algorithm SHA256 -ErrorAction Stop).Hash -ne $expected) { throw 'Checksum mismatch' }
-'Checksum OK'
+if ((Get-FileHash $file -Algorithm SHA256 -ErrorAction Stop).Hash -eq $expected) {
+    'Checksum OK'
+} else {
+    throw 'Checksum mismatch'
+}
 ```
 
 Run the executable only if PowerShell prints `Checksum OK`. If it fails, download both files again from the same release.
