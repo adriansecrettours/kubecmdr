@@ -2,14 +2,14 @@
 
 ## v0.2.0 desktop release
 
-On 13 December 2026, [v0.2.0](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0) shipped from [`856c3f0`](https://github.com/dadasco/kubecmdr/commit/856c3f09d053537d3103cb3bde45861e32683af9). All three downloads passed SHA-256 checks. GitHub’s digests matched the three binaries and their three checksum files.
+On 13 December 2026, the [v0.2.0 release](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0) received new Windows assets. The Windows downloads were rebuilt from [`e73a5c2`](https://github.com/dadasco/kubecmdr/commit/e73a5c22df60226e190b9a7ff17515957e38e32a) in [run 49105319517](https://github.com/dadasco/kubecmdr/actions/runs/49105319517). They replace the original unsigned files. Download fresh checksums if you have an earlier copy. The tag and [macOS build](https://github.com/dadasco/kubecmdr/actions/runs/49091542643) remain at `856c3f0`.
 
 | Platform | Checks and results |
 | --- | --- |
 | [Apple Silicon Mac](../../README.md#install-on-an-apple-silicon-mac) | The [DMG build](https://github.com/dadasco/kubecmdr/actions/runs/49091542643) passed 132 UI tests and the native tests. The mounted app passed identity, version, architecture and signature checks. The downloaded image passed `hdiutil verify`. |
-| [Windows x64](windows.md) | The [test run](https://github.com/dadasco/kubecmdr/actions/runs/49092923777) passed 132 UI tests and the native tests after generating the WebAssembly bindings and enabling the shared kubeconfig test helper. The installer comparison then failed because Tauri changed the bundle marker. A [separate packaging run](https://github.com/dadasco/kubecmdr/actions/runs/49096716501) confirmed that only this marker differed and verified startup, installation and removal. |
+| [Windows x64](windows.md#verify-v020) | The runner verified the self-signed portable EXE, installer and installed app, checked startup and compared the payloads before uninstalling. Independent Authenticode verification matched both downloads to the same public certificate. The two EXEs, their checksum files and the public certificate matched the published SHA-256 digests. |
 
-After the release, [PR #24](https://github.com/dadasco/kubecmdr/pull/24) made the Windows fixes permanent. The [full Windows workflow](https://github.com/dadasco/kubecmdr/actions/runs/49098133103) passed on the PR branch and uploaded both packages and checksums. The original tag still uses the earlier workflow.
+The Windows signatures establish integrity against the preview certificate. They carry no public publisher trust or trusted timestamp. The original tag predates [the packaging fix](https://github.com/dadasco/kubecmdr/pull/24) and [the signing workflow](https://github.com/dadasco/kubecmdr/pull/26).
 
 These desktop checks did not cover interactive Google sign-in, live Kubernetes or the hosted browser.
 
