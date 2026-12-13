@@ -279,9 +279,24 @@ test("keeps Files opt-in alongside the diagnostic tabs", async () => {
   click("Files");
   expect(await screen.findByText("Enable Files")).toBeVisible();
   expect(host.call.mock.calls.at(-1)?.[0]).toMatchObject({
-    type: "fileAccess", connection: "c", enable: false,
+    type: "fileAccess",
+    connection: "c",
+    enable: false,
   });
   expect(host.subscribe).not.toHaveBeenCalled();
   click("YAML");
   expect(button("Copy YAML")).toBeVisible();
+});
+test("Escape clears before closing", async () => {
+  const { ui, close } = setup();
+  render(ui());
+  await screen.findByText(/Snapshot/i);
+  click("YAML");
+  fireEvent.keyDown(button("YAML"), { key: "f", metaKey: true });
+  const field = screen.getByRole("searchbox");
+  expect(field).toHaveFocus();
+  fireEvent.change(field, { target: { value: "sample" } });
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(field).toHaveValue("");
+  expect(close).not.toHaveBeenCalled();
 });

@@ -1,3 +1,4 @@
+import { focusSearch } from "./TextSearch";
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { X } from "lucide-react";
 import type {
@@ -102,6 +103,7 @@ function GenericDetails({
     <aside
       id="resource-details"
       onKeyDown={(e) => {
+        focusSearch(e);
         if (e.key === "Escape") close();
       }}
     >

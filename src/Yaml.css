@@ -34,3 +34,23 @@
 .yaml-editor-paint .yaml-comment {
   font-style: inherit;
 }
+.yaml mark,
+.log pre mark {
+  background: #ffe486;
+  color: #362800;
+}
+.yaml mark[data-active],
+.log pre mark[data-active] {
+  background: #ff953c;
+  color: #241407;
+  outline: 1px solid #9a4806;
+}
+.data .text-search {
+  position: sticky;
+  top: 0;
+  background: white;
+  z-index: 1;
+}
+.data .yaml mark {
+  scroll-margin-top: 5rem;
+}

@@ -1,3 +1,4 @@
+import { focusSearch } from "./TextSearch";
 import { PodConfiguration } from "./PodConfiguration";
 import { useEffect, useState, useRef } from "react";
 import { X, RefreshCw, Maximize2, Minimize2 } from "lucide-react";
@@ -130,6 +131,7 @@ export function PodInspector({
       id="resource-details"
       className={"pod-inspector" + (expanded ? " is-expanded" : "")}
       onKeyDown={(e) => {
+        focusSearch(e);
         if (e.key === "Escape") close();
       }}
     >
