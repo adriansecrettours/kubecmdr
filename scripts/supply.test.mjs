@@ -762,3 +762,51 @@ test("package-specific retention requires every original, supplemental text and 
       assert.ok(run(row, { ...grant, ...change }).length);
   }
 });
+
+test("only Windows PE records for our exact app are first-party metadata", () => {
+  const version = JSON.parse(readFileSync("package.json")).version;
+  const audited = (purl) => ({
+    purl,
+    properties: [
+      {
+        name: "syft:package:foundBy",
+        value: "cargo-auditable-binary-cataloger",
+      },
+      { name: "syft:location:0:path", value: "/portable/kubecmdr.exe" },
+    ],
+  });
+  const dep = { id: "pkg:cargo/test@1.2.3" };
+  const rust = [
+    audited("pkg:cargo/kubecmdr-desktop@" + version),
+    audited(dep.id),
+  ];
+  const scan = (components) =>
+    reconcile([...rust, ...components], [dep], "desktop", "win32");
+  const pe = (path) => ({
+    name: "kubecmdr",
+    version,
+    type: "application",
+    properties: [
+      { name: "syft:package:foundBy", value: "pe-binary-package-cataloger" },
+      { name: "syft:package:metadataType", value: "pe-binary" },
+      { name: "syft:location:0:path", value: path },
+    ],
+  });
+  const exe = pe("\\portable\\kubecmdr.exe");
+  const setup = pe("/installer/kubecmdr-setup.exe");
+  assert.deepEqual(scan([exe, setup]), [dep]);
+  assert.throws(
+    () => reconcile([exe, setup], [dep], "desktop", "win32"),
+    /Rust/,
+  );
+  for (const bad of [
+    { version: "0.0.0" },
+    { name: "other" },
+    { purl: "pkg:cargo/extra@1" },
+    { type: "library" },
+    { properties: [] },
+    pe("/other.exe"),
+    { properties: [...exe.properties, ...setup.properties] },
+  ])
+    assert.equal(scan([{ ...exe, ...bad }]).length, 2);
+});

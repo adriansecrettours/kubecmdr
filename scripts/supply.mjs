@@ -530,6 +530,37 @@ export function inventoryFromLocks(evidence = {}) {
   return rows;
 }
 
+// Syft also catalogs the product itself as two Windows PE applications
+// without package URLs. Keep both in the artifact SBOM. The auditable Rust
+// metadata, compiler proof and exact file checks remain mandatory.
+function desktopProduct(c) {
+  if (
+    c.type !== "application" ||
+    c.name !== "kubecmdr" ||
+    c.purl !== undefined ||
+    !internal.has("pkg:cargo/kubecmdr-desktop@" + c.version)
+  )
+    return false;
+  const props = c.properties ?? [];
+  const locations = props.filter((p) =>
+    /^syft:location:\d+:path$/.test(p.name),
+  );
+  return (
+    locations.length === 1 &&
+    ["/portable/kubecmdr.exe", "/installer/kubecmdr-setup.exe"].includes(
+      locations[0].value.replaceAll("\\", "/"),
+    ) &&
+    props.some(
+      (p) =>
+        p.name === "syft:package:foundBy" &&
+        p.value === "pe-binary-package-cataloger",
+    ) &&
+    props.some(
+      (p) => p.name === "syft:package:metadataType" && p.value === "pe-binary",
+    )
+  );
+}
+
 export function reconcile(
   components,
   inventory,
@@ -574,7 +605,12 @@ export function reconcile(
   )
     throw Error("Missing Debian OS coverage");
   return components
-    .filter((c) => c.type !== "file" && !internal.has(c.purl))
+    .filter(
+      (c) =>
+        c.type !== "file" &&
+        !internal.has(c.purl) &&
+        !(target === "desktop" && platform === "win32" && desktopProduct(c)),
+    )
     .map(({ purl, name, version, licenses }) => {
       const license = licenses
         ?.map((l) => l.expression || l.license?.id || l.license?.name)
@@ -967,7 +1003,11 @@ async function main() {
       " blockers. See " +
       join(out, "report.json"),
   );
-  if (errors.length) process.exitCode = 1;
+  if (errors.length) {
+    for (const error of errors)
+      console.error("Supply check failed: " + JSON.stringify(error));
+    process.exitCode = 1;
+  }
   if (prepare) {
     const archive = join(dir, "hosted.tar");
     try {
