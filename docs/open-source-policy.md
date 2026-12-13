@@ -76,7 +76,7 @@ The [staging check](../scripts/debian.mjs) fetches three Debian descriptors and 
 
 ### Exclude media-types
 
-Keep `media-types` 13.0.0 blocked. The [image build](../Dockerfile) removes its four files and two bookkeeping entries in an intermediate stage. A fresh final image contains exactly the filtered root and the server layer. The removed blob must never appear in the distribution. Do not export build caches or intermediate images.
+Keep `media-types` 13.0.0 blocked. The [image build](../Dockerfile) removes its four files and two bookkeeping entries in an intermediate stage. Only the filtered root and the server layer may carry files. BuildKit may insert one empty WORKDIR tar between them. The checker accepts exactly two 512-byte zero blocks for that layer and verifies its hash. The removed blob must never appear in the distribution. Do not export build caches or intermediate images.
 
 For each architecture authenticate the pinned parent and save its single-platform OCI archive. Run `python3 -I -B scripts/verify_runtime.py --parent PARENT.tar`. This verifies the parent manifest, configuration and all 13 ordered layer hashes, omits the exact fifth layer and compares the remaining paths, file hashes, types, ownership, permissions and link targets against `filteredRoot`. Review the two output pins before promotion. The Debian approvals refer to the upstream index and platform provenance. The final image and archive receive their own hashes. A changed parent, exclusion or resulting root needs a new review. Test all four embedded content types and the authenticated proxy on both platforms.
 

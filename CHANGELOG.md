@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Removed media-types from hosted images and verified the remaining filesystem on each architecture.
+- Removed media-types from hosted images and verified the remaining filesystem on each architecture with support for BuildKit’s empty working directory layer.
 - Restricted eleven Cargo dependencies to inventory or identifier metadata, added compiler and payload checks, and expanded third-party credits for macOS bindings.
 - Added verified Debian sources and notices for netbase, base-files and ca-certificates, with hosted image checksums and recipient download verification.
 - Required the original licenses, supplemental notices and credits for `brotli-decompressor` and `minimal-lexical`.

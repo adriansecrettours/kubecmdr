@@ -138,7 +138,7 @@ def verify(path, expected, image_id, output=None):
         require(spec["os"] == "linux" and arch in expected["platforms"], "unsupported target")
         pinned = expected["platforms"][arch]
         ids = spec["rootfs"]["diff_ids"]
-        require(len(ids) == len(manifest["Layers"]) == 2 and omitted["diffID"] not in ids,
+        require(len(ids) == len(manifest["Layers"]) and len(ids) in (2, 3) and omitted["diffID"] not in ids,
                 "unexpected base layers")
         settings = spec["config"]
         require(settings["User"] == "65532:65532" and settings["WorkingDir"] == "/home/nonroot"
@@ -157,6 +157,10 @@ def verify(path, expected, image_id, output=None):
                 for name, checksum in expected["files"].items():
                     require(name in entries and entries[name][-1] == checksum,
                             "Debian file mismatch: " + name)
+            elif position == 1 and len(ids) == 3:
+                # BuildKit emits two tar end blocks for the existing WORKDIR.
+                # The classic builder omits this layer. Neither may add a file.
+                require(raw == bytes(1024), "unexpected WORKDIR layer")
         binary = inspect_app(raw)
         check_server(binary, arch)
         if output:

@@ -60,16 +60,18 @@ class RuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "image.tar"
 
-            def fixture(entries, first=base, extra=()):
+            def fixture(entries, first=base, extra=(), workdir=None):
                 last = archive(entries)
+                middle = [] if workdir is None else [("workdir", workdir)]
+                layers = [("base", first), *middle, ("app", last)]
                 config = json.dumps({"os": "linux", "architecture": "amd64",
                     "config": {"User": "65532:65532", "WorkingDir": "/home/nonroot",
                                "Env": ["SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt"]},
-                    "rootfs": {"diff_ids": [digest(first), digest(last)]}}).encode()
-                record = {"Config": "config", "Layers": ["base", "app"]}
+                    "rootfs": {"diff_ids": [digest(b) for _, b in layers]}}).encode()
+                record = {"Config": "config", "Layers": [k for k, _ in layers]}
                 path.write_bytes(archive([
                     ("manifest.json", json.dumps([record]).encode()),
-                    ("config", config), ("base", first), ("app", last), *extra]))
+                    ("config", config), *layers, *extra]))
                 return digest(config)
 
             identity = fixture([app])
@@ -77,6 +79,13 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(verify(path, pins, identity, output)["binary"], digest(app[1]))
             self.assertEqual(output.read_bytes(), app[1])
             self.assertEqual(verify(path, pins, identity)["archiveSHA256"], digest(path.read_bytes())[7:])
+            identity = fixture([app], workdir=bytes(1024))
+            proof = verify(path, pins, identity)
+            self.assertEqual(proof["applicationLayer"], digest(archive([app])))
+            for bad in (bytes(512), bytes(1023) + b"x", archive([("etc/mime.types", b"extra")])):
+                with self.assertRaises(ValueError):
+                    verify(path, pins, fixture([app], workdir=bad))
+            identity = fixture([app])
             for path_name in ("etc/base", "etc/missing"):
                 with self.assertRaises(ValueError):
                     verify(path, dict(pins, files={path_name: "wrong"}), identity)
