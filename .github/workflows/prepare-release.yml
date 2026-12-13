@@ -1,0 +1,45 @@
+name: Prepare next release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Next version (existing tags: v0.2.0, v0.1.0). Leave blank to list tags only."
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  tags:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: List all v tags
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo '### Existing v tags' >> "$GITHUB_STEP_SUMMARY"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/tags?per_page=100" \
+            --jq '.[].name | select(startswith("v"))' |
+            sort -Vr | tee /dev/stderr | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+
+  prepare:
+    needs: tags
+    if: github.ref == 'refs/heads/main' && inputs.version != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set build version on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          node scripts/prepare-release.mjs > "$RUNNER_TEMP/commit.json"
+          gh api graphql --input "$RUNNER_TEMP/commit.json" --jq '.data.createCommitOnBranch.commit.url' |
+            tee -a "$GITHUB_STEP_SUMMARY"

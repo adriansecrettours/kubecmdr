@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Clarified [which CronJob starts affect the calendar](docs/guides/cronjob-calendar.md#which-starts-affect-the-color) and how to check maintenance windows across two hours.
+- Added a manual GitHub Actions workflow to show existing release tags above the version field and set the build version directly on main.
+
 - Added **Browse Files** for filesystem PVs and PVCs. A temporary Job mounts the claim read-only in a separate viewer. Hosted access requires an operator allowlist.
 - Added local recovery for released volumes with the Retain policy. Users confirm temporary rebinding and can choose a trusted namespace if the original was deleted. The PV table keeps the saved claim name and namespace visible after cleanup.
 
@@ -26,6 +27,8 @@
 - Added checksum-verified license texts and attribution records for locked dependencies and the hosted Debian image.
 - Updated Tauri to 2.13.1 and switched the hosted image to a statically linked server on Distroless Debian 13. The runtime no longer includes a shell or package manager.
 - Added contributor guides and dependency checks that block unreviewed licenses, including in the hosted image.
+- Clarified [which CronJob starts affect the calendar](docs/guides/cronjob-calendar.md#which-starts-affect-the-color) and how to check maintenance windows across two hours.
+
 ## [0.2.0] - 2026-12-13
 
 - Published the [Apple Silicon DMG](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0). The [Windows downloads](docs/guides/windows.md) were rebuilt from a later commit with a preview certificate.
