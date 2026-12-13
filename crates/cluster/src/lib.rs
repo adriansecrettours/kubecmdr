@@ -17,3 +17,4 @@ pub use client::Cluster;
 mod details;
 pub mod edit;
 mod logs;
+pub mod volume;

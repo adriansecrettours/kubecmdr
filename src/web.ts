@@ -1,4 +1,6 @@
 import type { Host, Command, Subscription } from "./host";
+import { openWebVolume } from "./volumeWeb";
+export { receiveVolume } from "./volumeWeb";
 import { loadModel } from "./wasm";
 import { Interrupted, subscribe } from "./stream";
 
@@ -49,12 +51,19 @@ export async function webHost(session?: WebSession): Promise<Host> {
     }
     return result;
   }
-  return {
+  let connection = new AbortController();
+  const host: Host = {
+    openVolumeWindow: () =>
+      openWebVolume(host, AbortSignal.any([ended.signal, connection.signal])),
     evaluate: await loadModel(),
     async call(command) {
       const path = command.type === "reviewYaml" ? "yaml/review" : "call";
       const reply = await (await post(path, command)).json();
       if (reply.type === "loggedOut") expire();
+      if (reply.type === "connected" || reply.type === "disconnected") {
+        connection.abort();
+        connection = new AbortController();
+      }
       return reply;
     },
     subscribe(request, signal) {
@@ -82,6 +91,7 @@ export async function webHost(session?: WebSession): Promise<Host> {
       );
     },
   };
+  return host;
 }
 
 export async function createHost(): Promise<Host> {

@@ -63,6 +63,22 @@ Files is disabled by default. To permit it, set `allow_pod_files = true` at the 
 
 The server uses the signed-in user’s existing credentials and unchanged OAuth scopes. Review [Kubernetes permissions and container requirements](../../README.md#pod-files) before enabling. Allow WebSocket upgrades from the **server to Kubernetes** for `pods/exec`. The browser continues to use the normal HTTP subscription route. Keep exec query strings, paths and response bodies out of logs. Forward disconnects promptly. Cancellation closes the transport but the remote process may continue.
 
+## Volume browser
+
+Hosted sessions support bound volumes only. Provision the [non-preempting PriorityClass](../../README.md#volume-browser-requirements) before enabling access. Hosted users cannot create it through kubecmdr. The allowlist does not enable temporary PVC creation or rebinding released volumes.
+
+Disabled by default. Setting `KUBECMDR_VOLUME_ALLOWLIST` on the server attests that the storage, writers and admission controls for **each** cluster and namespace meet the [volume browser requirements](../../README.md#volume-browser-requirements). Keep the list empty unless you enforce them. Neither the Pod Files nor YAML setting is needed. Example Deployment environment entries for one trusted namespace and an optional verified mirror follow.
+
+```yaml
+env:
+  - name: KUBECMDR_VOLUME_ALLOWLIST
+    value: '[{"cluster":"projects/allowed/locations/europe-west1/clusters/test@https://example.gke.goog","namespace":"orders"}]'
+  - name: KUBECMDR_VOLUME_IMAGE
+    value: "registry.example.org/library/busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"
+```
+
+Use the exact GKE resource name followed by `@` and its resolved HTTPS endpoint without a trailing slash. List DNS and IP endpoints separately if both are trusted. Existing project and endpoint restrictions and individual Kubernetes permissions still apply. Restart after changes. To disable, remove the allowlist or set it to `[]` and restart. Allow server-to-cluster WebSocket upgrades, forward disconnects promptly and keep exec URLs, paths and bodies out of logs. Users must allow same-origin pop-ups and keep the original tab open.
+
 ## Network and proxy
 
 Use the [Deployment](../../deploy/deployment.yaml) and [ClusterIP Service](../../deploy/service.yaml) as examples. The local tag and pull policy require a preloaded image on the target node. For a managed environment use an approved image digest and the appropriate pull policy. Restrict inbound traffic with network policy to the dedicated proxy. Route requests to `http://kubecmdr:80` within the same namespace over a protected private network. Use TCP readiness checks since HTTP requests require the trusted proxy.

@@ -41,6 +41,14 @@ impl Server {
     pub async fn start_with_length(
         mut respond: impl FnMut(&Request) -> Option<(Reply, usize)> + Send + 'static,
     ) -> Self {
+        Self::streaming(move |r| respond(r).map(|(reply, len)| (reply, len, None))).await
+    }
+
+    pub async fn streaming(
+        mut respond: impl FnMut(&Request) -> Option<(Reply, usize, Option<tokio::sync::mpsc::Receiver<String>>)>
+            + Send
+            + 'static,
+    ) -> Self {
         let cert = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
         #[allow(deprecated)] // Test server uses the same ring provider as kube-rs.
         let config =
@@ -75,6 +83,7 @@ impl Server {
                 let mut content_type = String::new();
                 let mut length = 0;
                 let mut chunked = false;
+                let mut ws_key = String::new();
                 loop {
                     line.clear();
                     assert_ne!(stream.read_line(&mut line).await.unwrap(), 0);
@@ -83,6 +92,7 @@ impl Server {
                     }
                     let (name, value) = line.split_once(':').unwrap();
                     match name.to_ascii_lowercase().as_str() {
+                        "sec-websocket-key" => ws_key = value.trim().to_owned(),
                         "content-type" => content_type = value.trim().to_owned(),
                         "content-length" => length = value.trim().parse().unwrap(),
                         "transfer-encoding" => {
@@ -130,7 +140,17 @@ impl Server {
                 };
                 let reply = respond(&request);
                 requests.lock().unwrap().push(request);
-                if let Some(((status, body), length)) = reply {
+                if let Some(((status, body), length, updates)) = reply {
+                    if status == 101 {
+                        use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
+                        let accept = derive_accept_key(ws_key.as_bytes());
+                        let headers=format!("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: {accept}\r\nSec-WebSocket-Protocol: v4.channel.k8s.io\r\n\r\n");
+                        let mut frame = vec![0x82, u8::try_from(body.len() + 1).unwrap(), 3];
+                        frame.extend_from_slice(body.as_bytes());
+                        stream.write_all(headers.as_bytes()).await.unwrap();
+                        stream.write_all(&frame).await.unwrap();
+                        continue;
+                    }
                     let location = if status == 302 {
                         "Location: /forbidden\r\n"
                     } else {
@@ -144,6 +164,16 @@ impl Server {
                             .as_bytes(),
                         )
                         .await;
+                    if let Some(mut updates) = updates {
+                        tokio::spawn(async move {
+                            while let Some(line) = updates.recv().await {
+                                if stream.write_all(line.as_bytes()).await.is_err() {
+                                    break;
+                                }
+                            }
+                        });
+                        continue;
+                    }
                 }
                 let _ = stream.shutdown().await;
             }

@@ -460,6 +460,33 @@ async fn files_hosted_route() {
     assert_eq!(subscribe().await.status(), 401);
 }
 
+#[test]
+fn volume_window_only_exact_trusted_pairs() {
+    use kubecmdr_engine::VolumePolicy;
+    use kubecmdr_server::hosted::volume_policy;
+    let id = "projects/allowed/locations/eu/clusters/prod@https://example.gke.goog";
+    let rule = json!([{"cluster": id, "namespace": "orders"}]).to_string();
+    let VolumePolicy::Hosted { allowlist, .. } = volume_policy(None, None).unwrap() else {
+        panic!()
+    };
+    assert!(allowlist.is_empty());
+    let VolumePolicy::Hosted { allowlist, .. } = volume_policy(None, Some(&rule)).unwrap() else {
+        panic!()
+    };
+    assert!(allowlist.contains(&(id.into(), "orders".into())));
+    assert!(!allowlist.contains(&(id.into(), "other".into())));
+    for invalid in [
+        rule.replace("orders", "*"),
+        rule.replace("prod", "*"),
+        rule.replace("https", "http"),
+        rule.replace("example.gke.goog", "example.gke.goog/path"),
+        "null".into(),
+    ] {
+        assert!(volume_policy(None, Some(&invalid)).is_err());
+    }
+    assert!(volume_policy(Some("busybox"), None).is_err());
+}
+
 #[tokio::test]
 async fn secret_reveal_requires_owned_connection_and_never_caches() {
     let app = server().router();

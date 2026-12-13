@@ -944,3 +944,86 @@ fn generic_list_status() {
     object["status"]["phase"] = json!(" ");
     assert_eq!(project(&object), json!({"label":""}));
 }
+
+#[test]
+fn pv_claim_columns_search_and_sort_without_changing_resource_scope() {
+    let mut state = State::default();
+    let pv = |name: &str, claim: Value| {
+        json!({
+            "apiVersion":"v1", "kind":"PersistentVolume",
+            "metadata":{"name":name, "uid":name},
+            "spec":{"claimRef":claim},
+            "status":{"phase":"Released"}
+        })
+    };
+    let mut other = pv("custom", json!({"namespace":"payments","name":"orders"}));
+    other["apiVersion"] = json!("example.com/v1");
+    reduce(
+        &mut state,
+        snapshot(
+            1,
+            vec![
+                pv("a", json!({"namespace":"payments","name":"alpha"})),
+                pv("b", json!({"namespace":"billing","name":"orders"})),
+                pv("c", Value::Null),
+                other,
+            ],
+        ),
+    );
+    let mut query = Query {
+        sort: Sort::ClaimNamespace,
+        descending: true,
+        ..Default::default()
+    };
+    let visible = rows(&state, &query);
+    assert_eq!(visible[0].name, "a");
+    assert_eq!(visible[0].namespace, None);
+    assert_eq!(visible[0].claim_namespace.as_deref(), Some("payments"));
+    assert_eq!(visible[0].claim_name.as_deref(), Some("alpha"));
+    for row in &visible[2..] {
+        assert_eq!(row.claim_namespace, None);
+        assert_eq!(row.claim_name, None);
+        assert!(serde_json::to_value(row)
+            .unwrap()
+            .get("claimName")
+            .is_none());
+    }
+    query.sort = Sort::ClaimName;
+    assert_eq!(rows(&state, &query)[0].name, "b");
+    for (term, expected) in [("PAYMENTS", "a"), ("OrdERs", "b")] {
+        query.search = term.into();
+        let found = rows(&state, &query);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, expected);
+    }
+}
+
+#[test]
+fn released_pv_displays_saved_claim_only_for_recorded_temporary_uid() {
+    let mut state = State::default();
+    let mut pv = json!({"apiVersion":"v1","kind":"PersistentVolume",
+      "metadata":{"name":"disk","uid":"p","annotations":{
+      "kubecmdr.io/original-claim-name":"original-data","kubecmdr.io/original-claim-namespace":"original-app",
+      "kubecmdr.io/temporary-claim-uid":"helper"}},
+      "spec":{"claimRef":{"name":"temporary","namespace":"default","uid":"helper"}},
+      "status":{"phase":"Released"}});
+    for (generation, phase, id, expected) in [
+        (1, "Released", "helper", "original-data"),
+        (2, "Bound", "helper", "temporary"),
+        (3, "Released", "different", "temporary"),
+    ] {
+        pv["spec"]["claimRef"]["uid"] = json!(id);
+        pv["status"]["phase"] = json!(phase);
+        reduce(&mut state, snapshot(generation, vec![pv.clone()]));
+        let result = rows(&state, &Query::default());
+        assert_eq!(result[0].claim_name.as_deref(), Some(expected));
+        assert_eq!(
+            result[0].claim_namespace.as_deref(),
+            Some(if generation == 1 {
+                "original-app"
+            } else {
+                "default"
+            })
+        );
+    }
+}

@@ -1,3 +1,8 @@
 declare module "#adapter" {
-  export function createHost(): import("./host").Host | Promise<import("./host").Host>;
+  export function receiveVolume(): Promise<{
+    host: import("./host").Host;
+    ticket: string;
+  }>;
+  export function createHost():
+    import("./host").Host | Promise<import("./host").Host>;
 }
