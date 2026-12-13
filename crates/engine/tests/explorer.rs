@@ -1612,7 +1612,8 @@ async fn deployment_actions() {
     const YES: &str = r#"{"status":{"allowed":true}}"#;
     const NO: &str = r#"{"status":{"allowed":false}}"#;
     const SCALE: &str = r#"{"metadata":{"name":"api","namespace":"prod","uid":"old","resourceVersion":"42"},"spec":{"replicas":3}}"#;
-    let (p, trace) = server(vec![
+    use serde_json::json;
+    let mut replies = [
         (200, CORE),
         (200, r#"{"groups":[{"name":"apps","preferredVersion":{"version":"v1"}}]}"#),
         (200, r#"{"resources":[{"name":"deployments","kind":"Deployment","namespaced":true,"verbs":["list","watch"]}]}"#),
@@ -1621,7 +1622,19 @@ async fn deployment_actions() {
         (200, YES), (409, "{}"),
         (200, YES), (200, r#"{"metadata":{"name":"api","namespace":"prod","uid":"old","resourceVersion":"43"},"spec":{}}"#),
         (200, NO), (200, YES), (202, r#"{"kind":"Status","status":"Success"}"#),
-    ]).await;
+    ].into_iter();
+    let fixture = yaml::support::Server::start(move |_| {
+        replies.next().map(|(status, body)| (status, body.into()))
+    })
+    .await;
+    let trace = fixture.trace;
+    let p = Fake(
+        fixture.endpoint,
+        fixture.ca,
+        AccountId::new(),
+        Arc::default(),
+        None,
+    );
     let e = Engine::default();
     let id = p.register(&e);
     let mut object = select(&e, &p, id).await;
@@ -1700,22 +1713,54 @@ async fn deployment_actions() {
         Ok(Reply::DeploymentDeleted)
     ));
     let log = trace.lock().unwrap();
-    assert!(log[4].contains(r#""verb":"get""#));
-    assert!(log[6].contains(r#""verb":"update""#));
-    for i in [4, 6, 12, 16] {
-        assert!(log[i].contains(r#""subresource":"scale""#));
-    }
-    assert!(log[9].starts_with("GET /apis/apps/v1/namespaces/prod/deployments/api/scale "));
-    assert!(log[13].starts_with("PUT /apis/apps/v1/namespaces/prod/deployments/api/scale "));
-    for field in [
-        r#""uid":"old""#,
-        r#""resourceVersion":"42""#,
-        r#""replicas":0"#,
+    assert_eq!(log.len(), 15);
+    for (index, verb) in [
+        (3, "get"),
+        (4, "update"),
+        (5, "delete"),
+        (8, "update"),
+        (10, "update"),
+        (12, "delete"),
+        (13, "delete"),
     ] {
-        assert!(log[14].contains(field));
+        let req = &log[index];
+        assert_eq!(req.method, "POST");
+        assert_eq!(
+            req.path,
+            "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews"
+        );
+        let mut attributes = json!({"verb":verb,"group":"apps","version":"v1",
+            "resource":"deployments","namespace":"prod","name":"api"});
+        if verb != "delete" {
+            attributes["subresource"] = json!("scale");
+        }
+        assert_eq!(req.body["spec"]["resourceAttributes"], attributes);
     }
-    assert!(log[22].contains(r#""verb":"delete""#));
-    assert!(log[23].starts_with("DELETE /apis/apps/v1/namespaces/prod/deployments/api "));
-    assert!(log[24].contains(r#""preconditions":{"uid":"old"}"#));
-    assert!(log[24].contains(r#""propagationPolicy":"Background""#));
+    for i in [6, 7, 9, 11] {
+        assert_eq!(
+            log[i].path,
+            "/apis/apps/v1/namespaces/prod/deployments/api/scale"
+        );
+        if i < 8 {
+            assert_eq!(log[i].method, "GET");
+        } else {
+            assert_eq!(log[i].method, "PUT");
+            assert_eq!(
+                log[i].body,
+                json!({"apiVersion":"autoscaling/v1","kind":"Scale",
+                "metadata":{"name":"api","namespace":"prod","uid":"old","resourceVersion":"42"},
+                "spec":{"replicas":0}})
+            );
+        }
+    }
+    assert_eq!(log[14].method, "DELETE");
+    assert_eq!(
+        log[14].path,
+        "/apis/apps/v1/namespaces/prod/deployments/api"
+    );
+    assert_eq!(
+        log[14].body,
+        json!({"apiVersion":"v1","kind":"DeleteOptions",
+        "preconditions":{"uid":"old"},"propagationPolicy":"Background"})
+    );
 }
