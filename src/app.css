@@ -1718,12 +1718,12 @@ button.brand {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.deployment-actions {
+.workload-actions {
   width: 1%;
   text-align: center;
   font-size: 12px;
 }
-.deployment-actions button,
+.workload-actions button,
 .restart-notice button {
   display: inline-grid;
   place-items: center;
@@ -1734,12 +1734,12 @@ button.brand {
   border: 0;
   background: transparent;
 }
-.deployment-actions button[aria-expanded="true"],
-.deployment-actions button:hover:enabled {
+.workload-actions button[aria-expanded="true"],
+.workload-actions button:hover:enabled {
   background: var(--tint);
   color: var(--blue);
 }
-.deployment-menu,
+.workload-menu,
 .restart-dialog {
   color: #192437;
   border: 1px solid var(--line);
@@ -1747,7 +1747,7 @@ button.brand {
   background: white;
   box-shadow: 0 10px 32px #14244824, 0 2px 6px #1424480d;
 }
-.deployment-menu {
+.workload-menu {
   position: fixed;
   z-index: 20;
   padding: 4px;
@@ -1755,7 +1755,7 @@ button.brand {
   max-height: calc(100vh - 12px);
   overflow-y: auto;
 }
-.deployment-menu button {
+.workload-menu button {
   justify-content: flex-start;
   box-shadow: none;
   display: flex;
@@ -1765,7 +1765,7 @@ button.brand {
   padding: 7px 10px;
   border: 0;
 }
-.deployment-menu p {
+.workload-menu p {
   padding: 4px 10px 7px;
   color: var(--muted);
   font-size: 12px;

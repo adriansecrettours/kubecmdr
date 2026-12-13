@@ -4,7 +4,7 @@ import { useMetrics } from "./metrics";
 import { useWorkloads } from "./useWorkloads";
 import { recommendationCells, usageScales } from "./AllocationTrack";
 import { StatusBadge } from "./StatusBadge";
-import { DeploymentActions } from "./DeploymentActions";
+import { WorkloadActions } from "./WorkloadActions";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Routes, supportsRoutes } from "./Routes";
 import {
@@ -596,8 +596,10 @@ function ResourceTable({
   const uid = applied?.pending ? applied.row.uid : selectedUid;
   // Keep the host result visible until the refresh delivers the next snapshot.
   const row = result ? result.rows.find((r) => r.uid === uid) : applied?.pending ? applied.row : undefined;
-  const deployments = key(kind) === "deployments.apps" && kind.version === "v1" &&
-    kind.kind === "Deployment" && kind.namespaced;
+  const actionKind = kind.version === "v1" && kind.namespaced && (
+    (key(kind) === "deployments.apps" && kind.kind === "Deployment") ||
+    (key(kind) === "statefulsets.apps" && kind.kind === "StatefulSet")
+  ) ? kind.kind : null;
   const [notice, setNotice] = useState<{ text: string; error: boolean }>();
   const secret = isCoreSecret(kind);
   const stale = !!error || /stale|disconnected|reconnecting/i.test(status);
@@ -808,7 +810,7 @@ function ResourceTable({
                     </button>
                   </th>
                 ))}
-                {deployments && <th className="deployment-actions">Actions</th>}
+                {actionKind && <th className="workload-actions">Actions</th>}
                 {volumes && <th aria-label="Actions" />}
               </tr>
             </thead>
@@ -843,9 +845,9 @@ function ResourceTable({
                       />
                     </td>
                   )}
-                  {deployments && (
-                    <td className="deployment-actions" onClick={event => event.stopPropagation()}>
-                      <DeploymentActions key={view.generation} host={host} cluster={cluster}
+                  {actionKind && (
+                    <td className="workload-actions" onClick={event => event.stopPropagation()}>
+                      <WorkloadActions kind={actionKind} key={view.generation} host={host} cluster={cluster}
                         object={{ view, name: r.name, namespace: r.namespace, uid: r.uid }}
                         stale={stale} notify={setNotice} />
                     </td>

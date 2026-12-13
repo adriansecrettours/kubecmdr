@@ -108,6 +108,9 @@ export type Command =
   | { type: "checkDeploymentScale" | "checkDeploymentDelete" | "readDeploymentScale" | "deleteDeployment"; object: ObjectRef }
   | { type: "scaleDeployment"; object: ObjectRef; replicas: number; resourceVersion: string }
   | { type: "checkDeploymentRestart" | "restartDeployment"; object: ObjectRef }
+  | { type: "checkStatefulSetScale" | "checkStatefulSetDelete" | "readStatefulSetScale" | "deleteStatefulSet"; object: ObjectRef }
+  | { type: "scaleStatefulSet"; object: ObjectRef; replicas: number; resourceVersion: string }
+  | { type: "checkStatefulSetRestart" | "restartStatefulSet"; object: ObjectRef }
   | { type: "revealSecret"; object: ObjectRef; resourceVersion: string; key: string }
   | { type: "details" | "events"; object: ObjectRef };
 export type Reply =
@@ -144,6 +147,13 @@ export type Reply =
   | { type: "deploymentScale"; replicas: number; resourceVersion: string }
   | { type: "deploymentScaled" }
   | { type: "deploymentDeleted" }
+  | { type: "statefulSetRestartAccess"; allowed: boolean }
+  | { type: "statefulSetRestarted" }
+  | { type: "statefulSetScaleAccess"; allowed: boolean }
+  | { type: "statefulSetDeleteAccess"; allowed: boolean }
+  | { type: "statefulSetScale"; replicas: number; resourceVersion: string }
+  | { type: "statefulSetScaled" }
+  | { type: "statefulSetDeleted" }
   | { type: "secretValue"; value: string; encoding: "utf8" | "base64" }
   | { type: "details"; yaml: string; object: Resource }
   | { type: "events"; events: Resource[] }
