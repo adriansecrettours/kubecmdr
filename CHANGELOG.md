@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added checksum-verified source archives and extraction instructions to the release evidence for MPL-2.0 crates.
+- Approved another 71 package versions. Web and desktop builds and artifact checks now reject runtime use of 38 development-only packages.
 - Added the second approved dependency batch and embedded notices for math routines, benchmarks and Wayland protocols.
 - Restricted dependency approvals to reviewed versions, checksums and license choices. Generated notices now include nested license files.
 - Added checksum-verified license texts and attribution records for locked dependencies and the hosted Debian image.

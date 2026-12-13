@@ -421,7 +421,9 @@ export function reconcile(
         ?.map((l) => l.expression || l.license?.id || l.license?.name)
         .join(" AND ");
       const row = known.get(purl);
-      if (row && (!license || row.license === license)) return row;
+      // An artifact occurrence is runtime evidence, regardless of the lock flag.
+      if (row && (!license || row.license === license))
+        return row.npmDev ? { ...row, npmDev: false } : row;
       return {
         id: purl || name + "@" + version,
         license,
@@ -515,6 +517,54 @@ function bill(rows) {
   return { bomFormat: "CycloneDX", specVersion: "1.5", version: 1, components };
 }
 
+export function stageMplSources(
+  rows,
+  out,
+  cache = join(
+    process.env.CARGO_HOME || join(homedir(), ".cargo"),
+    "registry/cache/index.crates.io-1949cf8c6b5b557f",
+  ),
+) {
+  const sources = rows.filter(
+    (r) => r.id.startsWith("pkg:cargo/") && r.license === "MPL-2.0",
+  );
+  if (!sources.length) return "";
+  const license = readFileSync(
+    new URL("../policy/notices/MPL-2.0-1f256ecad192.txt", import.meta.url),
+  );
+  if (
+    sha(license) !==
+    "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+  )
+    throw Error("MPL license checksum mismatch");
+  const dir = join(out, "MPL-SOURCES");
+  const sums = [];
+  const note =
+    "The MPL-SOURCES directory contains the original Cargo source archives listed in SHA256SUMS. These sources remain under the Mozilla Public License 2.0 (see MPL-SOURCES/LICENSE.txt). You may use, modify and distribute them under that license.";
+  for (const { id, integrity } of sources) {
+    const match =
+      /^pkg:cargo\/([a-zA-Z0-9_-]+)@(\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.+-]+)?)$/.exec(
+        decodeURIComponent(id),
+      );
+    if (!match) throw Error("Invalid MPL source identity: " + id);
+    const file = match[1] + "-" + match[2] + ".crate";
+    const bytes = readFileSync(join(cache, file));
+    if (sha(bytes) !== integrity)
+      throw Error("MPL source checksum mismatch: " + id);
+    if (!sums.length) mkdirSync(dir);
+    writeFileSync(join(dir, file), bytes, { flag: "wx" });
+    sums.push(integrity + "  " + file);
+  }
+  writeFileSync(join(dir, "LICENSE.txt"), license);
+  writeFileSync(join(dir, "SHA256SUMS"), sums.join("\n") + "\n");
+  writeFileSync(
+    join(dir, "README.txt"),
+    note +
+      "\n\nFrom this directory, extract each archive with tar -xzf FILE.crate using its filename from SHA256SUMS.\n",
+  );
+  return "\n\n" + note + "\n";
+}
+
 async function main() {
   const {
     values: { out, desktop, hosted, policy: policyPath },
@@ -583,6 +633,12 @@ async function main() {
   }
   for (const row of inventory) supplement(row, evidence[row.id], runtime);
   const unique = consolidate(inventory);
+  let sourceNote = "";
+  try {
+    sourceNote = stageMplSources(unique, out);
+  } catch (e) {
+    errors.push("MPL source staging failed: " + e.message);
+  }
   const sbom = bill(unique);
   sbom.components.push(...systems);
   scans.unshift(save("dependencies.cdx.json", sbom));
@@ -590,7 +646,7 @@ async function main() {
     join(out, "THIRD-PARTY-NOTICES.txt"),
     unique
       .map((r) => [r.id, r.license, r.attribution, r.notice].join("\n"))
-      .join("\n\n"),
+      .join("\n\n") + sourceNote,
   );
   let advisories = null;
   try {

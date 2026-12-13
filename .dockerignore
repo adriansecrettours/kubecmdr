@@ -35,3 +35,4 @@
 !src/**/*.tsx
 !src/**/*.css
 !scripts/build-wasm.mjs
+!policy/dependencies.json

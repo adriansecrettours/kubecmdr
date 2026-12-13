@@ -459,3 +459,55 @@ test("development-only approval rejects runtime use, unknown scope and mixed ins
     );
   assert.ok(findings([dev], [], scoped("anything"), today).length);
 });
+
+test("every npm-dev approval fails on promotion or detection in a shipped artifact", () => {
+  const policy = JSON.parse(readFileSync("policy/dependencies.json", "utf8"));
+  const locked = inventoryFromLocks(loadAttributions());
+  const scoped = Object.entries(policy.approvals).filter(
+    ([, v]) => v.scope === "npm-dev",
+  );
+  assert.ok(scoped.length);
+  for (const [id] of scoped) {
+    const row = locked.find((r) => r.id === id);
+    assert.equal(row.npmDev, true, id);
+    const [shipped] = reconcile([{ purl: id, type: "library" }], [row]);
+    for (const copy of [shipped, { ...row, npmDev: false }])
+      assert.match(
+        findings([copy], [], policy, policy.reviewedOn).join(" "),
+        /package approval/,
+        id,
+      );
+  }
+});
+
+test("MPL source kits require the exact locked Cargo archives", async (t) => {
+  const { stageMplSources } = await import("./supply.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "mpl-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const row = {
+    id: "pkg:cargo/example@1.2.3",
+    license: "MPL-2.0",
+    integrity:
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  };
+  const archive = "example-1.2.3.crate";
+  assert.throws(() => stageMplSources([row], dir, dir), /ENOENT/);
+  writeFileSync(join(dir, archive), "wrong");
+  assert.throws(() => stageMplSources([row], dir, dir), /checksum/);
+  assert.throws(
+    () =>
+      stageMplSources(
+        [{ ...row, id: "pkg:cargo/example@..%2Fsecret" }],
+        dir,
+        dir,
+      ),
+    /identity/,
+  );
+  writeFileSync(join(dir, archive), "abc");
+  assert.match(stageMplSources([row], dir, dir), /MPL-SOURCES/);
+  const read = (name) => readFileSync(join(dir, "MPL-SOURCES", name), "utf8");
+  assert.equal(read(archive), "abc");
+  assert.equal(read("SHA256SUMS"), row.integrity + "  " + archive + "\n");
+  assert.match(read("LICENSE.txt"), /Mozilla Public License/);
+  assert.match(read("README.txt"), /tar -xzf/);
+});

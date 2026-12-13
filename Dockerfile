@@ -13,6 +13,7 @@ COPY --from=npm /app/ ./
 COPY crates crates
 COPY src-tauri src-tauri
 COPY scripts scripts
+COPY policy/dependencies.json policy/dependencies.json
 COPY src src
 COPY index.html vite.config.ts tsconfig.json LICENSE ./
 RUN npm run build:web

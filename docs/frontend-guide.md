@@ -21,6 +21,8 @@ For a single operation use `request(host, command, expectedType)` from [transpor
 
 ## Verification
 
+Keep [development-only dependencies](open-source-policy.md#record-a-license-decision) in tooling and tests. The production builds reject these imports even if the package is marked as a development dependency. Check both `npm run build:web` and `npm run build:desktop` when changing dependencies.
+
 Use synthetic [fixtures](../fixtures) and [fixtureHost](../src/fixtureHost.test-support.ts). Exercise named controls with Testing Library and Vitest, including stale data, denial and cleanup. Follow [SecretDetails tests](../src/SecretDetails.test.tsx) for timed disclosure. Never attach real cluster data.
 
 ```sh
