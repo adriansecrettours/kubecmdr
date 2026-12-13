@@ -4,7 +4,9 @@ The [changelog](../CHANGELOG.md) records v0.1.0 and v0.2.0. Preserve the [Window
 
 ## Set the build version on main
 
-In **Actions → Prepare next release → Run workflow**, select `main`. Leave **Next version** blank to list all `v` tags in the run summary. Run again with a version such as `0.3.0` or `v0.3.0` to commit the six version fields listed below directly to `main`. Subsequent builds use that version. If main advances during the run, dispatch again from the latest revision.
+In **Actions → Prepare next release → Run workflow**, select `main`. Read the existing tags above **Next version** and enter a version such as `0.3.0` or `v0.3.0` to commit the six version fields listed below directly to `main`. Subsequent builds use that version. If main advances during the run, dispatch again from the latest revision.
+
+The form shows a snapshot. When adding or removing a `v` tag, update the version input description in the [workflow](../.github/workflows/prepare-release.yml). The [repository tags](https://github.com/dadasco/kubecmdr/tags) and each run summary show the live list. Leaving the field blank only lists tags.
 
 The workflow opens no PR and runs no builds or tests. It leaves Unreleased notes in place. Before tagging, prepare the dated changelog entry for the selected version in a reviewed change.
 
