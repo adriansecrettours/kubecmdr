@@ -177,6 +177,11 @@ test("links previous logs without falling back when unavailable", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "No previous instance",
   );
+  fireEvent.change(screen.getByRole("searchbox"), {
+    target: { value: "missing" },
+  });
+  click("Filter");
+  expect(screen.getByRole("alert")).toBeVisible();
   expect(host.subscribe).toHaveBeenCalledTimes(1);
   expect(host.subscribe.mock.calls[0][0]).toMatchObject({
     previous: true,
@@ -299,4 +304,96 @@ test("Escape clears before closing", async () => {
   fireEvent.keyDown(field, { key: "Escape" });
   expect(field).toHaveValue("");
   expect(close).not.toHaveBeenCalled();
+});
+import { renderHook } from "@testing-library/react";
+import { useLogSearch } from "./PodLogs";
+test("selected duplicate survives eviction and then advances", () => {
+  const { result } = renderHook(useLogSearch);
+  act(() => result.current.append("x\n".repeat(2000)));
+  act(() => result.current.search.setQuery("x"));
+  act(() => result.current.search.move(1));
+  act(() => result.current.append("x\n"));
+  expect(result.current.search.active?.start).toBe(0);
+  act(() => result.current.append("x\n"));
+  expect(result.current.search.active?.start).toBe(0);
+  act(() => result.current.append("b\n".repeat(2000)));
+  expect(result.current.search.active).toBeNull();
+});
+test("partial line completes once", () => {
+  const { result } = renderHook(useLogSearch);
+  act(() => result.current.search.setQuery("error"));
+  act(() => result.current.append("err"));
+  expect(result.current.search.hits).toHaveLength(0);
+  act(() => result.current.append("or\n"));
+  expect(result.current.search.hits).toHaveLength(1);
+});
+test("filtering does not reconnect", async () => {
+  const { host, ui } = setup();
+  render(ui());
+  await screen.findByText(/Snapshot/i);
+  click("Logs");
+  await screen.findByText("old log");
+  const calls = host.subscribe.mock.calls.length;
+  fireEvent.change(screen.getByRole("searchbox"), {
+    target: { value: "missing" },
+  });
+  click("Filter");
+  expect(screen.queryByText("old log")).toBeNull();
+  expect(screen.getByText("No matches")).toBeVisible();
+  click("Clear search");
+  expect(screen.getByText("old log")).toBeVisible();
+  expect(host.subscribe).toHaveBeenCalledTimes(calls);
+});
+test("remembers wrapping across pods without interrupting Follow", async () => {
+  const values = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+  });
+  try {
+    const { host, ui } = setup();
+    const { rerender } = render(ui());
+    await screen.findByText(/Snapshot/);
+    click("Logs");
+    await screen.findByText("old log");
+    expect(button("Wrap lines")).toHaveAttribute("aria-pressed", "true");
+    click("Follow");
+    const output = await screen.findByText("old log");
+    const signal = host.signals.at(-1);
+    click("Wrap lines");
+    expect(output.closest(".log")).toHaveAttribute("data-wrap", "false");
+    expect(host.signals.at(-1)).toBe(signal);
+    expect(signal?.aborted).toBe(false);
+    await act(async () => host.release());
+    expect(output).toHaveTextContent("old loglate");
+
+    rerender(ui("b"));
+    await screen.findByText(/Snapshot/);
+    click("Logs");
+    expect(button("Wrap lines")).toHaveAttribute("aria-pressed", "false");
+    click("Previous instance");
+    const pane = (await screen.findByText("previous log")).closest(".log");
+    expect(pane).toHaveAttribute("data-wrap", "false");
+    click("Wrap lines");
+    expect(pane).toHaveAttribute("data-wrap", "true");
+    expect(values.get("kubecraft.logs.wrap")).toBe("true");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+test("allows wrapping changes when storage is blocked", async () => {
+  const blocked = () => {
+    throw new Error("storage blocked");
+  };
+  vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked });
+  try {
+    render(setup().ui());
+    await screen.findByText(/Snapshot/);
+    click("Logs");
+    await screen.findByText("old log");
+    click("Wrap lines");
+    expect(button("Wrap lines")).toHaveAttribute("aria-pressed", "false");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
