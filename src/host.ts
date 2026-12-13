@@ -209,7 +209,7 @@ export type RouteParent = {
 export type RouteMatch = {path:string; mode:string; method:string; conditions:string[]};
 export type RouteRule = {
   hosts:string[]; matches:RouteMatch[]; filters:string[];
-  backends:{label:string; namespace:string; weight:number|null; filters:string[]}[];
+  backends:{serviceName:string|null; label:string; namespace:string; weight:number|null; filters:string[]}[];
 };
 export type RouteSource = {resource:string; kind:string; row:Row; parents:RouteParent[]; addresses:string[]; rules:RouteRule[]};
 export type RouteSnapshot = {

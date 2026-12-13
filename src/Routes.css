@@ -6,11 +6,8 @@
   flex: 1;
   border-top: 1px solid var(--line);
 }
-.route-scroll table {
-  table-layout: fixed;
-}
 .route-scroll th:first-child {
-  width: 30%;
+  width: 25%;
 }
 .route-scroll tbody td {
   cursor: auto;
@@ -19,14 +16,23 @@
   overflow-wrap: anywhere;
   padding-block: 4px;
 }
+.route-scroll th.route-usage {
+  min-width: 170px;
+}
+.route-scroll tbody td.route-usage {
+  white-space: nowrap;
+  padding-top: 12px;
+}
 .route-scroll tbody td:first-child {
   padding-top: 12px;
+  white-space: nowrap;
   font-weight: 600;
 }
 .route-matcher {
   width: 100%;
   justify-content: flex-start;
-  flex-wrap: wrap;
+  min-width: max-content;
+  white-space: nowrap;
   text-align: left;
   background: transparent;
   border: 0;
@@ -41,7 +47,7 @@
   color: var(--blue);
   background: transparent;
   padding: 0;
-  white-space: normal;
+  white-space: nowrap;
 }
 .route-matcher small {
   margin-left: auto;
@@ -62,16 +68,4 @@
 }
 .route-scroll tfoot td {
   padding: 8px 12px;
-}
-.route-status {
-  color: var(--muted);
-}
-.route-status[data-status="Accepted"] {
-  color: #116849;
-}
-.route-status[data-status="Rejected"] {
-  color: #ab3028;
-}
-.route-status:is([data-status="Mixed"], [data-status="Unresolved"]) {
-  color: #965600;
 }

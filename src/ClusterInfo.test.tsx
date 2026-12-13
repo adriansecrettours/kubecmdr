@@ -98,6 +98,7 @@ test("Cluster comes first with Info before Nodes, while Pods remains the default
   expect(screen.getByText("prod · us")).toBeVisible();
   expect(screen.getByText("old")).toBeVisible();
   expect(screen.getByText("Not ready")).toBeVisible();
+  expect(screen.getByText("Not ready")).toHaveClass("status-badge", "bad");
   expect(screen.getByRole("meter", { name: "CPU usage" })).toHaveAttribute("value", "25");
   expect(screen.getByRole("meter", { name: "Memory working set" })).toHaveAttribute("value", "25");
   await user.click(button("Hide sidebar"));

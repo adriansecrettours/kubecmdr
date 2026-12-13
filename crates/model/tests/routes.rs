@@ -11,6 +11,8 @@ fn routes_ingress_defaults() {
     assert_eq!(s.rules[0].hosts, ["Any host"]);
     assert_eq!(s.rules[0].matches[0].mode, "Unspecified");
     assert_eq!(s.rules[0].backends[0].label, "api:web");
+    assert_eq!(s.rules[0].backends[0].service_name.as_deref(), Some("api"));
+    assert_eq!(s.rules[1].backends[0].service_name, None);
     assert!(s.rules[1].backends[0].label.contains("Bucket"));
     assert_eq!(s.rules[2].matches[0].path, "Fallback");
 }
@@ -115,4 +117,25 @@ fn routes_shared_listener_limit() {
     assert!(!attach_gateway(&mut second, &gateway, &mut remaining));
     assert_eq!(remaining, 0);
     assert_eq!(second.parents[0].listeners.len(), 1);
+}
+
+#[test]
+fn routes_identify_only_core_service_backends() {
+    let source = project_route(
+        "id",
+        &obj(
+            "GRPCRoute",
+            json!({"rules":[{"backendRefs":[
+                {"name":"api","namespace":"prod","port":8080},
+                {"name":"other","kind":"Service","group":"custom.example"},
+                {"name":"bucket","kind":"Bucket"}
+            ]}]}),
+        ),
+    )
+    .unwrap();
+    let backends = &source.rules[0].backends;
+    assert_eq!(backends[0].service_name.as_deref(), Some("api"));
+    assert_eq!(backends[0].namespace, "prod");
+    assert_eq!(backends[1].service_name, None);
+    assert_eq!(backends[2].service_name, None);
 }
