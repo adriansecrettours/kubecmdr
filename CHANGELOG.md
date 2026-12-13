@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Approved `cesu8` 1.1.0 under MIT and restricted `stackback` 0.0.2 to development use.
 - Approved 11 more Cargo packages, including five with required MPL source delivery.
 - Added checksum-verified source archives and extraction instructions to the release evidence for MPL-2.0 crates.
 - Approved another 71 package versions. Web and desktop builds and artifact checks now reject runtime use of 38 development-only packages.

@@ -32,3 +32,21 @@ for (const mode of ["web", "desktop"])
       );
     },
   );
+
+for (const mode of ["web", "desktop"])
+  test(
+    mode + " build rejects the installed stackback test helper",
+    async () => {
+      await assert.rejects(
+        build({
+          mode,
+          logLevel: "silent",
+          build: {
+            write: false,
+            rolldownOptions: { input: "node_modules/stackback/index.js" },
+          },
+        }),
+        /Development-only dependency.*stackback/,
+      );
+    },
+  );

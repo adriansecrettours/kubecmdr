@@ -35,13 +35,14 @@
     "CDLA-Permissive-2.0",
     "MIT/Apache-2.0",
     "MPL-2.0",
-    "Unlicense/MIT"
+    "Unlicense/MIT",
+    "Apache-2.0/MIT"
   ],
   "exceptions": [],
   "evidence": {},
   "vendored": [],
   "reviewedOn": "2026-12-13",
-  "reviewedRevision": "afb08d45e98a653a1d82d46b3e2e1be826a3d8d9",
+  "reviewedRevision": "586c6dbcbf79efb06a10e7100c50e2ceaa0de71e",
   "approvals": {
     "pkg:cargo/adler2@2.0.1": {
       "license": "0BSD OR MIT OR Apache-2.0",
@@ -309,6 +310,12 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9"
+    },
+    "pkg:cargo/cesu8@1.1.0": {
+      "license": "Apache-2.0/MIT",
+      "integrity": "6d43a04d8753f35258c91f8ec639f792891f748a1edbd759cf1dcea3382ad83c",
+      "selected": "MIT",
+      "choiceSource": "src/lib.rs"
     },
     "pkg:cargo/cfb@0.14.0": {
       "license": "MIT",
@@ -3704,6 +3711,12 @@
       "license": "BSD-3-Clause",
       "selected": "BSD-3-Clause",
       "integrity": "sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q=="
+    },
+    "pkg:npm/stackback@0.0.2": {
+      "license": "MIT",
+      "integrity": "sha512-1XMJE5fQo1jGH6Y/7ebnwPOBEkIEnT4QF32d5R1+VXdXveM0IBMJt8zfaxX1P3QhVwrYe+576+jkANtSS2mBbw==",
+      "selected": "MIT",
+      "scope": "npm-dev"
     },
     "pkg:npm/std-env@4.3.0": {
       "license": "MIT",
