@@ -106,6 +106,8 @@ npm run verify
 
 The verifier prints each result. A failed prerequisite blocks dependent steps so a previous build cannot stand in for missing assets. A successful automated run leaves `liveGke` blocked and `releaseVerified` false. Interactive checks must be recorded separately.
 
+Run `npm test -- --run src/Explorer.test.tsx -t "shows one Events"` to check the [Events menu](../../README.md#browse-resources). The tests verify that the sidebar and toolbar each show a single **Events** entry. Selecting it uses `events.k8s.io/v1` when both APIs are advertised and core `v1` when only the core API is advertised.
+
 ### Earlier automated run on `9e2f103` with the Node runtime check
 
 | Expected result | Actual result |
