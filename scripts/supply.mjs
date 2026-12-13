@@ -28,9 +28,44 @@ const validDate = (date) =>
 function validSelection(
   id,
   expression,
-  { selected, choiceSource },
+  { selected, choiceSource, treatment, obligations, noticeSHA256 },
   repositoryVerified,
+  licenseFiles,
+  notice,
 ) {
+  // Package-specific retention decision. Do not reinterpret slash syntax.
+  if (
+    treatment !== undefined ||
+    obligations !== undefined ||
+    noticeSHA256 !== undefined
+  ) {
+    return (
+      treatment === "retain-both" &&
+      id.startsWith("pkg:cargo/") &&
+      [
+        "MIT/Apache-2.0",
+        "Apache-2.0/MIT",
+        "Apache-2.0 / MIT",
+        "Apache-2.0 OR MIT",
+      ].includes(expression) &&
+      selected === undefined &&
+      choiceSource === undefined &&
+      Array.isArray(obligations) &&
+      obligations.length === 2 &&
+      obligations.includes("MIT") &&
+      obligations.includes("Apache-2.0") &&
+      Object.keys(noticeSHA256 ?? {}).length === 2 &&
+      ["LICENSE-APACHE", "LICENSE-MIT"].every((name) => {
+        const file = licenseFiles?.[name];
+        return (
+          text(file) &&
+          sha(file) === noticeSHA256[name] &&
+          text(notice) &&
+          notice.includes(file)
+        );
+      })
+    );
+  }
   if (choiceSource === "repository-root/README.md")
     return (
       repositoryVerified === true &&
@@ -88,6 +123,7 @@ export function findings(inventory, advisories, policy, today) {
     npmDev,
     repositoryVerified,
     runtimeVerified,
+    licenseFiles,
   } of inventory) {
     ids.add(id);
     if (!/^pkg:[^/]+\/.+@.+$/.test(id) || coverage)
@@ -113,7 +149,14 @@ export function findings(inventory, advisories, policy, today) {
             id.startsWith("pkg:npm/") &&
             npmDev === true
           )) ||
-        !validSelection(id, license, approval, repositoryVerified)
+        !validSelection(
+          id,
+          license,
+          approval,
+          repositoryVerified,
+          licenseFiles,
+          notice,
+        )
       )
         errors.push(id + " missing or mismatched package approval");
     }
@@ -210,6 +253,12 @@ export function component(id, dir, lock, manifest) {
       body: readFileSync(join(dir, f.name), "utf8"),
     }));
     const licenses = parts.filter((p) => /^(licen[cs]e|copying)/i.test(p.name));
+    if (id.startsWith("pkg:cargo/"))
+      row.licenseFiles = Object.fromEntries(
+        licenses
+          .filter((p) => ["LICENSE-APACHE", "LICENSE-MIT"].includes(p.name))
+          .map((p) => [p.name, p.body]),
+      );
     const combined = parts.map((p) => p.body).join("\n");
     const complete = [combined, ...nestedNotices(dir).sort()]
       .filter(text)
@@ -683,7 +732,13 @@ async function main() {
   writeFileSync(
     join(out, "THIRD-PARTY-NOTICES.txt"),
     unique
-      .map((r) => [r.id, r.license, r.attribution, r.notice].join("\n"))
+      .map((r) => {
+        const label =
+          policy.approvals?.[r.id]?.treatment === "retain-both"
+            ? ["Distribution obligations: Apache-2.0 AND MIT"]
+            : [];
+        return [r.id, r.license, ...label, r.attribution, r.notice].join("\n");
+      })
       .join("\n\n") + sourceNote,
   );
   let advisories = null;

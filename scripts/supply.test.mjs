@@ -407,6 +407,19 @@ test("recorded package approvals match the lockfiles and allowed terms", () => {
       findings([record], [], current, current.reviewedOn);
     // Exercise selection with and without proof. The dependency job validates
     // the real Cargo cache and saved image, absent on the docs runner.
+    if (entry.treatment === "retain-both") {
+      assert.ok(checkRecord().length, id);
+      assert.deepEqual(entry.obligations, ["Apache-2.0", "MIT"]);
+      assert.deepEqual(Object.keys(entry.noticeSHA256).sort(), [
+        "LICENSE-APACHE",
+        "LICENSE-MIT",
+      ]);
+      for (const hash of Object.values(entry.noticeSHA256))
+        assert.match(hash, /^[0-9a-f]{64}$/);
+      if (!row.licenseFiles) continue; // Clean docs runner has no Cargo cache.
+      record.licenseFiles = row.licenseFiles;
+      record.notice = row.notice;
+    }
     if (grants[id]) {
       assert.equal(entry.choiceSource, "repository-root/README.md");
       assert.equal(
@@ -554,4 +567,63 @@ test("minimal-lexical preserves all four Sun math permission notices", () => {
     "Ian Lance Taylor",
   ])
     assert.ok(notice.includes(name), name);
+});
+
+test("retaining both grants requires both original files and both delivered texts", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "both-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const lock = {
+    name: "fixture",
+    version: "1.0.0",
+    license: "MIT/Apache-2.0",
+    checksum: "test",
+  };
+  const id = "pkg:cargo/fixture@1.0.0";
+  const files = {
+    "LICENSE-APACHE": "Copyright 2012 Example\nApache terms\n",
+    "LICENSE-MIT": "Copyright 2015 Example\nMIT terms\n",
+  };
+  const entry = {
+    license: lock.license,
+    integrity: lock.checksum,
+    treatment: "retain-both",
+    obligations: ["Apache-2.0", "MIT"],
+    noticeSHA256: Object.fromEntries(
+      Object.entries(files).map(([name, s]) => [
+        name,
+        createHash("sha256").update(s).digest("hex"),
+      ]),
+    ),
+  };
+  const load = () => component(id, dir, lock, () => lock);
+  const run = (row = load(), grant = entry) =>
+    findings(
+      [row],
+      [],
+      { ...policy, allowed: [lock.license], approvals: { [id]: grant } },
+      today,
+    );
+  for (const [file, body] of Object.entries(files))
+    writeFileSync(join(dir, file), body);
+  assert.deepEqual(run(), []);
+  for (const [file, body] of Object.entries(files)) {
+    assert.ok(
+      run({ ...load(), notice: load().notice.replace(body, "") }).length,
+    );
+    writeFileSync(join(dir, file), body + "changed");
+    assert.ok(run().length);
+    rmSync(join(dir, file));
+    assert.ok(
+      run({ ...load(), notice: Object.values(files).join("\n") }).length,
+    );
+    writeFileSync(join(dir, file), body);
+  }
+  for (const change of [
+    { selected: "MIT", choiceSource: "README.md" },
+    { obligations: ["MIT"] },
+    { obligations: ["Apache-2.0"] },
+    { noticeSHA256: {} },
+    { treatment: "unknown" },
+  ])
+    assert.ok(run(load(), { ...entry, ...change }).length);
 });

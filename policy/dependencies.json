@@ -37,13 +37,14 @@
     "MPL-2.0",
     "Unlicense/MIT",
     "Apache-2.0/MIT",
-    "public-domain"
+    "public-domain",
+    "Apache-2.0 / MIT"
   ],
   "exceptions": [],
   "evidence": {},
   "vendored": [],
   "reviewedOn": "2026-12-13",
-  "reviewedRevision": "e9fb220ce1c19ed98626877c19898408f560a813",
+  "reviewedRevision": "cf5f4942b61f63121c02131abbd95d075325496a",
   "approvals": {
     "pkg:cargo/adler2@2.0.1": {
       "license": "0BSD OR MIT OR Apache-2.0",
@@ -583,6 +584,19 @@
       "selected": "MIT",
       "integrity": "b35b4f772a1a8b88e5545a67c2d3a62a93d4edccc5a68f2145fe52e39c96d275"
     },
+    "pkg:cargo/downcast-rs@1.2.1": {
+      "license": "MIT/Apache-2.0",
+      "integrity": "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2",
+      "treatment": "retain-both",
+      "obligations": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "noticeSHA256": {
+        "LICENSE-APACHE": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90",
+        "LICENSE-MIT": "fb252fecf98d9af8f1d9201c5860319a514f5a8a24700dc84fc6ea287a7a4958"
+      }
+    },
     "pkg:cargo/dpi@0.1.2": {
       "license": "Apache-2.0 AND MIT",
       "selected": "Apache-2.0 AND MIT",
@@ -658,6 +672,19 @@
       "selected": "MIT",
       "integrity": "67c78a4d8fdf9953a5c9d458f9efe940fd97a0cab0941c075a813ac594733827"
     },
+    "pkg:cargo/equivalent@1.0.3": {
+      "license": "Apache-2.0 OR MIT",
+      "integrity": "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826",
+      "treatment": "retain-both",
+      "obligations": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "noticeSHA256": {
+        "LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+        "LICENSE-MIT": "7365cc8878a1d7ce155a58c4ca09c3d7a6be413efa5334a80ea842912b669349"
+      }
+    },
     "pkg:cargo/erased-serde@0.4.11": {
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
@@ -713,6 +740,19 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
+    },
+    "pkg:cargo/fnv@1.0.7": {
+      "license": "Apache-2.0 / MIT",
+      "integrity": "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1",
+      "treatment": "retain-both",
+      "obligations": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "noticeSHA256": {
+        "LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+        "LICENSE-MIT": "65fdb6c76cd61612070c066eec9ecdb30ee74fb27859d0d9af58b9f499fd0c3e"
+      }
     },
     "pkg:cargo/foldhash@0.2.0": {
       "license": "Zlib",
@@ -1628,6 +1668,19 @@
       "selected": "MIT",
       "integrity": "7ef68681b8567f8908e84dbaf3e0ca8d6200671d9c4b6b791b6ced20341465bb"
     },
+    "pkg:cargo/pollster@0.4.0": {
+      "license": "Apache-2.0/MIT",
+      "integrity": "2f3a9f18d041e6d0e102a0a46750538147e5e8992d3b4873aaafee2520b00ce3",
+      "treatment": "retain-both",
+      "obligations": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "noticeSHA256": {
+        "LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+        "LICENSE-MIT": "cc02a53316678ca2575cc69d12daa7b1833935d4b7742c31fbab7bd74a481077"
+      }
+    },
     "pkg:cargo/portable-atomic-util@0.2.8": {
       "license": "Apache-2.0 OR MIT",
       "selected": "MIT",
@@ -2010,6 +2063,19 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "10a9ff822e371bb5403e391ecd83e182e0e77ba7f6fe0160b795797109d1b457"
+    },
+    "pkg:cargo/serde_plain@1.0.2": {
+      "license": "MIT/Apache-2.0",
+      "integrity": "9ce1fc6db65a611022b23a0dec6975d63fb80a302cb3388835ff02c097258d50",
+      "treatment": "retain-both",
+      "obligations": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "noticeSHA256": {
+        "LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+        "LICENSE-MIT": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+      }
     },
     "pkg:cargo/serde_repr@0.1.21": {
       "license": "MIT OR Apache-2.0",
