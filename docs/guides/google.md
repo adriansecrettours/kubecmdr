@@ -1,11 +1,15 @@
 # Connect to Google Kubernetes Engine
 
-On the Mac app or in a [local browser](local-web.md), choose **Application Default Credentials (ADC)** if you already have a compatible [local ADC file](#existing-local-application-default-credentials). Check the displayed path and select **Use ADC**. Otherwise, [set up Google Sign-In](#google-sign-in-on-this-mac). In a [hosted browser](hosted.md), use the Google account allowed by your administrator.
+On the Mac app or in a [local browser](local-web.md), choose **Application Default Credentials (ADC)** if you already have a compatible [local ADC file](#existing-local-application-default-credentials). Check the displayed path and select **Use ADC**. Otherwise, [set up Google Sign-In](#google-sign-in-on-this-mac). On Windows, [import a desktop client](#google-sign-in-on-windows). In a [hosted browser](hosted.md), use the Google account allowed by your administrator.
 
 1. Select the account, choose or enter the **Project ID** and click **Find clusters**.
 2. Select a cluster or enter its location and name manually. Choose a reachable endpoint and click **Connect**.
 3. Open **Cluster → Info** for node readiness, CPU and memory. For a single Pod, select **Pods**, open the Pod and choose **Metrics**.
 4. Look for **Cloud Monitoring · 1h** above the graphs. Select **Live** to compare current Kubernetes readings. The [graph source guide](../../README.md#graph-sources) explains the units and sampling windows.
+
+## Google Sign-In on Windows
+
+The [v0.2.0 Windows builds](windows.md) ship without a built-in Google client. Open **Google Sign-In → Advanced → Import client** and select a [Desktop OAuth client JSON file](#configure-a-desktop-client). Keep the file in place. Choose **Sign in with Google** and complete consent in your browser. You can also connect with a trusted kubeconfig without setting up Google Sign-In.
 
 ## Google Sign-In on this Mac
 
