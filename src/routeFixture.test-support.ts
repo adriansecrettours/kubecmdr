@@ -37,6 +37,7 @@ export function routeFixture(): RouteSnapshot {
             })),
             filters: [],
             backends: ["orders", "orders-canary", "preview"].map((name, i) => ({
+              serviceName: name,
               label: name + ":8080",
               namespace: "shop",
               weight: [90, 10, 0][i],

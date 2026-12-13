@@ -5,7 +5,7 @@ import { message, payloads } from "./transport";
 type Query = Omit<ModelInput["query"], "now">;
 // Reduce feed changes serially. A pending
 // search on an older snapshot must never overwrite a later change.
-export function useRows(host: Host, view: View, query: Query, namespaces?: string[]) {
+export function useRows(host: Host, view: View | undefined, query: Query, namespaces?: string[]) {
   const [activeView, setActiveView] = useState(view);
   const [result, setResult] = useState<ModelResult>();
   const [status, setStatus] = useState("Loading…");
@@ -25,6 +25,7 @@ export function useRows(host: Host, view: View, query: Query, namespaces?: strin
 
   useEffect(() => {
     latest.current = query;
+    if (!view) return;
     let active = true;
     async function project() {
       const model = current.current;
@@ -47,16 +48,18 @@ export function useRows(host: Host, view: View, query: Query, namespaces?: strin
       active = false;
       clearInterval(timer);
     };
-  }, [host, query]);
+  }, [host, query, view]);
 
   useEffect(() => {
+    if (!view) return;
+    const active = view;
     const controller = new AbortController();
     const { signal } = controller;
     async function read() {
       let ended = false;
       const request = namespaces
-        ? ({ type: "namespaces", view, namespaces } as const)
-        : ({ type: "view", view } as const);
+        ? ({ type: "namespaces", view: active, namespaces } as const)
+        : ({ type: "view", view: active } as const);
       for await (const p of payloads(host, request, signal)) {
         if (signal.aborted) return;
         if (p.type === "status") setStatus(p.message === "Watching" ? "Live" : p.message);

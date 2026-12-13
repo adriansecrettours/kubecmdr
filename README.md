@@ -125,6 +125,8 @@ Timestamps stay on one line in tables. Scroll horizontally to see the full row o
 
 ### Read resource status
 
+Status badges keep the state visible in text. Green marks healthy states such as **Ready** and **Scheduled**. Amber marks states such as **Pending** and **Suspended**. Red flags failures and gray indicates an unknown or unclassified state.
+
 For resources without a dedicated status summary, **Status** shows the condition type with the most recent `lastTransitionTime`. If timestamps tie or none are valid, the first matching condition in API order wins. When no condition has a usable type, the table shows `status.phase`.
 
 Hover over a condition to see its reported value. Green means `True` and red means `False`, except for **Degraded**, **Failed** and **Stalled**, where the colors reverse. For example, a green **Failed** means the controller reported `Failed: False`. Gray indicates an unknown, missing or unrecognized condition value.
@@ -261,6 +263,22 @@ See [local web settings](docs/guides/local-web.md#volume-browser) or [hosted set
 Open **Workloads → CronJobs → Calendar** to compare planned starts across a week in your local time zone. The calendar keeps your namespace, name and status filters. Select any hour to see job names, namespaces and start times.
 
 **Green means no additional starts.** Jobs that repeat regularly every 15 minutes or more often appear above the grid and count toward the hourly total. For a window from 04:45 to 05:15, [check both hours](docs/guides/cronjob-calendar.md#check-a-window-that-crosses-an-hour) and confirm whether earlier jobs are still running.
+
+### Compare CPU and memory
+
+Select **CPU** or **Memory** to sort by measured usage. A dash means no reading is available. A measured zero stays visible. Nodes use cores and GiB with the same [allocatable capacity scale as Info](#read-node-cpu-and-memory-bars). Pod values use millicores and MiB. Pod bars compare each value with the largest visible value in that column.
+
+Other tables combine pod samples. Green shows usage, blue marks requests and orange marks limits. The full bar represents the combined limit when available. Otherwise it represents the larger of the row’s requests and the highest visible usage. Hover over a reading to check its scale.
+
+| Table | Pods included |
+| --- | --- |
+| Deployments, StatefulSets, DaemonSets, ReplicaSets | Owned pods with running containers, including ReplicaSets across a Deployment rollout |
+| Jobs and CronJobs | Active pods owned by the Job or its parent CronJob |
+| Namespaces | Running pods in the namespace, including standalone pods |
+| Services and NetworkPolicies | Running pods matching the selector in the same namespace. An empty policy selector selects all pods there. A Service without a selector contributes none. |
+| [Routes](docs/guides/routes.md), Ingresses, HTTPRoutes, GRPCRoutes, Gateways, GatewayClasses and IngressClasses | Running pods selected by backend Services, counted once per row |
+
+These totals require access to Pod objects and Pod metrics as well as the resources linking a row to its pods. Missing samples can leave a total unavailable. Resources you cannot list can limit coverage.
 
 ### Nodes
 

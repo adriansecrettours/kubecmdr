@@ -16,6 +16,8 @@
 
 Native buttons, inputs and selects use 13px text, 3px by 8px padding and a 6px radius. Buttons leave 5px between content. Lucide SVGs default to 16px with 1.75 stroke width. Pair an icon with visible text or give the button an accessible name.
 
+Use [StatusBadge](../src/StatusBadge.tsx) for table states. Keep the text legible without color. Pair [AllocationTrack](../src/AllocationTrack.tsx) with a numeric reading and describe the scale. Keep the track and value on one line so rows retain their height.
+
 [Explorer](../src/Explorer.tsx) uses sticky headers, 27px cells with 10px horizontal padding, 13px tabular numerals and tinted selected rows. Distinguish an unavailable reading (—) from zero. Show “Loading…” while waiting. Distinguish an empty scope from no search matches. Keep prior results marked stale on a failed refresh and surface the error with a way to retry.
 
 ## Keyboard and panels

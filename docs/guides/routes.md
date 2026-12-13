@@ -14,6 +14,12 @@ Suppose you want to find where `POST https://api.example.com/orders` goes.
 
 The inventory shows configured candidates. It does not choose a winning rule, check backend health or send traffic to the application.
 
+## Compare backend usage
+
+**CPU** and **Memory** sum usage across the running pods selected by each hostname’s backend Services. Search narrows the rules included. A pod reached by two paths or Services counts once per hostname. Two hostnames can share a pod, so adding their totals can count it twice.
+
+Redirects, zero-weight backends and non-Service destinations contribute no usage. Positive weights do not scale pod usage. The readings describe the whole pod, including work for other hosts. See [CPU and memory scales](../../README.md#compare-cpu-and-memory).
+
 ## When a hostname or path is missing
 
 Search for a shorter fragment or clear the search. Searching for an entire request path does not evaluate routing rules. For example, search for `/orders` to find a prefix that could handle `/orders/42`. Search for `example.com` to include a declared wildcard such as `*.example.com`.
