@@ -216,7 +216,7 @@ test("only kubecmdr PR 19 can bootstrap a missing base scanner", () => {
     "github.event_name == 'pull_request' && github.repository == 'dadasco/kubecmdr' && github.event.pull_request.number == 19 && hashFiles('trusted/scripts/supply.mjs') == ''",
   );
   assert.equal(bootstrap.with.path, "trusted");
-  assert.equal(bootstrap.with.ref, "ef89f4ecda16ed3adfd7a3140894764e361c433d");
+  assert.equal(bootstrap.with.ref, "767e8929cbee4c99c229320e338c77fe1a2cabd7");
   const scan = steps.find(
     (step) => step.name === "Apply base policy and scanner",
   );
