@@ -188,3 +188,9 @@ test("flux drill-down restores only the last row when closing details", async ()
   expect(second).toHaveFocus();
   expect(list.scrollTop).toBe(240);
 });
+
+test("graph_round_trip excludes same-kind rows outside the Flux group",async()=>{
+ setup();
+ expect(await screen.findByRole("button",{name:"app"})).toBeVisible();
+ expect(screen.queryByRole("button",{name:/Graph/})).toBeNull();
+});

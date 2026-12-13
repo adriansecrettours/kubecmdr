@@ -15,6 +15,7 @@ impl Engine {
             Subscription::PodLogs { object, .. }
             | Subscription::PodFiles { object, .. }
             | Subscription::PodMetrics { object }
+            | Subscription::FluxGraph { object }
             | Subscription::PodHistory { object } => object.view.connection,
         };
         let (cluster, cancel) = self.cluster(id, &owner, connection)?;
@@ -61,6 +62,7 @@ impl Engine {
             Subscription::Routes { view, namespaces } => {
                 Ok(cluster.routes(view.generation, namespaces, cancel))
             }
+            Subscription::FluxGraph { object } => Ok(cluster.flux_graph(object, cancel)),
             Subscription::Flux { view, parent } => {
                 if let Some(object) = &parent {
                     if object.view.connection != view.connection

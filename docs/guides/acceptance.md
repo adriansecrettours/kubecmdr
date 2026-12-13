@@ -198,3 +198,13 @@ Repeat on desktop, local web and hosted web with synthetic data. Use a disposabl
 5. Deny GET while allowing list/watch. Check that the table remains usable and Reveal gives a safe error. Deny watch alone and check manual refresh. Deny list and verify the table cannot open a Secret. In hosted mode, check that a second session cannot reveal through the first connection.
 
 On 2026-12-12, the synthetic hosted HTTPS check passed through the production handler. It verified a single binary key response, cross-user denial and no-store headers. Rust tests covered watch recovery, redaction and YAML denial. Component tests covered masking, key rotation, focus, clipboard behavior and stale replies. These checks used synthetic data. Live cluster and native window behavior remain unverified.
+
+## FluxCD Kustomization graph
+
+Run these checks in the packaged desktop WebView and hosted web build using the same synthetic host fixture. Repeat at desktop width and 375 px with a keyboard and a pointer.
+
+1. Expand a tree path, scroll, and open **Graph** for `default/checkout`. Confirm the graph loads only on activation and the local layout worker runs under the production content security policy without external requests or violations.
+2. Check that the root stays Ready. Follow the Deployment through its ReplicaSet to the crashing Pod. Verify the Service selects both Pods and there is one external ConfigMap. Check isolated objects, search, filters, minimap, pan, zoom and Fit.
+3. Open **Logs**, refresh graph health manually and wait for a 30-second refresh. Verify the same logs and viewport remain. Close Details and check focus returns to the card. Choose **Back** and verify expansion, scroll and focus on the original path. Remove that path and check focus falls back to the tree.
+4. Test denied and missing targets, absent inventory, remote inventory, a confirmed empty inventory and an interrupted refresh. Verify partial results identify their origin and Retry works. Replace a selected Pod or root with the same name and a new UID. Check the replacement never opens automatically.
+5. Generate 100 Deployments with one ReplicaSet and eight Pods each. Use Back during layout and confirm the worker stops promptly. Reopen, search, pan, fit and refresh statuses without restarting layout. Separately exceed the resolver edge limit and check the omission warning and Retry.

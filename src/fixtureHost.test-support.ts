@@ -6,7 +6,10 @@ import type {
   Command,
   FileEntry,
   FileResult,
+  FluxGraphSnapshot,
   Frame,
+  GraphNode,
+  GraphScope,
   Host,
   Kind,
   Mode,
@@ -263,6 +266,11 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
       yield { ...base, sequence: 2, payload: { type: "end" } };
       return;
     }
+    if (req.type === "fluxGraph") {
+      yield { ...graphFrame, generation };
+      yield { ...graphFrame, generation, sequence: 2, payload: { type: "end" } };
+      return;
+    }
     if (req.type === "flux") {
       yield { ...base, sequence: 1, payload: { type: "flux", snapshot: {nodes:[],edges:[],issues:[]} } };
       yield { ...base, sequence: 2, payload: { type: "end" } };
@@ -438,3 +446,48 @@ export const fluxFrame = {
 } satisfies Frame;
 export const routesRequest = {type:"routes" as const,view:{connection:"demo",generation:7},namespaces:["shop"]};
 export const routesFrame = {generation:7,sequence:1,subscription:"s",payload:{type:"routes",snapshot:{sources:[],issues:[],truncated:false,matchLimit:64000}}} satisfies Frame;
+
+function graphNode(resource: string, uid: string, scope: GraphScope, status = "Ready"): GraphNode {
+  return { scope, node: { ...fluxNode(uid, false, status), resource } };
+}
+
+export const graphSnapshot: FluxGraphSnapshot = {
+  root: { ...fluxNode("checkout", true), resource: "Kustomization" },
+  nodes: [
+    graphNode("Ingress", "checkout-ingress", "applied"),
+    graphNode("Service", "checkout-service", "applied"),
+    graphNode("Deployment", "checkout-api", "applied"),
+    graphNode("ReplicaSet", "checkout-api-76bf", "descendant"),
+    graphNode("Pod", "checkout-api-76bf-ready", "descendant"),
+    graphNode("Pod", "checkout-api-76bf-crash", "descendant", "CrashLoopBackOff"),
+    graphNode("ConfigMap", "checkout-config", "external", "Unknown"),
+  ],
+  edges: [
+    { from: "checkout-ingress", to: "checkout-service", relation: "routesTo" },
+    { from: "checkout-api", to: "checkout-api-76bf", relation: "owner" },
+    { from: "checkout-api-76bf", to: "checkout-api-76bf-ready", relation: "owner" },
+    { from: "checkout-api-76bf", to: "checkout-api-76bf-crash", relation: "owner" },
+    { from: "checkout-service", to: "checkout-api-76bf-ready", relation: "selects" },
+    { from: "checkout-service", to: "checkout-api-76bf-crash", relation: "selects" },
+    { from: "checkout-api-76bf-crash", to: "checkout-config", relation: "reads" },
+  ],
+  issues: [],
+  truncated: false,
+};
+
+export const graphRequest = {
+  type: "fluxGraph",
+  object: {
+    uid: "checkout",
+    name: "checkout",
+    namespace: "default",
+    view: { connection: "a", generation: 7, namespace: "default", resource: "Kustomization" },
+  },
+} satisfies Subscription;
+
+export const graphFrame = {
+  generation: 7,
+  sequence: 1,
+  subscription: "s",
+  payload: { type: "fluxGraph", snapshot: graphSnapshot },
+} satisfies Frame;

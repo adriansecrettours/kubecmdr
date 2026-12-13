@@ -1200,15 +1200,66 @@ async fn flux_summary_caps_cold_discovery_without_changing_normal_discovery() {
 async fn branch_server() -> (Cluster, Trace) {
     routed_server(false, |path| Some(match path.split('?').next().unwrap(){
         "/api/v1" => (200,r#"{"resources":[
+            {"name":"configmaps","kind":"ConfigMap","namespaced":true,"verbs":["list"]},
             {"name":"pods","kind":"Pod","namespaced":true,"verbs":["list"]},
             {"name":"services","kind":"Service","namespaced":true,"verbs":["list"]},
             {"name":"nodes","kind":"Node","namespaced":false,"verbs":["list"]},
             {"name":"secrets","kind":"Secret","namespaced":true,"verbs":["list"]}]}"#),
         "/apis" => (200,r#"{"groups":[
+            {"name":"networking.k8s.io","preferredVersion":{"version":"v1"}},
             {"name":"apps","preferredVersion":{"version":"v1"}},
             {"name":"batch","preferredVersion":{"version":"v1"}},
             {"name":"kustomize.toolkit.fluxcd.io","preferredVersion":{"version":"v1"}},
             {"name":"helm.toolkit.fluxcd.io","preferredVersion":{"version":"v2"}}]}"#),
+        "/apis/networking.k8s.io/v1" => (200,r#"{"resources":[{"name":"ingresses","kind":"Ingress","namespaced":true,"verbs":["list"]}]}"#),
+        "/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/app/kustomizations/expand" => (200,r#"{
+            "metadata":{"namespace":"app","uid":"current","name":"expand"},
+            "status":{"inventory":{"entries":[
+                {"id":"shop_web_apps_Deployment"},{"id":"shop_api__Service"},{"id":"shop_empty__Service"},
+                {"id":"shop_good__Pod"},{"id":"shop_v2__ConfigMap"},{"id":"shop_denied__ConfigMap"},
+                {"id":"shop_ing_networking.k8s.io_Ingress"},{"id":"shop_peer__ConfigMap"}]}}}"#),
+        "/apis/apps/v1/namespaces/shop/deployments/web" => (200,r#"{
+            "metadata":{"namespace":"shop","uid":"d","name":"web"},
+            "spec":{"template":{"spec":{"volumes":[{"configMap":{"name":"v2"}},{"configMap":{"name":"denied"}}]}}}}"#),
+        "/apis/apps/v1/namespaces/shop/replicasets" => (200,r#"{"items":[
+            {"metadata":{"namespace":"shop","uid":"old","name":"old","ownerReferences":[{"controller":true,"uid":"d"}]},
+             "spec":{"template":{"spec":{"volumes":[{"configMap":{"name":"v1"}}]}}}},
+            {"metadata":{"namespace":"shop","uid":"gone","name":"gone","ownerReferences":[{"controller":true,"uid":"previous"}]}}]}"#),
+        "/api/v1/namespaces/shop/pods" => (200,r#"{"items":[
+            {"metadata":{"namespace":"shop","uid":"good","name":"good","labels":{"app":"web","tier":"api"},"ownerReferences":[{"controller":true,"uid":"old"}]}},
+            {"metadata":{"namespace":"shop","uid":"bad","name":"bad","labels":{"app":"web","tier":"api"},"ownerReferences":[{"controller":true,"uid":"old"}]},
+             "spec":{"volumes":[{"configMap":{"name":"v1"}}]},"status":{"containerStatuses":[{"state":{"waiting":{"reason":"CrashLoopBackOff"}}}]}},
+            {"metadata":{"namespace":"shop","uid":"partial","name":"partial","labels":{"app":"web"}}},
+            {"metadata":{"namespace":"shop","uid":"other","name":"other","labels":{"tier":"api"}}},
+            {"metadata":{"namespace":"wrong","uid":"outside","name":"outside","labels":{"app":"web","tier":"api"}}},
+            {"metadata":{"namespace":"shop","uid":"external","name":"external","labels":{"app":"web","tier":"api"}},
+             "spec":{"volumes":[{"configMap":{"name":"deep"}}]}}]}"#),
+        "/api/v1/namespaces/shop/pods/good" => (200,r#"{"metadata":{"namespace":"shop","uid":"good","name":"good","labels":{"app":"web","tier":"api"},"ownerReferences":[{"controller":true,"uid":"old"}]},
+            "spec":{"volumes":[{"configMap":{"name":"denied"}},{"configMap":{"name":"v2"}}]}}"#),
+        "/api/v1/namespaces/shop/services/api" => (200,r#"{"metadata":{"namespace":"shop","uid":"s","name":"api"},"spec":{"selector":{"app":"web","tier":"api"}}}"#),
+        "/api/v1/namespaces/shop/services/empty" => (200,r#"{"metadata":{"namespace":"shop","uid":"e","name":"empty"},"spec":{"selector":{}}}"#),
+        "/apis/networking.k8s.io/v1/namespaces/shop/ingresses/ing" => (200,r#"{"metadata":{"namespace":"shop","uid":"i","name":"ing"},"spec":{"defaultBackend":{"service":{"name":"api"}}}}"#),
+        "/api/v1/namespaces/shop/configmaps/v2" => (200,r#"{"metadata":{"namespace":"shop","uid":"v2","name":"v2","ownerReferences":[{"controller":true,"uid":"peer"}]}}"#),
+        "/api/v1/namespaces/shop/configmaps/peer" => (200,r#"{"metadata":{"namespace":"shop","uid":"peer","name":"peer","ownerReferences":[{"controller":true,"uid":"v2"}]}}"#),
+        "/api/v1/namespaces/shop/configmaps/v1" => (200,r#"{"metadata":{"namespace":"shop","uid":"v1","name":"v1"}}"#),
+        "/api/v1/namespaces/shop/configmaps/denied" => (403,""),
+        p if p.ends_with("/partial-pods") => (200,r#"{"metadata":{"namespace":"app","uid":"current","name":"partial-pods"},"status":{"inventory":{"entries":[{"id":"restricted_api__Service"},{"id":"restricted_known__Pod"},{"id":"shop_good__Pod"}]}}}"#),
+        "/api/v1/namespaces/restricted/services/api" => (200,r#"{"metadata":{"namespace":"restricted","uid":"s","name":"api"},"spec":{"selector":{"app":"web"}}}"#),
+        "/api/v1/namespaces/restricted/pods/known" => (200,r#"{"metadata":{"namespace":"restricted","uid":"known","name":"known","labels":{"app":"web"}}}"#),
+        "/api/v1/namespaces/restricted/pods" => (403,""),
+        p if p.ends_with("/recovered") => (200,r#"{"metadata":{"namespace":"app","uid":"current","name":"recovered"},"status":{"inventory":{"entries":[{"id":"shop_api__Service"},{"id":"shop_external__Pod"}]}}}"#),
+        "/api/v1/namespaces/shop/pods/external" => (403,""),
+        "/api/v1/namespaces/shop/configmaps/deep" => (200,r#"{"metadata":{"namespace":"shop","uid":"deep","name":"deep"}}"#),
+        p if p.ends_with("/stall") => (200,r#"{"metadata":{"namespace":"app","uid":"current","name":"stall"},"status":{"inventory":{"entries":[{"id":"stall_api__Service"},{"id":"stall_peer__Service"}]}}}"#),
+        "/api/v1/namespaces/stall/services/api" => (200,r#"{"metadata":{"namespace":"stall","uid":"s","name":"api"},"spec":{"selector":{"app":"web"}}}"#),
+        "/api/v1/namespaces/stall/services/peer" => (200,r#"{"metadata":{"namespace":"stall","uid":"peer","name":"peer"},"spec":{"selector":{"app":"web"}}}"#),
+        "/api/v1/namespaces/stall/pods" if path.contains("continue=") => (0,""),
+        "/api/v1/namespaces/stall/pods" => (200,r#"{"metadata":{"continue":"next"},"items":[{"metadata":{"namespace":"stall","uid":"p","name":"p","labels":{"app":"web"}}}]}"#),
+        p if p.ends_with("/loop") => (200,r#"{"metadata":{"namespace":"app","uid":"current","name":"loop"},"status":{"inventory":{"entries":[{"id":"loop_api__Service"},{"id":"loop_api_apps_DaemonSet"},{"id":"loop_known__Pod"}]}}}"#),
+        "/api/v1/namespaces/loop/pods/known" => (200,r#"{"metadata":{"namespace":"loop","uid":"known","name":"known","labels":{"app":"web"}}}"#),
+        "/api/v1/namespaces/loop/services/api" => (200,r#"{"metadata":{"namespace":"loop","uid":"s","name":"api"},"spec":{"selector":{"app":"web"}}}"#),
+        "/apis/apps/v1/namespaces/loop/daemonsets/api" => (200,r#"{"metadata":{"namespace":"loop","uid":"d","name":"api"}}"#),
+        "/api/v1/namespaces/loop/pods" => (200,r#"{"metadata":{"continue":"same"},"items":[{"metadata":{"namespace":"loop","uid":"p","name":"p","labels":{"app":"web"},"ownerReferences":[{"controller":true,"uid":"d"}]}}]}"#),
         "/apis/apps/v1" => (200,r#"{"resources":[
             {"name":"deployments","kind":"Deployment","namespaced":true,"verbs":["list"]},
             {"name":"statefulsets","kind":"StatefulSet","namespaced":true,"verbs":["list"]},
@@ -1224,6 +1275,16 @@ async fn branch_server() -> (Cluster, Trace) {
             {"id":"app_deploy_apps_Deployment","v":"v1beta1"},{"id":"app_service__Service"},{"id":"app_service__Service"},
             {"id":"app_private__Secret"},{"id":"app_missing__Service"},{"id":"app_denied__Service"},
             {"id":"app_bad__Service"},{"id":"app_nouid__Service"},{"id":"app_node__Node"},{"id":"_wrong__Service"},{"id":"malformed"}]}}}"#),
+        "/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/app/kustomizations/graph" => (200,r#"{
+            "metadata":{"namespace":"app","uid":"current","name":"graph"},
+            "status":{"conditions":[{"type":"Ready","status":"True"}],"inventory":{"entries":[
+                {"id":"app_graph_kustomize.toolkit.fluxcd.io_Kustomization"},
+                {"id":"app_nested_kustomize.toolkit.fluxcd.io_Kustomization"},
+                {"id":"_node__Node"},{"id":"_node__Node"},{"id":"app_private__Secret"},
+                {"id":"app_denied__Service"},{"id":"app_bad__Service"},{"id":"malformed"},{}]}}}"#),
+        "/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/app/kustomizations/nested" => (200,r#"{
+            "metadata":{"namespace":"app","uid":"nested","name":"nested"},
+            "spec":{"value":"private-value"},"status":{"inventory":{"entries":[{"id":"app_deep__Service"}]}}}"#),
         "/apis/apps/v1/namespaces/app/deployments/deploy" => (200,r#"{"metadata":{"name":"deploy","uid":"d","namespace":"app"}}"#),
         "/api/v1/namespaces/app/services/service" => (200,r#"{"metadata":{"name":"service","uid":"s","namespace":"app"}}"#),
         "/api/v1/namespaces/app/services/denied" => (403,"private"),
@@ -1246,7 +1307,7 @@ async fn branch_server() -> (Cluster, Trace) {
     })).await
 }
 
-async fn branch_feed(cluster: &Cluster, kind: &str, name: &str, uid: &str) -> Feed {
+async fn branch_object(cluster: &Cluster, kind: &str, name: &str, uid: &str) -> ObjectRef {
     let resource = cluster
         .kinds()
         .await
@@ -1255,16 +1316,278 @@ async fn branch_feed(cluster: &Cluster, kind: &str, name: &str, uid: &str) -> Fe
         .find(|k| k.kind == kind)
         .unwrap()
         .id;
+    ObjectRef {
+        view: view(resource),
+        name: name.into(),
+        namespace: Some("app".into()),
+        uid: uid.into(),
+    }
+}
+
+async fn branch_feed(cluster: &Cluster, kind: &str, name: &str, uid: &str) -> Feed {
     cluster.flux(
         7,
-        Some(ObjectRef {
-            view: view(resource),
-            name: name.into(),
-            namespace: Some("app".into()),
-            uid: uid.into(),
-        }),
+        Some(branch_object(cluster, kind, name, uid).await),
         CancellationToken::new(),
     )
+}
+
+#[tokio::test]
+async fn flux_graph_inventory_preserves_siblings_and_omits_secrets_and_nested_reads() {
+    let (cluster, trace) = branch_server().await;
+    let root = branch_object(&cluster, "Kustomization", "graph", "current").await;
+    let snapshot = cluster.flux_graph_snapshot(&root).await.unwrap();
+    assert_eq!(snapshot.root.row.status, "Ready");
+    assert_eq!(snapshot.nodes.len(), 2);
+    assert!(snapshot
+        .nodes
+        .iter()
+        .all(|n| n.scope == GraphScope::Applied));
+    assert!(snapshot.nodes.iter().any(|n| n.node.row.uid == "nested"));
+    assert!(snapshot
+        .nodes
+        .iter()
+        .any(|n| n.node.row.uid == "n" && n.node.row.namespace.is_none()));
+    assert!(snapshot.edges.is_empty());
+    assert!(!snapshot.truncated);
+    assert_eq!(snapshot.issues.len(), 5);
+    for (label, reason) in [
+        ("app_private__Secret", "secretOmitted"),
+        ("app_denied__Service", "forbidden"),
+        ("app_bad__Service", "invalidResponse"),
+        ("malformed", "invalidResponse"),
+        ("Inventory", "invalidResponse"),
+    ] {
+        assert!(snapshot
+            .issues
+            .iter()
+            .any(|i| i.parent.as_deref() == Some("current")
+                && i.label == label
+                && i.reason == reason));
+    }
+    let wire = serde_json::to_string(&snapshot).unwrap();
+    assert!(!wire.contains("private-value"));
+    let trace = trace.lock().unwrap();
+    let count = |s: &str| trace.iter().filter(|r| r.path.contains(s)).count();
+    assert_eq!(count("/secrets"), 0);
+    assert_eq!(count("/services/deep"), 0);
+    assert_eq!(count("/nodes/node"), 1);
+    assert_eq!(count("/kustomizations/graph"), 1);
+}
+
+#[tokio::test]
+async fn flux_graph_inventory_checks_identity_and_distinguishes_empty_from_unavailable() {
+    let (cluster, trace) = branch_server().await;
+    for (name, reason) in [
+        ("absent", Some("unavailable")),
+        ("empty", None),
+        ("remote", Some("remote")),
+    ] {
+        let root = branch_object(&cluster, "Kustomization", name, "current").await;
+        let snapshot = cluster.flux_graph_snapshot(&root).await.unwrap();
+        assert!(snapshot.nodes.is_empty());
+        assert_eq!(snapshot.issues.first().map(|i| i.reason.as_str()), reason);
+    }
+    let wrong = branch_object(&cluster, "HelmRelease", "root", "current").await;
+    assert!(cluster.flux_graph_snapshot(&wrong).await.is_err());
+    let replaced = branch_object(&cluster, "Kustomization", "root", "old").await;
+    assert_eq!(
+        cluster
+            .flux_graph_snapshot(&replaced)
+            .await
+            .unwrap_err()
+            .code,
+        "notFound"
+    );
+    assert!(!trace
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|r| r.path.contains("/services/")));
+}
+
+#[tokio::test]
+async fn flux_graph_expand_links_rollout_and_only_complete_selector_matches() {
+    use GraphRelation::*;
+    let (cluster, trace) = branch_server().await;
+    let root = branch_object(&cluster, "Kustomization", "expand", "current").await;
+    let graph = cluster.flux_graph_snapshot(&root).await.unwrap();
+    let edges: Vec<_> = graph
+        .edges
+        .iter()
+        .map(|e| (e.from.as_str(), e.to.as_str(), e.relation))
+        .collect();
+    assert_eq!(
+        edges,
+        [
+            ("d", "old", Owner),
+            ("d", "v2", Reads),
+            ("good", "v2", Reads),
+            ("i", "s", RoutesTo),
+            ("old", "bad", Owner),
+            ("old", "good", Owner),
+            ("old", "v1", Reads),
+            ("peer", "v2", Owner),
+            ("s", "bad", Selects),
+            ("s", "external", Selects),
+            ("s", "good", Selects),
+            ("v2", "peer", Owner)
+        ]
+    );
+    assert_eq!(graph.nodes.len(), 11);
+    let node = |uid: &str| graph.nodes.iter().find(|n| n.node.row.uid == uid).unwrap();
+    assert_eq!(node("good").scope, GraphScope::Applied);
+    assert_eq!(node("v2").scope, GraphScope::Applied);
+    assert_eq!(node("bad").scope, GraphScope::Descendant);
+    assert_eq!(node("bad").node.row.status, "CrashLoopBackOff");
+    assert_eq!(node("external").scope, GraphScope::External);
+    assert_eq!(node("v1").scope, GraphScope::External);
+    for origin in ["current", "d", "good"] {
+        assert!(graph
+            .issues
+            .iter()
+            .any(|i| i.parent.as_deref() == Some(origin)
+                && i.reason == "forbidden"
+                && i.label.contains("denied")));
+    }
+    let trace = trace.lock().unwrap();
+    let count = |path: &str| {
+        trace
+            .iter()
+            .filter(|r| r.path.split('?').next().unwrap().ends_with(path))
+            .count()
+    };
+    for suffix in [
+        "/pods",
+        "/configmaps/denied",
+        "/configmaps/v2",
+        "/services/api",
+    ] {
+        assert_eq!(count(suffix), 1, "{suffix}");
+    }
+    assert_eq!(count("/configmaps/deep"), 0);
+}
+
+#[tokio::test]
+async fn flux_graph_selects_known_local_pods_when_list_denied() {
+    let (cluster, _) = branch_server().await;
+    let root = branch_object(&cluster, "Kustomization", "partial-pods", "current").await;
+    let graph = cluster.flux_graph_snapshot(&root).await.unwrap();
+    assert!(graph
+        .issues
+        .iter()
+        .any(|issue| issue.parent.as_deref() == Some("s") && issue.reason == "forbidden"));
+    let selected: Vec<_> = graph
+        .edges
+        .iter()
+        .filter(|e| e.relation == GraphRelation::Selects)
+        .map(|e| (e.from.as_str(), e.to.as_str()))
+        .collect();
+    assert_eq!(selected, [("s", "known")]);
+}
+
+#[tokio::test]
+async fn flux_graph_recovers_applied_pod_and_its_references_from_list() {
+    let (cluster, _) = branch_server().await;
+    let root = branch_object(&cluster, "Kustomization", "recovered", "current").await;
+    let graph = cluster.flux_graph_snapshot(&root).await.unwrap();
+    let pod = graph
+        .nodes
+        .iter()
+        .find(|n| n.node.row.uid == "external")
+        .unwrap();
+    assert_eq!(pod.scope, GraphScope::Applied);
+    assert!(graph
+        .edges
+        .iter()
+        .any(|e| e.from == "s" && e.to == "external" && e.relation == GraphRelation::Selects));
+    assert!(graph
+        .edges
+        .iter()
+        .any(|e| e.from == "external" && e.to == "deep" && e.relation == GraphRelation::Reads));
+}
+
+#[tokio::test]
+async fn flux_graph_expand_keeps_partial_pages_and_reports_shared_cursor_failure() {
+    let (cluster, trace) = branch_server().await;
+    let root = branch_object(&cluster, "Kustomization", "loop", "current").await;
+    let graph = cluster.flux_graph_snapshot(&root).await.unwrap();
+    assert!(graph.truncated);
+    assert_eq!(graph.edges.len(), 3);
+    assert!(graph
+        .edges
+        .iter()
+        .any(|e| e.from == "s" && e.to == "known" && e.relation == GraphRelation::Selects));
+    for origin in ["s", "d"] {
+        assert!(graph
+            .issues
+            .iter()
+            .any(|i| i.parent.as_deref() == Some(origin)
+                && i.label == "Pod"
+                && i.reason == "incomplete"));
+    }
+    assert_eq!(
+        trace
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.path.split('?').next().unwrap().ends_with("/loop/pods"))
+            .count(),
+        2
+    );
+}
+
+#[tokio::test]
+async fn flux_graph_transport_cancels_pending_continuation() {
+    let (cluster, trace) = branch_server().await;
+    let root = branch_object(&cluster, "Kustomization", "stall", "current").await;
+    let cancel = CancellationToken::new();
+    let mut feed = cluster.flux_graph(root, cancel.clone());
+    timeout(Duration::from_secs(2), async {
+        while !trace
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|r| r.path.contains("continue="))
+        {
+            tokio::task::yield_now().await;
+        }
+        cancel.cancel();
+        assert!(feed.recv().await.is_none());
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn flux_graph_expand_deadline_retains_completed_pages() {
+    let (cluster, trace) = branch_server().await;
+    let root = branch_object(&cluster, "Kustomization", "stall", "current").await;
+    let task = tokio::spawn(async move { cluster.flux_graph_snapshot(&root).await.unwrap() });
+    timeout(Duration::from_secs(2), async {
+        while !trace
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|r| r.path.contains("continue="))
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_millis(25)).await;
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(20)).await;
+    let graph = task.await.unwrap();
+    assert!(graph.truncated);
+    for origin in ["s", "peer"] {
+        assert!(graph
+            .issues
+            .iter()
+            .any(|i| i.parent.as_deref() == Some(origin) && i.reason == "timeout"));
+        assert!(graph.edges.iter().any(|e| e.from == origin && e.to == "p"));
+    }
 }
 
 async fn branch_snapshot(cluster: &Cluster, kind: &str, name: &str) -> FluxSnapshot {
@@ -1353,10 +1676,11 @@ async fn flux_branch_checks_controller_uid_for_each_workload() {
             .unwrap()
             .path
             .contains(&format!("/namespaces/app{child}?")));
+        let before_replacement = trace.lock().unwrap().len();
         let replaced_parent =
             next(&mut branch_feed(&cluster, kind, "root", "previous").await).await;
         assert!(replaced_parent.is_err());
-        assert_eq!(trace.lock().unwrap().len(), 9);
+        assert_eq!(trace.lock().unwrap().len(), before_replacement + 1);
     }
 }
 
@@ -1365,7 +1689,12 @@ async fn flux_branch_keeps_cluster_scoped_sibling_when_another_times_out() {
     let (cluster, trace) = branch_server().await;
     let mut feed = branch_feed(&cluster, "HelmRelease", "cluster", "current").await;
     timeout(Duration::from_secs(2), async {
-        while trace.lock().unwrap().len() < 9 {
+        while !trace
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|r| r.path.ends_with("/services/slow"))
+        {
             tokio::task::yield_now().await;
         }
     })

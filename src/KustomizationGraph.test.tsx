@@ -1,0 +1,277 @@
+import "@testing-library/jest-dom/vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import ELK, { type ElkNode } from "elkjs/lib/elk.bundled.js";
+import {
+  fixtureHost,
+  fluxNode,
+  graphSnapshot,
+} from "./fixtureHost.test-support";
+import type { Frame, Subscription } from "./host";
+import { FluxTree } from "./FluxTree";
+import { PanelSizes } from "./ResizeHandle";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+const button = (name: RegExp | string) => screen.getByRole("button", { name });
+function setup() {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal(
+    "Worker",
+    class {
+      onmessage!: (e: { data: ElkNode }) => void;
+      postMessage(input: ElkNode) {
+        void new ELK().layout(input).then((data) => this.onmessage({ data }));
+      }
+      terminate() {}
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(960);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(600);
+  const host = fixtureHost();
+  const original = host.subscribe.getMockImplementation()!;
+  const graph = structuredClone(graphSnapshot);
+  let fail = false;
+  const roots = ["a", "b"];
+  const kinds = ["Kustomization", "Pod", "git"].map((kind) => ({
+    id: kind,
+    kind,
+    plural: kind.toLowerCase() + "s",
+    group: kind === "Kustomization" ? "kustomize.toolkit.fluxcd.io" : "",
+    namespaced: true,
+    version: "v1",
+    watchable: true,
+    section: "generic",
+  }));
+  host.subscribe.mockImplementation(async function* (
+    req: Subscription,
+    signal: AbortSignal,
+  ): AsyncGenerator<Frame> {
+    if (req.type !== "flux" && req.type !== "fluxGraph") {
+      yield* original(req, signal);
+      return;
+    }
+    const base = {
+      subscription: "s",
+      generation:
+        req.type === "flux" ? req.view.generation : req.object.view.generation,
+    };
+    if (req.type === "fluxGraph") {
+      if (fail) throw Object.assign(Error("Disconnected"), { retryable: true });
+      yield {
+        ...base,
+        sequence: 1,
+        payload: { type: "fluxGraph", snapshot: structuredClone(graph) },
+      };
+    } else {
+      yield {
+        ...base,
+        sequence: 1,
+        payload: {
+          type: "flux",
+          snapshot: req.parent
+            ? { nodes: [], edges: [], issues: [] }
+            : {
+                nodes: [...roots.map((id) => fluxNode(id)), graphSnapshot.root],
+                edges: roots.map((from) => ({
+                  from,
+                  to: "checkout",
+                  relation: "source",
+                })),
+                issues: [],
+              },
+        },
+      };
+    }
+    yield { ...base, sequence: 2, payload: { type: "end" } };
+  });
+  const view = (connection: string) => (
+    <PanelSizes>
+      <FluxTree {...{ host, connection, kinds }} gke={false} />
+    </PanelSizes>
+  );
+  const { rerender } = render(view("a"));
+  const user = userEvent.setup();
+  async function open() {
+    const trigger = (
+      await screen.findAllByRole("button", { name: /Graph/ })
+    )[1];
+    await user.click(trigger);
+    await screen.findByRole("button", { name: /Back/ });
+    return trigger;
+  }
+  return {
+    graph,
+    host,
+    user,
+    open,
+    removeSecondPath: () => roots.pop(),
+    switchConnection: () => rerender(view("b")),
+    fail: () => {
+      fail = true;
+    },
+  };
+}
+
+test("graph_round_trip keeps the crashing Pod logs and restores the second tree path", async () => {
+  const { host, user, open, graph } = setup();
+  const expand = await screen.findAllByLabelText("Expand checkout");
+  await user.click(expand[1]);
+  const tree = expand[1].closest(".flux-list")!;
+  tree.scrollTop = 180;
+  expect(
+    host.subscribe.mock.calls.filter(([r]) => r.type === "fluxGraph"),
+  ).toHaveLength(0);
+  expect(screen.getAllByRole("button", { name: /Graph/ })).toHaveLength(2);
+  const trigger = await open();
+  expect(tree).not.toBeVisible();
+  const pod = await screen.findByRole("button", { name: /CrashLoopBackOff/ });
+  pod.focus();
+  await user.keyboard("{Enter}");
+  const [opened] = host.call.mock.calls[0];
+  expect(opened.type === "details" && opened.object.uid).toBe(
+    "checkout-api-76bf-crash",
+  );
+  await user.click(button("Logs"));
+  const log = await screen.findByText("old log");
+  graph.nodes[5].node.row.status = "Running";
+  await user.click(button("Refresh graph"));
+  expect(button(/checkout-api-76bf-crash.*Running/)).toBe(pod);
+  expect(log).toBeVisible();
+  await user.click(button("Close details"));
+  expect(pod).toHaveFocus();
+  await user.click(button(/Back/));
+  expect(trigger).toHaveFocus();
+  expect(tree.scrollTop).toBe(180);
+  expect(expand[1]).toHaveAttribute("aria-expanded", "true");
+  expect(expand[0]).toHaveAttribute("aria-expanded", "false");
+});
+
+test("graph_round_trip reports partial origins, truncation and stale results", async () => {
+  const { graph, open, user, fail } = setup();
+  graph.issues = [
+    { parent: "checkout-api", label: "ConfigMap settings", reason: "denied" },
+  ];
+  graph.truncated = true;
+  await open();
+  expect(
+    await screen.findByText(/checkout-api.*ConfigMap settings.*denied/),
+  ).toBeVisible();
+  expect(screen.getByText(/omitted/i)).toBeVisible();
+  fail();
+  await user.click(button(/Retry/));
+  expect(await screen.findByText(/Stale/)).toBeVisible();
+  expect(
+    await screen.findByRole("button", { name: /CrashLoopBackOff/ }),
+  ).toBeVisible();
+});
+
+test("graph_round_trip distinguishes remote, unavailable and empty inventory and falls back to tree focus", async () => {
+  const { graph, open, user, removeSecondPath } = setup();
+  graph.nodes = [];
+  graph.edges = [];
+  graph.issues = [{ parent: "checkout", label: "Inventory", reason: "remote" }];
+  const trigger = await open();
+  expect(await screen.findByText(/Remote cluster unsupported/)).toBeVisible();
+  expect(screen.queryByText(/No applied/)).toBeNull();
+  graph.issues[0].reason = "unavailable";
+  await user.click(button(/Retry/));
+  expect(screen.getByText(/Inventory.*unavailable/)).toBeVisible();
+  graph.issues = [];
+  await user.click(button(/Retry/));
+  expect(screen.getByText(/No applied/)).toBeVisible();
+  const tree = trigger.closest(".flux-list")!;
+  removeSecondPath();
+  await user.click(button(/Back/));
+  expect(tree).toHaveFocus();
+});
+
+test("graph_round_trip closes a replaced selection and resets on connection change", async () => {
+  const { graph, open, user, switchConnection } = setup();
+  await open();
+  (await screen.findByRole("button", { name: /CrashLoopBackOff/ })).focus();
+  await user.keyboard("{Enter}");
+  expect(button("Logs")).toBeVisible();
+  const [pod] = graph.nodes.splice(5, 1);
+  graph.truncated = true;
+  graph.edges = [];
+  await user.click(button("Refresh graph"));
+  expect(button("Logs")).toBeVisible();
+  pod.node.row.uid = "new";
+  graph.nodes.push(pod);
+  graph.edges = [];
+  await user.click(button("Refresh graph"));
+  expect(screen.queryByRole("complementary")).toBeNull();
+  switchConnection();
+  expect(screen.queryByRole("button", { name: /Back/ })).toBeNull();
+  expect(await screen.findAllByRole("button", { name: /Graph/ })).toHaveLength(
+    2,
+  );
+});
+
+test("graph_round_trip returns focus to the selected Pod after an unrelated link changes during Logs", async () => {
+  const { graph, open, user } = setup();
+  await open();
+  const original = await screen.findByRole("button", {
+    name: /CrashLoopBackOff/,
+  });
+  original.focus();
+  await user.keyboard("{Enter}");
+  await user.click(button("Logs"));
+  const log = await screen.findByText("old log");
+  graph.edges = graph.edges.filter((edge) => edge.relation !== "routesTo");
+  await user.click(button("Refresh graph"));
+  const current = await screen.findByRole("button", {
+    name: /CrashLoopBackOff/,
+  });
+  expect(log).toBeVisible();
+  await user.click(button("Close details"));
+  expect(current).toHaveFocus();
+});
+
+test("graph_round_trip verifies an omitted UID and ignores late or inconclusive failures", async () => {
+  const { graph, host, user, open } = setup();
+  graph.nodes[5].scope = "applied";
+  await open();
+  (await screen.findByRole("button", { name: /CrashLoopBackOff/ })).focus();
+  await user.keyboard("{Enter}");
+  const [pod] = graph.nodes.splice(5, 1);
+  graph.edges = [];
+  graph.issues = [{ parent: "checkout", label: "Pod", reason: "notFound" }];
+  host.call.mockClear();
+  host.call.mockRejectedValueOnce({ code: "forbidden" });
+  await user.click(button("Refresh graph"));
+  expect(button("Logs")).toBeVisible();
+  expect(host.call).toHaveBeenLastCalledWith({
+    type: "details",
+    object: expect.objectContaining({ uid: pod.node.row.uid }),
+  });
+  let reject!: (reason: unknown) => void;
+  host.call.mockImplementationOnce(
+    () =>
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+  );
+  await user.click(button("Refresh graph"));
+  graph.nodes.push(pod);
+  await user.click(button("Refresh graph"));
+  reject({ code: "notFound" });
+  await screen.findByRole("button", { name: /CrashLoopBackOff/ });
+  expect(button("Logs")).toBeVisible();
+  graph.nodes.pop();
+  host.call.mockRejectedValueOnce({ code: "notFound" });
+  await user.click(button("Refresh graph"));
+  expect(screen.queryByRole("complementary")).toBeNull();
+});

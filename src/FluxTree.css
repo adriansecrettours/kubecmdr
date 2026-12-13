@@ -82,7 +82,10 @@
 }
 .flux-row {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 28px minmax(0, 1.5fr) minmax(0, 1fr) minmax(
+      0,
+      1fr
+    ) 64px;
   align-items: center;
   padding: 5px 0;
   border-bottom: 1px solid #edf1f7;
@@ -135,7 +138,7 @@
     --indent: 14px;
   }
   .flux-row {
-    grid-template-columns: 28px minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-columns: 28px minmax(0, 1.15fr) minmax(0, 1fr) 58px;
   }
   .flux-meta {
     grid-area: 2/2/3/4;
@@ -145,6 +148,10 @@
     color: var(--muted);
     font-size: 12px;
   }
+  .flux-graph-button {
+    grid-area: 1/4/3/5;
+    padding-inline: 5px;
+  }
   .flux-health {
     font-size: 12px;
     padding: 0;
@@ -153,4 +160,47 @@
     gap: 5px 12px;
     font-size: 12px;
   }
+}
+.flux-toolbar[hidden],
+.flux-list[hidden] {
+  display: none;
+}
+.flux-graph-button {
+  justify-self: end;
+  color: var(--blue);
+}
+.flux-graph {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.flux-graph-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: var(--toolbar-inset, 6px) var(--inset);
+  border-bottom: 1px solid var(--line);
+}
+.flux-graph-header h1 {
+  flex: 1;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  min-width: 110px;
+}
+.flux-graph-issues,
+.flux-graph > p {
+  padding: 8px var(--inset);
+  font-size: 13px;
+}
+.flux-graph-issues {
+  color: #884109;
+  background: #fff7e6;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  max-height: 120px;
+  flex-shrink: 0;
 }

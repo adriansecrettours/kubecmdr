@@ -1,0 +1,236 @@
+.graph-canvas {
+  flex: 1;
+  min-width: 0;
+  min-height: 280px;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+.graph-filters,
+.graph-legend,
+.graph-filters > div,
+.graph-zoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.graph-filters,
+.graph-legend {
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  background: white;
+}
+.graph-filters {
+  border-bottom: 1px solid var(--line);
+}
+.graph-filters > label {
+  position: relative;
+  flex: 1 1 176px;
+  min-width: 0;
+}
+.graph-filters input {
+  width: 100%;
+  padding-left: 30px;
+}
+.graph-filters label svg {
+  position: absolute;
+  left: 8px;
+  top: 6px;
+}
+.graph-filters select {
+  max-width: 180px;
+  flex: 0 1 auto;
+}
+.graph-filters output {
+  font-variant-numeric: tabular-nums;
+  margin: 0 4px;
+  white-space: nowrap;
+}
+.graph-filters button,
+.graph-zoom button {
+  padding: 4px;
+  width: 28px;
+}
+.graph-stage {
+  flex: 1;
+  min-height: 145px;
+  position: relative;
+  background: #f8fafd;
+}
+.graph-stage .react-flow {
+  --xy-edge-stroke: #59718f;
+  --xy-edge-stroke-width: 2;
+}
+.graph-stage .react-flow__minimap {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.graph-stage .react-flow__minimap svg {
+  width: 144px;
+  height: 86px;
+}
+.graph-stage .react-flow__background {
+  width: 100%;
+  height: 100%;
+}
+.graph-stage .graph-links {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: visible;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+}
+.graph-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: #f8fafd;
+  color: var(--muted);
+}
+.graph-relation {
+  fill: #3f5675;
+  font-size: 14px;
+  font-weight: 600;
+  stroke: #f8fafd;
+  stroke-width: 4;
+  paint-order: stroke;
+  stroke-linejoin: round;
+}
+.graph-applied {
+  border-radius: 14px;
+  border: 1.5px solid #a5bde7;
+  background: #3376ef09;
+  padding: 12px 18px;
+  color: #365a96;
+  height: 100%;
+  font-weight: 600;
+  font-size: 15px;
+}
+button.graph-card {
+  pointer-events: all;
+  width: 100%;
+  height: 100%;
+  padding: 10px 13px;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: stretch;
+  text-align: left;
+  border: 1.5px solid #b5c5db;
+  color: var(--muted);
+  box-shadow: 0 2px 6px #263e6410;
+  font-size: 14px;
+}
+button.graph-card.external {
+  border: 2px dashed #8294ac;
+}
+.graph-card.dimmed {
+  opacity: 0.33;
+}
+.graph-card:hover,
+.graph-card:focus-visible {
+  opacity: 1;
+}
+button.graph-card.current,
+button.graph-card:hover:enabled,
+button.graph-card:focus-visible {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px #2469ee24;
+}
+.graph-kind,
+.graph-health {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.graph-kind {
+  justify-content: space-between;
+}
+.graph-kind b {
+  font-weight: 600;
+  color: #365a96;
+}
+.graph-kind span {
+  font-size: 12px;
+  flex: none;
+}
+.graph-card strong {
+  font-size: 17px;
+  color: #192437;
+}
+.graph-card :is(span, b, strong),
+.graph-applied {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.graph-health {
+  margin-top: auto;
+  font-size: 12px;
+}
+.graph-health .health {
+  flex: none;
+  max-width: 100%;
+  font-size: 13px;
+}
+.graph-legend {
+  border-top: 1px solid var(--line);
+  column-gap: 16px;
+}
+.graph-legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.graph-legend span::before {
+  content: "";
+  width: 20px;
+  border-top: 2px solid #59718f;
+}
+.graph-legend span:nth-child(2)::before {
+  border-top-style: dashed;
+}
+.graph-legend span:nth-child(3)::before {
+  width: 14px;
+  height: 10px;
+  border: 1px dashed #59718f;
+  border-radius: 3px;
+}
+@container (max-width:520px) {
+  .graph-filters,
+  .graph-legend {
+    padding: 6px;
+  }
+  .graph-filters > label {
+    flex-basis: 100%;
+  }
+  .graph-filters select {
+    flex: 1;
+    max-width: none;
+  }
+  .graph-filters > div {
+    gap: 3px;
+  }
+  .graph-stage .react-flow__minimap svg {
+    width: 92px;
+    height: 55px;
+  }
+  .graph-stage .react-flow__panel {
+    margin: 6px;
+  }
+}
+.graph-links .react-flow__edge {
+  pointer-events: none;
+}
+.graph-stage .react-flow__edge.dimmed {
+  opacity: 0.23;
+}

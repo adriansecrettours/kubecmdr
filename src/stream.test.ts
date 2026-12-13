@@ -1,5 +1,5 @@
 import { routesFrame,routesRequest } from "./fixtureHost.test-support";
-import { fluxRequest, fluxFrame } from "./fixtureHost.test-support";
+import { fluxRequest, fluxFrame, graphRequest, graphFrame } from "./fixtureHost.test-support";
 // @vitest-environment node
 import { readFile } from "node:fs/promises";
 import { loadModel } from "./wasm";
@@ -414,4 +414,17 @@ it("routes lifecycle checks generation, snapshot type and terminal frame", async
   const duplicate = read(routesFrame, { ...routesFrame, sequence: 2 });
   await duplicate.next();
   await expect(duplicate.next()).rejects.toThrow("resync");
+});
+
+it("graph transport rejects wrong generation, payload, duplicate snapshot and missing end", async () => {
+  const read = (...frames: unknown[]) =>
+    subscribe(graphRequest, new AbortController().signal, async () =>
+      body(encode(frames.map((x) => JSON.stringify(x) + "\n").join(""))),
+    );
+  await expect(read({ ...graphFrame, generation: 6 }).next()).rejects.toThrow("resync");
+  await expect(read(fluxFrame).next()).rejects.toThrow("resync");
+  for (const stream of [read(graphFrame), read(graphFrame, { ...graphFrame, sequence: 2 })]) {
+    expect((await stream.next()).value).toEqual(graphFrame);
+    await expect(stream.next()).rejects.toThrow("resync");
+  }
 });

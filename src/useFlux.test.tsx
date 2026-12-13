@@ -241,3 +241,23 @@ it("lets inventory finish across a polling tick and resumes automatic refresh", 
   await act(async () => result.current.refresh());
   expect(f.branchRequests[1].aborted).toBe(true);
 });
+
+it("graph_round_trip pauses pending tree reads and polling, then resumes expanded paths", async () => {
+  vi.useFakeTimers();
+  const f = setup();
+  const { result, rerender } = renderHook(
+    (paused) => useFlux(f.host, "c", paused),
+    { initialProps: false },
+  );
+  await act(async () => {});
+  await act(async () => result.current.toggle("a/app"));
+  rerender(true);
+  expect(f.branchRequests[0].aborted).toBe(true);
+  await act(async () => vi.advanceTimersByTimeAsync(60000));
+  expect(f.host.subscribe).toHaveBeenCalledTimes(2);
+  f.release();
+  rerender(false);
+  await act(async () => {});
+  expect(result.current.expanded.has("a/app")).toBe(true);
+  expect(result.current.tree.nodesByUid.has("child")).toBe(true);
+});

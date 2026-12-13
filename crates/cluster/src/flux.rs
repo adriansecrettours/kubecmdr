@@ -1,4 +1,6 @@
 mod branch;
+mod graph;
+mod relations;
 
 use crate::{
     client::{failure, invalid},
@@ -165,12 +167,25 @@ impl Cluster {
         &self,
         kind: &Kind,
         namespace: Option<&str>,
+        project: impl FnMut(KResult<Value>) -> KResult<T>,
+    ) -> KResult<Vec<T>> {
+        self.flux_pages(kind, namespace, || true, project).await
+    }
+
+    async fn flux_pages<T>(
+        &self,
+        kind: &Kind,
+        namespace: Option<&str>,
+        can_read: impl Fn() -> bool,
         mut project: impl FnMut(KResult<Value>) -> KResult<T>,
     ) -> KResult<Vec<T>> {
         let mut results = Vec::new();
         let mut cursors = HashSet::new();
         let mut cursor = String::new();
         for _ in 0..128 {
+            if !can_read() {
+                return Err(invalid());
+            }
             let mut page = self.json(Read::List(kind, namespace, &cursor)).await?;
             for item in page["items"].as_array_mut().ok_or_else(invalid)? {
                 // Count every item, including invalid siblings skipped by a branch.
