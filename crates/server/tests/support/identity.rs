@@ -4,7 +4,7 @@ use kubecmdr_core::KResult;
 use rsa::{
     sha2::{Digest, Sha256},
     traits::PublicKeyParts,
-    Pkcs1v15Sign, RsaPrivateKey,
+    Pkcs1v15Sign, PrivateKey,
 };
 use serde_json::{json, Value};
 use std::{sync::OnceLock, time::SystemTime};
@@ -12,8 +12,8 @@ pub struct TestGoogle;
 #[async_trait::async_trait]
 impl Exchange for TestGoogle {
     async fn exchange(&self, code: &str, _verifier: &str) -> KResult<(Value, Value)> {
-        static KEY: OnceLock<RsaPrivateKey> = OnceLock::new();
-        let key = KEY.get_or_init(|| RsaPrivateKey::new(&mut rand::rngs::OsRng, 2048).unwrap());
+        static KEY: OnceLock<PrivateKey> = OnceLock::new();
+        let key = KEY.get_or_init(|| PrivateKey::new(&mut rand::rng(), 2048).unwrap());
         let (who, nonce) = code.split_once('.').unwrap();
         let now = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
@@ -60,7 +60,7 @@ impl Exchange for TestGoogle {
             }),
             json!({"keys":[{
                 "kty":"RSA","use":"sig","alg":"RS256","kid":"test",
-                "n":B64.encode(key.n().to_bytes_be()),"e":B64.encode(key.e().to_bytes_be())
+                "n":B64.encode(key.n_bytes()),"e":B64.encode(key.e_bytes())
             }]}),
         ))
     }

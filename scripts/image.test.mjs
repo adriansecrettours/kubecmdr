@@ -6,6 +6,10 @@ test("image runs with no host credentials or desktop runtime", () => {
   const runtime = readFileSync("Dockerfile", "utf8")
     .split(/^FROM /m)
     .at(-1);
+  assert.match(
+    runtime,
+    /^gcr\.io\/distroless\/static-debian13:nonroot@sha256:[0-9a-f]{64}$/m,
+  );
   assert.match(runtime, /^USER 65532:65532$/m);
   assert.match(
     runtime,
@@ -13,7 +17,6 @@ test("image runs with no host credentials or desktop runtime", () => {
   );
   assert.doesNotMatch(runtime, /tauri|kubeconfig|gcloud/i);
   assert.deepEqual(runtime.match(/^COPY .+$/gm), [
-    "COPY --from=server /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt",
     "COPY --from=server /app/target/release/kubecmdr-server /kubecmdr-server",
   ]);
   const manifest = (name) =>

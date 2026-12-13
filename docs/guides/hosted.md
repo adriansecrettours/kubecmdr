@@ -2,6 +2,12 @@
 
 Run one Linux replica behind a private HTTPS reverse proxy. Each person signs in to Google to browse approved GKE clusters. Keep the service internal.
 
+## Runtime dependencies
+
+The Linux image runs a statically linked Rust server as UID and GID 65532. The build uses musl and embeds the Rust dependency inventory with cargo-auditable. The pinned Distroless Debian 13 static image supplies CA roots and timezone data. It has no shell or package manager. Use container logs and the external proxy test for diagnostics.
+
+When updating the runtime, select the multi-platform manifest digest for the nonroot variant, rebuild the image and scan the final payload as well as both lockfiles. Review the build toolchain separately, including the statically linked C library. Keep the synthetic authentication and Kubernetes tests in the verification run.
+
 ## Build and verify locally
 
 Use Docker with a running Linux engine, Node 24 and OpenSSL 3 or newer. The separate Rust integration harness also needs the [local Rust and WASM build tools](../../README.md) and a built dist/web directory. From the repository root run

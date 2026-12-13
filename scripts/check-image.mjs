@@ -74,7 +74,7 @@ async function checkImage(image) {
     const tester = create(
       "--network=container:" + server,
       "--workdir=/tmp",
-      "node:24-bookworm-slim",
+      "node:24-trixie-slim",
       "node",
       "check-image.mjs",
       "--proxy",
