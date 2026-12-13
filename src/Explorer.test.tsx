@@ -1,11 +1,13 @@
 import "@testing-library/jest-dom/vitest";
+import { readFile } from "node:fs/promises";
+import { loadModel } from "./wasm";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { configurationHeaders } from "./Explorer";
 import configurationCases from "../fixtures/configuration.json";
-import { fixtureHost } from "./fixtureHost.test-support";
+import { fixtureHost, volumeFixture } from "./fixtureHost.test-support";
 import type { Host, Reply } from "./host";
 afterEach(cleanup);
 afterEach(() => {
@@ -1081,6 +1083,339 @@ test("ReplicaSets expose the Ready column", async () => {
   expect(screen.getByRole("columnheader", { name: "Ready" })).toBeVisible();
 });
 
+async function volumeMenu(user: ReturnType<typeof userEvent.setup>, claim = false) {
+  await user.click(
+    screen.getByRole("button", { name: claim ? "PersistentVolumeClaims" : "PersistentVolumes" }),
+  );
+  await user.click(
+    await screen.findByRole("button", { name: claim ? "Actions for orders" : "Actions for disk" }),
+  );
+  await user.click(screen.getByRole("menuitem", { name: "Browse Files" }));
+}
+
+test.each([
+  ["PersistentVolumes", "disk"],
+  ["PersistentVolumeClaims", "orders"],
+])("volume_browser keeps the %s action mounted through WebKit mouse activation", async (kind, name) => {
+  const host = volumeFixture();
+  const user = userEvent.setup();
+  await connectUnsaved(user, host);
+  await user.click(screen.getByRole("button", { name: kind }));
+  await user.click(await screen.findByRole("button", { name: "Actions for " + name }));
+  const item = screen.getByRole("menuitem", { name: "Browse Files" });
+  expect(item).toHaveFocus();
+  // WebKit blurs the focused button on an uncancelled mouse press, before click.
+  if (fireEvent.mouseDown(item, { button: 0 })) act(() => item.blur());
+  expect(item).toBeInTheDocument();
+  fireEvent.mouseUp(item);
+  fireEvent.click(item);
+  expect(await screen.findByRole("dialog")).toBeVisible();
+  expect(host.call.mock.calls.filter(([cmd]) => cmd.type === "inspectVolume")).toHaveLength(1);
+  expect(host.openVolumeWindow).not.toHaveBeenCalled();
+});
+
+test("volume_browser confirms once across PV and PVC menus and reports cleanup after disconnect", async () => {
+  const host = volumeFixture();
+  const user = userEvent.setup();
+  await connectUnsaved(user, host);
+  expect(screen.queryByRole("button", { name: "Actions for api" })).toBeNull();
+  await volumeMenu(user);
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(await dialog.findByText("orders")).toBeVisible();
+  for (const text of ["prod", "disk", "default", "ReadWriteOnce", "writer", host.offer.image]) {
+    expect(dialog.getByText(text)).toBeVisible();
+  }
+  expect(dialog.getByRole("button", { name: "Open browser" })).toBeDisabled();
+  await user.click(dialog.getByText("Cancel"));
+  expect(host.openVolumeWindow).not.toHaveBeenCalled();
+  await volumeMenu(user, true);
+  await user.click(await screen.findByRole("checkbox", { name: /I trust/ }));
+  await user.click(screen.getByText("Open browser"));
+  expect(host.call).toHaveBeenCalledWith({
+    type: "startVolume",
+    offer: "single-use",
+    trusted: true,
+  });
+  expect(host.launcher.deliver).toHaveBeenCalledWith("ticket", host.offer);
+  await volumeMenu(user);
+  expect(host.launcher.focus).toHaveBeenCalledOnce();
+  expect(host.openVolumeWindow).toHaveBeenCalledOnce();
+  await user.click(picker());
+  await user.click(screen.getByRole("menuitem", { name: "Disconnect" }));
+  host.finish({ type: "pending", namespace: "default", name: "job-1" });
+  expect(await screen.findByText(/default\/job-1/)).toBeVisible();
+});
+
+test("volume_browser requires separate consent for a retained PV and identifies both cleanup targets", async () => {
+  const host = volumeFixture();
+  Object.assign(host.offer, {
+    temporaryClaim: true,
+    claim: "temp-1",
+    consumers: [],
+  });
+  const user = userEvent.setup();
+  await connectUnsaved(user, host);
+  await volumeMenu(user);
+  const dialog = within(await screen.findByRole("dialog"));
+  const rebind = await dialog.findByRole("checkbox", {
+    name: /replacing.*claimRef/,
+  });
+  const trust = dialog.getByRole("checkbox", { name: /I trust/ });
+  const open = dialog.getByRole("button", { name: "Open browser" });
+  expect(dialog.getByText(/Only Released volumes with the Retain/)).toBeVisible();
+  expect(dialog.getByText("temp-1")).toBeVisible();
+  expect(rebind).not.toBeChecked();
+  await user.click(trust);
+  expect(open).toBeDisabled();
+  await user.click(trust);
+  await user.click(rebind);
+  expect(open).toBeDisabled();
+  await user.click(trust);
+  await user.click(open);
+  expect(host.call).toHaveBeenCalledWith({
+    type: "startVolume",
+    offer: "single-use",
+    trusted: true,
+    confirmRebind: true,
+  });
+  host.finish({ type: "pending", namespace: "default", name: "temp-1" });
+  expect(await screen.findByText(/Job and PVC named prod · default\/temp-1/)).toBeVisible();
+});
+
+test("volume_browser flags unconfirmed cleanup after a retained session loses contact", async () => {
+  const host = volumeFixture();
+  Object.assign(host.offer, { temporaryClaim: true, claim: "temp-2", consumers: [] });
+  const user = userEvent.setup();
+  await connectUnsaved(user, host);
+  await volumeMenu(user);
+  await user.click(await screen.findByRole("checkbox", { name: /replacing.*claimRef/ }));
+  await user.click(screen.getByRole("checkbox", { name: /I trust/ }));
+  await user.click(screen.getByText("Open browser"));
+  host.finish(undefined);
+  expect(await screen.findByText(/Cleanup could not be confirmed.*default\/temp-2/)).toBeVisible();
+});
+
+test.each(["pvUid", "claimUid"] as const)(
+  "volume_browser inspects a replacement %s while the old window is still closing",
+  async (field) => {
+    const host = volumeFixture();
+    const user = userEvent.setup();
+    await connectUnsaved(user, host);
+    await volumeMenu(user, field === "pvUid");
+    await user.click(await screen.findByRole("checkbox", { name: /I trust/ }));
+    await user.click(screen.getByText("Open browser"));
+    expect(host.launcher.deliver).toHaveBeenCalledOnce();
+
+    host.offer[field] = "replacement";
+    await volumeMenu(user, field === "claimUid");
+    expect(host.launcher.focus).not.toHaveBeenCalled();
+    expect(host.call).toHaveBeenCalledWith({
+      type: "inspectVolume",
+      object: expect.objectContaining({ uid: "replacement" }),
+    });
+    expect(await screen.findByRole("button", { name: "Open browser" })).toBeDisabled();
+  },
+);
+
+const missingPriority = { code: "volumePriorityMissing", message: "PriorityClass missing." };
+
+const missingNamespace = {
+  code: "volumeNamespaceMissing",
+  message: "The former namespace old-app has been deleted.",
+};
+
+test.each([false, true])(
+  "volume_browser checks an explicit recovery namespace and requests consent after priority setup %s",
+  async (needsPriority) => {
+    const host = volumeFixture();
+    Object.assign(host.offer, { temporaryClaim: true, namespace: "trusted-recovery", consumers: [] });
+    const user = userEvent.setup();
+    await connectUnsaved(user, host);
+    host.call.mockRejectedValueOnce(needsPriority ? missingPriority : missingNamespace);
+    await volumeMenu(user);
+    const dialog = within(await screen.findByRole("dialog"));
+    if (needsPriority) {
+      await user.click(await dialog.findByRole("checkbox", { name: /cluster-wide/ }));
+      host.call.mockRejectedValueOnce(missingNamespace);
+      await user.click(dialog.getByRole("button", { name: "Create PriorityClass" }));
+    }
+    const input = await dialog.findByRole("combobox", { name: "Target namespace" });
+    await waitFor(() => expect(input).toHaveValue("default"));
+    expect(within(input).getAllByRole("option").map(o => o.textContent)).toEqual([
+      "alpha", "default", "trusted-recovery",
+    ]);
+    expect(dialog.getByText(/old-app/)).toBeVisible();
+    expect(dialog.getByText(/who can create Pods/)).toBeVisible();
+    const check = dialog.getByRole("button", { name: "Check namespace" });
+    expect(check).toBeEnabled();
+    host.call.mockRejectedValueOnce(new Error("Cannot use default."));
+    await user.click(check);
+    expect(host.call).toHaveBeenCalledWith(expect.objectContaining({
+      type: "inspectReleasedVolume", namespace: "default",
+    }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Cannot use default.");
+    await user.selectOptions(input, "trusted-recovery");
+    host.call.mockResolvedValueOnce({ type: "volumeOffer", offer: host.offer });
+    await user.click(check);
+    const inspected = host.call.mock.calls.find(([cmd]) => cmd.type === "inspectVolume")![0];
+    expect(host.call).toHaveBeenCalledWith({
+      ...inspected,
+      type: "inspectReleasedVolume",
+      namespace: "trusted-recovery",
+    });
+    expect(await dialog.findByText("trusted-recovery")).toBeVisible();
+    expect(dialog.getByText("Target namespace")).toBeVisible();
+    const open = dialog.getByRole("button", { name: "Open browser" });
+    await user.click(dialog.getByRole("checkbox", { name: /I trust/ }));
+    expect(open).toBeDisabled();
+    await user.click(dialog.getByRole("checkbox", { name: /replacing.*claimRef.*trusted-recovery/ }));
+    expect(open).toBeEnabled();
+    expect(host.openVolumeWindow).not.toHaveBeenCalled();
+    await user.click(open);
+    expect(host.call).toHaveBeenCalledWith({
+      type: "startVolume",
+      offer: "single-use",
+      trusted: true,
+      confirmRebind: true,
+    });
+  },
+);
+
+test("volume_browser never asks for a replacement namespace on hosted web", async () => {
+  const host = volumeFixture();
+  Object.assign(host, { session: { signal: new AbortController().signal, mode: "hosted" } });
+  const user = userEvent.setup();
+  await connectUnsaved(user, host);
+  host.call.mockRejectedValueOnce(missingNamespace);
+  await volumeMenu(user);
+  expect(await screen.findByText(missingNamespace.message)).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "Target namespace" })).toBeNull();
+});
+
+test("volume_browser creates a PriorityClass only after consent and still requires launch approval", async () => {
+  const host = volumeFixture();
+  const user = userEvent.setup();
+  await connectUnsaved(user, host);
+  host.call.mockRejectedValueOnce(missingPriority);
+  await volumeMenu(user, true);
+  const dialog = within(await screen.findByRole("dialog"));
+  const create = await dialog.findByRole("button", { name: "Create PriorityClass" });
+  expect(create).toBeDisabled();
+  expect(dialog.getByText(/context/)).toBeVisible();
+  expect(dialog.getByText("kubecmdr-volume-browser")).toBeVisible();
+  for (const setting of ["-1", "Never", "false"]) expect(dialog.getByText(setting)).toBeVisible();
+  expect(host.call.mock.calls.some(([cmd]) => cmd.type === "createVolumePriority")).toBe(false);
+  await user.click(dialog.getByRole("checkbox", { name: /cluster-wide/ }));
+  host.call.mockResolvedValueOnce({ type: "volumeOffer", offer: host.offer });
+  await user.click(create);
+  const inspected = host.call.mock.calls.find(([cmd]) => cmd.type === "inspectVolume")![0];
+  expect(host.call).toHaveBeenCalledWith({ ...inspected, type: "createVolumePriority" });
+  expect(await dialog.findByRole("button", { name: "Open browser" })).toBeDisabled();
+  expect(dialog.getByRole("checkbox", { name: /I trust/ })).not.toBeChecked();
+  expect(host.openVolumeWindow).not.toHaveBeenCalled();
+});
+
+test("volume_browser stops if PriorityClass creation or the following checks fail", async () => {
+  const host = volumeFixture();
+  const user = userEvent.setup();
+  await connectUnsaved(user, host);
+  host.call.mockRejectedValueOnce(missingPriority);
+  await volumeMenu(user);
+  await user.click(await screen.findByRole("checkbox", { name: /cluster-wide/ }));
+  host.call.mockRejectedValueOnce(new Error("PriorityClass creation denied"));
+  await user.click(screen.getByRole("button", { name: "Create PriorityClass" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("PriorityClass creation denied");
+  expect(screen.queryByRole("button", { name: "Open browser" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Create PriorityClass" })).toBeNull();
+  expect(host.openVolumeWindow).not.toHaveBeenCalled();
+});
+
+test("volume_browser never offers PriorityClass creation on hosted web", async () => {
+  const host = volumeFixture();
+  Object.assign(host, { session: { signal: new AbortController().signal, mode: "hosted" } });
+  const user = userEvent.setup();
+  await connectUnsaved(user, host);
+  host.call.mockRejectedValueOnce(missingPriority);
+  await volumeMenu(user);
+  expect(await screen.findByText(missingPriority.message)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Create PriorityClass" })).toBeNull();
+});
+
+test("volume_browser blocks start on denied inspection or blocked popup", async () => {
+  const host = volumeFixture();
+  const user = userEvent.setup();
+  await connectUnsaved(user, host);
+  host.call.mockRejectedValueOnce(new Error("Missing pods/exec permission"));
+  await volumeMenu(user);
+  expect(await screen.findByText(/Missing pods\/exec/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Create PriorityClass" })).toBeNull();
+  await user.click(screen.getByText("Close"));
+  host.offer.hosted = true;
+  host.openVolumeWindow.mockRejectedValueOnce(new Error("Allow pop-ups"));
+  await volumeMenu(user, true);
+  await user.click(await screen.findByText("Open browser"));
+  expect(await screen.findByText(/Allow pop-ups/)).toBeVisible();
+  expect(host.call.mock.calls.some(([cmd]) => cmd.type === "startVolume")).toBe(false);
+});
+
+test("volume_browser cancellation during confirmation discards a late ticket", async () => {
+  const host = volumeFixture();
+  const user = userEvent.setup();
+  await connectUnsaved(user, host);
+  await volumeMenu(user, true);
+  await user.click(await screen.findByRole("checkbox", { name: /I trust/ }));
+  let confirm!: (reply: Reply) => void;
+  host.call.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        confirm = resolve;
+      }),
+  );
+  await user.click(screen.getByText("Open browser"));
+  await user.click(screen.getByText("Cancel"));
+  expect(host.launcher.closed.aborted).toBe(true);
+  await act(async () => confirm({ type: "volumeStarted", ticket: "late" }));
+  expect(host.launcher.deliver).not.toHaveBeenCalled();
+});
+
+test("volume_browser does not substitute a different namespace for a missing default", async () => {
+  const host = volumeFixture(["alpha"]);
+  const user = userEvent.setup();
+  await connectUnsaved(user, host);
+  host.call.mockRejectedValueOnce(missingNamespace);
+  await volumeMenu(user);
+  await screen.findByRole("option", { name: "alpha" });
+  expect(screen.getByRole("combobox", { name: "Target namespace" })).toHaveValue("");
+  expect(screen.getByRole("button", { name: "Check namespace" })).toBeDisabled();
+});
+
+test("volume_browser allows manual entry if listing namespaces is denied", async () => {
+  const host = volumeFixture(null);
+  const user = userEvent.setup();
+  await connectUnsaved(user, host);
+  host.call.mockRejectedValueOnce(missingNamespace);
+  await volumeMenu(user);
+  expect(await screen.findByText(/Cannot list namespaces/)).toBeVisible();
+  await user.type(screen.getByRole("textbox", { name: "Target namespace" }), "trusted-recovery");
+  expect(screen.getByRole("button", { name: "Check namespace" })).toBeEnabled();
+});
+
+test("PV table displays the released claim reference without scoping the PV", async () => {
+  const host = volumeFixture();
+  host.evaluate.mockImplementation(await loadModel(await readFile("crates/wasm/pkg/kubecmdr_wasm_bg.wasm")));
+  const user = userEvent.setup();
+  await connectUnsaved(user, host);
+  await user.click(screen.getByRole("button", { name: "PersistentVolumes" }));
+  const row = await screen.findByRole("row", { name: /disk.*old-app.*old-orders/ });
+  expect(within(row).getByText("Released")).toBeVisible();
+  for (const name of ["Claim namespace", "Claim name"]) {
+    await user.click(screen.getByRole("button", { name }));
+    expect(screen.getByRole("columnheader", { name })).toHaveAttribute("aria-sort", "ascending");
+  }
+  await user.click(screen.getByRole("button", { name: "PersistentVolumeClaims" }));
+  expect(screen.queryByRole("columnheader", { name: "Claim name" })).toBeNull();
+});
+
 test("CronJobs calendar follows filters, replacement snapshots and disconnects", async () => {
   const user = userEvent.setup();
   const host = fixtureHost("desktop", false, true, true);
@@ -1361,6 +1696,7 @@ test("uses masked details without a generic request and closes them on stream lo
   let disconnect!: () => void;
   const gate = new Promise<void>(resolve => { disconnect = resolve; });
   host.subscribe.mockImplementation(async function* (req) {
+    if ("handle" in req) throw new Error("Unexpected volume subscription");
     const generation = ("object" in req ? req.object.view : req.view).generation;
     yield { generation, sequence: 1, subscription: "s", payload: {
       type: "change", change: { type: "snapshot", generation, resourceVersion: "1", objects: [] },

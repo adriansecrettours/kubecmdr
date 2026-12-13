@@ -51,6 +51,8 @@ fn failure() -> AppError {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct References {
+    #[serde(rename = "volumeHelperImage", skip_serializing_if = "Option::is_none")]
+    pub volume_helper_image: Option<String>,
     pub kubeconfigs: Vec<PathBuf>,
     pub accounts: Vec<GoogleReference>,
     pub oauth_client: Option<PathBuf>,

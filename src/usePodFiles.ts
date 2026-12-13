@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { FileAction, FileEntry, FileResult, Host, ObjectRef } from "./host";
+import type { Subscription, FileAction, FileEntry, FileResult, Host, ObjectRef } from "./host";
 import { payloads } from "./transport";
 
 type Listing = Extract<FileResult, { type: "listing" }>;
@@ -15,7 +15,14 @@ export function child(parent: string, name: string) {
   return parent === "/" ? "/" + name : parent + "/" + name;
 }
 
-export function usePodFiles(host: Host, object: ObjectRef, container: string) {
+export type FileSource =
+  | { kind: "pod"; host: Host; object: ObjectRef; container: string }
+  | { kind: "volume"; host: Host; handle: string };
+
+export function useFileBrowser(source: FileSource) {
+  const { host } = source;
+  const object = source.kind === "pod" ? source.object : undefined;
+  const targetId = source.kind === "pod" ? source.container : source.handle;
   const [path, setPath] = useState("/");
   const [entry, setEntry] = useState<FileEntry>();
   const [expanded, setExpanded] = useState(new Set(["/"]));
@@ -44,13 +51,27 @@ export function usePodFiles(host: Host, object: ObjectRef, container: string) {
     setOperations((old) => new Map(old).set(target, { action, loading: true }));
     if (action !== "list") setResult(undefined);
     try {
-      for await (const p of payloads(
-        host,
-        { type: "podFiles", object, container, path: requestPath, action: requestAction },
-        signal,
-      )) {
+      let subscription: Subscription;
+      if (source.kind === "pod") {
+        subscription = {
+          type: "podFiles",
+          object: source.object,
+          container: source.container,
+          path: requestPath,
+          action: requestAction,
+        };
+      } else {
+        if (requestAction === "usage") throw new Error("Unsupported file operation.");
+        subscription = {
+          type: "volumeRead",
+          handle: source.handle,
+          path: requestPath,
+          action: requestAction,
+        };
+      }
+      for await (const p of payloads(host, subscription, signal)) {
         if (signal.aborted) return;
-        if (p.type !== "podFiles") continue;
+        if (p.type !== subscription.type) continue;
         const value = p.result;
         if (
           requestAction === "list"
@@ -105,7 +126,7 @@ export function usePodFiles(host: Host, object: ObjectRef, container: string) {
       for (const c of requests.values()) c.abort();
       requests.clear();
     };
-  }, [host, object, container]);
+  }, [host, object, targetId]);
 
   function select(target: string, item?: FileEntry) {
     if (target !== path) {
@@ -171,7 +192,7 @@ export function usePodFiles(host: Host, object: ObjectRef, container: string) {
     select,
     toggle,
     refresh,
-    calculate: () => void run(path, "usage"),
+    calculate: source.kind === "pod" ? () => void run(path, "usage") : undefined,
     cancel,
     retry: (target = path) => void run(target, operations.get(target)?.action ?? "list"),
   };

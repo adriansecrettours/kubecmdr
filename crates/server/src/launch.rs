@@ -5,7 +5,7 @@ use axum::{
     Json,
 };
 use kubecmdr_core::{AppError, KResult, SessionId};
-use kubecmdr_engine::Engine;
+use kubecmdr_engine::{Engine, HelperImage, VolumePolicy};
 use kubecmdr_local::LocalHost;
 use serde_json::{json, Value};
 use std::{
@@ -46,14 +46,16 @@ pub struct Local {
     pub(crate) engine: Arc<Engine>,
     origin: String,
     host: LocalHost,
+    image: HelperImage,
     state: Mutex<StateMap>,
 }
 impl Local {
-    pub(crate) fn from_host(origin: &str, host: LocalHost) -> Self {
+    pub(crate) fn from_host(origin: &str, host: LocalHost, image: HelperImage) -> Self {
         Self {
             engine: Arc::default(),
             origin: origin.into(),
             host,
+            image,
             state: Mutex::default(),
         }
     }
@@ -99,9 +101,14 @@ pub(crate) async fn launch(
     }
     let token = random().map_err(|_| denied)?;
     let csrf = random().map_err(|_| denied)?;
-    let id = local
-        .engine
-        .register(local.host.registry().map_err(|_| denied)?);
+    let id = local.engine.register_with_volume(
+        local.host.registry().map_err(|_| denied)?,
+        true,
+        true,
+        VolumePolicy::Local {
+            image: local.image.clone(),
+        },
+    );
     let reply = json!({"token":token,"csrf":csrf});
     s.tabs.insert(
         id,

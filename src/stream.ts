@@ -87,8 +87,12 @@ export async function* subscribe(
   delay = 250,
   expire?: () => void,
 ): AsyncGenerator<Frame> {
-  const view = "object" in request ? request.object.view : request.view;
-  const generation = view.generation;
+  // Volume subscriptions carry a private handle. The engine stamps the
+  // generation from the inspection that issued it.
+  let generation =
+    "handle" in request
+      ? undefined
+      : ("object" in request ? request.object.view : request.view).generation;
   const resources = request.type === "view" || request.type === "namespaces";
   const snapshot =
     request.type === "clusterHistory" || request.type === "podHistory"
@@ -99,6 +103,7 @@ export async function* subscribe(
           request.type === "workloads" ||
           request.type === "podUsage" ||
           request.type === "podMetrics" ||
+          request.type === "volumeRead" ||
           request.type === "podFiles"
         ? request.type
         : undefined;
@@ -119,7 +124,9 @@ export async function* subscribe(
         }
         if ("error" in packet) throw packet.error;
         const { payload } = packet;
+        generation ??= packet.generation;
         if (
+          !Number.isSafeInteger(packet.generation) ||
           packet.generation !== generation ||
           packet.sequence !== expected ||
           !packet.subscription ||
@@ -131,6 +138,12 @@ export async function* subscribe(
           resources &&
           expected === 1 &&
           (payload.type !== "change" || payload.change?.type !== "snapshot")
+        )
+          throw new Interrupted();
+        if (
+          request.type === "volumeStatus" &&
+          payload.type !== "volumeStatus" &&
+          payload.type !== "end"
         )
           throw new Interrupted();
         if (snapshot && payload.type !== (expected === 1 ? snapshot : "end"))
@@ -150,7 +163,7 @@ export async function* subscribe(
       if (signal.aborted) return;
       if (!(e instanceof Interrupted) || !resources || retries >= 5) throw e;
       yield {
-        generation,
+        generation: request.view.generation,
         subscription,
         sequence: ++delivered,
         payload: { type: "status", message: "Data stale. Reconnecting…" },

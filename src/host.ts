@@ -62,7 +62,37 @@ export type EditReply =
   | { type: "yamlConflict"; conflictSet: string; rows: FieldDiff[] }
   | { type: "yamlResult"; object: Resource; yaml: string; written: boolean; adjusted: boolean }
   | { type: "yamlCleared" };
+export type VolumeOffer = {
+  offer: string;
+  cluster: string;
+  namespace: string;
+  claim: string;
+  claimUid: string;
+  pv: string;
+  pvUid: string;
+  mode: string;
+  consumers: string[];
+  image: string;
+  canExtend: boolean;
+  hosted: boolean;
+  temporaryClaim: boolean;
+};
+export type Cleanup = { type: "released" } | { type: "pending"; namespace: string; name: string };
+export type VolumeStatus = {
+  phase: "starting" | "scheduling" | "mounting" | "ready" | "ending" | "ended";
+  remaining: number;
+  reason: string | null;
+  cleanup: Cleanup | null;
+};
 export type Command =
+  | { type: "inspectVolume"; object: ObjectRef }
+  | { type: "inspectReleasedVolume"; object: ObjectRef; namespace: string }
+  | { type: "createVolumePriority"; object: ObjectRef }
+  | { type: "startVolume"; offer: string; trusted: boolean; confirmRebind?: boolean }
+  | { type: "claimVolume"; ticket: string }
+  | { type: "ackVolume"; handle: string }
+  | { type: "extendVolume"; handle: string }
+  | { type: "endVolume"; handle: string }
   | EditCommand
   | { type: "capabilities" | "sources" | "localChoices" | "signInStart" | "logout" }
   | { type: "activateAdc"; source: string }
@@ -81,6 +111,12 @@ export type Command =
   | { type: "revealSecret"; object: ObjectRef; resourceVersion: string; key: string }
   | { type: "details" | "events"; object: ObjectRef };
 export type Reply =
+  | { type: "volumeOffer"; offer: VolumeOffer }
+  | { type: "volumeStarted"; ticket: string }
+  | { type: "volumeClaimed"; handle: string }
+  | { type: "volumeAcknowledged" }
+  | { type: "volumeExtended"; remaining: number }
+  | { type: "volumeEnded"; cleanup: Cleanup }
   | EditReply
   | { type: "capabilities"; mode: Mode; providers: Provider[]; yamlEdits: boolean }
   | {
@@ -181,6 +217,8 @@ export type RouteSnapshot = {
   issues:{kind:string; namespace:string|null; reason:string}[];
 };
 export type Subscription =
+  | { type: "volumeStatus"; handle: string }
+  | { type: "volumeRead"; handle: string; path: string; action: "list" | "preview" }
   | { type: "podFiles"; object: ObjectRef; container: string; path: string; action: FileAction }
   | { type:"routes"; view: Pick<View,"connection"|"generation">; namespaces:string[] }
   | { type: "flux"; view: FluxView; parent: ObjectRef | null }
@@ -237,6 +275,8 @@ export type Frame = {
   subscription: string;
   sequence: number;
   payload:
+    | { type: "volumeStatus"; status: VolumeStatus }
+    | { type: "volumeRead"; result: FileResult }
     | { type: "podFiles"; result: FileResult }
     | { type:"routes"; snapshot:RouteSnapshot }
     | { type: "flux"; snapshot: FluxSnapshot }
@@ -250,7 +290,15 @@ export type Frame = {
     | { type: "status"; message: string }
     | { type: "end" };
 };
-export type Sort = "name" | "namespace" | "age" | "ready" | "status" | "restarts";
+export type Sort =
+  | "name"
+  | "namespace"
+  | "claimNamespace"
+  | "claimName"
+  | "age"
+  | "ready"
+  | "status"
+  | "restarts";
 export type ContainerIndicator = {
   name: string;
   role: "app" | "init" | "ephemeral";
@@ -278,6 +326,8 @@ export type Row = Omit<ObjectRef, "view"> & {
     warnings: string[];
   };
   pod?: PodFields;
+  claimNamespace?: string;
+  claimName?: string;
   createdAt: string | null;
   ageSeconds: number | null;
   ready: string | null;
@@ -303,7 +353,21 @@ export type ModelInput = {
   };
 };
 export type ModelResult = { state: State; rows: Row[] };
+export type VolumeInfo = Pick<
+  VolumeOffer,
+  "cluster" | "namespace" | "claim" | "canExtend" | "temporaryClaim"
+>;
+export interface VolumeLauncher {
+  deliver(ticket: string, info?: VolumeInfo): Promise<void>;
+  close(): void;
+  focus(): void;
+  readonly closed: AbortSignal;
+  readonly cleanup: Promise<Cleanup | undefined>;
+}
 export interface Host {
+  openVolumeWindow?(): Promise<VolumeLauncher>;
+  volumeInfo?: VolumeInfo;
+  volumeClosed?: AbortSignal;
   session?: { signal: AbortSignal; mode: "hosted" | "localWeb" };
   call(cmd: Command): Promise<Reply>;
   subscribe(request: Subscription, signal: AbortSignal): AsyncIterable<Frame>;
