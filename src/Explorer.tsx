@@ -835,7 +835,7 @@ function ResourceTable({
       ) : (
         <div className="list">
           <table ref={table} tabIndex={-1} aria-label={title(kind)}
-            className={usage && ["HorizontalPodAutoscaler", "ResourceQuota", "LimitRange"].includes(kind.kind)
+            className={usage && ["HorizontalPodAutoscaler", "ResourceQuota", "LimitRange", "Secret"].includes(kind.kind)
               ? "configuration-usage" : undefined}>
             <thead>
               <tr>
