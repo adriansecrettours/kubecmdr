@@ -1,3 +1,5 @@
+import xtermLicense from "@xterm/xterm/LICENSE?raw";
+import fitLicense from "@xterm/addon-fit/LICENSE?raw";
 import { X } from "lucide-react";
 import license from "../LICENSE?raw";
 import { version } from "../package.json";
@@ -29,7 +31,7 @@ export function About({ close }: { close?: () => void }) {
           </button>
         )}
       </div>
-      <pre tabIndex={0}>{license}</pre>
+      <pre tabIndex={0}>{license}<span>{"\n\n@xterm/xterm 6.0.0\n" + xtermLicense + "\n@xterm/addon-fit 0.11.0\n" + fitLicense}</span></pre>
     </div>
   );
 }
