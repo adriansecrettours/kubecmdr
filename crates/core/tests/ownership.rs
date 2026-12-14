@@ -185,3 +185,21 @@ fn legacy_log_request_defaults_to_current_instance() {
         }
     ));
 }
+
+#[test]
+fn forwarding_has_no_bind_address_or_url() {
+    use serde_json::json;
+    let cmd = json!({"type":"startForward","object":{"view":{"connection":ConnectionId::new(),"resource":ResourceId::new(),"namespace":null,"generation":1},"namespace":"app","uid":"uid","name":"api"},"remote":80,"local":null,"scheme":"http"});
+    assert!(serde_json::from_value::<Command>(cmd.clone()).is_ok());
+    for (field, value) in [
+        ("bind", json!("0.0.0.0")),
+        ("url", json!("http://example.test")),
+        ("local", json!(65536)),
+        ("local", json!(1.5)),
+        ("scheme", json!("file")),
+    ] {
+        let mut bad = cmd.clone();
+        bad[field] = value;
+        assert!(serde_json::from_value::<Command>(bad).is_err());
+    }
+}

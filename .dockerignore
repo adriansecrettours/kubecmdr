@@ -13,6 +13,7 @@
 !crates/core/src/*.rs
 !crates/engine/Cargo.toml
 !crates/engine/src/*.rs
+!crates/engine/src/forward_listener/*.rs
 !crates/google/Cargo.toml
 !crates/google/src/*.rs
 !crates/local/Cargo.toml

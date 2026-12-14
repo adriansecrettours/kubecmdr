@@ -1,4 +1,6 @@
 mod commands;
+mod forward_listener;
+mod forwards;
 mod streams;
 mod volume;
 mod yaml;
@@ -25,7 +27,7 @@ struct Owner {
     volume_policy: VolumePolicy,
     file_slots: Arc<tokio::sync::Semaphore>,
     life: CancellationToken,
-    state: Mutex<State>,
+    state: Arc<Mutex<State>>,
 }
 #[derive(Default)]
 struct State {
@@ -33,6 +35,7 @@ struct State {
     selection: CancellationToken,
     active: Option<Cluster>,
     files_enabled: Option<ConnectionId>,
+    forwards: forwards::ForwardRegistry,
     connected: Option<Selection>,
     accounts: HashMap<AccountId, CancellationToken>,
     edit: Option<yaml::Slot>,
@@ -81,7 +84,7 @@ impl Engine {
                 volume_policy,
                 file_slots: Arc::new(tokio::sync::Semaphore::new(2)),
                 life: CancellationToken::new(),
-                state: Mutex::default(),
+                state: Arc::default(),
             }),
         );
         id
@@ -105,6 +108,7 @@ impl Engine {
         state.selection.cancel();
         state.edit = None;
         state.volumes.disconnect();
+        state.forwards = forwards::ForwardRegistry::default();
         state.active = None;
         state.files_enabled = None;
         state.connected = None;

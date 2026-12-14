@@ -1,3 +1,7 @@
+mod forward_channel;
+pub use forward_channel::ForwardChannel;
+mod forward_target;
+pub use forward_target::ForwardTarget;
 mod restart;
 
 use crate::policy::Read;
@@ -62,29 +66,34 @@ pub(crate) fn failure(status: u16) -> AppError {
     AppError::new(code, "kubernetes", message, retryable)
 }
 
+fn config(target: &Target) -> KResult<Config> {
+    let mut config = Config::new(target.endpoint().as_str().parse().map_err(|_| tls())?);
+    config.default_namespace = target.namespace.clone();
+    config.connect_timeout = Some(Duration::from_secs(10));
+    config.read_timeout = Some(Duration::from_secs(270));
+    if let Trust::CaPem(pem) = &target.trust {
+        let roots = CertificateDer::pem_slice_iter(pem)
+            .map(|cert| cert.map(|c| c.to_vec()).map_err(|_| tls()))
+            .collect::<KResult<Vec<_>>>()?;
+        if roots.is_empty() {
+            return Err(tls());
+        }
+        config.root_cert = Some(roots);
+    }
+    if let Auth::ClientIdentity {
+        certificate_pem,
+        key_pem,
+    } = &target.auth
+    {
+        config.auth_info.client_certificate_data = Some(STANDARD.encode(certificate_pem));
+        config.auth_info.client_key_data = Some(STANDARD.encode(key_pem).into());
+    }
+    Ok(config)
+}
+
 impl Cluster {
     pub fn new(target: Arc<Target>) -> KResult<Self> {
-        let mut config = Config::new(target.endpoint().as_str().parse().map_err(|_| tls())?);
-        config.default_namespace = target.namespace.clone();
-        config.connect_timeout = Some(Duration::from_secs(10));
-        config.read_timeout = Some(Duration::from_secs(270));
-        if let Trust::CaPem(pem) = &target.trust {
-            let roots = CertificateDer::pem_slice_iter(pem)
-                .map(|cert| cert.map(|c| c.to_vec()).map_err(|_| tls()))
-                .collect::<KResult<Vec<_>>>()?;
-            if roots.is_empty() {
-                return Err(tls());
-            }
-            config.root_cert = Some(roots);
-        }
-        if let Auth::ClientIdentity {
-            certificate_pem,
-            key_pem,
-        } = &target.auth
-        {
-            config.auth_info.client_certificate_data = Some(STANDARD.encode(certificate_pem));
-            config.auth_info.client_key_data = Some(STANDARD.encode(key_pem).into());
-        }
+        let config = config(&target)?;
         // The default kube-client TraceLayer records request URIs including exec arguments.
         // Keep the same verified TLS connector and timeouts without that layer.
         let mut connector = hyper_timeout::TimeoutConnector::new(
@@ -193,8 +202,10 @@ impl Cluster {
                             "The Kubernetes response exceeds the 4 MiB editing limit.",
                             false,
                         )
-                    } else {
+                    } else if error.is::<LengthLimitError>() {
                         invalid()
+                    } else {
+                        failure(0)
                     }
                 })?
             },

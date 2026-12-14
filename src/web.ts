@@ -1,4 +1,4 @@
-import type { Host, Command, Subscription, LayoutValues } from "./host";
+import type { Host, Command, Forward, Subscription, LayoutValues } from "./host";
 import { openWebVolume } from "./volumeWeb";
 export { receiveVolume } from "./volumeWeb";
 import { loadModel } from "./wasm";
@@ -128,6 +128,22 @@ export async function createHost(): Promise<Host> {
 async function localHost(headers: Record<string, string>, values: LayoutValues = {}): Promise<Host> {
   const session = new AbortController();
   let popup: Window | null = null;
+  // Retain provenance without extending the lifetime of a UI snapshot.
+  let issued = new WeakMap<Forward, string>();
+  let revision = 0;
+  // A stop invalidates older lists, but only a start for that same ID.
+  const pendingStarts = new Set<Set<string>>();
+  const live = new Set<string>();
+  function revokeAll() {
+    revision++;
+    issued = new WeakMap();
+    pendingStarts.clear();
+    live.clear();
+  }
+  function issue(item: Forward, connection: string) {
+    issued.set(Object.freeze(item), connection);
+    if (item.status === "active") live.add(item.id);
+  }
   let timer: ReturnType<typeof setTimeout>;
   const host = await webHost({
     headers,
@@ -206,8 +222,39 @@ async function localHost(headers: Record<string, string>, values: LayoutValues =
         popup?.close();
         popup = null;
       }
+      const changing =
+        command.type === "connect" ||
+        command.type === "disconnect" ||
+        command.type === "logout" ||
+        (command.type === "forget" && command.account === active);
+      if (changing) revokeAll();
+      const before = revision;
+      const stopped = command.type === "startForward" ? new Set<string>() : undefined;
+      if (stopped) pendingStarts.add(stopped);
       try {
         const reply = await host.call(command);
+        if (changing) revokeAll();
+        if (command.type === "stopForward") {
+          revision++;
+          live.delete(command.id);
+          for (const pending of pendingStarts) pending.add(command.id);
+        } else if (
+          command.type === "startForward" &&
+          reply.type === "forwardStarted" &&
+          stopped &&
+          pendingStarts.has(stopped) &&
+          !stopped.has(reply.forward.id)
+        ) {
+          revision++;
+          issue(reply.forward, command.object.view.connection);
+        } else if (
+          before === revision &&
+          reply.type === "forwards" &&
+          command.type === "listForwards"
+        ) {
+          live.clear();
+          for (const item of reply.items) issue(item, command.connection);
+        }
         if (reply.type === "sources")
           accounts = reply.accounts.map((a) => a.id);
         if (reply.type === "connected" && command.type === "connect")
@@ -221,12 +268,39 @@ async function localHost(headers: Record<string, string>, values: LayoutValues =
         if (reply.type === "signInStatus" && reply.account) popup = null;
         return reply;
       } catch (e) {
+        // A lost selection change may leave the previous listener running.
+        // Stop heartbeats and request logout even if sources still responds.
+        // Engine rejections arrive as structured application errors.
+        if (changing && e instanceof Error) session.abort();
         if (command.type === "signInStart") {
           popup?.close();
           popup = null;
         }
         throw e;
+      } finally {
+        if (stopped) pendingStarts.delete(stopped);
       }
+    },
+    async openForward(connection, forward) {
+      const { scheme, local, status } = forward;
+      if (
+        session.signal.aborted ||
+        issued.get(forward) !== connection ||
+        !live.has(forward.id) ||
+        status !== "active" ||
+        (scheme !== "http" && scheme !== "https") ||
+        !Number.isInteger(local) ||
+        local < 1 ||
+        local > 65535
+      )
+        throw new Error("This forward is no longer available.");
+      const tab = window.open("about:blank", "_blank");
+      if (!tab || tab.closed)
+        throw new Error(
+          "The browser blocked the tab. Allow pop-ups and try Open again.",
+        );
+      tab.opener = null;
+      tab.location.replace(`${scheme}://127.0.0.1:${local}`);
     },
     async openSignIn(attempt) {
       if (
@@ -262,6 +336,7 @@ async function signedOutHost(): Promise<Host> {
           return {
             type: "capabilities",
             mode: "hosted",
+            portForwarding: false,
             providers: ["google"],
             yamlEdits: false,
           };

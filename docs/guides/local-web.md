@@ -62,3 +62,17 @@ KUBECMDR_VOLUME_IMAGE=registry.example.org/library/busybox@sha256:73aaf090f3d85a
 ```
 
 The environment overrides `volumeHelperImage`. Both values must be valid if supplied. If cleanup is pending, [check ownership and release](acceptance.md#verify-volume-cleanup) before assuming another mount can proceed.
+
+## Port forwarding
+
+In the Mac app or local browser, click a grey TCP port in **Pods** or **Network → Services**. Check the cluster, namespace and destination before choosing **Start forwarding**. Hosted browser and Windows desktop sessions do not offer this action.
+
+For example, select Service port `80:30080/TCP` with target port `8080`. Set the local port to `8888` and choose HTTP. The green button shows `80:30080/TCP → :8888`. Open `http://127.0.0.1:8888` to reach port 8080 on the selected Pod. If 8888 is busy, leave the field blank for automatic assignment. HTTP and HTTPS choose the browser URL scheme. Select **TCP only** for other clients such as a database console.
+
+The Rust host listens on `127.0.0.1` only. Other processes on the same machine can connect to that address. Use **Copy** for the exact address and port. If the browser blocks automatic opening, choose **Open** on the active forward.
+
+The cluster identity needs permission to read the Pod (`get` on `pods`) and open a WebSocket on `pods/portforward`. The client sends a GET upgrade. For a Service, it also needs `get` on `services` and `list` on `pods` in the same namespace to resolve the selector. The cluster and any intervening proxy must allow the upgrade.
+
+A Pod must be running. A Service must have a selector that matches a ready, running Pod. The forward uses the Service port and its target mapping, ignoring any NodePort. It stays pinned to one Pod. If that Pod is replaced or the mapping becomes invalid, start a new forward. **Active** means Kubernetes accepted the channel. The app does not probe the application. During **Reconnecting**, established streams can continue while new connections are refused for up to 30 seconds.
+
+Use **Network → Port Forwards** to stop a listener and its open streams. Navigation and namespace changes preserve forwards. Switching clusters, disconnecting, signing out or stopping the server ends them. If a browser tab disappears without disconnecting, its session expires after ten minutes without requests plus up to 60 seconds for the cleanup sweep. Forwards are never restored.

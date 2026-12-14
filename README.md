@@ -13,6 +13,14 @@ kubecmdr is a Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and
 
 For GKE, [connect with Google Sign-In or Application Default Credentials (ADC)](docs/guides/google.md) to load the last hour of [cluster and Pod metrics](#graph-sources). See the [v0.2.0 verification results](docs/guides/acceptance.md#v020-desktop-release) for tested environments and remaining live checks.
 
+## Forward a TCP port
+
+In the Mac app or local browser, click a grey TCP port in **Pods** or **Services**. Check the destination, then leave the local port blank for automatic assignment or enter a port from 1 to 65535. Choose **Start forwarding**. HTTP and HTTPS enable browser actions. Automatic opening is optional.
+
+A green port shows the assigned local port. Click it again or open **Network → Port Forwards** to copy the address, open a web port or stop forwarding. The list covers all namespaces on this connection. Switching clusters or disconnecting stops the forwards.
+
+**Other processes on this machine can use the listener** at `127.0.0.1`. Forward only trusted applications and stop when finished. See [permissions, Pod selection and session lifetime](docs/guides/local-web.md#port-forwarding). Hosted browser and Windows desktop sessions do not offer forwarding.
+
 ## License
 
 Open **kubecmdr → About kubecmdr** on Mac or click the kubecmdr icon in the browser to read the full terms.
@@ -135,7 +143,7 @@ A dash means the resource has no status to display. If every row in the current 
 
 ### Services
 
-Open **Network → Services** to compare addresses and ports. Select **Status** to sort by Service type. A load balancer keeps the **LoadBalancer** label while it waits for an address.
+Open **Network → Services** to compare addresses and ports. On Mac and local web, select an individual TCP port to [forward it locally](#forward-a-tcp-port). Select **Status** to sort by Service type. A load balancer keeps the **LoadBalancer** label while it waits for an address.
 
 | Column | How to read it |
 | --- | --- |
@@ -351,7 +359,7 @@ If the Metrics API becomes available after you connect or API discovery failed t
 | Blue double check | Completed successfully |
 | Gray question mark | Status unknown |
 
-**Ports** lists unique declared container ports and protocols. **Controlled by** shows the immediate controller, so a Deployment-managed Pod typically shows its ReplicaSet.
+**Ports** lists unique declared container ports and protocols. Select a TCP button to [forward a port](#forward-a-tcp-port) on Mac or local web. **Controlled by** shows the immediate controller, so a Deployment-managed Pod typically shows its ReplicaSet.
 
 **CPU** and **Memory** show live usage in millicores and MiB. The list reads the Metrics API every 15 seconds and requires `list` on `pods` in the `metrics.k8s.io` API group. All namespaces uses one cluster-wide list. Selecting specific namespaces issues a list per namespace, with additional requests for pagination. Missing, stale or incomplete measurements appear as `—`. A zero is a measured value. Sort by usage to find the busiest Pods first or last. Missing values stay at the bottom.
 

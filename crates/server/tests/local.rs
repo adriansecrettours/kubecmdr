@@ -330,6 +330,78 @@ fn volume_window_invalid_local_image_blocks_startup() {
     assert!(Local::new(dir.path(), ORIGIN, LocalOptions::default()).is_ok());
 }
 
+#[path = "../../cluster/tests/support/forward.rs"]
+mod forward_api;
+
+#[tokio::test]
+async fn local_forwarding_requires_csrf_and_stops_on_shutdown() {
+    use base64::Engine;
+    use forward_api::Reply::*;
+    let (target,trace)=forward_api::server(|path|match path{
+        "/api/v1"=>Http(200,r#"{"resources":[{"name":"pods","kind":"Pod","namespaced":true,"verbs":["list"]}]}"#.into()),
+        "/apis"=>Http(200,r#"{"groups":[]}"#.into()),
+        "/api/v1/namespaces/app/pods/api"=>Http(200,r#"{"apiVersion":"v1","kind":"Pod","metadata":{"name":"api","namespace":"app","uid":"uid"},"spec":{"containers":[{"ports":[{"containerPort":80}]}]},"status":{"phase":"Running"}}"#.into()),
+        _=>Echo
+    }).await;
+    let kubecmdr_core::Trust::CaPem(ca) = &target.trust else {
+        panic!()
+    };
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join(".kube")).unwrap();
+    let config = json!({"contexts":[{"name":"demo","context":{"cluster":"c","user":"u"}}],"users":[{"name":"u","user":{"token":"synthetic"}}],"clusters":[{"name":"c","cluster":{"server":target.endpoint().as_str(),"certificate-authority-data":base64::engine::general_purpose::STANDARD.encode(ca)}}]});
+    fs::write(dir.path().join(".kube/config"), config.to_string()).unwrap();
+    let local = Local::new(dir.path(), ORIGIN, LocalOptions::default()).unwrap();
+    let app = local.router();
+    let auth = post(&app, &Value::Null, json!({"link":local.issue().unwrap()}))
+        .await
+        .1;
+    let call = |cmd| post(&app, &auth, cmd);
+    assert_eq!(
+        call(json!({"type":"capabilities"})).await.1["portForwarding"],
+        true
+    );
+    let source = call(json!({"type":"sources"})).await.1["sources"][0]["id"].clone();
+    let connection = call(
+        json!({"type":"connect","selection":{"type":"local","source":source,"context":"demo"}}),
+    )
+    .await
+    .1["connection"]
+        .clone();
+    let resource = call(json!({"type":"kinds","connection":connection}))
+        .await
+        .1["kinds"][0]["id"]
+        .clone();
+    let start = json!({"type":"startForward","object":{"view":{"connection":connection,"resource":resource,"namespace":null,"generation":1},"namespace":"app","uid":"uid","name":"api"},"remote":80,"local":null,"scheme":"http"});
+    let before = trace.paths();
+    let mut bad = auth.clone();
+    bad["csrf"] = json!("bad");
+    assert_eq!(post(&app, &bad, start.clone()).await.0, 403);
+    assert_eq!(trace.paths(), before);
+    let (status, res) = call(start.clone()).await;
+    assert_eq!(status, 200, "{res}");
+    let list = call(json!({"type":"listForwards","connection":connection}))
+        .await
+        .1;
+    assert_eq!(list["items"][0], res["forward"]);
+    let stopped =
+        call(json!({"type":"stopForward","connection":connection,"id":res["forward"]["id"]}))
+            .await
+            .1;
+    assert_eq!(stopped["items"], json!([]));
+    let port = call(start).await.1["forward"]["local"].as_u64().unwrap() as u16;
+    local.shutdown();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while tokio::net::TcpListener::bind(("127.0.0.1", port))
+            .await
+            .is_err()
+        {
+            tokio::task::yield_now().await
+        }
+    })
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 async fn layout_survives_port_changes_and_requires_a_valid_tab() {
     let dir = tempfile::tempdir().unwrap();
