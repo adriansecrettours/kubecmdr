@@ -398,3 +398,56 @@ for (const [reason, block] of Object.entries({
     assert.equal(c.events.at(-1).conclusion, "failure");
   });
 }
+
+test("a policy App cannot certify itself as the Actions issuer", async () => {
+  const c = fixture();
+  c.config.appId = c.config.issuer;
+  await reconcile(1, 12, c);
+  assert.deepEqual(
+    c.events.map((e) => e.conclusion),
+    ["failure"],
+  );
+});
+
+test("provider rejection and outages revoke earlier success on the same head", async () => {
+  const c = fixture();
+  await reconcile(1, 12, c);
+  assert.equal(c.events.at(-1).conclusion, "success");
+  c.diff = async (target) => ({ ...target, text: "fixture", complete: true });
+  const response = {
+    id: "resp_fixture",
+    status: "completed",
+    output: [
+      {
+        type: "message",
+        role: "assistant",
+        status: "completed",
+        content: [
+          {
+            type: "output_text",
+            text: JSON.stringify({ headSha: solo.headSha, verdict: "fail" }),
+          },
+        ],
+      },
+    ],
+  };
+  c.review = openAI({
+    enabled: true,
+    model: "fixture",
+    now: c.now,
+    responses: { create: async () => response },
+  });
+  await reconcile(1, 12, c);
+  assert.equal(c.events.at(-1).conclusion, "failure");
+  c.review = async () => {
+    throw new Error("offline");
+  };
+  await assert.rejects(reconcile(1, 12, c), /offline/);
+  assert.deepEqual(
+    c.events.slice(2).map((e) => [e.headSha, e.conclusion]),
+    [
+      [solo.headSha, "failure"],
+      [solo.headSha, "failure"],
+    ],
+  );
+});

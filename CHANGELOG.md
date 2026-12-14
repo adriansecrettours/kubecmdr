@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Maintainers can [check source publication](docs/guides/branch-protection.md#check-the-live-settings) without Windows signing setup. The policy service rejects approval when its App ID matches the GitHub Actions issuer.
+
 - [Windows previews](docs/guides/windows.md#maintainer-builds) now run separately from release signing, without deployment environment access or permission to request a cloud identity token. Desktop packaging remains paused.
 
 - Maintainers can follow the [controlled source-only cutover](docs/guides/publication.md#controlled-source-only-cutover) when GitHub requires public visibility for specific controls. The procedure separates approval to change visibility from approval to resume work.

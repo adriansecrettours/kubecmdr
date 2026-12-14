@@ -40,6 +40,8 @@ From the clean candidate checkout run `node scripts/readiness.mjs < "$PRIVATE_DI
 
 Use this route only when the current plan prevents a required control on the private repository. [Changing visibility](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility) exposes history and Actions logs immediately. GitHub applies protections separately. If Dadasco cannot accept a period without enforced protection, stay private.
 
+Run the [source-only GitHub check](branch-protection.md#check-the-live-settings) from a trusted checkout. Microsoft Entra, signing federation and publisher verification apply only to [production Windows signing](windows.md#configure-release-signing). Source publication requires no Azure account or signing environment. Keep packaging disabled, review preview permissions and investigate any evidence of exposed credentials or unintended deployments.
+
 ### Establish the private prerequisites
 
 1. Clear the complete disclosure, rights, security and distribution review. Verify both tagged source archives and corrective supplements, private custody of withdrawn builds, and absence of desktop binaries from every prospective public download path, including CI. Keep [desktop packaging and releases](../releasing.md) disabled. Isolate preview environments and credentials. Confirm the trusted reporting fallback with a private reply.
