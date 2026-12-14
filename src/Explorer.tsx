@@ -710,7 +710,7 @@ function ResourceTable({
   const visible = useMemo(() => {
     const now = Date.now();
     const rows = result?.rows.map(r => ({
-      row: r, totals: usage?.get(workloadKey(r)), values: pods ? podValues(r, samples, now) : undefined,
+      row: r, totals: usage?.get(workloadKey(r, kind.kind)), values: pods ? podValues(r, samples, now) : undefined,
     }));
     if (isNodeSort(sort))
       rows?.sort((a, b) => compareNodes(a.row, b.row, sort, descending, nodeMetrics));
@@ -719,7 +719,7 @@ function ResourceTable({
     else if (pods && isPodSort(sort))
       rows?.sort((a, b) => comparePodValues(a.values![sort], b.values![sort], descending));
     return rows;
-  }, [result, samples, pods, sort, descending, nodeMetrics, usage]);
+  }, [result, samples, pods, sort, descending, nodeMetrics, usage, kind.kind]);
   const scales = useMemo(() => usageScales(visible?.map(({values, totals}) =>
     totals ? { cpu: totals.cpu.usage, memory: totals.memory.usage } : values
   ) ?? []), [visible]);
@@ -835,7 +835,8 @@ function ResourceTable({
       ) : (
         <div className="list">
           <table ref={table} tabIndex={-1} aria-label={title(kind)}
-            className={usage && kind.kind === "HorizontalPodAutoscaler" ? "hpa-usage" : undefined}>
+            className={usage && ["HorizontalPodAutoscaler", "ResourceQuota", "LimitRange"].includes(kind.kind)
+              ? "configuration-usage" : undefined}>
             <thead>
               <tr>
                 {columns.map((c) => typeof c === "object" ? (
