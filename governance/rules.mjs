@@ -17,11 +17,13 @@ export const repositorySettings = Object.freeze({
 export function desiredRules(appId, releaseActorId) {
   if (
     ![appId, releaseActorId].every(
-      (id) => Number.isSafeInteger(id) && id > 0,
+      (id) => Number.isSafeInteger(id) && id > 0 && id !== 15368,
     ) ||
     appId === releaseActorId
   )
-    throw new TypeError("Supply distinct positive policy and release App IDs");
+    throw new TypeError(
+      "Supply distinct positive policy and release App IDs separate from GitHub Actions",
+    );
   return {
     repository: { ...repositorySettings },
     main: ruleset("Protected main", "branch", "refs/heads/main", [

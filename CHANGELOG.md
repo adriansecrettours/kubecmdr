@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Maintainers can prepare separate GitHub Apps and a [review service](docs/guides/review-operations.md) with revision-specific disclosure approval, persistent delivery tracking and provider limits. Live review remains disabled.
+
 - Maintainers can [check source publication](docs/guides/branch-protection.md#check-the-live-settings) without Windows signing setup. The policy service rejects approval when its App ID matches the GitHub Actions issuer.
 
 - [Windows previews](docs/guides/windows.md#maintainer-builds) now run separately from release signing, without deployment environment access or permission to request a cloud identity token. Desktop packaging remains paused.

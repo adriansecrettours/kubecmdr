@@ -1,0 +1,162 @@
+import { sign } from "node:crypto";
+import { id, revision } from "./github.mjs";
+
+export function requireEvidence(value) {
+  if (!value) throw Error("Unverified review evidence");
+}
+const repo = "dadasco/kubecmdr";
+export function validate(config) {
+  requireEvidence(
+    config.repoId === 1493706001 &&
+      config.organizationId === 206176390 &&
+      config.maintainerId === 152498 &&
+      config.issuer === 15368 &&
+      [config.appId, config.releaseId, config.installationId].every(id) &&
+      new Set([config.appId, config.releaseId, config.issuer]).size === 3,
+  );
+}
+export async function request(url, token, method, body, send = fetch) {
+  const response = await send(url, {
+    method,
+    headers: {
+      Authorization: "Bearer " + token,
+      "Content-Type": "application/json",
+      "User-Agent": "kubecmdr-policy",
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    redirect: "error",
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw Error("Review API failed: " + response.status);
+  return response.json();
+}
+export async function installation(config, key, send = fetch) {
+  validate(config);
+  const encode = (value) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned =
+    encode({ alg: "RS256", typ: "JWT" }) +
+    "." +
+    encode({ iat: now - 60, exp: now + 480, iss: config.appId });
+  const jwt =
+    unsigned +
+    "." +
+    sign("RSA-SHA256", Buffer.from(unsigned), key).toString("base64url");
+  const root = "https://api.github.com";
+  const app = await request(
+    root + "/repos/" + repo + "/installation",
+    jwt,
+    "GET",
+    undefined,
+    send,
+  );
+  requireEvidence(
+    app.id === config.installationId &&
+      app.app_id === config.appId &&
+      app.account.id === config.organizationId &&
+      app.repository_selection === "selected" &&
+      app.suspended_at === null,
+  );
+  const permissions = {
+    contents: "read",
+    pull_requests: "read",
+    checks: "write",
+    actions: "read",
+    metadata: "read",
+  };
+  for (const [name, level] of Object.entries(app.permissions))
+    requireEvidence(permissions[name] === level);
+  const grant = await request(
+    root + "/app/installations/" + app.id + "/access_tokens",
+    jwt,
+    "POST",
+    { repository_ids: [config.repoId], permissions },
+    send,
+  );
+  requireEvidence(
+    grant.token &&
+      Object.entries(permissions).every(([k, v]) => grant.permissions[k] === v),
+  );
+  const call = (path, method = "GET", data) =>
+    request(root + path, grant.token, method, data, send);
+  const access = await call("/installation/repositories");
+  requireEvidence(
+    access.total_count === 1 &&
+      access.repositories[0].id === config.repoId &&
+      access.repositories[0].full_name === repo &&
+      access.repositories[0].owner.id === config.organizationId,
+  );
+  const api = (path, ...args) => call("/repos/" + repo + "/" + path, ...args);
+  api.threads = async (number) => {
+    const result = await call("/graphql", "POST", {
+      query:
+        'query($number:Int!){repository(owner:"dadasco",name:"kubecmdr"){databaseId pullRequest(number:$number){headRefOid baseRefOid reviewThreads(first:100){totalCount nodes{isResolved}}}}}',
+      variables: { number },
+    });
+    requireEvidence(
+      !result.errors && result.data.repository.databaseId === config.repoId,
+    );
+    return result.data.repository.pullRequest;
+  };
+  return api;
+}
+
+export async function all(api, path, field) {
+  const rows = [];
+  for (let n = 1; n <= 100; n++) {
+    const data = await api(
+      path + (path.includes("?") ? "&" : "?") + "per_page=100&page=" + n,
+    );
+    const items = field ? data[field] : data;
+    requireEvidence(Array.isArray(items));
+    rows.push(...items);
+    if (items.length < 100) {
+      requireEvidence(!field || data.total_count === rows.length);
+      return rows;
+    }
+  }
+  throw Error("Incomplete pagination");
+}
+
+export function publisher(api, config) {
+  return async (check) => {
+    const rev = revision(check);
+    requireEvidence(
+      rev.repoId === config.repoId &&
+        check.appId === config.appId &&
+        check.name === "kubecmdr-policy" &&
+        ["success", "failure"].includes(check.conclusion),
+    );
+    const path =
+      "commits/" +
+      rev.headSha +
+      "/check-runs?filter=all&app_id=" +
+      config.appId;
+    const existing = async () =>
+      (await all(api, path, "check_runs")).filter(
+        (x) => x.name === check.name && x.app.id === config.appId,
+      );
+    const rows = await existing();
+    requireEvidence(rows.length <= 1);
+    const payload = {
+      name: check.name,
+      status: "completed",
+      conclusion: check.conclusion,
+      external_id: JSON.stringify(rev),
+    };
+    const item = rows.length
+      ? await api("check-runs/" + rows[0].id, "PATCH", payload)
+      : await api("check-runs", "POST", { ...payload, head_sha: rev.headSha });
+    requireEvidence(id(item.id) && (!rows.length || item.id === rows[0].id));
+    const verified = await existing();
+    const x = verified[0];
+    requireEvidence(
+      verified.length === 1 &&
+        x.id === item.id &&
+        x.head_sha === rev.headSha &&
+        Object.entries(payload).every(([k, v]) => x[k] === v),
+    );
+    return check;
+  };
+}

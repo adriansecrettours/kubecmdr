@@ -97,17 +97,20 @@ export async function snapshot(client, pr) {
     "reviews",
     "jobs",
   ];
-  const state = { ...pr, automated: null, now: null };
+  const evidence = await client.evidence?.(pr);
+  const state = { ...(evidence?.state ?? pr), automated: null, now: null };
   for (const key of fields)
-    state[key] = await pages(client, rev.repoId, rev.prNumber, key);
+    state[key] = evidence
+      ? evidence.fields[key]
+      : await pages(client, rev.repoId, rev.prNumber, key);
   state.complete =
-    pr.complete === true &&
-    pr.maintainerId === maintainerId &&
+    state.complete === true &&
+    state.maintainerId === maintainerId &&
     issuer !== client.config.appId;
   state.checks = verifiedJobs(
     rev,
-    pr.run,
-    pr.dependencyRun,
+    state.run,
+    state.dependencyRun,
     state.jobs,
     issuer,
   );
