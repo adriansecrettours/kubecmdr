@@ -9,6 +9,11 @@ function ruleset(name, target, ref, rules, bypass_actors = []) {
   };
 }
 
+export const repositorySettings = Object.freeze({
+  allow_merge_commit: true,
+  delete_branch_on_merge: true,
+});
+
 export function desiredRules(appId, releaseActorId) {
   if (
     ![appId, releaseActorId].every(
@@ -18,7 +23,7 @@ export function desiredRules(appId, releaseActorId) {
   )
     throw new TypeError("Supply distinct positive policy and release App IDs");
   return {
-    repository: { allow_merge_commit: true, delete_branch_on_merge: true },
+    repository: { ...repositorySettings },
     main: ruleset("Protected main", "branch", "refs/heads/main", [
       { type: "deletion" },
       { type: "non_fast_forward" },

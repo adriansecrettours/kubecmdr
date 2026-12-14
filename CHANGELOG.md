@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Maintainers can [check release settings](docs/guides/branch-protection.md#check-the-live-settings) and generate the Windows signing identity from GitHub without changing repository settings.
+
 ## [0.3.0] - 2026-12-14
 
 ### Search and troubleshoot
