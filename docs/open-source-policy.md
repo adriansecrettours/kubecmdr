@@ -39,6 +39,14 @@ The first review on 2026-12-13 covered 17 expressions for 64 locked packages at 
 4. For npm approvals limited to build and test use, set `scope` to `npm-dev`. Every matching lockfile entry must have `dev: true`. The checker rejects other npm scope values and rejects a development-only package identified in a scanned artifact. Vite rejects imports from these package names in web and desktop builds, including nested installs. Review the actual build graph and delivered assets independently, since the lockfile alone cannot show what reached a bundle.
 5. Verify the notices actually delivered with each artifact. The checker includes nested license and notice files below installed package roots with their relative paths. Nested terms cannot replace root evidence. Inspect embedded source headers, omitted platform packages, SDKs and generated assets separately. License decisions do not waive attribution, distribution or advisory checks.
 
+### FluxCD graph intake
+
+The [review proposal](../policy/flux-graph-intake/proposal.json) and [intake lock](../policy/flux-graph-intake/package-lock.json) identify the 21 additional packages in PR #23 at revision cb14f60. The proposed terms cover 11 MIT, eight ISC and one BSD-3-Clause package, plus EPL-2.0 for elkjs 0.12.2. These files are review evidence only. They neither install dependencies in the application nor grant permission to ship them.
+
+Compare the registry URLs, versions, license expressions and SHA-512 values with the application lock. Verify the notices for the installed archives, including the supplemental credits in the [attribution catalog](../policy/attributions.json). Keep the original copyright notices and license texts with the desktop and hosted web distributions.
+
+Before distributing the layout worker, verify the [elkjs source revision](https://github.com/kieler/elkjs/tree/4ef2a1def157aab8a5ba6ae0807f888c982f8f7d) and the corresponding Eclipse Layout Kernel sources, including build inputs and any modifications. Include the EPL-2.0 notice and source availability instructions with the artifact. Keep distribution on hold if source or notice coverage is incomplete.
+
 ### Cargo inventory restrictions
 
 The [scope rules](../scripts/restrictions.mjs) apply to the following exact records. An inventory exception grants no permission to compile, link, vendor or redistribute the dependency code or sources.

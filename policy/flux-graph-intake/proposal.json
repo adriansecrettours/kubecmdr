@@ -1,0 +1,132 @@
+{
+  "status": "pending maintainer review",
+  "candidate": "cb14f60e3a3d4582dd2f247052637f24630a864b",
+  "packages": [
+    {
+      "name": "@types/d3-color",
+      "version": "3.1.3",
+      "declared": "MIT",
+      "proposedTerms": "MIT"
+    },
+    {
+      "name": "@types/d3-drag",
+      "version": "3.0.7",
+      "declared": "MIT",
+      "proposedTerms": "MIT"
+    },
+    {
+      "name": "@types/d3-interpolate",
+      "version": "3.0.4",
+      "declared": "MIT",
+      "proposedTerms": "MIT"
+    },
+    {
+      "name": "@types/d3-selection",
+      "version": "3.0.14",
+      "declared": "MIT",
+      "proposedTerms": "MIT"
+    },
+    {
+      "name": "@types/d3-transition",
+      "version": "3.0.9",
+      "declared": "MIT",
+      "proposedTerms": "MIT"
+    },
+    {
+      "name": "@types/d3-zoom",
+      "version": "3.0.9",
+      "declared": "MIT",
+      "proposedTerms": "MIT"
+    },
+    {
+      "name": "@xyflow/react",
+      "version": "13.1.0",
+      "declared": "MIT",
+      "proposedTerms": "MIT"
+    },
+    {
+      "name": "@xyflow/system",
+      "version": "1.0.2",
+      "declared": "MIT",
+      "proposedTerms": "MIT"
+    },
+    {
+      "name": "classcat",
+      "version": "5.0.5",
+      "declared": "MIT",
+      "proposedTerms": "MIT"
+    },
+    {
+      "name": "d3-color",
+      "version": "3.1.1",
+      "declared": "ISC",
+      "proposedTerms": "ISC"
+    },
+    {
+      "name": "d3-dispatch",
+      "version": "3.0.2",
+      "declared": "ISC",
+      "proposedTerms": "ISC"
+    },
+    {
+      "name": "d3-drag",
+      "version": "3.0.1",
+      "declared": "ISC",
+      "proposedTerms": "ISC"
+    },
+    {
+      "name": "d3-ease",
+      "version": "3.0.2",
+      "declared": "BSD-3-Clause",
+      "proposedTerms": "BSD-3-Clause"
+    },
+    {
+      "name": "d3-interpolate",
+      "version": "3.0.2",
+      "declared": "ISC",
+      "proposedTerms": "ISC"
+    },
+    {
+      "name": "d3-selection",
+      "version": "3.0.1",
+      "declared": "ISC",
+      "proposedTerms": "ISC"
+    },
+    {
+      "name": "d3-timer",
+      "version": "3.0.2",
+      "declared": "ISC",
+      "proposedTerms": "ISC"
+    },
+    {
+      "name": "d3-transition",
+      "version": "3.0.2",
+      "declared": "ISC",
+      "proposedTerms": "ISC"
+    },
+    {
+      "name": "d3-zoom",
+      "version": "3.0.1",
+      "declared": "ISC",
+      "proposedTerms": "ISC"
+    },
+    {
+      "name": "elkjs",
+      "version": "0.12.2",
+      "declared": "EPL-2.0 OR GPL-3.0-or-later",
+      "proposedTerms": "EPL-2.0"
+    },
+    {
+      "name": "react-compiler-runtime",
+      "version": "1.0.0",
+      "declared": "MIT",
+      "proposedTerms": "MIT"
+    },
+    {
+      "name": "zustand",
+      "version": "5.1.0",
+      "declared": "MIT",
+      "proposedTerms": "MIT"
+    }
+  ]
+}

@@ -46,6 +46,7 @@
     "cb61132bc0fc7b26ef5a82ee18b2fb644a1362f4f286ed980ff22e408471f59a": "tzdata-copyright-cb61132bc0fc.txt",
     "ce7bc3499fee93d5022ef430d5e4201e79a6d9154f3974e42f41349f0569e09b": "i686-MIT-ce7bc3499fee.txt",
     "cfb1806058da831762bbfd08d2f44da0f4cba49339e0782d8985ed84d42de75e": "AUTHORS-cfb1806058da.txt",
+    "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93": "react-compiler-runtime-MIT-da6d3703ed11.txt",
     "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5": "objc2-MIT-e353f37b12ae.txt",
     "e85e1bcad3a915dc7e6f41412bc5bdeba275cadd817896ea0451f2140a93967c": "ca-certificates-copyright-e85e1bcad3a9.txt",
     "eb227437252b2a7a9c1fc342c93ade1f3d7ce38cc6dd754f613db07d53ceff0b": "LICENSE-MIT-eb227437252b.txt",
@@ -3301,6 +3302,42 @@
       "license": "MIT",
       "source": "LICENSE"
     },
+    "pkg:npm/%40types/d3-color@3.1.3": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "sha512-iO90scth9WAbmgv7ogoq57O9YpKmFBbmoEoCHDB2xMBY0+/KVrqAaCDyCE16dUspeOvIxFFRI+0sEtqDqy2b4A==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40types/d3-drag@3.0.7": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "sha512-HE3jVKlzU9AaMazNufooRJ5ZpWmLIoc90A37WU2JMmeq28w1FQqCZswHZ3xR+SuxYftzHq6WU6KJHvqxKzTxxQ==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40types/d3-interpolate@3.0.4": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "sha512-mgLPETlrpVV1YRJIglr4Ez47g7Yxjl1lj7YKsiMCb27VJH9W8NVM6Bb9d8kkpG/uAQS5AmbA48q2IAolKKo1MA==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40types/d3-selection@3.0.14": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "sha512-MNPlh+N6rSlRKvFXYpjof2vI5jplJcKrupkztVPbILLXHGTuP1UruCpAwEFZcfDuV4WBy86dENp6tEhQcfwSEg==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40types/d3-transition@3.0.9": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "sha512-uZS5shfxzO3rGlu0cC3bjmMFKsXv+SmZZcgp0KD22ts4uGXp5EVYGzu/0YdwZeKmddhcAccYtREJKkPfXkZuCg==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
+    "pkg:npm/%40types/d3-zoom@3.0.9": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "integrity": "sha512-0sE1406XBYJGiqD3AusTl9ZqC//2mIXix51tbom25gDCA8ri4xnSZg28CaSE8Srl6FClqABUKfsn0qghgdepMA==",
+      "license": "MIT",
+      "source": "LICENSE"
+    },
     "pkg:npm/%40types/deep-eql@4.0.2": {
       "attribution": "Copyright (c) Microsoft Corporation.",
       "integrity": "sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw==",
@@ -3409,6 +3446,12 @@
       "license": "MIT",
       "source": "license"
     },
+    "pkg:npm/classcat@5.0.5": {
+      "attribution": "Copyright © Jorge Bucaran <<https://jorgebucaran.com>>",
+      "integrity": "sha512-JhZUT7JFcQy/EzW605k/ktHtncoo9vnyW/2GspNYwFlN1C/WmjuV/xtS04e9SOkL2sTdw0VAZ2UGCcQ9lR6p6w==",
+      "license": "MIT",
+      "source": "LICENSE.md"
+    },
     "pkg:npm/css.escape@1.5.1": {
       "attribution": "Package authors: Mathias Bynens",
       "integrity": "sha512-YUifsXXuknHlUsmlgyY0PKzgPOr7/FjCePfHNt0jxm83wHZi44VDMQ7/fGNkjY3/jV1MC+1CmZbaHzugyeRtpg==",
@@ -3438,6 +3481,12 @@
       "integrity": "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==",
       "license": "Apache-2.0",
       "source": "package.json + Headers in lib/detect-libc.js"
+    },
+    "pkg:npm/elkjs@0.12.2": {
+      "attribution": "Copyright (c) 2017 Kiel University and others.\nCopyright (c) 2021 Kiel University and others.",
+      "integrity": "sha512-YC42gyUwsOeKWB/EVTr1abEnNhDEoz+qeLshCBufNW0qrJPcxk+/s1lih4Sbke4BOgjficJGvJ2D9jL/QTC/ew==",
+      "license": "EPL-2.0 OR GPL-3.0-or-later",
+      "source": "lib/elk.bundled.js"
     },
     "pkg:npm/entities@9.0.0": {
       "attribution": "Copyright (c) Felix Böhm",
@@ -3702,6 +3751,18 @@
       "integrity": "sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==",
       "license": "MIT",
       "source": "package.json"
+    },
+    "pkg:npm/react-compiler-runtime@1.0.0": {
+      "attribution": "Copyright (c) Meta Platforms, Inc. and affiliates.",
+      "documents": [
+        {
+          "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+          "source": "https://github.com/facebook/react/blob/5c15c1cd3442f28044217703b5625f98c40042ee/LICENSE"
+        }
+      ],
+      "integrity": "sha512-rRfjYv66HlG8896yPUDONgKzG5BxZD1nV9U6rkm+7VCuvQc903C4MjcoZR4zPw53IKSOX9wMQVpA1IAbRtzQ7w==",
+      "license": "MIT",
+      "source": "dist/index.js"
     },
     "pkg:npm/react-dom@19.3.1": {
       "attribution": "Copyright (c) Meta Platforms, Inc. and affiliates.\nCopyright (c) 2011 Gary Court",
