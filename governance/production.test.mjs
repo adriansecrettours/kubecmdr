@@ -166,6 +166,8 @@ function fixture() {
   const state = {
     pr,
     commit,
+    commits: [commit],
+    providerCalls: 0,
     runs,
     threads,
     tip,
@@ -189,8 +191,8 @@ function fixture() {
       return {
         merge_base_commit: { sha: baseSha },
         status: "ahead",
-        total_commits: 1,
-        commits: [commit],
+        total_commits: state.commits.length,
+        commits: state.commits,
       };
     if (p === "pulls/17/reviews") {
       state.requests++;
@@ -234,6 +236,7 @@ function fixture() {
       api,
       { ...config, trustedBase: rev.baseSha },
       async (r, diff) => {
+        state.providerCalls++;
         assert.match(diff.text, /fixture.md/);
         return {
           ...r,
@@ -247,6 +250,18 @@ function fixture() {
   };
   return state;
 }
+test("only the current automated pass can clear a solo PR without a human review", async () => {
+  const s = fixture(),
+    run = await s.make();
+  s.reviews = [];
+  await run();
+  assert.equal(s.check.conclusion, "success");
+  assert.equal(s.providerCalls, 1);
+  s.reviews = [approval()];
+  s.verdict = "failure";
+  await run();
+  assert.equal(s.check.conclusion, "failure");
+});
 test("authenticated readback replaces the same policy result after failure and outage", async () => {
   const s = fixture(),
     run = await s.make();
@@ -276,6 +291,16 @@ for (const [name, mutate] of Object.entries({
       "allow",
       "deny",
     )),
+  externalPR: (s) => s.pr.user.id++,
+  fork: (s) => (s.pr.head.repo = { ...repo, id: repo.id + 1 }),
+  otherAuthor: (s) => s.commit.author.id++,
+  mixedCommitters: (s) => {
+    const prior = structuredClone(s.commit);
+    prior.sha = "c".repeat(40);
+    prior.committer.id++;
+    s.commits.unshift(prior);
+    s.pr.commits++;
+  },
   signer: (s) => s.commit.committer.id++,
   objection: (s) => (s.reviews[0].state = "CHANGES_REQUESTED"),
   declaration: (s) => (s.commit.commit.message = "missing"),
@@ -297,6 +322,7 @@ for (const [name, mutate] of Object.entries({
     } catch (error) {
       assert.match(error.message, /Unverified review evidence/);
     }
+    assert.equal(s.providerCalls, 0);
     assert.deepEqual(s.writes, ["failure"]);
   });
 }

@@ -129,6 +129,7 @@ test("source publication checks protection and packaging without reading signing
   );
   const policyEnv = "environments/openai-policy";
   data[policyEnv] = {
+    can_admins_bypass: false,
     deployment_branch_policy: {
       custom_branch_policies: true,
       protected_branches: false,
@@ -172,6 +173,11 @@ test("source publication checks protection and packaging without reading signing
       ...ids,
     );
   assert.deepEqual(source(10, 20), []);
+  for (const unsafe of [true, undefined]) {
+    data[policyEnv].can_admins_bypass = unsafe;
+    assert.match(source(10, 20).join(), /administrator bypass/);
+  }
+  data[policyEnv].can_admins_bypass = false;
   const key = data[policyEnv + "/secrets"].pop();
   assert.match(source(10, 20).join(), /OpenAI keys/);
   data[policyEnv + "/secrets"].push(key);

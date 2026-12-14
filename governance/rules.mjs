@@ -37,7 +37,8 @@ export function desiredRules(appId, releaseActorId) {
           dismiss_stale_reviews_on_push: true,
           require_code_owner_review: false,
           require_last_push_approval: false,
-          required_approving_review_count: 1,
+          // The required App check enforces sole-maintainer eligibility and review.
+          required_approving_review_count: 0,
           required_review_thread_resolution: true,
         },
       },

@@ -260,6 +260,7 @@ export function productionClient(api, config, review) {
         verify(
           c.author?.id === maintainerId &&
             c.author.type === "User" &&
+            c.committer?.id === maintainerId &&
             c.commit.verification.verified === true &&
             !/co-authored-by\s*:/i.test(c.commit.message),
         );
@@ -272,10 +273,7 @@ export function productionClient(api, config, review) {
         };
       });
       const headCommit = compare.commits.at(-1);
-      verify(
-        headCommit.sha === rev.headSha &&
-          headCommit.committer?.id === maintainerId,
-      );
+      verify(headCommit.sha === rev.headSha);
       const impact = declaration(rev, maintainerId, headCommit.commit.message);
       const threads = await api.threads(pr.prNumber);
       verify(
