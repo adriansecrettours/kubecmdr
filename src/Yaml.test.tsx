@@ -35,7 +35,9 @@ test("keeps Kubernetes YAML copyable and distinguishes keys, strings and comment
 });
 
 test("recognizes scalar types in flow collections without parsing quoted values", () => {
-  show('args: [true, "false", null, -2.5e+4, 0, {port: 80, ready: False}, ~, 200m]');
+  show(
+    'args: [true, "false", null, -2.5e+4, 0, {port: 80, ready: False}, ~, 200m]',
+  );
   for (const value of ["true", "null", "False", "~"]) {
     expect(screen.getByText(value)).toHaveClass("yaml-literal");
   }
@@ -64,13 +66,15 @@ test("preserves literal markup and avoids a large DOM for oversized or dense YAM
   const { container, rerender } = render(<Yaml text="<img src=x>" />);
   expect(screen.getByText("<img src=x>")).toBeVisible();
   expect(container.querySelector("img")).toBeNull();
-  for (const text of ["data: " + "x".repeat(512 * 1024), "k: 1\n".repeat(10000)]) {
+  for (const text of [
+    "data: " + "x".repeat(512 * 1024),
+    "k: 1\n".repeat(10000),
+  ]) {
     rerender(<Yaml text={text} />);
     expect(container.querySelector("pre")?.textContent).toBe(text);
     expect(container.querySelector("span")).toBeNull();
   }
 });
-
 
 test("the highlight overlay can preserve the final empty editor line", () => {
   const { container } = render(
@@ -80,4 +84,29 @@ test("the highlight overlay can preserve the final empty editor line", () => {
     "value: <img src=x>\n\u200b",
   );
   expect(container.querySelector("img")).toBeNull();
+});
+import { findHits } from "./searchMatches";
+test("one occurrence across token boundaries", () => {
+  const text = "key: value";
+  const hits = findHits(text, "y: v");
+  const { container } = render(
+    <Yaml text={text} hits={hits} active={hits[0]} />,
+  );
+  expect(container.querySelector("pre")?.textContent).toBe(text);
+  expect(
+    Array.from(
+      container.querySelectorAll("mark[data-active]"),
+      (m) => m.textContent,
+    ).join(""),
+  ).toBe("y: v");
+});
+test("dense separated hits preserve full text with bounded initial markup", () => {
+  const text = "a ".repeat(10000);
+  const hits = findHits(text, "a");
+  const { container } = render(
+    <Yaml text={text} hits={hits} active={hits.at(-1)} />,
+  );
+  expect(container.querySelector("pre")?.textContent).toBe(text);
+  expect(container.querySelector("mark[data-active]")).toHaveTextContent("a");
+  expect(container.querySelectorAll("mark").length).toBeLessThan(1024);
 });

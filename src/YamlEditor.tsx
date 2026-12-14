@@ -1,4 +1,10 @@
 import {
+  SearchBar,
+  useTextSearch,
+  focusSearch,
+  type Search,
+} from "./TextSearch";
+import {
   type KeyboardEvent,
   type MouseEvent,
   type RefObject,
@@ -45,6 +51,7 @@ const REOPEN_GUIDANCE =
   "Copy your draft for reference, then close and reopen Edit YAML to read the current resource.";
 
 function DraftInput({
+  search,
   label,
   baseline,
   draft,
@@ -55,6 +62,7 @@ function DraftInput({
   input,
   change,
 }: {
+  search: Search;
   label: string;
   baseline: string;
   draft: string;
@@ -122,6 +130,25 @@ function DraftInput({
     resize?.observe(node);
     return () => resize?.disconnect();
   }, [hidden, input]);
+
+  const paint = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = input.current;
+    const layer = paint.current;
+    if (!node || !layer || hidden || node === document.activeElement) return;
+    const hit = layer.querySelector("mark[data-active]");
+    if (!hit) return;
+    // The paint layer mirrors the textarea. Scroll the actual input, never the overlay.
+    const rect = hit.getBoundingClientRect();
+    const bounds = layer.getBoundingClientRect();
+    const bottom = bounds.top + node.clientHeight;
+    const right = node.getBoundingClientRect().left + node.clientWidth;
+    if (rect.top < bounds.top) node.scrollTop += rect.top - bounds.top;
+    else if (rect.bottom > bottom) node.scrollTop += rect.bottom - bottom;
+    if (rect.left < bounds.left) node.scrollLeft += rect.left - bounds.left;
+    else if (rect.right > right) node.scrollLeft += rect.right - right;
+    syncViewport(node);
+  }, [search.active, hidden, input]);
 
   function indent(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (
@@ -194,14 +221,19 @@ function DraftInput({
           })}
         </div>
       </div>
-      <div className="yaml-editor-paint" aria-hidden="true">
+      <div ref={paint} className="yaml-editor-paint" aria-hidden="true">
         <div
           style={{
             transform:
               "translate(" + -viewport.left + "px, " + -viewport.top + "px)",
           }}
         >
-          <Yaml text={draft} trailingLine />
+          <Yaml
+            text={draft}
+            active={search.active}
+            hits={search.hits}
+            trailingLine
+          />
         </div>
       </div>
       <textarea
@@ -237,6 +269,7 @@ export function YamlEditor({
   const [target] = useState(() => ({ host, object, kind, cluster }));
   const [snapshot, setSnapshot] = useState<ResultOf<"yamlDraft">>();
   const [draft, setDraft] = useState("");
+  const search = useTextSearch(draft);
   const [preview, setPreview] = useState<Preview>();
   const [pending, setPending] = useState<Pending>();
   const [error, setError] = useState("");
@@ -595,6 +628,7 @@ export function YamlEditor({
     <>
       <dialog
         ref={dialog}
+        onKeyDown={focusSearch}
         className="yaml-editor-dialog"
         aria-label="Edit YAML"
         onCancel={(event) => {
@@ -640,9 +674,11 @@ export function YamlEditor({
               </span>
             )}
           </div>
+          {snapshot && !preview && <SearchBar search={search} />}
           <div className="yaml-editor-stage">
             {snapshot && (
               <DraftInput
+                search={search}
                 label={target.kind.kind + " YAML"}
                 baseline={snapshot.baseline}
                 draft={draft}

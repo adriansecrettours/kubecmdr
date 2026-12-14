@@ -1,3 +1,4 @@
+import { focusSearch } from "./TextSearch";
 import { formatTimestamp } from "./timestamp";
 import { PodConfiguration } from "./PodConfiguration";
 import { useEffect, useState, useRef } from "react";
@@ -131,6 +132,7 @@ export function PodInspector({
       id="resource-details"
       className={"pod-inspector" + (expanded ? " is-expanded" : "")}
       onKeyDown={(e) => {
+        focusSearch(e);
         if (e.key === "Escape") close();
       }}
     >
