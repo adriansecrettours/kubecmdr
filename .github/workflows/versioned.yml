@@ -103,5 +103,3 @@ jobs:
     needs: [workspace, windows-tests, hosted]
     if: github.event_name == 'push' && needs.workspace.outputs.macos == 'true'
     uses: ./.github/workflows/macos-dmg.yml
-    secrets:
-      KUBECMDR_DESKTOP_OAUTH_JSON: ${{ secrets.KUBECMDR_DESKTOP_OAUTH_JSON }}

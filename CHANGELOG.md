@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Mac packaging checks distribution eligibility before requesting access to the [release environment](docs/releasing.md#collect-release-evidence). Maintainers must configure the Desktop OAuth client there before building a DMG.
+
 ## [0.3.0] - 2026-12-14
 
 ### Search and troubleshoot

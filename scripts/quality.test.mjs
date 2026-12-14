@@ -34,13 +34,26 @@ for (const [filename, workflow] of workflows) {
     if (filename === "macos-dmg.yml") {
       assert.deepEqual(checked.on, {
         workflow_dispatch: null,
-        workflow_call: {
-          secrets: { KUBECMDR_DESKTOP_OAUTH_JSON: { required: true } },
-        },
+        workflow_call: null,
       });
-      const job = checked.jobs.dmg;
+      const { eligibility, dmg: job } = checked.jobs;
+      assert.deepEqual(Object.keys(checked.jobs).sort(), [
+        "dmg",
+        "eligibility",
+      ]);
+      assert.equal(eligibility.environment, undefined);
+      assert.equal(eligibility["continue-on-error"], undefined);
       assert.equal(
-        job.if,
+        eligibility.steps.at(-1).run,
+        "node scripts/restrictions.mjs --check-macos",
+      );
+      assert.equal(eligibility.steps.at(-1).if, undefined);
+      assert.equal(eligibility.steps.at(-1)["continue-on-error"], undefined);
+      assert.equal(job.needs, "eligibility");
+      assert.equal(job.environment, "macos-release");
+      assert.equal(job.if, undefined);
+      assert.equal(
+        eligibility.if,
         "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))",
       );
       const installer = job.steps.find(
@@ -52,10 +65,9 @@ for (const [filename, workflow] of workflows) {
       );
       assert.deepEqual(installer.env, {
         KUBECMDR_DESKTOP_OAUTH_JSON:
-          "${{ secrets.KUBECMDR_DESKTOP_OAUTH_JSON }}",
+          "${{ secrets.MACOS_RELEASE_DESKTOP_OAUTH_JSON }}",
       });
       delete installer.env;
-      delete checked.on.workflow_call.secrets;
     }
     if (filename === "windows-exe.yml") {
       assert.deepEqual(Object.keys(checked.on).sort(), [
@@ -104,11 +116,7 @@ for (const [filename, workflow] of workflows) {
         workflow_dispatch: null,
       });
       const { macos, windows, hosted } = checked.jobs;
-      assert.deepEqual(macos.secrets, {
-        KUBECMDR_DESKTOP_OAUTH_JSON:
-          "${{ secrets.KUBECMDR_DESKTOP_OAUTH_JSON }}",
-      });
-      delete macos.secrets;
+      assert.equal(macos.secrets, undefined);
       assert.deepEqual(windows.permissions, {
         contents: "read",
         "id-token": "write",
@@ -176,7 +184,15 @@ for (const [filename, workflow] of workflows) {
     test(
       workflow.name + " includes reviewed inventory with each download",
       () => {
-        for (const job of Object.values(workflow.jobs)) {
+        for (const [name, job] of Object.entries(workflow.jobs)) {
+          if (filename === "macos-dmg.yml" && name === "eligibility") {
+            assert.ok(
+              job.steps.every(
+                (s) => !s.uses?.startsWith("actions/upload-artifact@"),
+              ),
+            );
+            continue;
+          }
           const scan = job.steps.findIndex(
             (s) =>
               s.run?.includes("scripts/supply.mjs") &&
@@ -201,7 +217,7 @@ for (const [filename, workflow] of workflows) {
 test("DMG validates case-sensitive refs before checkout", () => {
   const [guard, checkout] = workflows.find(
     ([name]) => name === "macos-dmg.yml",
-  )[1].jobs.dmg.steps;
+  )[1].jobs.eligibility.steps;
   assert.equal(guard.shell, "bash");
   assert.equal(guard.if, undefined);
   assert.equal(guard["continue-on-error"], undefined);
