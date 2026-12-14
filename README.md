@@ -6,10 +6,12 @@ Copyright © 2026 Dadasco sp. z o.o. · [Business Source License 1.1](LICENSE)
 
 kubecmdr is a Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and metrics in the Mac or Windows app, a browser on your Mac or a privately hosted browser session. Review and apply YAML edits to an existing resource using your Kubernetes permissions. [Pod Files](#pod-files) uses Kubernetes exec. [Browse Files](#browse-persistent-volumes) mounts persistent storage read-only in a temporary Job. The Rust host calls Kubernetes and Google APIs directly. You can connect without installing `kubectl` or `gcloud`.
 
+**Source only.** Desktop downloads are on hold. The [v0.1.0](https://github.com/dadasco/kubecmdr/releases/tag/v0.1.0) and [v0.2.0](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0) release pages retain third-party notices and source materials for earlier recipients.
+
 | Mode | Where credentials stay | Start here |
 | --- | --- | --- |
-| Mac app | Native app on Apple Silicon | [Install the DMG](#install-on-an-apple-silicon-mac) or [build locally](#build-the-mac-app) |
-| Windows x64 app | Native app on Windows | [Install or run the portable EXE](docs/guides/windows.md) · [Verify the self-signed v0.2.0 files](docs/guides/windows.md#verify-v020) |
+| Mac app | Native app on Apple Silicon | [Build locally](#build-the-mac-app) |
+| Windows x64 app | Native app on Windows | [Build locally](docs/guides/windows.md#build-and-verification) · [Verify the self-signed v0.2.0 files](docs/guides/windows.md#verify-v020) |
 | Local browser | Loopback server on your Mac | [Open a private launch link](docs/guides/local-web.md) |
 | Hosted browser | Linux server with individual Google sessions for GKE | [Configure private HTTPS access](docs/guides/hosted.md) |
 
@@ -39,26 +41,18 @@ Open **kubecmdr → About kubecmdr** on Mac or click the kubecmdr icon in the br
 
 The [license](LICENSE) permits non-production use and includes a personal-use grant and a 14-day evaluation for organizations. Other production use requires a commercial license from Dadasco sp. z o.o. The change license is AGPL v3 or later, effective December 10, 2029 or the fourth anniversary of the version’s first public distribution, whichever comes first.
 
-## Install on an Apple Silicon Mac
-
-Use macOS 13 or later. Sign in to GitHub with access to the private repository. Under **Assets** on the [v0.2.0 release page](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0), download `kubecmdr_0.2.0_aarch64.dmg` and `kubecmdr_0.2.0_aarch64.dmg.sha256` into the same folder. This build includes the Google Sign-In client.
-
-1. In Terminal, go to the download folder and run `shasum -a 256 -c kubecmdr_0.2.0_aarch64.dmg.sha256`. Continue only if it reports `OK`.
-2. Open the DMG, drag **kubecmdr** to **Applications**, eject the image and open the app from Applications.
-3. This private build uses an ad hoc signature and lacks Apple notarization. If macOS blocks first launch and you trust this build, follow [Apple’s instructions](https://support.apple.com/en-us/102445) for **System Settings → Privacy & Security → Open Anyway**.
-
-To build a new installer on GitHub, [configure the Desktop OAuth client](docs/guides/google.md#configure-a-desktop-client) and choose **Run workflow** in the [macOS DMG workflow](https://github.com/dadasco/kubecmdr/actions/workflows/macos-dmg.yml). A [release tag](docs/releasing.md) matching the package version, such as `v0.2.0`, also starts the workflow. It checks the desktop UI and native host, mounts the DMG read-only and verifies the app’s identity, version, architecture and signature. The workflow uploads the installer and checksum as a private Actions artifact. Publishing them to a GitHub release is a separate step.
-
 ## Build the Mac app
 
-Use macOS 13 or later with Apple Command Line Tools, stable Rust and Cargo, Node.js LTS and npm. From the repository root, install the locked JavaScript dependencies and build the bundle.
+Use macOS 13 or later with Apple Command Line Tools, stable Rust and Cargo, Node.js LTS and npm. For a local app, run `npm ci` and `npm run tauri build -- --bundles app` from the repository root. You can [import your own Google client](docs/guides/google.md#configure-a-desktop-client) in the app.
+
+For a local DMG with your own Desktop OAuth client, run the following commands. Keep the installer private while the [Mac distribution review](docs/open-source-policy.md) is open.
 
 ```sh
 npm ci
 KUBECMDR_DESKTOP_OAUTH_JSON="$(cat /path/to/desktop-client.json)" npm run build:dmg
 ```
 
-Find the installer and checksum in `target/release/bundle/dmg/`. To build only `target/release/bundle/macos/kubecmdr.app`, run `npm run tauri build -- --bundles app`. The app embeds the desktop UI and runs independently of the web server, WASM, Node, kubectl and gcloud.
+Find the installer and checksum in `target/release/bundle/dmg/`. The app bundle is in `target/release/bundle/macos/kubecmdr.app`. The app embeds the desktop UI and runs independently of the web server, WASM, Node, kubectl and gcloud.
 
 ## Connect
 
