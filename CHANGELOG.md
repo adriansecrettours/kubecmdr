@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Added [search in YAML and Pod logs](README.md#search-yaml-and-pod-logs). Find text in unsaved drafts, jump between log matches or filter live logs to matching lines.
+- Added sortable [CPU and memory columns](README.md#compare-cpu-and-memory) to PodDisruptionBudgets. Each row totals the running pods selected by that budget.
 
 - Added [Wrap lines](README.md#read-long-log-lines) to Pod logs. Turn it off to scroll horizontally while following logs. The app remembers your choice locally.
 
