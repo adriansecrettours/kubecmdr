@@ -1375,6 +1375,10 @@ dd,
 .shell-terminal-screen > .xterm {
   padding: 6px 9px;
 }
+.log[data-wrap="false"] pre {
+  white-space: pre;
+  overflow-wrap: normal;
+}
 @media (max-width: 910px) {
   .brand {
     flex-basis: auto;

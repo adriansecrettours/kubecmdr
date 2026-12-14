@@ -385,6 +385,12 @@ The header follows the Pod list. The configuration, container states and YAML co
 2. In **Containers**, compare the last exit reason, code and time with requests, limits and health probes. For example, if the reason is `OOMKilled`, check the memory limit and open **View metrics**. The highlighted row shows the selected container when available. The Pod graph can include other containers.
 3. Choose **Previous logs** for the most recently terminated instance. This requests up to 200 lines once and requires access to `pods/log`. If Kubernetes no longer has those logs, the panel reports the error. Select **Current** to return to the running instance and use **Follow**.
 
+#### Read long log lines
+
+Open **Logs** and turn off **Wrap lines** beside **Follow** to keep each line on one row. Scroll horizontally inside the log pane to read the rest. You can switch wrapping on or off while following logs without clearing the output or stopping the stream.
+
+Wrapping starts on. The setting applies to current and previous logs across Pods and containers. The app or browser remembers it locally for the same site and port. If local storage is blocked, the setting lasts until you close the log view.
+
 #### Inspect configuration
 
 | Tab | What to check |
