@@ -169,6 +169,12 @@ Choose **Configuration** to compare ConfigMaps, Secrets, resource quotas, limit 
 
 The table shows details specific to each kind. For example, quotas pair usage with hard limits, autoscalers compare current metrics with targets, and disruption budgets show allowed disruptions. A dash means the cluster did not supply a value. Zero is a reported value.
 
+Open **Configuration → ConfigMaps** or **Secrets** to sort by the [CPU and memory usage](#compare-cpu-and-memory) of running pods that reference each object in the same namespace. The table checks environment variables, environment sources and volumes, including projected volumes. It also checks image pull Secrets. References in init and ephemeral containers count too.
+
+Each pod contributes its full usage once per row. For example, a pod using 150m of CPU that mounts a ConfigMap and reads it through an environment variable contributes 150m to that row. If it also references a Secret, the Secret row includes the same 150m. Adding the rows can double-count a pod.
+
+The calculation uses reference names from pod specs and leaves Secret values masked. A dash means no running pod references the object or a reading is unavailable.
+
 Open **Configuration → ResourceQuotas** or **LimitRanges** to compare [live CPU and memory usage](#compare-cpu-and-memory) across namespaces. Each row includes all running pods in its namespace, even when a quota has a narrower scope. Rows in the same namespace repeat the same totals. Count each namespace once when comparing totals.
 
 The bars mark the running pods’ combined requests and limits. **Used / hard** shows Kubernetes quota accounting, which can differ from measured usage. In **LimitRanges**, the default and maximum values describe the configured rules.
@@ -312,6 +318,7 @@ Other tables combine pod samples. Green shows usage, blue marks requests and ora
 | --- | --- |
 | Deployments, StatefulSets, DaemonSets, ReplicaSets | Owned pods with running containers, including ReplicaSets across a Deployment rollout |
 | Jobs and CronJobs | Active pods owned by the Job or its parent CronJob |
+| [ConfigMaps and Secrets](#configuration) | Running pods with a direct reference to the object in their pod spec |
 | Namespaces, ResourceQuotas and LimitRanges | All running pods in the namespace, including standalone pods |
 | [HorizontalPodAutoscalers and VerticalPodAutoscalers](#configuration) | Running pods of the referenced workload in the same namespace |
 | PodDisruptionBudgets (policy/v1) | Running pods matching the budget’s selector in its namespace. An empty selector (`{}`) matches all pods there. An omitted selector matches none. |

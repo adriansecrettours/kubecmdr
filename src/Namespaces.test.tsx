@@ -431,3 +431,83 @@ test("Namespaces sums running pods regardless of owner and isolates same-name po
   expect(table().getAllByRole("row")[1]).toBe(dev);
   expect(table().getAllByRole("row")[3]).toHaveTextContent("qa");
 });
+
+test.each(["ConfigMap", "Secret"])("%s usage counts each running pod once per referenced object", async kind => {
+  const secret = kind === "Secret";
+  const { host, user } = await start(false, secret ? undefined : kind);
+  const object = (name: string, namespace = "dev") => ({
+    apiVersion: "v1", kind, metadata: { name, namespace, uid: namespace + "-" + name, resourceVersion: "1" },
+    ...(secret ? { type: "kubernetes.io/dockerconfigjson", keys: [".dockerconfigjson"] } : {}),
+  });
+  const objects = [object("shared"), object("shared", "ops"), object("extra"), object("unused")];
+  const pod = (name: string, namespace = "dev", phase = "Running") => ({
+    apiVersion: "v1", kind: "Pod", metadata: { name, namespace, uid: namespace + "-" + name },
+    spec: {
+      containers: [{
+        name: "app", resources: { requests: { cpu: "250m", memory: "128Mi" }, limits: { cpu: "1", memory: "1Gi" } },
+        envFrom: [{ configMapRef: { name: "shared" } }, { secretRef: { name: "shared" } }],
+      }],
+      volumes: name === "api" ? [
+        { name: "repeat", configMap: { name: "shared" } },
+        { name: "repeat-secret", secret: { secretName: "shared" } },
+        { name: "combined", projected: { sources: [{ configMap: { name: "extra" } }, { secret: { name: "extra" } }] } },
+      ] : [],
+    },
+    status: { phase, containerStatuses: [{ name: "app", state: { running: {} } }] },
+  });
+  const pods = [pod("api"), pod("worker"), pod("api", "ops"), pod("done", "dev", "Succeeded"), pod("waiting", "dev", "Pending")];
+  let change!: () => void;
+  const changed = new Promise<void>(resolve => { change = resolve; });
+  host.subscribe.mockImplementation(async function* (req): AsyncGenerator<Frame> {
+    if (req.type !== "view" && req.type !== "podUsage") return;
+    const { generation, resource } = req.view;
+    const base = { generation, sequence: 1, subscription: resource };
+    if (req.type === "podUsage") {
+      const samples = pods.map(({ metadata }, i) => ({
+        ...metadata, timestamp: new Date().toISOString(),
+        containers: [{ name: "app", cpu: (i + 1) / 8, memory: 0.25 }],
+      }));
+      yield { ...base, payload: { type: "podUsage", samples } };
+      return;
+    }
+    yield { ...base, payload: { type: "change", change: {
+      type: "snapshot", generation, resourceVersion: "1", objects: resource === "p" ? pods : objects,
+    } } };
+    if (resource !== "p") {
+      yield { ...base, sequence: 2, payload: { type: "end" } };
+      return;
+    }
+    await changed;
+    const worker = pod("worker");
+    worker.spec.containers[0].envFrom = [];
+    yield { ...base, sequence: 2, payload: { type: "change", change: {
+      type: "upsert", generation, resourceVersion: "2", object: worker,
+    } } };
+    yield { ...base, sequence: 3, payload: { type: "end" } };
+  });
+  host.call.mockClear();
+  await user.click(screen.getByRole("button", { name: kind + "s" }));
+  await table().findByText("extra");
+  const row = (name: string, ns = "dev") => table().getAllByText(name)
+    .map(node => node.closest("tr")!).find(tr => tr.cells[1].textContent === ns)!;
+  const cpu = await within(row("shared")).findByText("375m");
+  expect(row("shared")).toHaveTextContent("375m512 Mi");
+  expect(row("shared", "ops")).toHaveTextContent("375m256 Mi");
+  expect(row("extra")).toHaveTextContent("125m256 Mi");
+  expect(row("unused")).toHaveTextContent("——");
+  expect(cpu.querySelector(".allocation-track > span")).toHaveStyle({ width: "18.75%" });
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+  expect(within(row("shared")).getByText("512 Mi").querySelector(".allocation-track > span")).toHaveStyle({ width: "25%" });
+  if (secret) expect(row("shared")).toHaveTextContent("kubernetes.io/dockerconfigjson1");
+  await user.click(table().getByRole("button", { name: "CPU" }));
+  expect(table().getAllByRole("row")[1]).toBe(row("extra"));
+  await user.click(table().getByRole("button", { name: "Memory" }));
+  await user.click(table().getByRole("button", { name: "Memory" }));
+  expect(table().getAllByRole("row")[1]).toBe(row("shared"));
+  expect(table().getAllByRole("row")[4]).toBe(row("unused"));
+  change();
+  expect(await within(row("shared")).findByText("125m")).toBeVisible();
+  expect(row("shared", "ops")).toHaveTextContent("375m256 Mi");
+  expect(host.call.mock.calls.some(([cmd]) => cmd.type === "revealSecret" || cmd.type === "details")).toBe(false);
+});

@@ -2,11 +2,13 @@
 
 ## Unreleased
 
-- Added an interactive [FluxCD Kustomization graph](docs/guides/fluxcd.md#explore-a-kustomization-graph) with resource health, ownership, external dependencies and direct access to Pod logs.
+- Added sortable [CPU and memory columns](README.md#configuration) to ConfigMaps and Secrets. Running pods count once per row, even with multiple references to the same object.
 
 - Added sortable [CPU and memory columns](README.md#configuration) to ResourceQuotas and LimitRanges. These tables and Namespaces now exclude Pending pods even when a container has started.
 
 - Added sortable [CPU and memory readings](README.md#configuration) to HorizontalPodAutoscalers and VerticalPodAutoscalers alongside scaling targets and recommendations.
+
+- Added an interactive [FluxCD Kustomization graph](docs/guides/fluxcd.md#explore-a-kustomization-graph) with resource health, ownership, external dependencies and direct access to Pod logs.
 
 ## [0.3.0] - 2026-12-14
 
