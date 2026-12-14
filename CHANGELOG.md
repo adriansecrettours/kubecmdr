@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Windows previews](docs/guides/windows.md#maintainer-builds) now run separately from release signing, without deployment environment access or permission to request a cloud identity token. Desktop packaging remains paused.
+
 - Maintainers can follow the [controlled source-only cutover](docs/guides/publication.md#controlled-source-only-cutover) when GitHub requires public visibility for specific controls. The procedure separates approval to change visibility from approval to resume work.
 
 - Desktop downloads are on hold. Follow the [Mac](README.md#build-the-mac-app) or [Windows](docs/guides/windows.md#build-and-verification) guide to build locally. Earlier recipients can still access the third-party notices and sources on each release page.
