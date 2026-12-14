@@ -7,6 +7,7 @@ import {
   fireEvent,
   act,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Details } from "./Details";
 import { PanelSizes } from "./ResizeHandle";
 import { fixtureHost } from "./fixtureHost.test-support";
@@ -143,6 +144,63 @@ test("links unscheduled pods to Events", async () => {
   render(ui());
   fireEvent.click(await screen.findByText("View events"));
   expect(button("Events")).toHaveAttribute("aria-pressed", "true");
+});
+test("remembers wrapping across pods without interrupting Follow", async () => {
+  const values = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+  });
+  try {
+    const { host, ui } = setup();
+    const { rerender } = render(ui());
+    await screen.findByText(/Snapshot/);
+    click("Logs");
+    await screen.findByText("old log");
+    expect(button("Wrap lines")).toHaveAttribute("aria-pressed", "true");
+    click("Follow");
+    const output = await screen.findByText("old log");
+    const signal = host.signals.at(-1);
+    const user = userEvent.setup();
+    button("Stop").focus();
+    await user.tab();
+    expect(button("Wrap lines")).toHaveFocus();
+    await user.keyboard(" ");
+    expect(output.closest(".log")).toHaveAttribute("data-wrap", "false");
+    expect(host.signals.at(-1)).toBe(signal);
+    expect(signal?.aborted).toBe(false);
+    await act(async () => host.release());
+    expect(output).toHaveTextContent("old loglate");
+
+    rerender(ui("b"));
+    await screen.findByText(/Snapshot/);
+    click("Logs");
+    expect(button("Wrap lines")).toHaveAttribute("aria-pressed", "false");
+    click("Previous instance");
+    const pane = (await screen.findByText("previous log")).closest(".log");
+    expect(pane).toHaveAttribute("data-wrap", "false");
+    click("Wrap lines");
+    expect(pane).toHaveAttribute("data-wrap", "true");
+    expect(values.get("kubecraft.logs.wrap")).toBe("true");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+test("allows wrapping changes when storage is blocked", async () => {
+  const blocked = () => {
+    throw new Error("storage blocked");
+  };
+  vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked });
+  try {
+    render(setup().ui());
+    await screen.findByText(/Snapshot/);
+    click("Logs");
+    await screen.findByText("old log");
+    click("Wrap lines");
+    expect(button("Wrap lines")).toHaveAttribute("aria-pressed", "false");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 test("switching to Previous aborts follow and ignores late output", async () => {
   const { host, ui } = setup();

@@ -3,6 +3,7 @@ import { ContainerSelect } from "./PodFiles";
 import type { Host, ObjectRef } from "./host";
 import { message, payloads } from "./transport";
 const limit = 1024 * 1024;
+const wrapKey = "kubecraft.logs.wrap";
 export function tail(value: string) {
   // Count a running partial line as one. Preserve the final newline if present.
   let i = value.endsWith("\n") ? value.length - 1 : value.length;
@@ -38,6 +39,21 @@ export function Logs({
   const [previous, setPrevious] = useState(initialPrevious);
   const container = names.includes(choice) ? choice : names[0];
   const [follow, setFollow] = useState<boolean | null>(false);
+  const [wrap, setWrap] = useState(() => {
+    try {
+      return localStorage.getItem(wrapKey) !== "false";
+    } catch {
+      return true;
+    }
+  });
+  function toggleWrap() {
+    setWrap(!wrap);
+    try {
+      localStorage.setItem(wrapKey, String(!wrap));
+    } catch {
+      // Keep the current view usable when storage is blocked.
+    }
+  }
   if (!container) return <p>No containers found.</p>;
   function switchMode(next: boolean) {
     if (previous !== next) {
@@ -46,7 +62,7 @@ export function Logs({
     }
   }
   return (
-    <div className="log">
+    <div className="log" data-wrap={wrap}>
       <div className="line">
         <ContainerSelect
           names={names}
@@ -67,6 +83,9 @@ export function Logs({
           onClick={() => setFollow(follow ? null : true)}
         >
           {follow ? "Stop" : "Follow"}
+        </button>
+        <button aria-pressed={wrap} onClick={toggleWrap}>
+          Wrap lines
         </button>
         <small>Starts with the last 200 lines</small>
       </div>
