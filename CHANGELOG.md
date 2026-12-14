@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added sortable [CPU and memory columns](README.md#configuration) to ConfigMaps and Secrets. Each row counts each running pod that references the object once.
+- Added sortable [CPU and memory columns](README.md#configuration) to ConfigMaps and Secrets. Running pods count once per row, even with multiple references to the same object.
 
 - Added sortable [CPU and memory columns](README.md#configuration) to ResourceQuotas and LimitRanges. These tables and Namespaces now exclude Pending pods even when a container has started.
 

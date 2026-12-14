@@ -171,7 +171,9 @@ The table shows details specific to each kind. For example, quotas pair usage wi
 
 Open **Configuration → ConfigMaps** or **Secrets** to sort by the [CPU and memory usage](#compare-cpu-and-memory) of running pods that reference each object in the same namespace. The table checks environment variables, environment sources and volumes, including projected volumes. It also checks image pull Secrets. References in init and ephemeral containers count too.
 
-Each pod contributes its full usage once per row, even if several containers reference the same object. A pod that references multiple objects contributes to each of their rows. The calculation reads reference names from pod specs and leaves Secret values masked.
+Each pod contributes its full usage once per row. For example, a pod using 150m of CPU that mounts a ConfigMap and reads it through an environment variable contributes 150m to that row. If it also references a Secret, the Secret row includes the same 150m. Adding the rows can double-count a pod.
+
+The calculation uses reference names from pod specs and leaves Secret values masked. A dash means no running pod references the object or a reading is unavailable.
 
 Open **Configuration → ResourceQuotas** or **LimitRanges** to compare [live CPU and memory usage](#compare-cpu-and-memory) across namespaces. Each row includes all running pods in its namespace, even when a quota has a narrower scope. Rows in the same namespace repeat the same totals. Count each namespace once when comparing totals.
 
