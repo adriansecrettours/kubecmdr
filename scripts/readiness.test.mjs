@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { blockers } from "./readiness.mjs";
+import { blockers, cutoverIssues } from "./readiness.mjs";
 
 const clean = {
   revision: execFileSync("git", ["rev-parse", "HEAD"], {
@@ -120,4 +120,53 @@ test("CLI accepts clean JSON", () => {
     encoding: "utf8",
   });
   assert.equal(result.status, 0);
+});
+test("cutover permits only named production gaps and never clears readiness", () => {
+  const record = structuredClone(clean);
+  for (const [key, id] of Object.entries({
+    integration: "protected-review-activation",
+    confirmation: "final-confirmation",
+    reporting: "github-private-reporting",
+    configuration: "external-fork-approval",
+    protection: "production-rules",
+  })) {
+    Object.assign(record[key], {
+      disposition: "unverified",
+      findings: [
+        {
+          id,
+          disposition: "open",
+          limitation: "private plan",
+          owner: "operator",
+          evidence: "review record",
+          test: "live test",
+        },
+      ],
+    });
+  }
+  assert.deepEqual(cutoverIssues(record), []);
+  assert.equal(blockers(record).length, 5);
+  const result = spawnSync(
+    process.execPath,
+    ["scripts/readiness.mjs", "--cutover"],
+    { input: JSON.stringify(record), encoding: "utf8" },
+  );
+  assert.equal(result.status, 1);
+  assert.deepEqual(JSON.parse(result.stdout).cutoverIssues, []);
+  assert.ok(cutoverIssues(clean).includes("premature-confirmation"));
+  for (const change of [
+    (x) =>
+      x.integration.findings.push({ id: "unrelated", disposition: "open" }),
+    (x) => (x.integration.findings[0].owner = ""),
+    (x) => (x.integration.findings[0].id = "integration-review"),
+    (x) => (x.configuration.pagination = "pending"),
+    (x) => (x.revision = "bad"),
+    (x) => x.secrets.findings.push({ disposition: "open", id: "exposure" }),
+    (x) => x.protection.findings.push({ disposition: "resolved", id: "blank" }),
+    (x) => delete x.integration,
+  ]) {
+    const x = structuredClone(record);
+    change(x);
+    assert.ok(cutoverIssues(x).length, String(change));
+  }
 });

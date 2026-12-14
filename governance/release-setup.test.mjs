@@ -146,8 +146,9 @@ test("source publication checks protection and packaging without reading signing
     { name: "OPENAI_MODEL", value: "test-model" },
     { name: "POLICY_INSTALLATION_ID", value: "111" },
   ];
+  data["actions/organization-variables"] = [];
   data["actions/variables"] = [
-    { name: "OPENAI_POLICY_ENABLED", value: "true" },
+    { name: "OPENAI_REVIEW_ENABLED", value: "true" },
   ];
   data["actions/secrets"] = [];
   data["actions/organization-secrets"] = [];
@@ -172,7 +173,14 @@ test("source publication checks protection and packaging without reading signing
       },
       ...ids,
     );
+  assert.match(source(10, 20).join(), /Release tag creation.*bypass_actors/);
+  data["rulesets/2"].bypass_actors = [];
   assert.deepEqual(source(10, 20), []);
+  for (const scope of ["actions/variables", "actions/organization-variables"]) {
+    data[scope].push({ name: "OPENAI_POLICY_ENABLED", value: "true" });
+    assert.match(source(10, 20).join(), /legacy/);
+    data[scope].pop();
+  }
   for (const unsafe of [true, undefined]) {
     data[policyEnv].can_admins_bypass = unsafe;
     assert.match(source(10, 20).join(), /administrator bypass/);

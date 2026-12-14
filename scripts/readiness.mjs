@@ -67,6 +67,47 @@ export function blockers(evidence) {
   );
 }
 
+// This intermediate review never converts an open finding into clearance.
+const deferred = new Map([
+  ["protection", "production-rules"],
+  ["configuration", "external-fork-approval"],
+  ["reporting", "github-private-reporting"],
+  ["integration", "protected-review-activation"],
+  ["confirmation", "final-confirmation"],
+]);
+
+export function cutoverIssues(evidence) {
+  const pending = blockers(evidence);
+  const issues = pending.filter((key) => !deferred.has(key));
+  if (!pending.includes("confirmation")) issues.push("premature-confirmation");
+  for (const [key, id] of deferred) {
+    if (!pending.includes(key)) continue;
+    const record = evidence?.[key];
+    const findings = record?.findings;
+    const outstanding = Array.isArray(findings)
+      ? findings.filter((f) => f?.disposition !== "resolved")
+      : [];
+    const [item] = outstanding;
+    if (
+      record?.pagination !== "complete" ||
+      record.disposition !== "unverified" ||
+      !present(record.scope) ||
+      outstanding.length !== 1 ||
+      item?.id !== id ||
+      item.disposition !== "open" ||
+      ![item.owner, item.limitation, item.evidence, item.test].every(present) ||
+      !complete({
+        ...record,
+        disposition: "verified",
+        findings: findings.filter((f) => f !== item),
+      }) ||
+      findings.some((f) => f !== item && f.id === id)
+    )
+      issues.push(key);
+  }
+  return issues;
+}
+
 if (import.meta.main) {
   try {
     const input = readFileSync(0, "utf8");
@@ -75,8 +116,15 @@ if (import.meta.main) {
     const document = parseDocument(input, { schema: "json", uniqueKeys: true });
     if (document.errors.length) throw new Error("Ambiguous evidence");
     const unresolved = blockers(evidence);
-    console.log(JSON.stringify({ unresolved }));
-    if (unresolved.length) process.exitCode = 1;
+    const args = process.argv.slice(2);
+    if (args.length) {
+      if (args.length !== 1 || args[0] !== "--cutover")
+        throw Error("Unknown option");
+      const issues = cutoverIssues(evidence);
+      console.log(JSON.stringify({ unresolved, cutoverIssues: issues }));
+      process.exitCode = issues.length ? 2 : 1;
+    } else console.log(JSON.stringify({ unresolved }));
+    if (!args.length && unresolved.length) process.exitCode = 1;
   } catch {
     console.error("Cannot validate publication evidence or determine HEAD.");
     process.exitCode = 2;

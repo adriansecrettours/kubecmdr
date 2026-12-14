@@ -75,6 +75,13 @@ export function desiredRules(appId, releaseActorId) {
   };
 }
 
+// A source-only launch grants no release authority, even to the release App.
+export function sourceRules(policyId, releaseId) {
+  const rules = desiredRules(policyId, releaseId);
+  rules.creation.bypass_actors = [];
+  return rules;
+}
+
 // Compare owned fields only. Missing bypass data is not proof of an empty list.
 export function drift(expected, actual) {
   const issues = [];
@@ -102,11 +109,11 @@ export function drift(expected, actual) {
   return issues;
 }
 
-if (import.meta.main)
-  console.log(
-    JSON.stringify(
-      desiredRules(Number(process.argv[2]), Number(process.argv[3])),
-      null,
-      2,
-    ),
-  );
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  const sourceOnly = args[0] === "--source-only";
+  if (sourceOnly) args.shift();
+  if (args.length !== 2) throw Error("Expected policy and release App IDs");
+  const render = sourceOnly ? sourceRules : desiredRules;
+  console.log(JSON.stringify(render(...args.map(Number)), null, 2));
+}

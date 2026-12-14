@@ -25,6 +25,7 @@ export function nativeConfig(env) {
       ["workflow_run", "schedule", "workflow_dispatch", "push"].includes(
         env.GITHUB_EVENT_NAME,
       ) &&
+      env.GITHUB_RUN_ATTEMPT === "1" &&
       env.POLICY_ENABLED === "true" &&
       env.OPENAI_API_KEY?.trim() &&
       /^[a-zA-Z0-9._-]{1,100}$/.test(env.OPENAI_MODEL ?? "") &&

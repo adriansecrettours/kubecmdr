@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   notify:
-    if: github.repository_id == '1493706001' && vars.OPENAI_POLICY_ENABLED == 'true'
+    if: github.repository_id == '1493706001' && github.run_attempt == '1' && vars.OPENAI_REVIEW_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:

@@ -22,7 +22,7 @@ for (const [filename, workflow] of workflows) {
       assert.equal(job.environment, "openai-policy");
       assert.equal(
         job.if,
-        "github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && vars.OPENAI_POLICY_ENABLED == 'true'",
+        "github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && vars.OPENAI_REVIEW_ENABLED == 'true'",
       );
       assert.deepEqual(Object.keys(checked.on).sort(), [
         "push",
@@ -49,6 +49,10 @@ for (const [filename, workflow] of workflows) {
         "npm ci --include=dev --ignore-scripts --no-audit --no-fund",
       );
       assert.equal(job.steps[3].run, "node governance/native.mjs");
+      assert.equal(
+        job.steps[3].env.POLICY_ENABLED,
+        "${{ vars.OPENAI_REVIEW_ENABLED }}",
+      );
       assert.equal(
         job.steps[3].env.POLICY_PRIVATE_KEY,
         "${{ secrets.POLICY_PRIVATE_KEY }}",
@@ -385,6 +389,7 @@ test("one complete suite gates both versioned packages before signing", () => {
   assert.ok(!release.metadata["continue-on-error"]);
   for (const cmd of [
     "node scripts/release.mjs --tag",
+    "node scripts/release-proof.mjs --tag",
     "npm run test:scripts",
     "npm run build:desktop",
     "npm test -- --run",

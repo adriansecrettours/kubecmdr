@@ -352,6 +352,7 @@ test("activation requires trusted main workflow and an installation", () => {
     GITHUB_WORKFLOW_REF:
       "dadasco/kubecmdr/.github/workflows/openai-policy.yml@refs/heads/main",
     GITHUB_EVENT_NAME: "workflow_run",
+    GITHUB_RUN_ATTEMPT: "1",
     POLICY_ENABLED: "true",
     OPENAI_MODEL: "test-model",
     OPENAI_API_KEY: "fixture",
@@ -359,6 +360,7 @@ test("activation requires trusted main workflow and an installation", () => {
     POLICY_INSTALLATION_ID: "62",
   };
   assert.equal(nativeConfig(env).appId, 6214250);
+  assert.throws(() => nativeConfig({ ...env, GITHUB_RUN_ATTEMPT: "2" }));
   for (const key of Object.keys(env))
     assert.throws(() => nativeConfig({ ...env, [key]: "" }));
   assert.throws(() =>
