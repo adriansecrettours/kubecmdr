@@ -52,7 +52,7 @@ function get(path, collection) {
   });
 }
 
-export function inspectSetup(read, policyId, releaseId) {
+function inspectProtections(read, policyId, releaseId) {
   const issues = [];
   function check(label, inspect) {
     try {
@@ -73,9 +73,16 @@ export function inspectSetup(read, policyId, releaseId) {
     issues.push(
       "Supply verified policy and release App IDs to compare protections",
     );
-  check("Repository", () =>
-    issues.push(...drift(repositorySettings, read(""))),
-  );
+  check("Repository", () => {
+    const repo = read("");
+    if (
+      repo.id !== 1493706001 ||
+      repo.owner?.id !== 206176390 ||
+      repo.default_branch !== "main"
+    )
+      issues.push("Verify repository identity and default branch");
+    issues.push(...drift(repositorySettings, repo));
+  });
   check("main", () => {
     if (read("branches/main").protected !== true)
       issues.push("main is unprotected");
@@ -97,6 +104,25 @@ export function inspectSetup(read, policyId, releaseId) {
       });
     }
   });
+  return { issues, check };
+}
+
+export function inspectPublication(read, policyId, releaseId) {
+  const { issues, check } = inspectProtections(read, policyId, releaseId);
+  check("Packaging workflows", () => {
+    const workflows = read("actions/workflows", "workflows");
+    for (const name of ["macos-dmg", "windows-exe", "versioned"]) {
+      const path = ".github/workflows/" + name + ".yml";
+      const matches = workflows.filter((item) => item.path === path);
+      if (matches.length !== 1 || matches[0].state !== "disabled_manually")
+        issues.push("Require " + path + " to be manually disabled");
+    }
+  });
+  return issues;
+}
+
+export function inspectSetup(read, policyId, releaseId) {
+  const { issues, check } = inspectProtections(read, policyId, releaseId);
   check("GitHub OIDC subject", () => federation(read(oidc)));
   check("windows-signing", () => {
     const policy = read(environment).deployment_branch_policy;
@@ -136,19 +162,24 @@ if (import.meta.main) {
     if (args.length === 1 && args[0] === "--federation") {
       console.log(JSON.stringify(federation(get(oidc)), null, 2));
     } else {
+      const sourceOnly = args[0] === "--source-only";
+      if (sourceOnly) args.shift();
       if (
         args.length !== 0 &&
         (args.length !== 2 || !args.every((value) => /^[1-9]\d*$/.test(value)))
       )
         throw new Error(
-          "Usage: node governance/release-setup.mjs [POLICY_APP_ID RELEASE_APP_ID | --federation]",
+          "Usage: node governance/release-setup.mjs [--source-only] [POLICY_APP_ID RELEASE_APP_ID] or node governance/release-setup.mjs --federation",
         );
-      const issues = inspectSetup(get, ...args.map(Number));
+      const inspect = sourceOnly ? inspectPublication : inspectSetup;
+      const issues = inspect(get, ...args.map(Number));
       for (const issue of issues) console.error("- " + issue);
       if (issues.length) process.exitCode = 1;
       else
         console.log(
-          "GitHub settings match. Verify App access, review service and Azure signing separately before release.",
+          sourceOnly
+            ? "Source-only GitHub settings match. Verify live enforcement and publication clearance separately."
+            : "GitHub settings match. Verify App access, review service and Azure signing separately before release.",
         );
     }
   } catch (error) {

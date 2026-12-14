@@ -6,11 +6,13 @@
 
 For this private organization repository, [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) require GitHub Team or Enterprise Cloud. GitHub Free supports these rulesets on public repositories. Follow [publication clearance](publication.md) before changing visibility. Only its [controlled cutover](publication.md#controlled-source-only-cutover) permits staging enforcement across the switch. Increasing the Actions budget does not change plan features.
 
-Use a trusted checkout and an authenticated GitHub CLI with repository administration read access and permission to read environments, variables and Actions OIDC settings. The [setup check](../../governance/release-setup.mjs) makes only GET requests to GitHub.com for `dadasco/kubecmdr`. It never prints environment variable values.
+Use a trusted checkout and an authenticated GitHub CLI with read access to repository administration and Actions. The [setup check](../../governance/release-setup.mjs) makes only GET requests to GitHub.com for `dadasco/kubecmdr`.
 
-- Run `node governance/release-setup.mjs` to list initial gaps. Without App IDs the check always exits nonzero.
-- Verify the policy and release App installations and repository access separately. Once both are available, run `node governance/release-setup.mjs "$POLICY_APP_ID" "$RELEASE_APP_ID"`. It compares repository settings and full rulesets, checks main protection, and checks the [Windows signing](windows.md#configure-release-signing) subject, deployment restrictions, required variables and endpoint format.
-- Resolve any missing settings, unexpected rulesets or read failures. A matching configuration still needs live proof of policy decisions, issuer identity, tag enforcement, Azure trust and publisher signatures. The command grants no release or publication approval.
+- Run `node governance/release-setup.mjs --source-only` to list initial gaps. Without verified App IDs the command always exits nonzero.
+- Verify both GitHub App installations and repository access separately. Run `node governance/release-setup.mjs --source-only "$POLICY_APP_ID" "$RELEASE_APP_ID"` to check the repository identity, default branch, merge settings, main protection and all three permanent rulesets. The check also requires the Windows, macOS and versioned packaging workflows to be manually disabled. Account for temporary freeze rules separately during cutover.
+- Investigate every unexpected ruleset or failed read. Verify live policy decisions, issuer identity and tag enforcement. A matching configuration grants no authority to publish or resume work.
+
+The release App controls tag creation. [Production Windows signing](windows.md#configure-release-signing) has a separate identity and verification process.
 
 ## Activation and verification
 

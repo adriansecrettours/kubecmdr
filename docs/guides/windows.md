@@ -112,4 +112,6 @@ Complete this setup before creating the next version tag. The workflow uses [Mic
 | `SIGNING_PROFILE` | Public Trust certificate profile name |
 | `WINDOWS_SIGNER_SUBJECT` | Exact full Windows certificate subject, including attribute order and spacing |
 
+Before production signing, run `node governance/release-setup.mjs "$POLICY_APP_ID" "$RELEASE_APP_ID"` from the trusted checkout. This full check requires read access to environment settings, variables and Actions OIDC configuration. Verify the GitHub subject, deployment restrictions and required variables. Independently confirm the Microsoft Entra trust and signer permissions. The source-only check cannot clear this step.
+
 Run **Versioned build** on a matching version tag containing these changes. Confirm both signed artifacts pass verification and include the expected publisher subject in the release notes. The workflow uploads private artifacts only. Existing release assets remain unchanged.

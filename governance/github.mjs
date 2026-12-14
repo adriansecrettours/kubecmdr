@@ -100,7 +100,10 @@ export async function snapshot(client, pr) {
   const state = { ...pr, automated: null, now: null };
   for (const key of fields)
     state[key] = await pages(client, rev.repoId, rev.prNumber, key);
-  state.complete = pr.complete === true && pr.maintainerId === maintainerId;
+  state.complete =
+    pr.complete === true &&
+    pr.maintainerId === maintainerId &&
+    issuer !== client.config.appId;
   state.checks = verifiedJobs(
     rev,
     pr.run,
