@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   verify:
-    if: github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && vars.OPENAI_POLICY_ENABLED == 'true'
+    if: github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && vars.OPENAI_REVIEW_ENABLED == 'true'
     environment: openai-policy
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -37,6 +37,6 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
-          POLICY_ENABLED: ${{ vars.OPENAI_POLICY_ENABLED }}
+          POLICY_ENABLED: ${{ vars.OPENAI_REVIEW_ENABLED }}
           POLICY_INSTALLATION_ID: ${{ vars.POLICY_INSTALLATION_ID }}
           POLICY_PRIVATE_KEY: ${{ secrets.POLICY_PRIVATE_KEY }}

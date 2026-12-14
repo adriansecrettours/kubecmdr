@@ -1,5 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { desiredRules, drift, repositorySettings } from "./rules.mjs";
+import {
+  desiredRules,
+  sourceRules,
+  drift,
+  repositorySettings,
+} from "./rules.mjs";
 
 const environment = "environments/windows-signing";
 const oidc = "actions/oidc/customization/sub";
@@ -52,7 +57,7 @@ function get(path, collection) {
   });
 }
 
-function inspectProtections(read, policyId, releaseId) {
+function inspectProtections(read, policyId, releaseId, render = desiredRules) {
   const issues = [];
   function check(label, inspect) {
     try {
@@ -68,7 +73,7 @@ function inspectProtections(read, policyId, releaseId) {
   const expected =
     policyId === undefined && releaseId === undefined
       ? null
-      : desiredRules(policyId, releaseId);
+      : render(policyId, releaseId);
   if (!expected)
     issues.push(
       "Supply verified policy and release App IDs to compare protections",
@@ -108,7 +113,12 @@ function inspectProtections(read, policyId, releaseId) {
 }
 
 export function inspectPublication(read, policyId, releaseId) {
-  const { issues, check } = inspectProtections(read, policyId, releaseId);
+  const { issues, check } = inspectProtections(
+    read,
+    policyId,
+    releaseId,
+    sourceRules,
+  );
   const env = "environments/openai-policy";
   check("OpenAI policy environment", () => {
     const environment = read(env);
@@ -151,9 +161,18 @@ export function inspectPublication(read, policyId, releaseId) {
       issues.push("Verify the policy installation ID");
   });
   check("Repository review settings", () => {
+    const variables = read("actions/variables", "variables");
+    const inherited = read("actions/organization-variables", "variables");
     if (
-      !read("actions/variables", "variables").some(
-        (x) => x.name === "OPENAI_POLICY_ENABLED" && x.value === "true",
+      [...variables, ...inherited].some(
+        (x) => x.name === "OPENAI_POLICY_ENABLED",
+      ) ||
+      inherited.some((x) => x.name === "OPENAI_REVIEW_ENABLED")
+    )
+      issues.push("Remove legacy or inherited review activation variables");
+    if (
+      !variables.some(
+        (x) => x.name === "OPENAI_REVIEW_ENABLED" && x.value === "true",
       )
     )
       issues.push("OpenAI policy is inactive");

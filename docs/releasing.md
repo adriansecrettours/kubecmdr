@@ -24,7 +24,7 @@ For automatic draft creation, configure the Actions secret `RELEASE_PR_TOKEN` wi
 
 ## Validate the tagged revision
 
-The [Versioned build workflow](../.github/workflows/versioned.yml) starts on a `v*` tag push. It validates the tag, version, main ancestry and changelog first. A version bump in a PR still uses the normal unit checks. After tag validation, three jobs run in parallel.
+The [Versioned build workflow](../.github/workflows/versioned.yml) starts on a `v*` tag push. It checks the version and changelog, then verifies that GitHub reports a signed annotated tag pointing directly at the checked-out commit. A new tag push must match current main. A manual rebuild retains the original main ancestry check. A version bump in a PR still uses the normal unit checks. After tag validation, three jobs run in parallel.
 
 - The macOS runner checks the frontend, full Rust workspace and authenticated hosted stream. The stream check reuses the server test build.
 - The Windows runner runs native tests, including integration tests.
@@ -43,6 +43,8 @@ All three must pass before packaging or signing. The Windows and macOS workflows
 3. After clearance, store `MACOS_RELEASE_DESKTOP_OAUTH_JSON` only in that environment. Approve only the reviewed revision. The installer step maps the value to the local build variable `KUBECMDR_DESKTOP_OAUTH_JSON`. Verify the publisher, client type and release evidence before distribution.
 
 Windows development builds can run on a branch. A branch run checks the current snapshot and does not qualify as a release. Before tagging, confirm review, signatures, passing checks and the exact merged commit on protected main. Verify rules restrict creation of v* tags to the release actor and block updates and deletion. Stop if protections or evidence are missing. After maintainer authorization, only the [release App](guides/branch-protection.md) may create the signed annotated tag named v followed by the exact product version.
+
+Before creating a tag, run `node scripts/release-proof.mjs --candidate "$APPROVED_SHA"` from the exact clean main checkout using a trusted GitHub CLI identity with read access to contents, checks and PRs. The [read-only proof](../scripts/release-proof.mjs) checks the merged PR, protected main tip, verified signatures, matching trees, release metadata and successful issuer-bound checks completed by merge time. Retain the output and recheck immediately before the release App pushes. Stop on any drift. Require separate proof of the approved signer, the release App installation and effective release rules. This command neither grants authority nor pushes tags. A source-only deployment cannot issue a tag.
 
 Both desktop workflows fetch full history and run `node scripts/release.mjs --tag "$GITHUB_REF_NAME"` for tags. The check verifies the tag resolves to HEAD, main ancestry, matching versions and dated notes. Ancestry alone cannot prove review. Retain the PR, decision, SHA, tag verification, run links, tool versions, dependency reports, notices, SBOMs and hashes privately with the release record.
 
