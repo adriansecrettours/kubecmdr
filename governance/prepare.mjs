@@ -27,7 +27,7 @@ export function templates() {
     },
     config: {
       activation: false,
-      reviewer: "Copilot",
+      reviewer: "OpenAI",
       repoId: 1493706001,
       organizationId: 206176390,
       maintainerId: 152498,

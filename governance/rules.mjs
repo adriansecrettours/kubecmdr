@@ -31,10 +31,6 @@ export function desiredRules(appId, releaseActorId) {
       { type: "non_fast_forward" },
       { type: "required_signatures" },
       {
-        type: "copilot_code_review",
-        parameters: { review_on_push: true, review_draft_pull_requests: false },
-      },
-      {
         type: "pull_request",
         parameters: {
           allowed_merge_methods: ["merge"],
