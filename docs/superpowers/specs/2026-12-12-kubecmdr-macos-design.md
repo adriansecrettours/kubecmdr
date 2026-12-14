@@ -4,7 +4,7 @@ Approved design · 12 December 2026 · [Implementation plan](../plans/2026-12-12
 
 ## Purpose and decisions
 
-kubecmdr lets a developer open a local Mac app or a browser, connect to a Kubernetes cluster and inspect running workloads without installing Kubernetes or cloud command-line tools. Freelens is the reference for the workflow. The first release is useful when a developer needs to find a failing Pod, inspect its configuration and follow its logs.
+kubecmdr lets a developer open a local Mac app or a browser, connect to a Kubernetes cluster and inspect running workloads without installing Kubernetes or cloud command-line tools. The first release is useful when a developer needs to find a failing Pod, inspect its configuration and follow its logs.
 
 The user chose Rust and Tauri, direct API access, a modular monolith, and Google Kubernetes Engine (GKE) support from the start. Both Google Sign-In and existing Application Default Credentials (ADC) are required on macOS. A second build must run in a browser using Rust compiled to WebAssembly. The long-term goal is a management client that can later support plugins.
 
