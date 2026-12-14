@@ -104,7 +104,7 @@ export function Trend({
             x2="100%"
             y1={h}
             y2={h}
-            stroke="#dce4ef"
+            stroke="var(--line)"
             strokeWidth="1"
             strokeDasharray={h === 55 ? undefined : "3 3"}
           />

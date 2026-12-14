@@ -46,7 +46,7 @@
   max-width: 100%;
 }
 .pod-heading strong {
-  color: #192437;
+  color: var(--ink);
   font-size: 14px;
 }
 .pod-heading > div {
@@ -74,7 +74,7 @@
 }
 .pod-fields > div,
 .pod-condition {
-  border-top: 1px solid #e8edf5;
+  border-top: 1px solid var(--line);
   padding: 5px 0;
 }
 .pod-fields > div {
@@ -117,7 +117,7 @@
 }
 .pod-warning button {
   margin-left: auto;
-  color: var(--blue);
+  color: var(--accent);
 }
 .pod-container {
   border: 1px solid var(--line);
@@ -132,7 +132,7 @@
   justify-content: flex-start;
   border: none;
   border-radius: 0;
-  background: #f6f8fb;
+  background: var(--canvas);
   gap: 8px;
   min-height: 36px;
   overflow-wrap: anywhere;
@@ -178,7 +178,7 @@
 .pod-inspector .log [aria-pressed="true"],
 .pod-inspector tr[aria-current="true"] td {
   background: var(--tint);
-  color: var(--blue);
+  color: var(--accent);
 }
 .pod-inspector .event small {
   color: var(--muted);

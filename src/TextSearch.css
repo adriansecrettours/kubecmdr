@@ -11,7 +11,7 @@
   min-width: 6rem;
   width: 100%;
   padding: 5px 8px;
-  border: 1px solid #acbacb;
+  border: 1px solid var(--border);
   border-radius: 5px;
 }
 .text-search input::-webkit-search-cancel-button {
@@ -22,8 +22,8 @@
   min-height: 28px;
 }
 .text-search button[aria-pressed="true"] {
-  background: #daeafe;
-  color: #164688;
+  background: var(--tint);
+  color: var(--accent);
 }
 .text-search svg {
   width: 15px;

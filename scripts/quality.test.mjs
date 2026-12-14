@@ -333,12 +333,13 @@ test("builds web assets before consumers in clean runners", () => {
   }
 });
 
-test("Docker context includes nested Rust source for web and hosted builds", () => {
+test("Docker context includes the brand SVG and nested Rust sources", () => {
   // The legacy Docker builder prunes ignored directories without a literal allowlist prefix.
   const included = readFileSync(".dockerignore", "utf8")
     .split("\n")
     .filter((line) => line.startsWith("!"))
     .map((line) => line.slice(1));
+  assert.ok(included.includes("src/port-side.svg"));
   const sources = readdirSync("crates", { recursive: true })
     .map((path) => "crates/" + path.replaceAll("\\", "/"))
     .filter((path) => /^crates\/[^/]+\/src\/.*\.rs$/.test(path));

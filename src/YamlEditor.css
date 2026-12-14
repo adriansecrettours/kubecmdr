@@ -1,6 +1,6 @@
 .yaml-editor-dialog {
-  --yaml-line: #dae1ec;
-  --yaml-muted: #58697f;
+  --yaml-line: var(--line);
+  --yaml-muted: var(--muted);
   --yaml-code: 14px/23px ui-monospace, SFMono-Regular, Menlo, monospace;
   --yaml-line-height: 23px;
   --yaml-gutter: 55px;
@@ -11,12 +11,12 @@
   max-width: none;
   max-height: none;
   box-sizing: border-box;
-  color: #192437;
-  background: #f4f7fb;
-  border: 1px solid #d5deeb;
+  color: var(--ink);
+  background: var(--canvas);
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 21px 20px 11px;
-  box-shadow: 0 22px 80px #12274c33;
+  box-shadow: 0 22px 80px #30232a33;
   overflow: hidden;
 }
 
@@ -27,7 +27,7 @@
 
 .yaml-editor-dialog::backdrop,
 .yaml-editor-discard::backdrop {
-  background: #20355038;
+  background: #30232a38;
 }
 
 .yaml-editor-target,
@@ -64,7 +64,7 @@
 }
 
 .yaml-editor-target h1 {
-  color: #192437;
+  color: var(--ink);
   font-size: 22px;
   letter-spacing: -0.6px;
   overflow-wrap: anywhere;
@@ -81,7 +81,7 @@
 }
 
 .yaml-editor-location b {
-  color: #2c3c53;
+  color: var(--text);
   font-weight: 600;
   min-width: 0;
 }
@@ -92,9 +92,9 @@
   flex: 1;
   min-height: 0;
   background: white;
-  border: 1px solid #ced8e7;
+  border: 1px solid var(--border);
   border-radius: 10px;
-  box-shadow: 0 3px 14px #182f5008;
+  box-shadow: 0 3px 14px #30232a08;
   overflow: hidden;
 }
 
@@ -119,8 +119,8 @@
 }
 
 .yaml-editor-steps [aria-current="step"] {
-  color: var(--blue);
-  border-color: var(--blue);
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
 .yaml-editor-state {
@@ -164,7 +164,7 @@
 .yaml-editor-field {
   background: linear-gradient(
     90deg,
-    #f8fafd calc(var(--yaml-gutter) - 1px),
+    var(--canvas) calc(var(--yaml-gutter) - 1px),
     var(--yaml-line) calc(var(--yaml-gutter) - 1px),
     var(--yaml-line) var(--yaml-gutter),
     white var(--yaml-gutter)
@@ -204,18 +204,18 @@
   background: transparent;
   color: transparent;
   -webkit-text-fill-color: transparent;
-  caret-color: #192437;
+  caret-color: var(--ink);
   resize: none;
   overflow: auto;
 }
 
 .yaml-editor-field textarea:focus-visible {
-  outline: 2px solid #467efc;
+  outline: 2px solid #bf4b11;
   outline-offset: -2px;
 }
 
 .yaml-editor-field textarea::selection {
-  background: #437ff546;
+  background: #ef602746;
   color: transparent;
 }
 
@@ -264,7 +264,7 @@
   flex-wrap: wrap;
   min-height: 59px;
   padding: 11px 18px;
-  background: #fcfdff;
+  background: var(--canvas);
   border-top: 1px solid var(--yaml-line);
 }
 
@@ -331,8 +331,8 @@
 }
 
 .yaml-diff h3 {
-  color: #435670;
-  background: #f6f8fc;
+  color: var(--text);
+  background: var(--canvas);
   padding: 8px 14px;
   border-bottom: 1px solid var(--yaml-line);
   font: var(--yaml-code);
@@ -380,8 +380,8 @@
 }
 
 .yaml-diff-value.current {
-  color: #4a5e79;
-  background: #f3f6fb;
+  color: var(--text);
+  background: var(--subtle);
 }
 
 .yaml-diff-actions {
@@ -404,15 +404,15 @@
 
 .yaml-review-server {
   margin-top: 22px;
-  color: #435670;
+  color: var(--text);
 }
 
 .yaml-editor-discard {
   width: min(390px, calc(100vw - 26px));
-  border: 1px solid #dae1ec;
+  border: 1px solid var(--line);
   border-radius: 12px;
-  box-shadow: 0 22px 80px #12274c33;
-  color: #192437;
+  box-shadow: 0 22px 80px #30232a33;
+  color: var(--ink);
   background: white;
   padding: 24px;
 }

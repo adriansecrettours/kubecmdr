@@ -121,7 +121,7 @@ function Relationships({
             markerHeight="6"
             orient="auto"
           >
-            <path d="M0,0 L10,5 L0,10 Z" fill="#59718f" />
+            <path d="M0,0 L10,5 L0,10 Z" fill="var(--connector)" />
           </marker>
         </defs>
         {snapshot.edges.map((edge) => {
@@ -204,7 +204,7 @@ const colors = {
   good: "#29926e",
   warning: "#da9425",
   bad: "#d1414a",
-  unknown: "#8797ac",
+  unknown: "#a18f87",
 };
 
 function filterOptions(active: string, values: string[]) {
@@ -386,7 +386,7 @@ function Canvas({ snapshot, kinds, onOpen }: Props) {
               matched={matched}
             />
           )}
-          <Background color="#dce4ef" gap={20} />
+          <Background color="var(--line)" gap={20} />
           <Panel position="bottom-left" className="graph-zoom">
             <button
               aria-label="Zoom out"
@@ -417,7 +417,7 @@ function Canvas({ snapshot, kinds, onOpen }: Props) {
             nodeColor={(n) =>
               n.type === "resource"
                 ? colors[statusTone(n.data.node.row.status)]
-                : "#edf3ff"
+                : "var(--tint)"
             }
           />
         </ReactFlow>

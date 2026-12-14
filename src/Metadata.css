@@ -13,7 +13,7 @@
 .resource-metadata h2 span {
   padding: 0 5px;
   border-radius: 5px;
-  background: #edf1f8;
+  background: var(--subtle);
   letter-spacing: normal;
   font-variant-numeric: tabular-nums;
 }
@@ -37,7 +37,7 @@
   color: var(--muted);
 }
 .resource-metadata button.plain {
-  color: var(--blue);
+  color: var(--accent);
   min-height: 19px;
   padding: 0;
   gap: 2px;
@@ -50,7 +50,7 @@
 .resource-metadata pre {
   margin-top: 4px;
   padding: 6px 8px;
-  background: #f6f8fb;
+  background: var(--canvas);
   border-radius: 6px;
   max-height: 14em;
   overflow: auto;
