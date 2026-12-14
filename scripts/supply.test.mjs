@@ -375,35 +375,23 @@ test("license selection preserves AND clauses and WITH exceptions", () => {
   );
 });
 test("Flux graph approvals match the reviewed archives and terms", () => {
-  const read = (name) =>
-    JSON.parse(
-      readFileSync("policy/flux-graph-intake/" + name + ".json", "utf8"),
-    );
-  const graph = read("package-lock").packages;
-  const manifest = read("package");
-  const proposal = read("proposal");
+  const graph = JSON.parse(readFileSync("package-lock.json", "utf8")).packages;
+  const proposal = JSON.parse(
+    readFileSync("policy/flux-graph-intake/proposal.json", "utf8"),
+  );
   const credits = loadAttributions();
   const { approvals } = JSON.parse(
     readFileSync("policy/dependencies.json", "utf8"),
   );
   assert.equal(proposal.status, "approved");
-  assert.deepEqual(manifest.dependencies, {
-    "@xyflow/react": "13.1.0",
-    elkjs: "0.12.2",
-  });
-  assert.deepEqual(graph[""].dependencies, manifest.dependencies);
+  assert.equal(graph["node_modules/@xyflow/react"].version, "13.1.0");
+  assert.equal(graph["node_modules/elkjs"].version, "0.12.2");
   assert.equal(proposal.packages.length, 21);
   const names = new Set(proposal.packages.map((p) => p.name));
   assert.equal(names.size, 21);
-  assert.deepEqual(
-    new Set(Object.keys(graph)),
-    new Set(["", ...Array.from(names, (name) => "node_modules/" + name)]),
-  );
   for (const { name, version, declared, proposedTerms } of proposal.packages) {
     const pkg = graph["node_modules/" + name];
     assert.equal(pkg.version, version, name);
-    if (manifest.dependencies[name])
-      assert.equal(version, manifest.dependencies[name]);
     assert.equal(
       pkg.resolved,
       "https://registry.npmjs.org/" +
@@ -439,17 +427,6 @@ test("Flux graph approvals match the reviewed archives and terms", () => {
 test("recorded package approvals match the lockfiles and allowed terms", () => {
   const current = JSON.parse(readFileSync("policy/dependencies.json", "utf8"));
   const locked = new Map(inventoryFromLocks().map((r) => [r.id, r]));
-  // Use the reviewed intake lock until #23 adds these pins to the application.
-  const intake = JSON.parse(
-    readFileSync("policy/flux-graph-intake/package-lock.json", "utf8"),
-  ).packages;
-  for (const [path, pkg] of Object.entries(intake)) {
-    if (!path) continue;
-    const name = path.slice("node_modules/".length);
-    const id = "pkg:npm/" + name.replace("@", "%40") + "@" + pkg.version;
-    assert.equal(locked.has(id), false, id);
-    locked.set(id, { ...pkg, id, npmDev: false });
-  }
   assert.ok(Object.keys(current.approvals).length);
   const grants = JSON.parse(
     readFileSync("policy/repository-grants.json", "utf8"),

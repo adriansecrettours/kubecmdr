@@ -110,10 +110,11 @@ test("compare the whole proposed tree, including deletions, renames and nested m
   assert.match(docs, /src\/App\.tsx/);
   git("read-tree", "HEAD");
   const fixture = join(root, "input");
-  writeFileSync(
-    fixture,
-    '{"dependencies": {\n "react": "^18.2.0",\n "private": "https://fake-token@example.invalid"\n}}\n',
-  );
+  // Keep the version change visible in the bounded diff as dependencies grow.
+  const manifest = JSON.parse(git("show", "HEAD:package.json"));
+  manifest.dependencies.react = "^18.2.0";
+  manifest.dependencies.private = "https://fake-token@example.invalid";
+  writeFileSync(fixture, JSON.stringify(manifest, null, 2) + "\n");
   change("package.json", git("hash-object", "-w", fixture));
   change(".npmrc", git("hash-object", "-w", fixture));
   change("docs/line\n::warning::unsafe|<a>.md");

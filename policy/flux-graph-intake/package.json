@@ -1,7 +1,0 @@
-{
-  "private": true,
-  "dependencies": {
-    "@xyflow/react": "13.1.0",
-    "elkjs": "0.12.2"
-  }
-}
