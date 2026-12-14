@@ -16,6 +16,8 @@ The release App controls tag creation. [Production Windows signing](windows.md#c
 
 ## Activation and verification
 
+Prepare separate private Apps with the [review service profiles](review-operations.md#prepare-the-service). The rules generator rejects the GitHub Actions issuer for either role. Verify the App identities and installation scope before rendering the final rules.
+
 Keep merges and releases frozen during the approved cutover. First complete [review deployment](review-operations.md) and the applicable private publication checks. During a controlled cutover, verify both temporary locks before applying permanent settings. A designated administrator can then apply the repository fields through [repository settings](https://docs.github.com/en/rest/repos/repos#update-a-repository) and each of the other three objects as separate [repository rulesets](https://docs.github.com/en/rest/repos/rules#create-a-repository-ruleset). Activate tag immutability before granting creation access.
 
 - Main requires a PR, a current base, verified signatures, resolved discussions and a merge commit. Nobody can bypass these rules, force push or delete main. Native approvals stay at zero so the trusted App can enforce conditional human review. Only its `kubecmdr-policy` result counts. It verifies all three PR jobs listed in review operations. External merges remain blocked pending approved terms and verification.

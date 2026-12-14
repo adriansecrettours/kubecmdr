@@ -94,8 +94,23 @@ async function evaluate(item, client) {
       matches(rev, current) &&
       isDeepStrictEqual(current, last) &&
       !decide({ ...before, automated, now: client.now() }).length
-    )
-      await publish(client, rev, "success");
+    ) {
+      if (!client.evidence) return publish(client, rev, "success");
+      try {
+        await publish(client, rev, "success");
+        const observed = await read();
+        if (
+          matches(rev, observed) &&
+          isDeepStrictEqual(before, await snapshot(client, observed)) &&
+          automated.expiresAt > client.now()
+        )
+          return;
+      } catch {
+        await invalidate(client, rev);
+        throw Error("Policy publication could not be verified");
+      }
+      await invalidate(client, rev);
+    }
   });
 }
 

@@ -1,0 +1,350 @@
+import { createHash } from "node:crypto";
+import { releaseSnapshot } from "../scripts/release.mjs";
+import { id, matches, revision } from "./github.mjs";
+import {
+  all,
+  publisher,
+  requireEvidence as verify,
+  validate,
+} from "./installation.mjs";
+
+const hash = (data, alg = "sha256") =>
+  createHash(alg).update(data).digest("hex");
+async function tree(api, sha) {
+  const result = await api("git/trees/" + sha + "?recursive=1");
+  verify(result.truncated === false);
+  const files = new Map();
+  for (const x of result.tree) {
+    if (x.type === "tree") continue;
+    verify(!files.has(x.path) && /^[a-f0-9]{40}$/.test(x.sha));
+    files.set(x.path, x);
+  }
+  return files;
+}
+function reader(api) {
+  const cache = new Map();
+  return async (file) => {
+    verify(
+      file?.type === "blob" &&
+        ["100644", "100755"].includes(file.mode) &&
+        file.size <= 2_000_000,
+    );
+    if (!cache.has(file.sha)) {
+      const result = await api("git/blobs/" + file.sha);
+      verify(result.encoding === "base64" && result.sha === file.sha);
+      const bytes = Buffer.from(result.content, "base64");
+      verify(
+        bytes.length === file.size &&
+          !bytes.includes(0) &&
+          hash(
+            Buffer.concat([Buffer.from("blob " + bytes.length + "\0"), bytes]),
+            "sha1",
+          ) === file.sha,
+      );
+      cache.set(
+        file.sha,
+        new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+          bytes,
+        ),
+      );
+    }
+    return cache.get(file.sha);
+  };
+}
+
+// The approved disclosure covers the complete old and new contents, including modes.
+export async function changes(api, rev, limit) {
+  verify(id(limit) && limit <= 1_000_000);
+  const [base, head] = await Promise.all([
+    tree(api, rev.baseSha),
+    tree(api, rev.headSha),
+  ]);
+  const read = reader(api),
+    files = [];
+  let size = 0;
+  for (const path of [...new Set([...base.keys(), ...head.keys()])].sort()) {
+    const a = base.get(path),
+      b = head.get(path);
+    if (a?.sha === b?.sha && a?.mode === b?.mode) continue;
+    size += (a?.size ?? 0) + (b?.size ?? 0);
+    verify(size <= limit && files.length < 100);
+    const side = async (file) =>
+      file ? { mode: file.mode, text: await read(file) } : null;
+    files.push({ path, before: await side(a), after: await side(b) });
+  }
+  const text = JSON.stringify(files);
+  verify(files.length && Buffer.byteLength(text) <= limit);
+  return { ...rev, text, complete: true, digest: hash(text) };
+}
+const paths = [
+  "package.json",
+  "package-lock.json",
+  "src-tauri/Cargo.toml",
+  "Cargo.lock",
+  "src-tauri/tauri.conf.json",
+  "CHANGELOG.md",
+];
+async function release(files, read) {
+  const values = new Map();
+  for (const path of paths) values.set(path, await read(files.get(path)));
+  return releaseSnapshot((path) => values.get(path));
+}
+
+async function workflow(api, rev, run, issuer, head, read) {
+  verify(
+    run.event === "pull_request" &&
+      run.head_sha === rev.headSha &&
+      run.repository.id === rev.repoId &&
+      run.head_repository.id === rev.sourceRepoId &&
+      run.status === "completed" &&
+      run.conclusion === "success" &&
+      id(run.run_attempt) &&
+      id(run.id),
+  );
+  const links = run.pull_requests;
+  verify(
+    links.length === 1 &&
+      links[0].number === rev.prNumber &&
+      links[0].head.sha === rev.headSha &&
+      links[0].base.sha === rev.baseSha &&
+      links[0].head.repo.id === rev.sourceRepoId &&
+      links[0].base.repo.id === rev.repoId,
+  );
+  const suite = await api("check-suites/" + run.check_suite_id);
+  verify(
+    suite.app.id === issuer &&
+      suite.head_sha === rev.headSha &&
+      suite.id === run.check_suite_id,
+  );
+  const jobs = await all(
+    api,
+    "actions/runs/" + run.id + "/attempts/" + run.run_attempt + "/jobs",
+    "jobs",
+  );
+  const binding = {
+    ...rev,
+    verified: true,
+    issuer,
+    runId: run.id,
+    attempt: run.run_attempt,
+    conclusion: "success",
+  };
+  for (const j of jobs) {
+    verify(
+      j.run_id === run.id &&
+        j.run_attempt === run.run_attempt &&
+        j.head_sha === rev.headSha &&
+        j.status === "completed" &&
+        j.conclusion === "success" &&
+        j.runner_group_name === "GitHub Actions" &&
+        j.labels.length === 1 &&
+        j.labels[0] === (j.name === "unit-tests" ? "macos-15" : "ubuntu-24.04"),
+    );
+  }
+  return {
+    run: {
+      ...binding,
+      path: run.path,
+      digest: hash(await read(head.get(run.path))),
+      event: run.event,
+      isolated: true,
+    },
+    jobs: jobs.map((j) => ({ ...binding, id: j.id, name: j.name })),
+  };
+}
+
+export function productionClient(api, config, declaration, review) {
+  validate(config);
+  const { repoId, maintainerId, issuer } = config;
+  const pulls = () => all(api, "pulls?state=all&sort=created&direction=asc");
+  const read = async (repo, number) => {
+    verify(repo === repoId && id(number));
+    const p = await api("pulls/" + number);
+    verify(p.base.repo.id === repoId && p.number === number);
+    return {
+      ...revision({
+        repoId,
+        prNumber: number,
+        sourceRepoId: p.head.repo.id,
+        baseSha: p.base.sha,
+        headSha: p.head.sha,
+      }),
+      base: p.base.ref,
+      name: p.head.ref,
+      authorId: p.user.id,
+      ready: p.state === "open" && p.draft === false,
+      merge: p.merge_commit_sha,
+      count: p.commits,
+    };
+  };
+  return {
+    config: { ...config, claRevision: null },
+    now: Date.now,
+    read,
+    review,
+    publish: publisher(api, config),
+    async page(repo, number, key) {
+      verify(repo === repoId && number === null && key === "open");
+      return {
+        items: (await pulls())
+          .filter((p) => p.state === "open")
+          .map((p) => p.number),
+        next: null,
+      };
+    },
+    async diff(rev) {
+      const diff = await changes(api, rev, config.maxBytes);
+      const approval = declaration(rev);
+      verify(
+        matches(rev, approval) &&
+          approval?.disclosure === true &&
+          approval.maintainerId === maintainerId &&
+          diff.digest === approval.digest,
+      );
+      const current = await read(rev.repoId, rev.prNumber);
+      verify(
+        current.ready &&
+          matches(rev, current) &&
+          current.authorId === maintainerId &&
+          current.base === "main",
+      );
+      return diff;
+    },
+    async evidence(pr) {
+      const rev = revision(pr),
+        impact = declaration(rev);
+      if (
+        !pr.ready ||
+        !impact ||
+        pr.authorId !== maintainerId ||
+        pr.sourceRepoId !== repoId
+      )
+        return { state: { ...pr, complete: false }, fields: {} };
+      verify(
+        pr.base === "main" &&
+          matches(rev, impact) &&
+          impact.maintainerId === maintainerId &&
+          impact.disclosure === true &&
+          /^[a-f0-9]{64}$/.test(impact.digest),
+      );
+      const rows = await pulls();
+      verify(
+        rows.some(
+          (p) =>
+            p.number === pr.prNumber &&
+            p.state === "open" &&
+            p.head.sha === rev.headSha,
+        ),
+      );
+      const competing = rows
+        .filter(
+          (p) =>
+            p.state === "open" &&
+            p.number !== pr.prNumber &&
+            p.head.sha === rev.headSha,
+        )
+        .map((p) => p.number);
+      const merged = rows
+        .filter((p) => p.merged_at && p.head.repo)
+        .map((p) => [p.head.repo.id, p.head.ref]);
+      verify(
+        !rows.some(
+          (p) => p.merged_at && !p.head.repo && p.head.ref === pr.name,
+        ),
+      );
+      const branch = await api("branches/main");
+      verify(
+        branch.commit.sha === rev.baseSha && /^[a-f0-9]{40}$/.test(pr.merge),
+      );
+      const merge = await api("git/commits/" + pr.merge);
+      verify(
+        merge.sha === pr.merge &&
+          merge.parents.length === 2 &&
+          merge.parents[0].sha === rev.baseSha &&
+          merge.parents[1].sha === rev.headSha,
+      );
+      const compare = await api("compare/" + rev.baseSha + "..." + rev.headSha);
+      verify(
+        compare.merge_base_commit.sha === rev.baseSha &&
+          compare.status === "ahead" &&
+          compare.total_commits === pr.count &&
+          compare.commits.length === pr.count,
+      );
+      const commits = compare.commits.map((c) => {
+        verify(
+          c.author?.id === maintainerId &&
+            c.author.type === "User" &&
+            c.commit.verification.verified === true &&
+            !/co-authored-by\s*:/i.test(c.commit.message),
+        );
+        return {
+          sha: c.sha,
+          authorId: maintainerId,
+          coauthors: [],
+          inherited: false,
+          verified: true,
+        };
+      });
+      const threads = await api.threads(pr.prNumber);
+      verify(
+        threads.headRefOid === rev.headSha &&
+          threads.baseRefOid === rev.baseSha &&
+          threads.reviewThreads.totalCount ===
+            threads.reviewThreads.nodes.length &&
+          threads.reviewThreads.nodes.every((x) => x.isResolved === true),
+      );
+      const reviews = (await all(api, "pulls/" + pr.prNumber + "/reviews")).map(
+        (r) => ({
+          reviewerId: r.user.id,
+          state: r.state,
+          dismissed: r.state === "DISMISSED",
+        }),
+      );
+      const base = await tree(api, rev.baseSha),
+        head = await tree(api, rev.headSha),
+        blob = reader(api);
+      verify(merge.tree.sha === compare.commits.at(-1).commit.tree.sha);
+      const runs = await all(
+        api,
+        "actions/runs?event=pull_request&head_sha=" + rev.headSha,
+        "workflow_runs",
+      );
+      const check = async (name) => {
+        const candidates = runs.filter(
+          (r) => r.path === ".github/workflows/" + name + ".yml",
+        );
+        verify(candidates.length === 1);
+        return workflow(api, rev, candidates[0], issuer, head, blob);
+      };
+      const quality = await check("quality"),
+        dependency = await check("dependencies");
+      const fields = {
+        merged,
+        competing,
+        identities: [{ id: maintainerId, type: "human", verified: true }],
+        commits,
+        externalCoauthors: [],
+        objections: [],
+        reviews,
+        jobs: [...quality.jobs, ...dependency.jobs],
+      };
+      return {
+        fields,
+        state: {
+          ...pr,
+          maintainerId,
+          complete: true,
+          current: true,
+          approvedBots: [],
+          run: quality.run,
+          dependencyRun: dependency.run,
+          impact: { ...impact, verified: true },
+          release: {
+            base: await release(base, blob),
+            head: await release(head, blob),
+          },
+        },
+      };
+    },
+  };
+}
