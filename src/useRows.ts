@@ -103,3 +103,17 @@ export function useRows(host: Host, view: View | undefined, query: Query, namesp
   if (activeView !== view) return { result: undefined, status: "Loading…", error: "" };
   return { result, status, error };
 }
+
+const query = {
+  namespace: null,
+  search: "",
+  sort: "name",
+  descending: false,
+} as const;
+
+export function useInventory(host: Host, view?: View, namespaces?: string[]) {
+  const feed = useRows(host, view, query, namespaces);
+  return feed.error || /stale|disconnected|reconnecting/i.test(feed.status)
+    ? undefined
+    : feed.result;
+}

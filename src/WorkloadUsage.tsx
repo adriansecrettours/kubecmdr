@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { autoscalers, useAutoscalerMatcher } from "./autoscalerUsage";
 import { AllocationTrack } from "./AllocationTrack";
 import type {
   Host,
@@ -11,11 +12,11 @@ import type {
 } from "./host";
 import type { RouteRow } from "./routeRows";
 import { amount } from "./metrics";
-import { compilePodSelector } from "./podSelector";
+import { podSelectorIndex } from "./podSelector";
 import { list } from "./podDetails";
 import { quantity, record, text } from "./resourceValues";
 import { usageFor, usePodUsage } from "./usePodUsage";
-import { useRows } from "./useRows";
+import { useInventory } from "./useRows";
 
 type Field = "cpu" | "memory";
 type Reading = {
@@ -25,13 +26,6 @@ type Reading = {
 };
 type Totals = Record<Field, Reading>;
 export type WorkloadUsage = Map<string, Totals>;
-const query = {
-  namespace: null,
-  search: "",
-  sort: "name",
-  descending: false,
-} as const;
-
 const groups = new Map([
   ["Deployment", "apps"],
   ["StatefulSet", "apps"],
@@ -63,6 +57,13 @@ const selectorFields = new Map([
 ]);
 
 function supportsUsage(kind: Kind) {
+  const autoscaler = autoscalers.get(kind.kind);
+  if (autoscaler)
+    return (
+      kind.namespaced &&
+      kind.group === autoscaler.group &&
+      kind.plural === kind.kind.toLowerCase() + "s"
+    );
   if (kind.kind === "Ingress") {
     return (
       kind.namespaced &&
@@ -109,12 +110,6 @@ function supportsUsage(kind: Kind) {
   );
 }
 
-function inventory(feed: ReturnType<typeof useRows>) {
-  return feed.error || /stale|disconnected|reconnecting/i.test(feed.status)
-    ? undefined
-    : feed.result;
-}
-
 function useUsageSources(
   host: Host,
   view: Omit<View, "resource"> | undefined,
@@ -138,8 +133,8 @@ function useUsageSources(
     () => view && child && { ...view, resource: child.id },
     [view, child],
   );
-  const pods = inventory(useRows(host, podView, query, namespaces));
-  const children = inventory(useRows(host, childView, query, namespaces));
+  const pods = useInventory(host, podView, namespaces);
+  const children = useInventory(host, childView, namespaces);
   const samples = usePodUsage(host, podView, namespaces);
   return { pods, children, samples };
 }
@@ -197,7 +192,7 @@ function useClusterInventory(host: Host, view: View, resource?: string) {
     () => (resource ? { ...view, resource, namespace: null } : undefined),
     [view, resource],
   );
-  const rows = inventory(useRows(host, source, query));
+  const rows = useInventory(host, source);
   return resource ? rows : null;
 }
 
@@ -402,6 +397,7 @@ export function useWorkloadUsage(
   const sourceRows =
     kind.kind === "Service" ||
     kind.kind === "Ingress" ||
+    autoscalers.has(kind.kind) ||
     selectorFields.has(kind.kind)
       ? result
       : undefined;
@@ -459,6 +455,14 @@ function useAggregateUsage(
     kinds,
     child,
   );
+  const autoscalerMatch = useAutoscalerMatcher(
+    host,
+    view,
+    scopes.length > 1 ? scopes : undefined,
+    kinds,
+    sourceRows,
+    kind ? autoscalers.get(kind)?.field : undefined,
+  );
   return useMemo(
     () =>
       kind
@@ -470,9 +474,10 @@ function useAggregateUsage(
             Date.now(),
             sourceRows,
             targets,
+            autoscalerMatch,
           )
         : new Map<string, Totals>(),
-    [kind, pods, children, samples, sourceRows, targets],
+    [kind, pods, children, samples, sourceRows, targets, autoscalerMatch],
   );
 }
 
@@ -615,27 +620,17 @@ function serviceMatcher(
 }
 
 function podSelectorMatcher(resources: ModelResult, field: string) {
-  type Selector = {
-    id: string;
-    matches: ReturnType<typeof compilePodSelector>;
-  };
-  const byNamespace = new Map<string, Selector[]>();
+  const selectors = podSelectorIndex();
   for (const row of resources.rows) {
     if (!row.namespace) continue;
     const resource = resources.state.objects[row.namespace + "/" + row.name];
-    const matches = compilePodSelector(record(resource?.spec)[field]);
-    const bucket = byNamespace.get(row.namespace) ?? [];
-    bucket.push({ id: workloadKey(row), matches });
-    byNamespace.set(row.namespace, bucket);
+    selectors.add(
+      row.namespace,
+      workloadKey(row),
+      record(resource?.spec)[field],
+    );
   }
-  return (namespace: string, pod: Resource) => {
-    const labels = record(record(pod.metadata).labels);
-    const ids: string[] = [];
-    for (const resource of byNamespace.get(namespace) ?? []) {
-      if (resource.matches(labels)) ids.push(resource.id);
-    }
-    return ids;
-  };
+  return selectors.match;
 }
 
 function aggregate(
@@ -646,6 +641,7 @@ function aggregate(
   now: number,
   sourceRows?: ModelResult,
   routeTargets?: Map<string, Set<string>>,
+  autoscalerMatch?: ReturnType<typeof useAutoscalerMatcher>,
 ) {
   const totals: WorkloadUsage = new Map();
   if (!pods) return totals;
@@ -656,9 +652,10 @@ function aggregate(
     kind === "Service" ? sourceRows : targetsByService && children;
   const selectorField = selectorFields.get(kind);
   const match =
-    selectorField && sourceRows
+    autoscalerMatch ??
+    (selectorField && sourceRows
       ? podSelectorMatcher(sourceRows, selectorField)
-      : services && serviceMatcher(services, targetsByService);
+      : services && serviceMatcher(services, targetsByService));
   const intermediate = intermediates.get(kind);
   const owners = new Map<string, string>();
   if (!ingress && intermediate && children) {
@@ -676,7 +673,13 @@ function aggregate(
     if (phase === "Succeeded" || phase === "Failed") continue;
     if (!row.namespace) continue;
     let ids: string[];
-    if (selectorField || kind === "Service" || ingress || routeTargets) {
+    if (
+      autoscalerMatch ||
+      selectorField ||
+      kind === "Service" ||
+      ingress ||
+      routeTargets
+    ) {
       if (!match || phase !== "Running") continue;
       ids = match(row.namespace, obj);
       if (!ids.length) continue;

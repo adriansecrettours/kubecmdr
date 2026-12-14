@@ -2850,7 +2850,7 @@ test("Lease renewals render as local table timestamps", async () => {
   expect(cell.querySelector("time")).toHaveAttribute("datetime", renewal);
 });
 
-test("workload tables sum running pods by controller UID, across rollout revisions and concurrent CronJob runs", async () => {
+async function workloadUsageFixture(autoscaler?: "HorizontalPodAutoscaler" | "VerticalPodAutoscaler") {
   const host = fixtureHost();
   const user = userEvent.setup();
   const { readFile } = await import("node:fs/promises");
@@ -2903,6 +2903,32 @@ test("workload tables sum running pods by controller UID, across rollout revisio
     ReplicaSet: ["old", "new"].map(uid => object("ReplicaSet", uid, owner("Deployment", "web"))),
     DaemonSet: [object("DaemonSet", "agent")], StatefulSet: [object("StatefulSet", "db")],
   };
+  const horizontal = autoscaler === "HorizontalPodAutoscaler";
+  const apiGroup = horizontal ? "autoscaling" : "autoscaling.k8s.io";
+  const version = horizontal ? "v2" : "v1";
+  if (autoscaler) {
+    host.extraKinds.push({
+      id: "autoscalers", group: apiGroup, version, kind: autoscaler, plural: autoscaler.toLowerCase() + "s",
+      section: "Configuration", namespaced: true, watchable: true,
+    });
+    const pending = object("Pod", "pending", owner("ReplicaSet", "new"));
+    pending.status.phase = "Pending";
+    const standalone = object("Pod", "selected");
+    Object.assign(standalone.metadata, { labels: { app: "search" } });
+    const search = object("Deployment", "search");
+    Object.assign(search.spec, { selector: { matchLabels: { app: "search" } } });
+    inventory.Deployment.push(search);
+    const worker = object("Pod", "worker", { ...owner("WorkerPool", "queue"), apiVersion: "custom.example/v1" });
+    pods.push(pending, standalone, worker);
+  }
+  const example = configurationCases.find(({ object }) => object.kind === autoscaler)?.object;
+  const scaler = (name: string, kind: string, target: string, apiVersion = group(kind) + "/v1") => ({
+    ...example, apiVersion: apiGroup + "/" + version, kind: autoscaler!,
+    metadata: { namespace: "default", name, uid: name },
+    spec: { ...example?.spec, [horizontal ? "scaleTargetRef" : "targetRef"]: { apiVersion, kind, name: target } },
+  });
+  let retarget!: () => void;
+  const changed = new Promise<void>(resolve => { retarget = resolve; });
   const original = host.subscribe.getMockImplementation()!;
   host.subscribe.mockImplementation(async function* (req, signal): AsyncGenerator<import("./host").Frame> {
     if (req.type !== "view" && req.type !== "podUsage") return yield* original(req, signal);
@@ -2916,6 +2942,25 @@ test("workload tables sum running pods by controller UID, across rollout revisio
       yield { ...base, payload: { type: "podUsage", samples } };
       return;
     }
+    if (resource === "autoscalers") {
+      const objects = [
+        scaler("rollout", "Deployment", "web"), scaler("second", "Deployment", "web"),
+        scaler("revision", "ReplicaSet", "new"), scaler("database", "StatefulSet", "db"),
+        scaler("custom", "Deployment", "web", "custom.example/v1"),
+        scaler("unresolved", "Deployment", "gone"),
+        scaler("label-target", "Deployment", "search"),
+        scaler("batch", "CronJob", "nightly"),
+        scaler("pool", "WorkerPool", "queue", "custom.example/v1"),
+      ];
+      yield { ...base, payload: { type: "change", change: {
+        type: "snapshot", generation, resourceVersion: "1", objects,
+      } } };
+      await changed;
+      yield { ...base, sequence: 2, payload: { type: "change", change: {
+        type: "upsert", generation, resourceVersion: "2", object: scaler("rollout", "ReplicaSet", "old"),
+      } } };
+      return;
+    }
     yield { ...base, payload: { type: "change", change: {
       type: "snapshot", generation, resourceVersion: "1", objects: inventory[resource] ?? [],
     } } };
@@ -2924,6 +2969,45 @@ test("workload tables sum running pods by controller UID, across rollout revisio
   render(<App host={host} />);
   await user.click(await screen.findByText("old-cluster"));
   await screen.findByText("a");
+  return { user, retarget };
+}
+
+test.each(["HorizontalPodAutoscaler", "VerticalPodAutoscaler"] as const)(
+  "%s shows live usage separately from configuration, scoped by target and namespace",
+  async kind => {
+    const { user, retarget } = await workloadUsageFixture(kind);
+    await user.click(screen.getByRole("button", { name: kind + "s" }));
+    const row = (name: string) => screen.getByText(name).closest("tr")!;
+    await screen.findByText("rollout");
+    const cpu = await within(row("rollout")).findByText("60m");
+    expect(screen.getAllByRole("columnheader").map(h => h.textContent)).toEqual([
+      "Name", "Namespace", ...configurationHeaders[kind]!, "CPU", "Memory", "Age",
+    ]);
+    expect(cpu.querySelector(".allocation-track > span")).toHaveStyle({ width: "2%" });
+    expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+    expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+    expect(row("rollout")).toHaveTextContent("60m384 Mi");
+    expect(row("second")).toHaveTextContent("60m384 Mi");
+    expect(row("revision")).toHaveTextContent("50m256 Mi");
+    expect(row("database")).toHaveTextContent("—256 Mi");
+    expect(row("custom")).toHaveTextContent("——");
+    expect(row("unresolved")).toHaveTextContent("——");
+    expect(row("label-target")).toHaveTextContent("190m128 Mi");
+    expect(row("batch")).toHaveTextContent("330m384 Mi");
+    expect(row("pool")).toHaveTextContent("200m128 Mi");
+    if (kind === "VerticalPodAutoscaler") expect(row("rollout")).toHaveTextContent("api 100m");
+    await user.click(screen.getByRole("button", { name: "CPU" }));
+    expect(screen.getAllByRole("row")[1]).toBe(row("revision"));
+    await user.click(screen.getByRole("button", { name: "Memory" }));
+    retarget();
+    await waitFor(() => expect(row("rollout")).toHaveTextContent("10m128 Mi"));
+    expect(screen.getAllByRole("row").slice(1, 4)).toEqual(expect.arrayContaining([row("label-target"), row("pool"), row("rollout")]));
+    expect(row("second")).toHaveTextContent("60m384 Mi");
+  },
+);
+
+test("workload tables sum running pods by controller UID, across rollout revisions and concurrent CronJob runs", async () => {
+  const { user } = await workloadUsageFixture();
   for (const [kind, name, cpu, memory] of [
     ["Deployment", "web", "60m", "384 Mi"],
     ["StatefulSet", "db", "—", "256 Mi"],

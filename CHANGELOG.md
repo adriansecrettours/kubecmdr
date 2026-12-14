@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added sortable [CPU and memory readings](README.md#configuration) to HorizontalPodAutoscalers and VerticalPodAutoscalers alongside scaling targets and recommendations.
+
 ## [0.3.0] - 2026-12-14
 
 ### Search and troubleshoot

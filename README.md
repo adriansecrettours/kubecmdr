@@ -169,6 +169,10 @@ Choose **Configuration** to compare ConfigMaps, Secrets, resource quotas, limit 
 
 The table shows details specific to each kind. For example, quotas pair usage with hard limits, autoscalers compare current metrics with targets, and disruption budgets show allowed disruptions. A dash means the cluster did not supply a value. Zero is a reported value.
 
+Open **Configuration → HorizontalPodAutoscalers** or **VerticalPodAutoscalers** to sort by measured **CPU** or **Memory**. Both columns sum [live usage](#compare-cpu-and-memory) across running pods for the target in the autoscaler’s namespace. For example, two pods using 100m and 150m show 250m in **CPU**. The HPA **Metrics** column compares current metrics with scaling targets. The VPA **Recommended CPU** and **Recommended memory** columns show suggested container requests.
+
+For built-in workloads, kubecmdr reads the target selector when present and otherwise follows controller ownership, including ReplicaSets during a Deployment rollout and Jobs created by a CronJob. Custom controllers are supported when they directly own the pods. Two autoscalers targeting the same workload each show its full usage.
+
 Open **Configuration → PodDisruptionBudgets** to compare [CPU and memory usage](#compare-cpu-and-memory) alongside disruption allowances. Select either usage heading to sort. If two budgets select the same running pod, each row includes its usage. Adding the rows can therefore double-count that pod.
 
 #### Inspect a Secret
@@ -303,6 +307,7 @@ Other tables combine pod samples. Green shows usage, blue marks requests and ora
 | Deployments, StatefulSets, DaemonSets, ReplicaSets | Owned pods with running containers, including ReplicaSets across a Deployment rollout |
 | Jobs and CronJobs | Active pods owned by the Job or its parent CronJob |
 | Namespaces | Running pods in the namespace, including standalone pods |
+| [HorizontalPodAutoscalers and VerticalPodAutoscalers](#configuration) | Running pods of the referenced workload in the same namespace |
 | PodDisruptionBudgets (policy/v1) | Running pods matching the budget’s selector in its namespace. An empty selector (`{}`) matches all pods there. An omitted selector matches none. |
 | Services and NetworkPolicies | Running pods matching the selector in the same namespace. An empty policy selector selects all pods there. A Service without a selector contributes none. |
 | [Routes](docs/guides/routes.md), Ingresses, HTTPRoutes, GRPCRoutes, Gateways, GatewayClasses and IngressClasses | Running pods selected by backend Services, counted once per row |

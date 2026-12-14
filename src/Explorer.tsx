@@ -834,7 +834,8 @@ function ResourceTable({
         />
       ) : (
         <div className="list">
-          <table ref={table} tabIndex={-1} aria-label={title(kind)}>
+          <table ref={table} tabIndex={-1} aria-label={title(kind)}
+            className={usage && kind.kind === "HorizontalPodAutoscaler" ? "hpa-usage" : undefined}>
             <thead>
               <tr>
                 {columns.map((c) => typeof c === "object" ? (
