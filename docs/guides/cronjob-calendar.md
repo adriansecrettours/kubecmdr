@@ -6,7 +6,7 @@ Open **Workloads → CronJobs → Calendar**. The calendar projects planned star
 
 1. Check the cluster, namespaces, name search and any [workload status filter](../../README.md#find-workloads-by-status). Clear filters if you want to see all accessible CronJobs. Suspended CronJobs contribute no starts.
 2. Use the arrows to move between Monday–Sunday weeks. **This week** returns to the current week. Check the time zone beside the week controls.
-3. Look for consecutive green hours. Blue cells count individual starts, with darker shades for busier hours. Green means **No additional starts** beyond the frequent jobs listed above the grid.
+3. Look for consecutive green hours. Green means **No additional starts** beyond the frequent jobs listed above the grid. Read the number in each colored cell for the individual start count. Peach marks **1**, orange marks **2** and dark copper marks **3 or more**.
 4. Select each hour in the proposed window, including green cells. You can also focus a cell with Tab and press Enter. The panel shows the total starts, distinct CronJobs, individual start times and frequent jobs grouped by name and namespace. Press Escape to close it.
 
 ## Why a green hour can have 72 starts
@@ -18,7 +18,7 @@ The calendar groups jobs that repeat at regular intervals of 15 minutes or less 
 | `infra/heartbeat` | Every minute | 60 |
 | `workers/queue-check` | Every 5 minutes | 12 |
 
-The cell is green and the panel shows **72 starts across 2 CronJobs**. If a backup also starts at 04:30, the cell turns blue and shows **1**. The panel shows **73 starts across 3 CronJobs**.
+The cell is green and the panel shows **72 starts across 2 CronJobs**. If a backup also starts at 04:30, the cell turns peach and shows **1**. The panel shows **73 starts across 3 CronJobs**.
 
 ## Check a window that crosses an hour
 
