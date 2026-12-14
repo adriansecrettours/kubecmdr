@@ -4,7 +4,7 @@
 
 ## Check the live settings
 
-For this private organization repository, [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) require GitHub Team or Enterprise Cloud. GitHub Free supports these rulesets on public repositories. Complete [publication clearance](publication.md) before changing visibility. Increasing the Actions budget does not change plan features.
+For this private organization repository, [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) require GitHub Team or Enterprise Cloud. GitHub Free supports these rulesets on public repositories. Follow [publication clearance](publication.md) before changing visibility. Only its [controlled cutover](publication.md#controlled-source-only-cutover) permits staging enforcement across the switch. Increasing the Actions budget does not change plan features.
 
 Use a trusted checkout and an authenticated GitHub CLI with repository administration read access and permission to read environments, variables and Actions OIDC settings. The [setup check](../../governance/release-setup.mjs) makes only GET requests to GitHub.com for `dadasco/kubecmdr`. It never prints environment variable values.
 
@@ -14,7 +14,7 @@ Use a trusted checkout and an authenticated GitHub CLI with repository administr
 
 ## Activation and verification
 
-Keep merges and releases frozen during the approved cutover. First complete [review deployment](review-operations.md) and publication clearance. A designated administrator can then apply the repository fields through [repository settings](https://docs.github.com/en/rest/repos/repos#update-a-repository) and each of the other three objects as separate [repository rulesets](https://docs.github.com/en/rest/repos/rules#create-a-repository-ruleset). Activate tag immutability before granting creation access.
+Keep merges and releases frozen during the approved cutover. First complete [review deployment](review-operations.md) and the applicable private publication checks. During a controlled cutover, verify both temporary locks before applying permanent settings. A designated administrator can then apply the repository fields through [repository settings](https://docs.github.com/en/rest/repos/repos#update-a-repository) and each of the other three objects as separate [repository rulesets](https://docs.github.com/en/rest/repos/rules#create-a-repository-ruleset). Activate tag immutability before granting creation access.
 
 - Main requires a PR, a current base, verified signatures, resolved discussions and a merge commit. Nobody can bypass these rules, force push or delete main. Native approvals stay at zero so the trusted App can enforce conditional human review. Only its `kubecmdr-policy` result counts. It verifies all three PR jobs listed in review operations. External merges remain blocked pending approved terms and verification.
 - Only the release App may create v* tags. Before granting it access, verify that it checks the [release contract](../releasing.md), including exact version and reviewed main commit. Even that App cannot replace or delete a matching tag.

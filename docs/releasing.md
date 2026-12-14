@@ -2,6 +2,8 @@
 
 The [changelog](../CHANGELOG.md) records dated release notes and pending changes. Preserve the [Windows rebuild history](guides/windows.md) separately from the original tag. Packaging produces Actions artifacts. Publication requires a separate authorized decision.
 
+During a [source-only cutover](guides/publication.md#controlled-source-only-cutover), suspend version preparation, tag pushes and release dispatches. Keep the macOS, Windows and versioned workflows disabled even after ordinary PR checks resume. Re-enabling distribution requires separate clearance for each platform.
+
 ## Prepare a version PR
 
 In **Actions → Prepare next release → Run workflow**, select `main`. Leave **Next version** blank to list tags without creating a branch. The form shows a snapshot. When adding or removing a `v` tag, update the version input description in the [workflow](../.github/workflows/prepare-release.yml). The [repository tags](https://github.com/dadasco/kubecmdr/tags) and each run summary show the live list.

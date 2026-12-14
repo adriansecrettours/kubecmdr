@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Maintainers can follow the [controlled source-only cutover](docs/guides/publication.md#controlled-source-only-cutover) when GitHub requires public visibility for specific controls. The procedure separates approval to change visibility from approval to resume work.
+
 - Desktop downloads are on hold. Follow the [Mac](README.md#build-the-mac-app) or [Windows](docs/guides/windows.md#build-and-verification) guide to build locally. Earlier recipients can still access the third-party notices and sources on each release page.
 
 - The new wheel and terminal icon identifies kubecmdr on Mac, Windows and the web. Charcoal navigation and peach selections make the active resource easier to spot. Request markers and completed-container checks are purple. The [CronJob calendar](docs/guides/cronjob-calendar.md#compare-hours) uses peach through copper for individual starts.
