@@ -1,25 +1,20 @@
 # kubecmdr for Windows x64
 
-Sign in to GitHub with access to the private repository. Under **Assets** on the [v0.2.0 release page](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0), download one executable, its matching checksum and the public certificate `kubecmdr-preview.cer` into the same folder.
-
-| Option | Download both files | Use |
-| --- | --- | --- |
-| Portable | `kubecmdr.exe` and `kubecmdr.exe.sha256` | Run directly with Microsoft Edge WebView2 Runtime installed. |
-| Installer | `kubecmdr-setup.exe` and `kubecmdr-setup.exe.sha256` | Install for your Windows account. Remove it later in Settings → Apps. |
+[Build locally](#build-and-verification) with the Windows toolchain. The following checks are for people who already have the v0.2.0 preview files. The [release page](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0) retains the third-party notices and source materials.
 
 ## Verify v0.2.0
 
 **These Windows builds are self-signed for testing.** Windows may show an unknown publisher warning. The certificate expires on 13 March 2027 and the signatures have no trusted timestamp. Do not install the certificate as a trusted root.
 
-The Windows downloads were rebuilt from [`e73a5c2`](https://github.com/dadasco/kubecmdr/commit/e73a5c22df60226e190b9a7ff17515957e38e32a) in [run 49105319517](https://github.com/dadasco/kubecmdr/actions/runs/49105319517). They replace the original unsigned files. Download fresh checksums if you have an earlier copy. The tag and [macOS build](https://github.com/dadasco/kubecmdr/actions/runs/49091542643) remain at `856c3f0`.
+The Windows downloads were rebuilt from [`e73a5c2`](https://github.com/dadasco/kubecmdr/commit/e73a5c22df60226e190b9a7ff17515957e38e32a) in [run 49105319517](https://github.com/dadasco/kubecmdr/actions/runs/49105319517). They replaced the unsigned files. The checksums for the self-signed builds do not apply to the earlier files. The tag and [macOS build](https://github.com/dadasco/kubecmdr/actions/runs/49091542643) remain at `856c3f0`.
 
 | File | SHA-256 |
 | --- | --- |
-| [`kubecmdr.exe`](https://github.com/dadasco/kubecmdr/releases/download/v0.2.0/kubecmdr.exe) | `317c11cc377ed2f9c1574b1bd22fa1da953dabce9454a0b5dc34d141fa30af06` |
-| [`kubecmdr-setup.exe`](https://github.com/dadasco/kubecmdr/releases/download/v0.2.0/kubecmdr-setup.exe) | `ee422903b0d8321c688b364c3a358ab2dd2909da03932c8d62916e3e671ded2c` |
-| [`kubecmdr-preview.cer`](https://github.com/dadasco/kubecmdr/releases/download/v0.2.0/kubecmdr-preview.cer) | `86fd5e8a36f81a35805aab48ebb100a7843728fcf262e6021b643cbb408711f8` |
+| `kubecmdr.exe` | `317c11cc377ed2f9c1574b1bd22fa1da953dabce9454a0b5dc34d141fa30af06` |
+| `kubecmdr-setup.exe` | `ee422903b0d8321c688b364c3a358ab2dd2909da03932c8d62916e3e671ded2c` |
+| `kubecmdr-preview.cer` | `86fd5e8a36f81a35805aab48ebb100a7843728fcf262e6021b643cbb408711f8` |
 
-Open PowerShell in the download folder. For the installer, change the first line to `$file = 'kubecmdr-setup.exe'`.
+Open PowerShell in the folder containing the EXE, its matching checksum and the preview certificate. For the installer, change the first line to `$file = 'kubecmdr-setup.exe'`.
 
 ```powershell
 $file = 'kubecmdr.exe'
@@ -77,7 +72,18 @@ $sig.SignerCertificate.Subject
 
 ## Build and verification
 
-To build from source on GitHub, open [Windows EXE](https://github.com/dadasco/kubecmdr/actions/workflows/windows-exe.yml), select **Run workflow** and choose `main`. Manual **branch** runs produce `-self-signed-` previews by default. Clear the self-sign checkbox to produce an `-unsigned-` build instead. For a manual tag rebuild, use [Versioned build](../../.github/workflows/versioned.yml) and select the tag. Both a pushed `v*` tag and a manual versioned build run the full suite before packaging. Each requires an exact match to `v` plus the version in `package.json` and trusted signing. Missing configuration or a failed signature check stops the job before upload. Successful tag artifacts contain `-signed-`. From a successful run, download the artifact ending in `windows-x64-portable` or `windows-x64-installer`. Extract the ZIP before checking the checksum.
+Install Node.js 24.2 or newer, npm, stable Rust for MSVC, Visual Studio C++ Build Tools, the Windows SDK and WebView2 Runtime. In PowerShell, run these commands from the repository root.
+
+```powershell
+npm ci
+npm run tauri build -- --no-bundle -- --locked
+```
+
+The local executable is `target\release\kubecmdr.exe`. It has no release signature.
+
+### Maintainer builds
+
+Desktop packaging is paused for source-only distribution. Once packaging is approved and enabled, open [Windows EXE](https://github.com/dadasco/kubecmdr/actions/workflows/windows-exe.yml), select **Run workflow** and choose `main`. Manual **branch** runs produce `-self-signed-` previews by default. Clear the self-sign checkbox to produce an `-unsigned-` build instead. For a manual tag rebuild, use [Versioned build](../../.github/workflows/versioned.yml) and select the tag. Both a pushed `v*` tag and a manual versioned build run the full suite before packaging. Each requires an exact match to `v` plus the version in `package.json` and trusted signing. Missing configuration or a failed signature check stops the job before upload. Successful tag artifacts contain `-signed-`. From a successful run, download the artifact ending in `windows-x64-portable` or `windows-x64-installer`. Extract the ZIP before checking the checksum.
 
 Branch previews build the shared WebAssembly model before running selected frontend and native unit tests. Versioned packages reuse the completed test results for that tag. It checks the portable app’s architecture and startup, silently installs the package, compares the executables and runs the uninstaller. The files must match except for Tauri’s bundle marker (`UNK` to `NSS`). For signed builds, the workflow verifies the portable EXE, installer and installed app against the run’s test certificate or the trusted release publisher. Release signatures also require a timestamp. It then accounts for each app’s different PE checksum, certificate directory and appended signature when comparing bytes. Checksums cover the final download files. It uploads both executables and their checksums only after verification.
 

@@ -2,11 +2,11 @@
 
 ## v0.2.0 desktop release
 
-On 13 December 2026, the [v0.2.0 release](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0) received new Windows assets. The Windows downloads were rebuilt from [`e73a5c2`](https://github.com/dadasco/kubecmdr/commit/e73a5c22df60226e190b9a7ff17515957e38e32a) in [run 49105319517](https://github.com/dadasco/kubecmdr/actions/runs/49105319517). They replace the original unsigned files. Download fresh checksums if you have an earlier copy. The tag and [macOS build](https://github.com/dadasco/kubecmdr/actions/runs/49091542643) remain at `856c3f0`.
+On 13 December 2026, the [v0.2.0 release](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0) received new Windows assets. The Windows downloads were rebuilt from [`e73a5c2`](https://github.com/dadasco/kubecmdr/commit/e73a5c22df60226e190b9a7ff17515957e38e32a) in [run 49105319517](https://github.com/dadasco/kubecmdr/actions/runs/49105319517). They replaced the unsigned files. The checksums for the self-signed builds do not apply to the earlier files. The tag and [macOS build](https://github.com/dadasco/kubecmdr/actions/runs/49091542643) remain at `856c3f0`.
 
 | Platform | Checks and results |
 | --- | --- |
-| [Apple Silicon Mac](../../README.md#install-on-an-apple-silicon-mac) | The [DMG build](https://github.com/dadasco/kubecmdr/actions/runs/49091542643) passed 132 UI tests and the native tests. The mounted app passed identity, version, architecture and signature checks. The downloaded image passed `hdiutil verify`. |
+| [Apple Silicon Mac](../../README.md#build-the-mac-app) | The [DMG build](https://github.com/dadasco/kubecmdr/actions/runs/49091542643) passed 132 UI tests and the native tests. The mounted app passed identity, version, architecture and signature checks. The downloaded image passed `hdiutil verify`. |
 | [Windows x64](windows.md#verify-v020) | The runner verified the self-signed portable EXE, installer and installed app, checked startup and compared the payloads before uninstalling. Independent Authenticode verification matched both downloads to the same public certificate. The two EXEs, their checksum files and the public certificate matched the published SHA-256 digests. |
 
 The Windows signatures establish integrity against the preview certificate. They carry no public publisher trust or trusted timestamp. The original tag predates [the packaging fix](https://github.com/dadasco/kubecmdr/pull/24) and [the signing workflow](https://github.com/dadasco/kubecmdr/pull/26).
@@ -85,7 +85,7 @@ For each unverified host, forward one Pod and one selector-backed Service. Check
 
 ## Version 0.1.0 · 12 December 2026
 
-[Build revision `d0ea0f2`](https://github.com/dadasco/kubecmdr/commit/d0ea0f2da736c2833aa39488582b52fd833c97ab) includes GKE history. The [private GitHub Actions run](https://github.com/dadasco/kubecmdr/actions/runs/48971616190) passed and uploaded the [Apple Silicon DMG and SHA-256 checksum](https://github.com/dadasco/kubecmdr/actions/runs/48971616190/artifacts/16615861141). See [Mac installation](../../README.md#install-on-an-apple-silicon-mac) for verification and first launch.
+[Build revision `d0ea0f2`](https://github.com/dadasco/kubecmdr/commit/d0ea0f2da736c2833aa39488582b52fd833c97ab) includes GKE history. The [private GitHub Actions run](https://github.com/dadasco/kubecmdr/actions/runs/48971616190) passed. The historical installer is no longer available for download.
 
 | Check | Result |
 | --- | --- |

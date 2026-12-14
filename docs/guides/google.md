@@ -17,7 +17,7 @@ With a configured Mac installer, no client import is required. In the Mac app, o
 
 **Advanced** shows which client is active. To override it, choose **Import client** and select a Google Desktop OAuth JSON file. Keep that file in place. Choose **Use built-in client** to reset future sign-ins. Saved accounts continue to use their original client. If a custom file is unavailable, restore it at the original path or sign in again with an available client.
 
-If the app says **No built-in client in this build**, install the [configured Mac build](../../README.md#install-on-an-apple-silicon-mac) or import a custom client. Updating a GitHub Actions secret only affects future builds. It does not update an installed app.
+If the app says **No built-in client in this build**, import a custom client or [build locally](../../README.md#build-the-mac-app) with your client. Updating a GitHub Actions secret only affects future builds. It does not update an installed app.
 
 ### Configure a desktop client
 
