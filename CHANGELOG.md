@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added [search in YAML and Pod logs](README.md#search-yaml-and-pod-logs). Find text in unsaved drafts, jump between log matches or filter live logs to matching lines.
+
 - Added [Wrap lines](README.md#read-long-log-lines) to Pod logs. Turn it off to scroll horizontally while following logs. The app remembers your choice locally.
 
 - Added [TCP port forwarding](README.md#forward-a-tcp-port) from Pods and Services in the Mac app and local browser. Green buttons show local ports. Manage active connections under **Network → Port Forwards**.

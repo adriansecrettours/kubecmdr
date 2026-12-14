@@ -175,6 +175,14 @@ Open **Cluster → FluxCD** to see reconciliation health across all namespaces. 
 
 See [Trace a FluxCD failure](docs/guides/fluxcd.md) for state definitions, refresh behavior, read permissions and missing inventory troubleshooting.
 
+### Search YAML and Pod logs
+
+With focus in **YAML**, **Edit YAML** or **Logs**, press **Cmd+F** on Mac or **Ctrl+F** on Windows and Linux. You can also click the search field. Type literal text and use **Aa** to match case. In the search field, press **Enter** for the next match, **Shift+Enter** for the previous one or **Escape** to clear the search. The editor searches your unsaved draft.
+
+In **Logs**, use **Find** to see a match in context or **Filter** to show only matching lines. Switch between them without retyping your query. For example, filter for `timeout`, then switch to Find to read the lines leading up to each timeout.
+
+**Follow** keeps receiving logs while you search. Find pauses automatic scrolling while you inspect matches. Filter follows new matching lines. Clear the query to return to the latest output while Follow is on. Search covers only the selected container’s loaded output, up to 2,000 lines or 1 MiB, whichever comes first.
+
 ### Edit resource YAML
 
 Select an existing resource, open **YAML** and choose **Edit YAML**. **Review changes** previews the patch with Kubernetes. Check the target and proposed field changes, then select **Apply** to send the patch. Mac and local browser sessions support editing by default. Hosted deployments require operator opt-in. See the [YAML editing guide](docs/guides/yaml-editing.md) for permissions, conflicts and limits.
