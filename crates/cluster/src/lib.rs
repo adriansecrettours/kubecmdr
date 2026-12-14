@@ -13,7 +13,8 @@ mod secrets;
 mod watch;
 mod workloads;
 
-pub use client::Cluster;
+pub use client::{Cluster, ForwardChannel, ForwardTarget};
 mod details;
 pub mod edit;
 mod logs;
+pub mod volume;

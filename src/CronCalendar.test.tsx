@@ -69,7 +69,7 @@ test("keyboard and pointer open grouped and mixed hours", async () => {
   await user.keyboard("{Enter}");
   expect(panel().getByText("74 starts across 4 CronJobs")).toBeVisible();
   expect(panel().getAllByRole("listitem")[0]).toHaveTextContent(
-    /01:10.*job3.*ns3/,
+    /2026-12-14 01:10:00 CET.*job3.*ns3/,
   );
   await user.keyboard("{Escape}");
   expect(next).toHaveFocus();
@@ -82,9 +82,9 @@ test("week controls, warnings and empty scope", () => {
   expect(document.querySelector(".cron-quiet")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /Mon.*00:00/ }));
   for (const [name, date] of [
-    ["Previous week", "7 Dec"],
-    ["This week", "14 Dec"],
-    ["Next week", "21 Dec"],
+    ["Previous week", "2026-12-07"],
+    ["This week", "2026-12-14"],
+    ["Next week", "2026-12-21"],
   ]) {
     fireEvent.click(screen.getByRole("button", { name }));
     expect(screen.getByText(new RegExp("^" + date + " –"))).toBeVisible();
@@ -129,12 +129,10 @@ test("local transition cells", () => {
   expect(cells).toHaveLength(2);
   for (const [i, cell] of cells.entries()) {
     fireEvent.click(cell);
-    if (!i)
-      expect(screen.getByRole("complementary")).toHaveTextContent(
-        "02:00 GMT+02:00 – 02:00 GMT+01:00",
-      );
-    expect(screen.getByRole("complementary")).toHaveTextContent(
-      "GMT+0" + (2 - i) + ":00",
+    const panel = screen.getByRole("complementary");
+    expect(panel.querySelector("strong")).toHaveTextContent(
+      "2026-10-25 02:00:00 " + (i ? "CET" : "CEST"),
     );
+    if (!i) expect(panel).toHaveTextContent("Until 2026-10-25 02:00:00 CET");
   }
 });

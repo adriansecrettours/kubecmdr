@@ -129,10 +129,6 @@
 .flux-id button:hover {
   text-decoration: underline;
 }
-.flux-health .health {
-  display: flex;
-  align-items: baseline;
-}
 @container (max-width:590px) {
   .flux-list ul {
     --indent: 14px;

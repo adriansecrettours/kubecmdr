@@ -1,0 +1,6 @@
+# Instructions for coding agents
+
+1. Inspect `git status --short --branch` and the user’s constraints. Fetch `origin/main` and start each new task in a separate worktree on a unique fresh branch from that ref. Use `npm run start:task -- NAME` inside the clean detached worktree. Continue an assigned isolated PR branch for the same task. Preserve every unrelated edit and never reset, stash or overwrite someone else’s work.
+2. Follow [Contributing](CONTRIBUTING.md) for tools and review. Read [architecture](ARCHITECTURE.md) and the [frontend guide](docs/frontend-guide.md) when relevant. Treat dated plans as history. Keep credentials and real cluster data out of fixtures and reports.
+3. Test the changed behavior. Update affected guides and release notes in the same PR. Check documentation with `node scripts/docs.mjs` plus changed Markdown paths. Run the relevant [local checks](CONTRIBUTING.md#prepare-a-workstation). Review the diff and report commands, results, blockers and untested platforms.
+4. Sign path-scoped commits. Integrate fetched main with a signed merge when needed. Use a PR against main when authorized to publish. Never bypass checks, push to main, force-push, publish private material or treat missing review as approval. External contributions remain on hold under the [draft agreement](CLA.md).

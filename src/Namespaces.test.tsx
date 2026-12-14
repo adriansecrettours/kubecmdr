@@ -178,7 +178,8 @@ test("supports manual namespaces on denied discovery, preserves scope across kin
   await user.click(option("fin"));
   await user.click(screen.getByRole("button", { name: "Nodes" }));
   expect(screen.getByText("Cluster-wide")).toBeVisible();
-  expect(host.subscribe.mock.calls.at(-1)?.[0]).toMatchObject({ view: { namespace: null } });
+  const lastView = host.subscribe.mock.calls.filter(([req]) => req.type === "view").at(-1)?.[0];
+  expect(lastView).toMatchObject({ view: { resource: "n", namespace: null } });
   await user.click(screen.getByRole("button", { name: "Pods" }));
   expect(trigger()).toHaveTextContent("finance");
   await user.click(screen.getByRole("button", { name: /^Cluster / }));
@@ -318,4 +319,63 @@ test("failed_pods_open_filtered_table and recovery leaves a clearable empty list
   expect(await table().findByText("ops-api")).toBeVisible();
   expect(table().getByText("dev-api")).toBeVisible();
   expect(table().getByText("qa-api")).toBeVisible();
+});
+
+test("Namespaces sums running pods regardless of owner and isolates same-name pods", async () => {
+  const { host, user } = await start();
+  await user.click(trigger());
+  await user.click(option("dev"));
+  await user.keyboard("{Escape}");
+  const pod = (namespace: string, name: string, phase = "Running") => ({
+    apiVersion: "v1", kind: "Pod",
+    metadata: {
+      namespace, name, uid: namespace + "-" + name,
+      ownerReferences: name === "api"
+        ? [{ apiVersion: "apps/v1", kind: "ReplicaSet", uid: "rs", controller: true }]
+        : [],
+    },
+    spec: { containers: [{ name: "app", resources: {
+      requests: { cpu: "250m", memory: "128Mi" }, limits: { cpu: "1", memory: "1Gi" },
+    } }] },
+    status: { phase, containerStatuses: [{ name: "app", state: { running: {} } }] },
+  });
+  const pods = [
+    pod("dev", "api"), pod("dev", "standalone"), pod("ops", "api"),
+    pod("dev", "finished", "Succeeded"), pod("dev", "failed", "Failed"),
+  ];
+  const namespaces = ["dev", "ops", "qa"].map(name => ({
+    apiVersion: "v1", kind: "Namespace", metadata: { name, uid: "ns-" + name },
+    status: { phase: "Active" },
+  }));
+  host.subscribe.mockImplementation(async function* (req): AsyncGenerator<Frame> {
+    if (req.type !== "view" && req.type !== "podUsage") return;
+    const { generation, resource } = req.view;
+    const base = { generation, sequence: 1, subscription: resource };
+    if (req.type === "podUsage") {
+      const samples = pods.map(({ metadata }, i) => ({
+        ...metadata, timestamp: new Date().toISOString(),
+        containers: [{ name: "app", cpu: i === 2 ? 0.8 : 0.125, memory: 0.25 }],
+      }));
+      yield { ...base, payload: { type: "podUsage", samples } };
+      return;
+    }
+    yield { ...base, payload: { type: "change", change: {
+      type: "snapshot", generation, resourceVersion: "1", objects: resource === "ns" ? namespaces : pods,
+    } } };
+    yield { ...base, sequence: 2, payload: { type: "end" } };
+  });
+  await user.click(screen.getByRole("button", { name: "Namespaces" }));
+  const dev = (await table().findByText("dev")).closest("tr")!;
+  expect(await within(dev).findByText("250m")).toBeVisible();
+  expect(within(dev).getByText("512 Mi")).toBeVisible();
+  expect(dev.querySelector(".allocation-track > span")).toHaveStyle({ width: "12.5%" });
+  expect(dev.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(dev.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+  expect(table().getByText("ops").closest("tr")).toHaveTextContent("800m256 Mi");
+  expect(table().getByText("qa").closest("tr")!.querySelector(".allocation-track")).toBeNull();
+  await user.click(table().getByRole("button", { name: "Memory" }));
+  expect(table().getAllByRole("row")[1]).toHaveTextContent("ops");
+  await user.click(table().getByRole("button", { name: "CPU" }));
+  expect(table().getAllByRole("row")[1]).toBe(dev);
+  expect(table().getAllByRole("row")[3]).toHaveTextContent("qa");
 });

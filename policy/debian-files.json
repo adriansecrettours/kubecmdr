@@ -1,0 +1,357 @@
+{
+  "etc/ethertypes": {
+    "sha256": "51f4f288e018d52debf36f4956c1f8e3e87aebf5d33aaba233a97d401fd42ded",
+    "source": [
+      "netbase/etc/ethertypes"
+    ],
+    "decompressed": false
+  },
+  "etc/protocols": {
+    "sha256": "4959498abbadaa1e50894a266f8d0d94500101cfe5b5f09dcad82e9d5bdfab46",
+    "source": [
+      "netbase/etc/protocols"
+    ],
+    "decompressed": false
+  },
+  "etc/rpc": {
+    "sha256": "21947aae2ea47a87606a95250a973e4a19414bab928c88765d2972d5a49d310e",
+    "source": [
+      "netbase/etc/rpc"
+    ],
+    "decompressed": false
+  },
+  "etc/services": {
+    "sha256": "20c48954659cf753baa383ecde0e6f026fadc06c2c9fbe29d88d928188c3ec17",
+    "source": [
+      "netbase/etc/services"
+    ],
+    "decompressed": false
+  },
+  "usr/share/doc/netbase/changelog.gz": {
+    "sha256": "f12000167f242ed7c722889e37e3ab8eee5133ac0c6861fcbe3b51499027a294",
+    "source": [
+      "netbase/debian/changelog"
+    ],
+    "decompressed": true,
+    "transform": "Debian changelog truncation with apt retrieval instructions"
+  },
+  "usr/share/doc/netbase/copyright": {
+    "sha256": "795b66147ea5ad692991caa7008ece551fb0fa88b9c53656223bd1518dc58ab2",
+    "source": [
+      "netbase/debian/copyright"
+    ],
+    "decompressed": false
+  },
+  "etc/debian_version": {
+    "sha256": "3bb928134ac9aa360aadc2ccefaf74fac5a5bf251b2e5e3aa25a92b85321e030",
+    "source": [
+      "base-files/etc/debian_version"
+    ],
+    "decompressed": false
+  },
+  "etc/dpkg/origins/debian": {
+    "sha256": "bd81f9756beb90195877d808492a55d66c7155b1017679ced60fb278d378b55a",
+    "source": [
+      "base-files/origins/debian"
+    ],
+    "decompressed": false
+  },
+  "etc/host.conf": {
+    "sha256": "380f5fe21d755923b44203b58ca3c8b9681c485d152bd5d7e3914f67d821d32a",
+    "source": [
+      "base-files/etc/host.conf"
+    ],
+    "decompressed": false
+  },
+  "etc/issue": {
+    "sha256": "3ba7bf07910930e9e943e6131ece3f3182f1d3be607a0a4cbf21ce665e5c43a2",
+    "source": [
+      "base-files/etc/issue"
+    ],
+    "decompressed": false,
+    "transform": "OSNAME = GNU/Linux in debian/rules"
+  },
+  "etc/issue.net": {
+    "sha256": "b4cb3e2b1f5988029f7f48824d4d5d530319bee894a0f9380d414a3b42e5499f",
+    "source": [
+      "base-files/etc/issue.net"
+    ],
+    "decompressed": false,
+    "transform": "OSNAME = GNU/Linux in debian/rules"
+  },
+  "etc/update-motd.d/10-uname": {
+    "sha256": "1dca09550a75048731bbd17f17e027cc71ae50a86e0d911a8b3813e88d9b5ab6",
+    "source": [
+      "base-files/motd/10-uname"
+    ],
+    "decompressed": false
+  },
+  "usr/share/base-files/dot.bashrc": {
+    "sha256": "3dee894213fc1183318d254b1b3fcb21f41e7fc879ba81d39252f7996b67f980",
+    "source": [
+      "base-files/share/dot.bashrc"
+    ],
+    "decompressed": false
+  },
+  "usr/share/base-files/dot.profile": {
+    "sha256": "996f60727f48cbe1496fa20bffd5a434a190407db2cafc2c1bfdf54d3bfc0372",
+    "source": [
+      "base-files/share/dot.profile"
+    ],
+    "decompressed": false
+  },
+  "usr/share/base-files/dot.profile.md5sums": {
+    "sha256": "70c70cffea32e8a79118d592f94727b24e9cf36c82ed8abca536d59224147b92",
+    "source": [
+      "base-files/share/dot.profile.md5sums"
+    ],
+    "decompressed": false
+  },
+  "usr/share/base-files/info.dir": {
+    "sha256": "c58a258cb9c410c29486aa8fa37f4e5b738bfeedc2b8e97be1cd6cff1df28459",
+    "source": [
+      "base-files/share/info.dir"
+    ],
+    "decompressed": false,
+    "transform": "OSNAME = GNU/Linux in debian/rules"
+  },
+  "usr/share/base-files/motd": {
+    "sha256": "a378977155fb42bb006496321cbe31f74cbda803c3f6ca590f30e76d1afad921",
+    "source": [
+      "base-files/share/motd"
+    ],
+    "decompressed": false,
+    "transform": "OSNAME = GNU/Linux in debian/rules"
+  },
+  "usr/share/base-files/profile": {
+    "sha256": "8fec28102e0c371e6f2ecb949b95c1ba802260766b18c2445882b082418428b9",
+    "source": [
+      "base-files/share/profile"
+    ],
+    "decompressed": false
+  },
+  "usr/share/base-files/profile.md5sums": {
+    "sha256": "c8a3222782665785755e9a58a61468f3aaf6e2bfd62101b7ac80c3b4f8984532",
+    "source": [
+      "base-files/share/profile.md5sums"
+    ],
+    "decompressed": false
+  },
+  "usr/share/base-files/staff-group-for-usr-local": {
+    "sha256": "24f49f765b6363ba8326121b46cabad2ac5c34532cc8322a645d60afe158c4f0",
+    "source": [
+      "base-files/share/staff-group-for-usr-local"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/AGPL-3.0": {
+    "sha256": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
+    "source": [
+      "base-files/licenses/AGPL-3.0"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/Apache-2.0": {
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "source": [
+      "base-files/licenses/Apache-2.0"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/Artistic": {
+    "sha256": "dd90d4f42e4dcadf5a7c09eea0189d93c7b37ae560c91f0f6d5233ed3b9292a2",
+    "source": [
+      "base-files/licenses/Artistic"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/Artistic-2.0": {
+    "sha256": "5c29658b80a9cbb016dfe238ece8b86b5e63761355df8b872126d35bebce4303",
+    "source": [
+      "base-files/licenses/Artistic-2.0"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/BSD": {
+    "sha256": "5d588eb3b157d52112afea935c88a7ff9efddc1e2d95a42c25d3b96ad9055008",
+    "source": [
+      "base-files/licenses/BSD"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/BSL-1.0": {
+    "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+    "source": [
+      "base-files/licenses/BSL-1.0"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/CC-BY-3.0": {
+    "sha256": "e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76",
+    "source": [
+      "base-files/licenses/CC-BY-3.0"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/CC-BY-4.0": {
+    "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+    "source": [
+      "base-files/licenses/CC-BY-4.0"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/CC-BY-SA-3.0": {
+    "sha256": "3f941b3b89cf7b8370ceb83cc76d2120d471b58735d8ca60238a751a48d7f72f",
+    "source": [
+      "base-files/licenses/CC-BY-SA-3.0"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/CC-BY-SA-4.0": {
+    "sha256": "28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5",
+    "source": [
+      "base-files/licenses/CC-BY-SA-4.0"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/CC0-1.0": {
+    "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
+    "source": [
+      "base-files/licenses/CC0-1.0"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/GFDL-1.1": {
+    "sha256": "1040f0fffcf5a73398512aaa3f7cf89b7e4bb8feb13c661ad71184e015c7fcb6",
+    "source": [
+      "base-files/licenses/GFDL-1.1"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/GFDL-1.2": {
+    "sha256": "2652c22ba086f92e55ae4a9f9c890ad4766ffd7814a73d318e22a597edf857a4",
+    "source": [
+      "base-files/licenses/GFDL-1.2"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/GFDL-1.3": {
+    "sha256": "110535522396708cea37c72a802c5e7e81391139f5f7985631c93ef242b206a4",
+    "source": [
+      "base-files/licenses/GFDL-1.3"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/GPL-1": {
+    "sha256": "49c007bafb5ad6dd9f9d4dae4d3ac0461975498150c05d684c551f0914ab486c",
+    "source": [
+      "base-files/licenses/GPL-1"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/GPL-2": {
+    "sha256": "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6",
+    "source": [
+      "base-files/licenses/GPL-2"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/GPL-3": {
+    "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "source": [
+      "base-files/licenses/GPL-3"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/LGPL-2": {
+    "sha256": "cc535c21133c895b56b374c8a1dc1eb948d99003ed2b47372069456b62f42b24",
+    "source": [
+      "base-files/licenses/LGPL-2"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/LGPL-2.1": {
+    "sha256": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+    "source": [
+      "base-files/licenses/LGPL-2.1"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/LGPL-3": {
+    "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+    "source": [
+      "base-files/licenses/LGPL-3"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/MPL-1.1": {
+    "sha256": "f849fc26a7a99981611a3a370e83078deb617d12a45776d6c4cada4d338be469",
+    "source": [
+      "base-files/licenses/MPL-1.1"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/MPL-2.0": {
+    "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+    "source": [
+      "base-files/licenses/MPL-2.0"
+    ],
+    "decompressed": false
+  },
+  "usr/share/common-licenses/OFL-1.1": {
+    "sha256": "1d361a8f8e8ce6e68457dcd93fb56e162e6baa3bbb7e7573a290d44399f6b57e",
+    "source": [
+      "base-files/licenses/OFL-1.1"
+    ],
+    "decompressed": false
+  },
+  "usr/share/doc/base-files/NEWS.Debian.gz": {
+    "sha256": "2d5dcea919681d92d097ef4f0556224d05fbda98d2ee73e1294121627f367cd8",
+    "source": [
+      "base-files/debian/NEWS"
+    ],
+    "decompressed": true
+  },
+  "usr/share/doc/base-files/README": {
+    "sha256": "95552e3c597929b3c436a2de2225c3685f740484212e3f944726c3c937447aba",
+    "source": [
+      "base-files/debian/README"
+    ],
+    "decompressed": false
+  },
+  "usr/share/doc/base-files/README.FHS": {
+    "sha256": "099e7f4bdeb4ff34ee8d4ef7f158a21adbc59db46a354fd2051f6d1959e70fbc",
+    "source": [
+      "base-files/debian/README.FHS"
+    ],
+    "decompressed": false
+  },
+  "usr/share/doc/base-files/changelog.gz": {
+    "sha256": "3b78de7ab0fcf95536c02a7675ae366c164a7587efcc491680163bd4811d54a9",
+    "source": [
+      "base-files/debian/changelog"
+    ],
+    "decompressed": true
+  },
+  "usr/share/doc/base-files/copyright": {
+    "sha256": "c84c664bce3a83eaa327bb9e354c0df588bc535b5e95474aab7ca3cce74937cd",
+    "source": [
+      "base-files/debian/copyright"
+    ],
+    "decompressed": false
+  },
+  "usr/share/lintian/overrides/base-files": {
+    "sha256": "02120b9c96091120933c60555f951a206cfd75fd70d5aabe388202033eddd2fc",
+    "source": [
+      "base-files/debian/base-files.lintian-overrides"
+    ],
+    "decompressed": false
+  },
+  "usr/share/doc/ca-certificates/copyright": {
+    "sha256": "e85e1bcad3a915dc7e6f41412bc5bdeba275cadd817896ea0451f2140a93967c",
+    "source": [
+      "ca-certificates/debian/copyright"
+    ],
+    "decompressed": false
+  }
+}

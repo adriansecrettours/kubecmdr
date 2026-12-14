@@ -365,6 +365,72 @@ it("accepts one workloads snapshot for the requested generation followed by end"
   expect((await valid.next()).done).toBe(true);
 });
 
+it("pins handle-only volume streams to their first generation without replay", async () => {
+  const request = { type: "volumeStatus", handle: "private" } as const;
+  const packet = (sequence: number, generation: number) =>
+    JSON.stringify({
+      sequence,
+      generation,
+      subscription: "s",
+      payload: { type: "volumeStatus", status: { phase: "ready" } },
+    }) + "\n";
+  const open = vi.fn(async () => body(encode(packet(1, 7) + packet(2, 8))));
+  const iterator = subscribe(request, new AbortController().signal, open);
+  await expect(iterator.next()).resolves.toMatchObject({
+    value: { generation: 7 },
+  });
+  await expect(iterator.next()).rejects.toThrow("resync");
+  expect(open).toHaveBeenCalledTimes(1);
+});
+
+it("delivers volume reads without an object view and drops stale frames", async () => {
+  const { payloads } = await import("./transport");
+  const request = {
+    type: "volumeRead",
+    handle: "private",
+    action: "list",
+    path: "/",
+  } as const;
+  const result = { type: "listing", entries: [], partial: false } as const;
+  const wire = [{ type: "volumeRead", result }, { type: "end" }]
+    .map(
+      (payload, i) =>
+        JSON.stringify({
+          sequence: i + 1,
+          generation: 7,
+          subscription: "s",
+          payload,
+        }) + "\n",
+    )
+    .join("");
+  const frames: import("./host").Frame[] = [];
+  for await (const frame of subscribe(
+    request,
+    new AbortController().signal,
+    async () => body(encode(wire)),
+  ))
+    frames.push(frame);
+  const responses = payloads(
+    {
+      call: vi.fn(),
+      evaluate: vi.fn(),
+      subscribe: async function* () {
+        yield frames[0];
+        yield { ...frames[0], generation: 8, sequence: 2 };
+        yield frames[1];
+      },
+    },
+    request,
+    new AbortController().signal,
+  );
+  await expect(responses.next()).resolves.toMatchObject({
+    value: { type: "volumeRead", result },
+  });
+  await expect(responses.next()).resolves.toMatchObject({
+    value: { type: "end" },
+  });
+});
+
 it("flux lifecycle checks generation, snapshot type and terminal frame", async () => {
   const read = (first: unknown, second: unknown) =>
     subscribe(fluxRequest, new AbortController().signal, async () =>

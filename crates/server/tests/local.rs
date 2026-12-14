@@ -22,7 +22,16 @@ async fn post(app: &Router, auth: &Value, body: Value) -> (StatusCode, Value) {
 }
 
 async fn post_to(app: &Router, auth: &Value, path: &str, body: Value) -> (StatusCode, Value) {
-    let res = send(app, path, auth, body).await;
+    post_at(app, ORIGIN, path, auth, body).await
+}
+async fn post_at(
+    app: &Router,
+    origin: &str,
+    path: &str,
+    auth: &Value,
+    body: Value,
+) -> (StatusCode, Value) {
+    let res = send_at(app, origin, path, auth, body).await;
     (
         res.status(),
         serde_json::from_slice(&to_bytes(res.into_body(), 65536).await.unwrap())
@@ -30,9 +39,18 @@ async fn post_to(app: &Router, auth: &Value, path: &str, body: Value) -> (Status
     )
 }
 async fn send(app: &Router, path: &str, auth: &Value, body: Value) -> axum::response::Response {
+    send_at(app, ORIGIN, path, auth, body).await
+}
+async fn send_at(
+    app: &Router,
+    origin: &str,
+    path: &str,
+    auth: &Value,
+    body: Value,
+) -> axum::response::Response {
     let mut req = Request::post(path)
-        .header("host", "127.0.0.1:23456")
-        .header("origin", ORIGIN)
+        .header("host", origin.strip_prefix("http://").unwrap())
+        .header("origin", origin)
         .header("content-type", "application/json");
     if let Some(token) = auth["token"].as_str() {
         req = req
@@ -291,4 +309,156 @@ async fn files_web_gate() {
     );
     files::wait_for_marker(&cluster.trace, "closed").await;
     assert_eq!(subscribe().await.status(), 403);
+}
+
+#[test]
+fn volume_window_invalid_local_image_blocks_startup() {
+    let dir = tempfile::tempdir().unwrap();
+    Profile::LocalServer
+        .save(
+            dir.path(),
+            &References {
+                volume_helper_image: Some("busybox:latest".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert!(Local::new(dir.path(), ORIGIN, LocalOptions::default()).is_err());
+    let image = format!("mirror.test/helper@sha256:{}", "a".repeat(64));
+    let path = Profile::LocalServer.path(dir.path());
+    fs::write(path, json!({"volumeHelperImage": image}).to_string()).unwrap();
+    assert!(Local::new(dir.path(), ORIGIN, LocalOptions::default()).is_ok());
+}
+
+#[path = "../../cluster/tests/support/forward.rs"]
+mod forward_api;
+
+#[tokio::test]
+async fn local_forwarding_requires_csrf_and_stops_on_shutdown() {
+    use base64::Engine;
+    use forward_api::Reply::*;
+    let (target,trace)=forward_api::server(|path|match path{
+        "/api/v1"=>Http(200,r#"{"resources":[{"name":"pods","kind":"Pod","namespaced":true,"verbs":["list"]}]}"#.into()),
+        "/apis"=>Http(200,r#"{"groups":[]}"#.into()),
+        "/api/v1/namespaces/app/pods/api"=>Http(200,r#"{"apiVersion":"v1","kind":"Pod","metadata":{"name":"api","namespace":"app","uid":"uid"},"spec":{"containers":[{"ports":[{"containerPort":80}]}]},"status":{"phase":"Running"}}"#.into()),
+        _=>Echo
+    }).await;
+    let kubecmdr_core::Trust::CaPem(ca) = &target.trust else {
+        panic!()
+    };
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join(".kube")).unwrap();
+    let config = json!({"contexts":[{"name":"demo","context":{"cluster":"c","user":"u"}}],"users":[{"name":"u","user":{"token":"synthetic"}}],"clusters":[{"name":"c","cluster":{"server":target.endpoint().as_str(),"certificate-authority-data":base64::engine::general_purpose::STANDARD.encode(ca)}}]});
+    fs::write(dir.path().join(".kube/config"), config.to_string()).unwrap();
+    let local = Local::new(dir.path(), ORIGIN, LocalOptions::default()).unwrap();
+    let app = local.router();
+    let auth = post(&app, &Value::Null, json!({"link":local.issue().unwrap()}))
+        .await
+        .1;
+    let call = |cmd| post(&app, &auth, cmd);
+    assert_eq!(
+        call(json!({"type":"capabilities"})).await.1["portForwarding"],
+        true
+    );
+    let source = call(json!({"type":"sources"})).await.1["sources"][0]["id"].clone();
+    let connection = call(
+        json!({"type":"connect","selection":{"type":"local","source":source,"context":"demo"}}),
+    )
+    .await
+    .1["connection"]
+        .clone();
+    let resource = call(json!({"type":"kinds","connection":connection}))
+        .await
+        .1["kinds"][0]["id"]
+        .clone();
+    let start = json!({"type":"startForward","object":{"view":{"connection":connection,"resource":resource,"namespace":null,"generation":1},"namespace":"app","uid":"uid","name":"api"},"remote":80,"local":null,"scheme":"http"});
+    let before = trace.paths();
+    let mut bad = auth.clone();
+    bad["csrf"] = json!("bad");
+    assert_eq!(post(&app, &bad, start.clone()).await.0, 403);
+    assert_eq!(trace.paths(), before);
+    let (status, res) = call(start.clone()).await;
+    assert_eq!(status, 200, "{res}");
+    let list = call(json!({"type":"listForwards","connection":connection}))
+        .await
+        .1;
+    assert_eq!(list["items"][0], res["forward"]);
+    let stopped =
+        call(json!({"type":"stopForward","connection":connection,"id":res["forward"]["id"]}))
+            .await
+            .1;
+    assert_eq!(stopped["items"], json!([]));
+    let port = call(start).await.1["forward"]["local"].as_u64().unwrap() as u16;
+    local.shutdown();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while tokio::net::TcpListener::bind(("127.0.0.1", port))
+            .await
+            .is_err()
+        {
+            tokio::task::yield_now().await
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn layout_survives_port_changes_and_requires_a_valid_tab() {
+    let dir = tempfile::tempdir().unwrap();
+    let start = |origin: &str| Local::new(dir.path(), origin, LocalOptions::default()).unwrap();
+    let local = start(ORIGIN);
+    let app = local.router();
+    let (_, auth) = post(&app, &Value::Null, json!({"link":local.issue().unwrap()})).await;
+    let path = "/api/v1/layout";
+    let change = json!({"open":false});
+    assert_eq!(
+        post_at(&app, ORIGIN, path, &Value::Null, change.clone())
+            .await
+            .0,
+        401
+    );
+    let mut wrong = auth.clone();
+    wrong["csrf"] = json!("invalid");
+    assert_eq!(
+        post_at(&app, ORIGIN, path, &wrong, change.clone()).await.0,
+        403
+    );
+    for update in [
+        change,
+        json!({"sidebar":310}),
+        json!({"overlay":240}),
+        json!({"details":720}),
+    ] {
+        assert_eq!(post_at(&app, ORIGIN, path, &auth, update).await.0, 204);
+    }
+    for bad in [
+        json!({"sidebar":999}),
+        json!({"token":"invalid"}),
+        json!({"open":1}),
+    ] {
+        assert!(post_at(&app, ORIGIN, path, &auth, bad)
+            .await
+            .0
+            .is_client_error());
+    }
+    local.shutdown();
+    let origin = "http://127.0.0.1:34567";
+    let next = start(origin);
+    let app = next.router();
+    let launch = || json!({"link":next.issue().unwrap()});
+    let (_, tab) = post_at(&app, origin, "/api/v1/launch", &Value::Null, launch()).await;
+    assert_eq!(
+        tab["layout"],
+        json!({"open":false,"sidebar":310,"overlay":240,"details":720})
+    );
+    assert_eq!(
+        post_at(&app, origin, path, &tab, json!({"details":null}))
+            .await
+            .0,
+        204
+    );
+    let (_, tab) = post_at(&app, origin, "/api/v1/launch", &Value::Null, launch()).await;
+    assert!(tab["layout"]["details"].is_null());
+    assert_eq!(tab["layout"]["sidebar"], 310);
+    assert!(!Profile::Desktop.path(dir.path()).exists());
 }

@@ -3,11 +3,19 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const check = fileURLToPath(new URL("./check-desktop-oauth.mjs", import.meta.url));
-const installed = { client_id: "test.apps.googleusercontent.com", client_secret: "sentinel" };
+const check = fileURLToPath(
+  new URL("./check-desktop-oauth.mjs", import.meta.url),
+);
+const installed = {
+  client_id: "test.apps.googleusercontent.com",
+  client_secret: "sentinel",
+};
 function run(json) {
   const env = json === undefined ? {} : { KUBECMDR_DESKTOP_OAUTH_JSON: json };
-  const result = spawnSync(process.execPath, [check], { env, encoding: "utf8" });
+  const result = spawnSync(process.execPath, [check], {
+    env,
+    encoding: "utf8",
+  });
   assert.ifError(result.error);
   assert.doesNotMatch(result.stdout + result.stderr, /sentinel/);
   return result.status;

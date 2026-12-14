@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { Details } from "./Details";
 import { GraphCanvas } from "./GraphCanvas";
-import { FluxState } from "./FluxState";
+import { StatusBadge } from "./StatusBadge";
 import { fluxObject } from "./fluxGraph";
 import type { FluxNode, Host, Kind, ObjectRef } from "./host";
 import { request } from "./transport";
@@ -124,7 +124,7 @@ export default function KustomizationGraph({
             {root.namespace}/{root.name}
           </h1>
           {snapshot && (
-            <FluxState status={snapshot.root.row.status || "Unknown"} />
+            <StatusBadge label={snapshot.root.row.status || "Unknown"} />
           )}
           {!removed && (
             <button aria-label="Refresh graph" onClick={refresh}>

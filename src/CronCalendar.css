@@ -139,8 +139,11 @@
   overflow: auto;
   background: white;
 }
-.cron-panel button,
 .cron-panel time {
+  display: block;
+  color: var(--blue);
+}
+.cron-panel button {
   float: right;
   color: var(--blue);
 }

@@ -56,3 +56,22 @@ test("preserves other results when Docker is unavailable", () => {
   assert.equal(summary.checks.image, "blocked");
   assert.equal(summary.releaseVerified, false);
 });
+
+test("script, documentation and release failures block verification", () => {
+  for (const [name, failed] of Object.entries({
+    node: "npm run test:scripts",
+    docs: "node scripts/docs.mjs",
+    release: "node scripts/release.mjs --base origin/main",
+    formatScripts: "npm run format:check",
+  })) {
+    const summary = verify((command) => command !== failed);
+    assert.equal(summary.checks[name], "fail");
+    assert.equal(summary.automated, "fail");
+  }
+});
+
+test("Vitest and TypeScript cannot run without a fresh WASM build", () => {
+  const summary = verify((command) => command !== "npm run build:web");
+  assert.equal(summary.checks.vitest, "blocked");
+  assert.equal(summary.checks.typescript, "blocked");
+});

@@ -34,6 +34,7 @@ const row: Row = {
   pod: {
     controlledBy: null,
     ports: [],
+    portEntries: [],
     containers: [
       {
         name: "api",

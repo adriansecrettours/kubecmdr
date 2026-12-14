@@ -1,0 +1,72 @@
+{
+  "pkg:cargo/block2@0.6.2": {
+    "license": "MIT",
+    "integrity": "cdeb9d870516001442e364c5220d3574d2da8dc765554b4a617230d33fa58ef5",
+    "revision": "b4167b582b2f75f9a1be75495c41b765344fd03c",
+    "noticeSHA256": "c95adef9b5169910be0283c10c3db599652dfa4ffb926345cc3b175a1a8a6f36",
+    "attributionSHA256": "02b5c7be6a055546ae45de09363a99eaa14c8cf3bfd63b90485dd414a7cf2032"
+  },
+  "pkg:cargo/dispatch2@0.3.1": {
+    "license": "Zlib OR Apache-2.0 OR MIT",
+    "integrity": "1e0e367e4e7da84520dedcac1901e4da967309406d1e51017ae1abfb97adbd38",
+    "revision": "8852b424193ca41602281b3d7540d7c8ed51e49a",
+    "noticeSHA256": "b158a290d7da9c88680512f47b518c5dc7a44a2d0dbdafaba2d1a7699e0082f4",
+    "attributionSHA256": "42d5cbd39040e4147c4ed4275189d690ecd4e3b59b94a318f334ae172dd58614"
+  },
+  "pkg:cargo/objc2-app-kit@0.3.2": {
+    "license": "Zlib OR Apache-2.0 OR MIT",
+    "integrity": "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c",
+    "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+    "noticeSHA256": "0ebe898ed7220e07c0ecfcbc20abac0a729e532be2ca22a8b738a99cf39098c5",
+    "attributionSHA256": "e7ea2d6274fd070bb31e7ff07a3b8477d8c6a176924e4edced081cf9ed2e6a22"
+  },
+  "pkg:cargo/objc2-core-foundation@0.3.2": {
+    "license": "Zlib OR Apache-2.0 OR MIT",
+    "integrity": "2a180dd8642fa45cdb7dd721cd4c11b1cadd4929ce112ebd8b9f5803cc79d536",
+    "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+    "noticeSHA256": "0ebe898ed7220e07c0ecfcbc20abac0a729e532be2ca22a8b738a99cf39098c5",
+    "attributionSHA256": "e7ea2d6274fd070bb31e7ff07a3b8477d8c6a176924e4edced081cf9ed2e6a22"
+  },
+  "pkg:cargo/objc2-encode@4.1.0": {
+    "license": "MIT",
+    "integrity": "ef25abbcd74fb2609453eb695bd2f860d389e457f67dc17cafc8b8cbc89d0c33",
+    "revision": "8d214f5477365ffcbcbb7de058c86ed9a518efb7",
+    "noticeSHA256": "c95adef9b5169910be0283c10c3db599652dfa4ffb926345cc3b175a1a8a6f36",
+    "attributionSHA256": "02b5c7be6a055546ae45de09363a99eaa14c8cf3bfd63b90485dd414a7cf2032"
+  },
+  "pkg:cargo/objc2-exception-helper@0.1.1": {
+    "license": "Zlib OR Apache-2.0 OR MIT",
+    "integrity": "c7a1c5fbb72d7735b076bb47b578523aedc40f3c439bea6dfd595c089d79d98a",
+    "revision": "8d214f5477365ffcbcbb7de058c86ed9a518efb7",
+    "noticeSHA256": "9a86fa2babca8bbdf7c76304c744ddff9aaec7c60fb343e8eacde36356c3b883",
+    "attributionSHA256": "02b5c7be6a055546ae45de09363a99eaa14c8cf3bfd63b90485dd414a7cf2032"
+  },
+  "pkg:cargo/objc2-foundation@0.3.2": {
+    "license": "MIT",
+    "integrity": "e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272",
+    "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+    "noticeSHA256": "c95adef9b5169910be0283c10c3db599652dfa4ffb926345cc3b175a1a8a6f36",
+    "attributionSHA256": "1b57d1983ee73f662a7b473296bc7e9dc0bc7c461627e56d92e66836dc6dff33"
+  },
+  "pkg:cargo/objc2-quartz-core@0.3.2": {
+    "license": "Zlib OR Apache-2.0 OR MIT",
+    "integrity": "96c1358452b371bf9f104e21ec536d37a650eb10f7ee379fff67d2e08d537f1f",
+    "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+    "noticeSHA256": "0ebe898ed7220e07c0ecfcbc20abac0a729e532be2ca22a8b738a99cf39098c5",
+    "attributionSHA256": "e7ea2d6274fd070bb31e7ff07a3b8477d8c6a176924e4edced081cf9ed2e6a22"
+  },
+  "pkg:cargo/objc2-web-kit@0.3.2": {
+    "license": "Zlib OR Apache-2.0 OR MIT",
+    "integrity": "b2e5aaab980c433cf470df9d7af96a7b46a9d892d521a2cbbb2f8a4c16751e7f",
+    "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+    "noticeSHA256": "0ebe898ed7220e07c0ecfcbc20abac0a729e532be2ca22a8b738a99cf39098c5",
+    "attributionSHA256": "e7ea2d6274fd070bb31e7ff07a3b8477d8c6a176924e4edced081cf9ed2e6a22"
+  },
+  "pkg:cargo/objc2@0.6.5": {
+    "license": "MIT",
+    "integrity": "08849bbd4767dfae9457696856ae1c84fe4e0281bbe4a7abff2d0e06fb7981f8",
+    "revision": "d7d2fa23ceaa5e6096c923b081040e5d81b3b9df",
+    "noticeSHA256": "750ddf5b71ba745c87e709f316ad3134a1938ed9e1ba2aa3af087de9010032e3",
+    "attributionSHA256": "e566dbc593938994caeb848f85b2c04b0deecf41cee4888bbc27149f7a603612"
+  }
+}

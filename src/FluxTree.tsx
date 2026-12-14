@@ -1,4 +1,4 @@
-import { FluxState as State } from "./FluxState";
+import { StatusBadge } from "./StatusBadge";
 import {
   lazy,
   Suspense,
@@ -180,7 +180,7 @@ function ConnectedTree({ host, connection, kinds, gke, children }: Props) {
                   {revision && <span title="Revision">{revision}</span>}
                 </div>
                 <div className="flux-health">
-                  <State status={status} />
+                  <StatusBadge label={status} />
                   {reason && reason !== status && <span>{reason}</span>}
                 </div>
                 {resource?.kind === "Kustomization" &&
@@ -242,7 +242,7 @@ function ConnectedTree({ host, connection, kinds, gke, children }: Props) {
         <div className="flux-counts">
           <strong>Flux objects</strong>
           {Object.entries(tree.counts).map(([status, count]) => (
-            <State key={status} status={status} count={count} />
+            <StatusBadge key={status} label={status} count={count} />
           ))}
         </div>
         {model.loading && <p role="status">Loading Flux objects…</p>}

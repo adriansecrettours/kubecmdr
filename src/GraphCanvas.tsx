@@ -26,7 +26,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { FluxState, statusTone } from "./FluxState";
+import { StatusBadge, statusTone } from "./StatusBadge";
 import type { FluxGraphSnapshot, FluxNode, GraphNode, Kind } from "./host";
 import {
   card,
@@ -80,7 +80,7 @@ function ResourceCard({
       <strong title={name}>{name}</strong>
       <span title={namespace ?? undefined}>{namespace ?? "Cluster scope"}</span>
       <span className="graph-health">
-        <FluxState status={status || "Unknown"} />
+        <StatusBadge label={status || "Unknown"} />
         {node.reason && <span title={node.reason}>{node.reason}</span>}
       </span>
     </button>
@@ -202,6 +202,7 @@ function useLayout(snapshot: FluxGraphSnapshot) {
 const fitOptions = { padding: 24, maxZoom: 1.15 };
 const colors = {
   good: "#29926e",
+  warning: "#da9425",
   bad: "#d1414a",
   unknown: "#8797ac",
 };

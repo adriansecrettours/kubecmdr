@@ -131,7 +131,7 @@ test("flux drill-down follows keyboard expansion, restores focus and never retar
     expect(button).toHaveAttribute("aria-expanded", "true");
   }
   const trigger = await screen.findByRole("button", { name: "pod-a" });
-  expect(screen.getByText("CrashLoopBackOff")).toBeVisible();
+  expect(screen.getByText("CrashLoopBackOff")).toHaveClass("status-badge", "bad");
   expect(screen.getByText("BuildFailed")).toBeVisible();
   expect(screen.getByText("main@abcd")).toBeVisible();
   const list = trigger.closest(".flux-list")!;

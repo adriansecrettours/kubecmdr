@@ -1,0 +1,122 @@
+.forward-ports,
+.forward-actions,
+.forward-footer,
+.forward-dialog label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.forward-port {
+  color: #48596e;
+  background: #f0f3f7;
+  border-color: #d7dfe9;
+  min-height: 22px;
+  padding: 2px 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.forward-port.active,
+.forward-state.active {
+  color: #08724f;
+  background: #e4f7ef;
+  border-color: #badfce;
+}
+.forward-port.active:hover:enabled {
+  background: #cef2e2;
+  border-color: #78ba9f;
+}
+.forward-count,
+.forward-state {
+  padding: 2px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 5px;
+  background: #edf1f7;
+}
+.forward-count {
+  float: right;
+}
+.forward-state.reconnecting {
+  color: #865106;
+  background: #fff3da;
+}
+.forward-list td {
+  padding-block: 6px;
+  cursor: auto;
+}
+.forward-list code,
+.forward-dialog code {
+  user-select: text;
+}
+.forward-actions {
+  flex-wrap: wrap;
+  min-width: max-content;
+}
+.forward-actions [role="alert"] {
+  flex-basis: 100%;
+  white-space: normal;
+  max-width: 22em;
+}
+.forward-stop,
+.forward-dialog p[role="alert"],
+.forward-actions [role="alert"] {
+  color: #b02c3e;
+}
+.forward-actions [role="status"] {
+  color: #08724f;
+  font-size: 12px;
+}
+.forward-dialog {
+  color: inherit;
+  width: min(428px,94vw);
+  padding: 22px;
+  border: none;
+  border-radius: 12px;
+  box-shadow: 0 16px 70px #11244433;
+  overflow-wrap: anywhere;
+}
+.forward-dialog::backdrop {
+  background: #14263f55;
+}
+.forward-dialog h2 {
+  font-size: 19px;
+  margin-bottom: 16px;
+}
+.forward-target {
+  padding: 12px;
+  background: #f4f7fb;
+  border-radius: 6px;
+  margin-bottom: 16px;
+}
+.forward-target div,
+.forward-dialog p {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.forward-dialog label {
+  font-size: 13px;
+}
+.forward-dialog label[for] {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.forward-dialog #forward-local {
+  flex: 1;
+}
+.forward-dialog p + .line {
+  margin-top: 16px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.forward-dialog input[type="checkbox"] {
+  margin: 0;
+}
+.forward-footer {
+  margin-top: 22px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.forward-footer .forward-actions {
+  min-width: 0;
+}

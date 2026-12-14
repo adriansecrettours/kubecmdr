@@ -4,7 +4,7 @@ Run one Linux replica behind a private HTTPS reverse proxy. Each person signs in
 
 ## Runtime dependencies
 
-The Linux image runs a statically linked Rust server as UID and GID 65532. The build uses musl and embeds the Rust dependency inventory with cargo-auditable. The pinned Distroless Debian 13 static image supplies CA roots and timezone data. It has no shell or package manager. Use container logs and the external proxy test for diagnostics.
+The Linux image runs a statically linked Rust server as UID and GID 65532. The build uses musl and embeds the Rust dependency inventory with cargo-auditable. The pinned Distroless Debian 13 static image supplies CA roots and timezone data. The [filtered runtime](../open-source-policy.md#exclude-media-types) omits media-types. The server embeds the HTML, JavaScript, CSS and WASM content types at build time. It has no shell or package manager. Use container logs and the external proxy test for diagnostics.
 
 When updating the runtime, select the multi-platform manifest digest for the nonroot variant, rebuild the image and scan the final payload as well as both lockfiles. Review the build toolchain separately, including the statically linked C library. Keep the synthetic authentication and Kubernetes tests in the verification run.
 
@@ -39,15 +39,17 @@ Hosted YAML editing is disabled by default, including after an upgrade. To enabl
 
 Patching a workload can restart or rescale it, change the code it runs and change what mounted data or workload credentials that code can read. Core Secrets cannot be edited. Enable editing only for deployments where these consequences are acceptable.
 
-## Deployment actions
+## Deployment and StatefulSet actions
 
-**Before upgrading**, review existing Kubernetes grants. [Restart, Scale and Delete](../../README.md#deployment-actions) use the signed-in user’s permissions even when `allow_yaml_edits` is false. No additional privileges are granted by the application. Keep permissions read-only for users who should only inspect workloads.
+**Before upgrading**, review existing Kubernetes grants. [Restart, Scale and Delete](../../README.md#deployment-and-statefulset-actions) use the signed-in user’s permissions even when `allow_yaml_edits` is false. No additional privileges are granted by the application. Keep permissions read-only for users who should only inspect workloads.
 
-| Action | Required verbs | Resource in the `apps` API group |
-| --- | --- | --- |
-| Restart | `patch` | `deployments` |
-| Scale | `get`, `update` | `deployments/scale` |
-| Delete | `delete` | `deployments` |
+Review the following resources in the `apps` API group. Grant access only for the workload types and operations users need.
+
+| Action | Required verbs | Deployment resource | StatefulSet resource |
+| --- | --- | --- | --- |
+| Restart | `patch` | `deployments` | `statefulsets` |
+| Scale | `get`, `update` | `deployments/scale` | `statefulsets/scale` |
+| Delete | `delete` | `deployments` | `statefulsets` |
 
 The menu checks each action separately using Kubernetes `SelfSubjectAccessReview` for the specific name and namespace. A denied or unavailable check disables that action. The server repeats the write permission check on confirmation. Kubernetes authorizes each request.
 
@@ -62,6 +64,22 @@ Restart patches the pod template annotation. Scale updates the scale subresource
 Files is disabled by default. To permit it, set `allow_pod_files = true` at the top level of `hosted.toml` and restart the service. Each user must still enable Files for each active connection. Only allow access for trusted workloads. Image utilities execute inside the container and can expose mounted Secrets and service account tokens to the server and browser.
 
 The server uses the signed-in user’s existing credentials and unchanged OAuth scopes. Review [Kubernetes permissions and container requirements](../../README.md#pod-files) before enabling. Allow WebSocket upgrades from the **server to Kubernetes** for `pods/exec`. The browser continues to use the normal HTTP subscription route. Keep exec query strings, paths and response bodies out of logs. Forward disconnects promptly. Cancellation closes the transport but the remote process may continue.
+
+## Volume browser
+
+Hosted sessions support bound volumes only. Provision the [non-preempting PriorityClass](../../README.md#volume-browser-requirements) before enabling access. Hosted users cannot create it through kubecmdr. The allowlist does not enable temporary PVC creation or rebinding released volumes.
+
+Disabled by default. Setting `KUBECMDR_VOLUME_ALLOWLIST` on the server attests that the storage, writers and admission controls for **each** cluster and namespace meet the [volume browser requirements](../../README.md#volume-browser-requirements). Keep the list empty unless you enforce them. Neither the Pod Files nor YAML setting is needed. Example Deployment environment entries for one trusted namespace and an optional verified mirror follow.
+
+```yaml
+env:
+  - name: KUBECMDR_VOLUME_ALLOWLIST
+    value: '[{"cluster":"projects/allowed/locations/europe-west1/clusters/test@https://example.gke.goog","namespace":"orders"}]'
+  - name: KUBECMDR_VOLUME_IMAGE
+    value: "registry.example.org/library/busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"
+```
+
+Use the exact GKE resource name followed by `@` and its resolved HTTPS endpoint without a trailing slash. List DNS and IP endpoints separately if both are trusted. Existing project and endpoint restrictions and individual Kubernetes permissions still apply. Restart after changes. To disable, remove the allowlist or set it to `[]` and restart. Allow server-to-cluster WebSocket upgrades, forward disconnects promptly and keep exec URLs, paths and bodies out of logs. Users must allow same-origin pop-ups and keep the original tab open.
 
 ## Network and proxy
 
@@ -93,7 +111,7 @@ Allow browser access to Google sign-in at `accounts.google.com`. Allow server DN
 - `oauth2.googleapis.com`, `www.googleapis.com` and `openidconnect.googleapis.com` for token exchange, signing keys and identity checks
 - `cloudresourcemanager.googleapis.com` and `container.googleapis.com` for discovery
 - `monitoring.googleapis.com` for one-hour GKE graphs
-- the approved GKE control plane endpoints for Kubernetes reads, permission checks, Deployment restarts and optional YAML edits
+- the approved GKE control plane endpoints for Kubernetes reads, permission checks, Deployment and StatefulSet actions and optional YAML edits
 
 For private clusters verify DNS, routes, firewall rules and authorized source ranges from the server network. A route from the user's laptop alone is insufficient. Preserve TLS verification.
 

@@ -460,6 +460,33 @@ async fn files_hosted_route() {
     assert_eq!(subscribe().await.status(), 401);
 }
 
+#[test]
+fn volume_window_only_exact_trusted_pairs() {
+    use kubecmdr_engine::VolumePolicy;
+    use kubecmdr_server::hosted::volume_policy;
+    let id = "projects/allowed/locations/eu/clusters/prod@https://example.gke.goog";
+    let rule = json!([{"cluster": id, "namespace": "orders"}]).to_string();
+    let VolumePolicy::Hosted { allowlist, .. } = volume_policy(None, None).unwrap() else {
+        panic!()
+    };
+    assert!(allowlist.is_empty());
+    let VolumePolicy::Hosted { allowlist, .. } = volume_policy(None, Some(&rule)).unwrap() else {
+        panic!()
+    };
+    assert!(allowlist.contains(&(id.into(), "orders".into())));
+    assert!(!allowlist.contains(&(id.into(), "other".into())));
+    for invalid in [
+        rule.replace("orders", "*"),
+        rule.replace("prod", "*"),
+        rule.replace("https", "http"),
+        rule.replace("example.gke.goog", "example.gke.goog/path"),
+        "null".into(),
+    ] {
+        assert!(volume_policy(None, Some(&invalid)).is_err());
+    }
+    assert!(volume_policy(Some("busybox"), None).is_err());
+}
+
 #[tokio::test]
 async fn secret_reveal_requires_owned_connection_and_never_caches() {
     let app = server().router();
@@ -471,4 +498,28 @@ async fn secret_reveal_requires_owned_connection_and_never_caches() {
     let denied = send(&app, "/api/v1/call", &c, &auth, command).await;
     assert_eq!(denied.status(), 403);
     assert_eq!(denied.headers()["cache-control"], "no-store");
+}
+
+#[tokio::test]
+async fn hosted_denies_forwarding_before_connection_lookup() {
+    let app = server().router();
+    let c = cookie(&login(&app, "alice").await);
+    let auth = tab(&app, &c).await;
+    let call = |cmd| send(&app, "/api/v1/call", &c, &auth, cmd);
+    assert_eq!(
+        data(call(json!({"type":"capabilities"})).await).await["portForwarding"],
+        false
+    );
+    let connection = ConnectionId::new();
+    for cmd in [
+        json!({"type":"startForward","object":{"view":{"connection":connection,"resource":ResourceId::new(),"namespace":null,"generation":1},"namespace":"app","uid":"uid","name":"api"},"remote":80,"local":null,"scheme":"http"}),
+        json!({"type":"listForwards","connection":connection}),
+        json!({"type":"stopForward","connection":connection,"id":kubecmdr_core::ForwardId::new()}),
+    ] {
+        let res = call(cmd).await;
+        assert_eq!(res.status(), 403);
+        let body: Value =
+            serde_json::from_slice(&to_bytes(res.into_body(), 65536).await.unwrap()).unwrap();
+        assert_eq!(body["code"], "forwardUnsupported");
+    }
 }

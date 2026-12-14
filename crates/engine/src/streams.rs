@@ -4,6 +4,14 @@ impl Engine {
     pub async fn subscribe(&self, id: SessionId, request: Subscription) -> KResult<Feed> {
         let owner = self.owner(id)?;
         let connection = match &request {
+            Subscription::VolumeStatus { handle } => {
+                return self.attach_volume(id, &owner, handle.as_str()).await
+            }
+            Subscription::VolumeRead {
+                handle,
+                path,
+                action,
+            } => return self.volume_read(id, &owner, handle.as_str(), path.clone(), *action),
             Subscription::Routes { view, .. }
             | Subscription::Flux { view, .. }
             | Subscription::Workloads { view }
@@ -20,6 +28,7 @@ impl Engine {
         };
         let (cluster, cancel) = self.cluster(id, &owner, connection)?;
         match request {
+            Subscription::VolumeStatus { .. } | Subscription::VolumeRead { .. } => unreachable!(),
             Subscription::ClusterHistory { view } => cluster.history(view.generation, None, cancel),
             Subscription::PodFiles {
                 object,

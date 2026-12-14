@@ -72,7 +72,7 @@ test("layout_and_filter preserves fit and opens the live Pod by keyboard after h
   expect(viewport.fitView.mock.calls[0][0].padding).toBeGreaterThan(1);
   expect(
     screen
-      .getByText("Unknown", { selector: ".health" })
+      .getByText("Unknown", { selector: ".status-badge" })
       .closest("button"),
   ).toHaveClass("external");
   expect(screen.getAllByText("selects", { selector: "text" })).toHaveLength(2);

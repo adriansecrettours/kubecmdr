@@ -862,10 +862,11 @@ fn service_network_rows() {
         ("10.96.0.23", "Pending", "80, 443/TCP"),
         ("10.96.0.34", "—", "6379:30679/TCP"),
     ]) {
-        assert_eq!(
-            json!(row)["service"],
-            json!({"clusterIp":ip,"externalIp":external,"ports":ports})
-        );
+        let service = &json!(row)["service"];
+        assert_eq!(service["clusterIp"], ip);
+        assert_eq!(service["externalIp"], external);
+        assert_eq!(service["ports"], ports);
+        assert!(!service["portEntries"].as_array().unwrap().is_empty());
     }
     let fields = |spec| json!(resource_row(&service("test", spec), None))["service"].clone();
     let dual = fields(
@@ -879,7 +880,7 @@ fn service_network_rows() {
     );
     assert_eq!(
         fields(json!({"type":"ExternalName","externalName":"db.example.org"})),
-        json!({"clusterIp":"—","externalIp":"db.example.org","ports":"—"})
+        json!({"clusterIp":"—","externalIp":"db.example.org","ports":"—","portEntries":[]})
     );
     let mut custom = service("custom", json!({}));
     custom["apiVersion"] = json!("example.org/v1");
@@ -943,4 +944,137 @@ fn generic_list_status() {
     assert_eq!(project(&object), json!({"label":"Unknown"}));
     object["status"]["phase"] = json!(" ");
     assert_eq!(project(&object), json!({"label":""}));
+}
+
+#[test]
+fn pv_claim_columns_search_and_sort_without_changing_resource_scope() {
+    let mut state = State::default();
+    let pv = |name: &str, claim: Value| {
+        json!({
+            "apiVersion":"v1", "kind":"PersistentVolume",
+            "metadata":{"name":name, "uid":name},
+            "spec":{"claimRef":claim},
+            "status":{"phase":"Released"}
+        })
+    };
+    let mut other = pv("custom", json!({"namespace":"payments","name":"orders"}));
+    other["apiVersion"] = json!("example.com/v1");
+    reduce(
+        &mut state,
+        snapshot(
+            1,
+            vec![
+                pv("a", json!({"namespace":"payments","name":"alpha"})),
+                pv("b", json!({"namespace":"billing","name":"orders"})),
+                pv("c", Value::Null),
+                other,
+            ],
+        ),
+    );
+    let mut query = Query {
+        sort: Sort::ClaimNamespace,
+        descending: true,
+        ..Default::default()
+    };
+    let visible = rows(&state, &query);
+    assert_eq!(visible[0].name, "a");
+    assert_eq!(visible[0].namespace, None);
+    assert_eq!(visible[0].claim_namespace.as_deref(), Some("payments"));
+    assert_eq!(visible[0].claim_name.as_deref(), Some("alpha"));
+    for row in &visible[2..] {
+        assert_eq!(row.claim_namespace, None);
+        assert_eq!(row.claim_name, None);
+        assert!(serde_json::to_value(row)
+            .unwrap()
+            .get("claimName")
+            .is_none());
+    }
+    query.sort = Sort::ClaimName;
+    assert_eq!(rows(&state, &query)[0].name, "b");
+    for (term, expected) in [("PAYMENTS", "a"), ("OrdERs", "b")] {
+        query.search = term.into();
+        let found = rows(&state, &query);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, expected);
+    }
+}
+
+#[test]
+fn released_pv_displays_saved_claim_only_for_recorded_temporary_uid() {
+    let mut state = State::default();
+    let mut pv = json!({"apiVersion":"v1","kind":"PersistentVolume",
+      "metadata":{"name":"disk","uid":"p","annotations":{
+      "kubecmdr.io/original-claim-name":"original-data","kubecmdr.io/original-claim-namespace":"original-app",
+      "kubecmdr.io/temporary-claim-uid":"helper"}},
+      "spec":{"claimRef":{"name":"temporary","namespace":"default","uid":"helper"}},
+      "status":{"phase":"Released"}});
+    for (generation, phase, id, expected) in [
+        (1, "Released", "helper", "original-data"),
+        (2, "Bound", "helper", "temporary"),
+        (3, "Released", "different", "temporary"),
+    ] {
+        pv["spec"]["claimRef"]["uid"] = json!(id);
+        pv["status"]["phase"] = json!(phase);
+        reduce(&mut state, snapshot(generation, vec![pv.clone()]));
+        let result = rows(&state, &Query::default());
+        assert_eq!(result[0].claim_name.as_deref(), Some(expected));
+        assert_eq!(
+            result[0].claim_namespace.as_deref(),
+            Some(if generation == 1 {
+                "original-app"
+            } else {
+                "default"
+            })
+        );
+    }
+}
+
+#[test]
+fn port_entries_preserve_protocol_and_node_port() {
+    let service = resource_row(
+        &json!({
+            "kind":"Service","apiVersion":"v1","spec":{"ports":[
+                {"port":80,"nodePort":30080,"targetPort":"http"},
+                {"port":80,"protocol":"UDP"},
+                {"port":443,"nodePort":65536,"targetPort":8443},
+                {"port":0},{"port":65536}
+            ]}
+        }),
+        None,
+    )
+    .service
+    .unwrap();
+    let entries = service.port_entries;
+    assert_eq!(entries.len(), 3);
+    assert_eq!(
+        serde_json::to_value(&entries[0]).unwrap()["nodePort"],
+        30080
+    );
+    assert_eq!(entries[0].label, "80:30080/TCP");
+    assert_eq!(entries[0].port, 80);
+    assert_eq!(entries[0].protocol, "TCP");
+    assert_eq!(entries[1].protocol, "UDP");
+    assert_eq!(entries[1].port, 80);
+    assert_eq!(entries[0].target.as_deref(), Some("http"));
+    assert_eq!(entries[2].target.as_deref(), Some("8443"));
+    assert_eq!(service.ports, "80:30080, 443/TCP, 80/UDP");
+}
+
+#[test]
+fn port_entries_deduplicate_pod_ports_in_spec_order() {
+    let pod = resource_row(&json!({
+        "kind":"Pod","apiVersion":"v1","spec":{"containers":[
+            {"ports":[{"containerPort":80},{"containerPort":0},{"containerPort":65536}]},
+            {"ports":[{"containerPort":80,"protocol":"TCP"},{"containerPort":80,"protocol":"UDP"}]}
+        ],"initContainers":[{"ports":[{"containerPort":65535}]}]}
+    }), None).pod.unwrap();
+    assert_eq!(pod.ports, ["80/TCP", "80/UDP", "65535/TCP"]);
+    assert_eq!(
+        json!(pod.port_entries),
+        json!([
+            {"port":80,"protocol":"TCP","label":"80/TCP","target":null},
+            {"port":80,"protocol":"UDP","label":"80/UDP","target":null},
+            {"port":65535,"protocol":"TCP","label":"65535/TCP","target":null}
+        ])
+    );
 }

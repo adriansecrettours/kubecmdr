@@ -177,7 +177,7 @@ button.graph-card:focus-visible {
   margin-top: auto;
   font-size: 12px;
 }
-.graph-health .health {
+.graph-health .status-badge {
   flex: none;
   max-width: 100%;
   font-size: 13px;

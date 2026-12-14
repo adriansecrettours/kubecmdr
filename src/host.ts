@@ -43,6 +43,21 @@ export type View = {
 };
 export type ObjectRef = { view: View; name: string; namespace: string | null; uid: string };
 export type Resource = Record<string, unknown>;
+export type ForwardId = string;
+export type Scheme = "tcp" | "http" | "https";
+export type ForwardStatus = "active" | "reconnecting";
+export type Forward = {
+  id: ForwardId;
+  kind: string;
+  namespace: string;
+  name: string;
+  uid: string;
+  remote: number;
+  local: number;
+  scheme: Scheme;
+  status: ForwardStatus;
+};
+export type ForwardFailure = { id: ForwardId; message: string };
 export type EditCommand =
   | { type: "beginYaml"; object: ObjectRef }
   | { type: "reviewYaml"; edit: string; yaml: string }
@@ -62,8 +77,41 @@ export type EditReply =
   | { type: "yamlConflict"; conflictSet: string; rows: FieldDiff[] }
   | { type: "yamlResult"; object: Resource; yaml: string; written: boolean; adjusted: boolean }
   | { type: "yamlCleared" };
+export type VolumeOffer = {
+  offer: string;
+  cluster: string;
+  namespace: string;
+  claim: string;
+  claimUid: string;
+  pv: string;
+  pvUid: string;
+  mode: string;
+  consumers: string[];
+  image: string;
+  canExtend: boolean;
+  hosted: boolean;
+  temporaryClaim: boolean;
+};
+export type Cleanup = { type: "released" } | { type: "pending"; namespace: string; name: string };
+export type VolumeStatus = {
+  phase: "starting" | "scheduling" | "mounting" | "ready" | "ending" | "ended";
+  remaining: number;
+  reason: string | null;
+  cleanup: Cleanup | null;
+};
 export type Command =
+  | { type: "inspectVolume"; object: ObjectRef }
+  | { type: "inspectReleasedVolume"; object: ObjectRef; namespace: string }
+  | { type: "createVolumePriority"; object: ObjectRef }
+  | { type: "startVolume"; offer: string; trusted: boolean; confirmRebind?: boolean }
+  | { type: "claimVolume"; ticket: string }
+  | { type: "ackVolume"; handle: string }
+  | { type: "extendVolume"; handle: string }
+  | { type: "endVolume"; handle: string }
   | EditCommand
+  | { type: "startForward"; object: ObjectRef; remote: number; local: number | null; scheme: Scheme }
+  | { type: "listForwards"; connection: string }
+  | { type: "stopForward"; connection: string; id: ForwardId }
   | { type: "capabilities" | "sources" | "localChoices" | "signInStart" | "logout" }
   | { type: "activateAdc"; source: string }
   | { type: "saveConnection"; selection: Selection; label: string | null }
@@ -78,11 +126,22 @@ export type Command =
   | { type: "checkDeploymentScale" | "checkDeploymentDelete" | "readDeploymentScale" | "deleteDeployment"; object: ObjectRef }
   | { type: "scaleDeployment"; object: ObjectRef; replicas: number; resourceVersion: string }
   | { type: "checkDeploymentRestart" | "restartDeployment"; object: ObjectRef }
+  | { type: "checkStatefulSetScale" | "checkStatefulSetDelete" | "readStatefulSetScale" | "deleteStatefulSet"; object: ObjectRef }
+  | { type: "scaleStatefulSet"; object: ObjectRef; replicas: number; resourceVersion: string }
+  | { type: "checkStatefulSetRestart" | "restartStatefulSet"; object: ObjectRef }
   | { type: "revealSecret"; object: ObjectRef; resourceVersion: string; key: string }
   | { type: "details" | "events"; object: ObjectRef };
 export type Reply =
+  | { type: "volumeOffer"; offer: VolumeOffer }
+  | { type: "volumeStarted"; ticket: string }
+  | { type: "volumeClaimed"; handle: string }
+  | { type: "volumeAcknowledged" }
+  | { type: "volumeExtended"; remaining: number }
+  | { type: "volumeEnded"; cleanup: Cleanup }
   | EditReply
-  | { type: "capabilities"; mode: Mode; providers: Provider[]; yamlEdits: boolean }
+  | { type: "capabilities"; mode: Mode; providers: Provider[]; yamlEdits: boolean; portForwarding: boolean }
+  | { type: "forwardStarted"; forward: Forward }
+  | { type: "forwards"; items: Forward[]; failures: ForwardFailure[] }
   | {
       type: "sources";
       sources: { id: string; label: string; contexts: { name: string; namespace: string }[] }[];
@@ -108,6 +167,13 @@ export type Reply =
   | { type: "deploymentScale"; replicas: number; resourceVersion: string }
   | { type: "deploymentScaled" }
   | { type: "deploymentDeleted" }
+  | { type: "statefulSetRestartAccess"; allowed: boolean }
+  | { type: "statefulSetRestarted" }
+  | { type: "statefulSetScaleAccess"; allowed: boolean }
+  | { type: "statefulSetDeleteAccess"; allowed: boolean }
+  | { type: "statefulSetScale"; replicas: number; resourceVersion: string }
+  | { type: "statefulSetScaled" }
+  | { type: "statefulSetDeleted" }
   | { type: "secretValue"; value: string; encoding: "utf8" | "base64" }
   | { type: "details"; yaml: string; object: Resource }
   | { type: "events"; events: Resource[] }
@@ -184,7 +250,7 @@ export type RouteParent = {
 export type RouteMatch = {path:string; mode:string; method:string; conditions:string[]};
 export type RouteRule = {
   hosts:string[]; matches:RouteMatch[]; filters:string[];
-  backends:{label:string; namespace:string; weight:number|null; filters:string[]}[];
+  backends:{serviceName:string|null; label:string; namespace:string; weight:number|null; filters:string[]}[];
 };
 export type RouteSource = {resource:string; kind:string; row:Row; parents:RouteParent[]; addresses:string[]; rules:RouteRule[]};
 export type RouteSnapshot = {
@@ -192,6 +258,8 @@ export type RouteSnapshot = {
   issues:{kind:string; namespace:string|null; reason:string}[];
 };
 export type Subscription =
+  | { type: "volumeStatus"; handle: string }
+  | { type: "volumeRead"; handle: string; path: string; action: "list" | "preview" }
   | { type: "podFiles"; object: ObjectRef; container: string; path: string; action: FileAction }
   | { type:"routes"; view: Pick<View,"connection"|"generation">; namespaces:string[] }
   | { type: "fluxGraph"; object: ObjectRef }
@@ -249,6 +317,8 @@ export type Frame = {
   subscription: string;
   sequence: number;
   payload:
+    | { type: "volumeStatus"; status: VolumeStatus }
+    | { type: "volumeRead"; result: FileResult }
     | { type: "podFiles"; result: FileResult }
     | { type:"routes"; snapshot:RouteSnapshot }
     | { type: "fluxGraph"; snapshot: FluxGraphSnapshot }
@@ -263,7 +333,15 @@ export type Frame = {
     | { type: "status"; message: string }
     | { type: "end" };
 };
-export type Sort = "name" | "namespace" | "age" | "ready" | "status" | "restarts";
+export type Sort =
+  | "name"
+  | "namespace"
+  | "claimNamespace"
+  | "claimName"
+  | "age"
+  | "ready"
+  | "status"
+  | "restarts";
 export type ContainerIndicator = {
   name: string;
   role: "app" | "init" | "ephemeral";
@@ -272,7 +350,15 @@ export type ContainerIndicator = {
   restarts: number | null;
   running: boolean;
 };
+export type PortEntry = {
+  nodePort?: number;
+  port: number;
+  protocol: string;
+  label: string;
+  target: string | null;
+};
 export type PodFields = {
+  portEntries: PortEntry[];
   ports: string[];
   controlledBy: string | null;
   containers: ContainerIndicator[];
@@ -281,7 +367,7 @@ export type Cell = { label: string; value: string };
 export type SecretSummary = { resourceVersion: string; keys: string[] };
 export type Configuration = { cells: Cell[]; secret?: SecretSummary };
 export type Row = Omit<ObjectRef, "view"> & {
-  service?: { clusterIp: string; externalIp: string; ports: string };
+  service?: { clusterIp: string; externalIp: string; ports: string; portEntries: PortEntry[] };
   configuration?: Configuration;
   node?: {
     ipAddress: string | null;
@@ -291,6 +377,8 @@ export type Row = Omit<ObjectRef, "view"> & {
     warnings: string[];
   };
   pod?: PodFields;
+  claimNamespace?: string;
+  claimName?: string;
   createdAt: string | null;
   ageSeconds: number | null;
   ready: string | null;
@@ -316,11 +404,37 @@ export type ModelInput = {
   };
 };
 export type ModelResult = { state: State; rows: Row[] };
+export type VolumeInfo = Pick<
+  VolumeOffer,
+  "cluster" | "namespace" | "claim" | "canExtend" | "temporaryClaim"
+>;
+export interface VolumeLauncher {
+  deliver(ticket: string, info?: VolumeInfo): Promise<void>;
+  close(): void;
+  focus(): void;
+  readonly closed: AbortSignal;
+  readonly cleanup: Promise<Cleanup | undefined>;
+}
+export type LayoutValues = {
+  open?: boolean | null;
+  sidebar?: number | null;
+  overlay?: number | null;
+  details?: number | null;
+};
+export interface LayoutStore {
+  values: LayoutValues;
+  save(change: LayoutValues): void;
+}
 export interface Host {
+  layout?: LayoutStore;
+  openVolumeWindow?(): Promise<VolumeLauncher>;
+  volumeInfo?: VolumeInfo;
+  volumeClosed?: AbortSignal;
   session?: { signal: AbortSignal; mode: "hosted" | "localWeb" };
   call(cmd: Command): Promise<Reply>;
   subscribe(request: Subscription, signal: AbortSignal): AsyncIterable<Frame>;
   evaluate(input: ModelInput): Promise<ModelResult>;
+  openForward?(connection: string, forward: Forward): Promise<void>;
   /** Only open an authorization request issued by this host. */
   openSignIn?(attempt: LoginAttempt): Promise<void>;
   oauthStatus?(): Promise<[custom: boolean, valid: boolean, bundled: boolean]>;

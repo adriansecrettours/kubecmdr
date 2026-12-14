@@ -1,9 +1,12 @@
 mod history;
+#[path = "support/volume.rs"]
+mod volume_owner;
 mod yaml;
 
 use kubecmdr_core::*;
 use kubecmdr_engine::Engine;
 use std::sync::{Arc, Mutex};
+use tokio::net::TcpListener;
 use tokio::time::{timeout, Duration};
 #[path = "support/cluster.rs"]
 mod cluster;
@@ -1811,4 +1814,450 @@ async fn deployment_actions() {
         json!({"apiVersion":"v1","kind":"DeleteOptions",
         "preconditions":{"uid":"old"},"propagationPolicy":"Background"})
     );
+}
+
+#[path = "../../cluster/tests/support/forward.rs"]
+mod forward_api;
+use std::sync::atomic::{AtomicU16, Ordering::SeqCst};
+
+async fn forwarding() -> (Fake, Arc<AtomicU16>, forward_api::Trace) {
+    use forward_api::Reply::*;
+    let status = Arc::new(AtomicU16::new(200));
+    let state = status.clone();
+    let (target, trace) = forward_api::server(move |path| match path {
+        "/api/v1" => Http(200,CORE.into()),
+        "/apis" => Http(200,r#"{"groups":[]}"#.into()),
+        "/api/v1/namespaces/prod/pods/api" => match state.load(SeqCst) {
+            0 => Stall,
+            200 => Http(200,r#"{"apiVersion":"v1","kind":"Pod","metadata":{"name":"api","namespace":"prod","uid":"old"},"spec":{"containers":[{"ports":[{"containerPort":80}]}]},"status":{"phase":"Running"}}"#.into()),
+            code => Http(code,"SENTINEL".into()),
+        },
+        _ => Echo,
+    }).await;
+    let Trust::CaPem(ca) = &target.trust else {
+        panic!()
+    };
+    (
+        Fake(
+            target.endpoint().to_string(),
+            ca.clone(),
+            AccountId::new(),
+            Arc::default(),
+            None,
+        ),
+        status,
+        trace,
+    )
+}
+
+fn start(object: &ObjectRef) -> Command {
+    Command::StartForward {
+        object: object.clone(),
+        remote: 80,
+        local: None,
+        scheme: Scheme::Http,
+    }
+}
+
+#[tokio::test]
+async fn forward_owner_rejects_stale_cleanup() {
+    let e = Engine::default();
+    let (p, status, trace) = forwarding().await;
+    let id = p.register(&e);
+    let first = select(&e, &p, id).await;
+    status.store(0, SeqCst);
+    let wait_for_request = |count| {
+        let trace = trace.clone();
+        async move {
+            while trace
+                .paths()
+                .iter()
+                .filter(|p| p.ends_with("/pods/api"))
+                .count()
+                < count
+            {
+                tokio::task::yield_now().await;
+            }
+        }
+    };
+    let mut pending = Box::pin(e.call(id, start(&first)));
+    tokio::select! {
+        _ = &mut pending => panic!(),
+        result = timeout(Duration::from_secs(2), wait_for_request(1)) => result.unwrap(),
+    }
+    let before = trace.paths();
+    assert!(e.call(id, start(&first)).await.is_err());
+    assert_eq!(trace.paths(), before);
+    let second = select(&e, &p, id).await;
+    let connection = second.view.connection;
+    let mut lost = Box::pin(e.call(id, start(&second)));
+    tokio::select! {
+        _ = &mut lost => panic!(),
+        result = timeout(Duration::from_secs(2), wait_for_request(2)) => result.unwrap(),
+    }
+    drop(lost);
+    status.store(200, SeqCst);
+    let Reply::ForwardStarted { forward } = e.call(id, start(&second)).await.unwrap() else {
+        panic!()
+    };
+    assert!(pending.await.is_err());
+    assert!(e.call(id, start(&second)).await.is_err());
+    assert_eq!(
+        trace
+            .paths()
+            .iter()
+            .filter(|p| p.contains("/portforward"))
+            .count(),
+        1
+    );
+    let Reply::Forwards { items, failures } = e
+        .call(id, Command::ListForwards { connection })
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert!(failures.is_empty());
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].id, forward.id);
+    let other = p.register(&e);
+    let stop = Command::StopForward {
+        connection,
+        id: forward.id,
+    };
+    assert!(e.call(other, stop.clone()).await.is_err());
+    assert!(
+        matches!(e.call(id,stop).await.unwrap(),Reply::Forwards{items,failures} if items.is_empty() && failures.is_empty())
+    );
+    TcpListener::bind(("127.0.0.1", forward.local))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn forward_owner_closes_selection_and_reports_loss() {
+    let (p, status, _) = forwarding().await;
+    for action in 0..6 {
+        let e = Engine::default();
+        let id = p.register(&e);
+        let object = select(&e, &p, id).await;
+        let connection = object.view.connection;
+        let Reply::ForwardStarted { forward } = e.call(id, start(&object)).await.unwrap() else {
+            panic!()
+        };
+        match action {
+            0 => {
+                e.call(id, Command::Disconnect { connection })
+                    .await
+                    .unwrap();
+            }
+            1 => e.expire(id),
+            2 => {
+                e.call(id, Command::Logout).await.unwrap();
+            }
+            3 => {
+                e.call(p.register(&e), Command::Forget { account: p.2 })
+                    .await
+                    .unwrap();
+            }
+            4 => {
+                e.call(id, p.connect()).await.unwrap();
+            }
+            _ => {
+                status.store(403, SeqCst);
+                let _client = tokio::net::TcpStream::connect(("127.0.0.1", forward.local))
+                    .await
+                    .unwrap();
+                timeout(Duration::from_secs(2), async {
+                    loop {
+                        let Reply::Forwards { items, failures } = e
+                            .call(id, Command::ListForwards { connection })
+                            .await
+                            .unwrap()
+                        else {
+                            panic!()
+                        };
+                        if items.is_empty() {
+                            assert_eq!(failures[0].id, forward.id);
+                            assert!(!failures[0].message.contains("SENTINEL"));
+                            break;
+                        }
+                        tokio::task::yield_now().await;
+                    }
+                })
+                .await
+                .unwrap();
+            }
+        }
+        timeout(Duration::from_secs(2), async {
+            while TcpListener::bind(("127.0.0.1", forward.local))
+                .await
+                .is_err()
+            {
+                tokio::task::yield_now().await
+            }
+        })
+        .await
+        .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn forward_owner_capabilities_match_dispatch() {
+    let (p, _, trace) = forwarding().await;
+    for (mode, supported) in [
+        (Mode::Desktop, cfg!(target_os = "macos")),
+        (Mode::Hosted, false),
+        (Mode::LocalWeb, true),
+    ] {
+        let e = Engine::default();
+        let mut registry = Registry::new(mode);
+        registry
+            .register(ProviderKind::Google, Arc::new(p.clone()))
+            .unwrap();
+        let id = e.register(registry);
+        assert!(
+            matches!(e.call(id,Command::Capabilities).await.unwrap(),Reply::Capabilities{port_forwarding,..} if port_forwarding==supported)
+        );
+        let object = select(&e, &p, id).await;
+        let connection = object.view.connection;
+        if supported {
+            let Reply::ForwardStarted { forward } = e.call(id, start(&object)).await.unwrap()
+            else {
+                panic!()
+            };
+            e.call(
+                id,
+                Command::StopForward {
+                    connection,
+                    id: forward.id,
+                },
+            )
+            .await
+            .unwrap();
+        } else {
+            let before = trace.paths();
+            for cmd in [
+                start(&object),
+                Command::ListForwards { connection },
+                Command::StopForward {
+                    connection,
+                    id: ForwardId::new(),
+                },
+            ] {
+                assert_eq!(
+                    e.call(id, cmd).await.unwrap_err().code,
+                    "forwardUnsupported"
+                );
+            }
+            assert_eq!(trace.paths(), before);
+        }
+    }
+}
+
+#[tokio::test]
+async fn forward_failures_evict_oldest_on_33rd_loss() {
+    let (p, status, _) = forwarding().await;
+    let e = Engine::default();
+    let id = p.register(&e);
+    let object = select(&e, &p, id).await;
+    let connection = object.view.connection;
+    let mut expected = Vec::new();
+    for _ in 0..33 {
+        status.store(200, SeqCst);
+        let Reply::ForwardStarted { forward } = e.call(id, start(&object)).await.unwrap() else {
+            panic!()
+        };
+        expected.push(forward.id);
+        status.store(403, SeqCst);
+        let _client = tokio::net::TcpStream::connect(("127.0.0.1", forward.local))
+            .await
+            .unwrap();
+        timeout(Duration::from_secs(2), async {
+            loop {
+                let Reply::Forwards { items, failures } = e
+                    .call(id, Command::ListForwards { connection })
+                    .await
+                    .unwrap()
+                else {
+                    panic!()
+                };
+                if items.is_empty() {
+                    assert_eq!(
+                        failures.iter().map(|f| f.id).collect::<Vec<_>>(),
+                        &expected[expected.len().saturating_sub(32)..]
+                    );
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn stateful_set_actions_are_scoped_to_the_selected_resource() {
+    const YES: &str = r#"{"status":{"allowed":true}}"#;
+    const NO: &str = r#"{"status":{"allowed":false}}"#;
+    use serde_json::json;
+    let mut replies = [
+        (200, CORE),
+        (200, r#"{"groups":[{"name":"apps","preferredVersion":{"version":"v1"}}]}"#),
+        (200, r#"{"resources":[{"name":"statefulsets","kind":"StatefulSet","namespaced":true,"verbs":["list","watch"]}]}"#),
+        (200, YES), (200, "echo-patch"),
+        (200, YES), (200, YES),
+        (200, r#"{"metadata":{"name":"api","namespace":"prod","uid":"old","resourceVersion":"42"},"spec":{"replicas":3}}"#),
+        (200, YES), (200, r#"{"metadata":{"name":"api","namespace":"prod","uid":"old","resourceVersion":"43"},"spec":{}}"#),
+        (200, NO), (200, YES), (200, r#"{"kind":"StatefulSet","metadata":{"name":"api","namespace":"prod","uid":"old"}}"#),
+    ].into_iter();
+    let fixture = yaml::support::Server::start(move |request| {
+        let (status, body) = replies.next()?;
+        match body {
+            "disconnect" => None,
+            "echo-patch" => {
+                let mut result = request.body.clone();
+                result["metadata"]["name"] = json!("api");
+                result["metadata"]["namespace"] = json!("prod");
+                Some((status, result.to_string()))
+            }
+            _ => Some((status, body.into())),
+        }
+    })
+    .await;
+    let trace = fixture.trace;
+    let p = Fake(
+        fixture.endpoint,
+        fixture.ca,
+        AccountId::new(),
+        Arc::default(),
+        None,
+    );
+    let e = Engine::default();
+    let id = p.register(&e);
+    let mut object = select(&e, &p, id).await;
+    let Reply::Kinds { kinds, .. } = e
+        .call(
+            id,
+            Command::Kinds {
+                connection: object.view.connection,
+            },
+        )
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    object.view.resource = kinds.iter().find(|k| k.kind == "Pod").unwrap().id;
+    assert!(e
+        .call(
+            id,
+            Command::DeleteStatefulSet {
+                object: object.clone()
+            }
+        )
+        .await
+        .is_err());
+    object.view.resource = kinds.iter().find(|k| k.kind == "StatefulSet").unwrap().id;
+    assert!(e
+        .call(
+            id,
+            Command::DeleteDeployment {
+                object: object.clone()
+            }
+        )
+        .await
+        .is_err());
+    assert_eq!(trace.lock().unwrap().len(), 3);
+    assert!(matches!(
+        e.call(
+            id,
+            Command::RestartStatefulSet {
+                object: object.clone()
+            }
+        )
+        .await,
+        Ok(Reply::StatefulSetRestarted)
+    ));
+    assert!(matches!(
+        e.call(
+            id,
+            Command::CheckStatefulSetScale {
+                object: object.clone()
+            }
+        )
+        .await,
+        Ok(Reply::StatefulSetScaleAccess { allowed: true })
+    ));
+    let Reply::StatefulSetScale {
+        replicas,
+        resource_version,
+    } = e
+        .call(
+            id,
+            Command::ReadStatefulSetScale {
+                object: object.clone(),
+            },
+        )
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(replicas, 3);
+    assert!(matches!(
+        e.call(
+            id,
+            Command::ScaleStatefulSet {
+                object: object.clone(),
+                replicas: 0,
+                resource_version
+            }
+        )
+        .await,
+        Ok(Reply::StatefulSetScaled)
+    ));
+    let delete = || Command::DeleteStatefulSet {
+        object: object.clone(),
+    };
+    assert_eq!(e.call(id, delete()).await.unwrap_err().code, "forbidden");
+    assert!(matches!(
+        e.call(id, delete()).await,
+        Ok(Reply::StatefulSetDeleted)
+    ));
+    let log = trace.lock().unwrap();
+    assert_eq!(log.len(), 13);
+    let path = "/apis/apps/v1/namespaces/prod/statefulsets/api";
+    for (i, verb) in [
+        (3, "patch"),
+        (5, "get"),
+        (6, "update"),
+        (8, "update"),
+        (10, "delete"),
+        (11, "delete"),
+    ] {
+        let attr = &log[i].body["spec"]["resourceAttributes"];
+        assert_eq!(attr["resource"], "statefulsets");
+        assert_eq!(attr["verb"], verb);
+        assert_eq!(
+            attr["subresource"].as_str(),
+            matches!(verb, "get" | "update").then_some("scale")
+        );
+    }
+    assert_eq!(log[4].method, "PATCH");
+    assert_eq!(log[4].path, path);
+    assert!(log[4].body["spec"]["template"]["metadata"]["annotations"]
+        ["kubectl.kubernetes.io/restartedAt"]
+        .is_string());
+    assert_eq!(log[7].method, "GET");
+    assert_eq!(log[7].path, format!("{path}/scale"));
+    assert_eq!(log[9].method, "PUT");
+    assert_eq!(log[9].path, format!("{path}/scale"));
+    assert_eq!(log[9].body["metadata"]["resourceVersion"], "42");
+    assert_eq!(log[9].body["spec"]["replicas"], 0);
+    assert_eq!(log[12].method, "DELETE");
+    assert_eq!(log[12].path, path);
+    assert_eq!(log[12].body["preconditions"]["uid"], "old");
+    assert_eq!(log[12].body["propagationPolicy"], "Background");
 }
