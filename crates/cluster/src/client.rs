@@ -1,4 +1,5 @@
 mod forward_channel;
+pub(crate) mod shell;
 pub use forward_channel::ForwardChannel;
 mod forward_target;
 pub use forward_target::ForwardTarget;
@@ -66,6 +67,13 @@ pub(crate) fn failure(status: u16) -> AppError {
     AppError::new(code, "kubernetes", message, retryable)
 }
 
+fn bearer(token: &AccessToken) -> KResult<HeaderValue> {
+    let mut header =
+        HeaderValue::from_str(&format!("Bearer {}", token.expose())).map_err(|_| failure(401))?;
+    header.set_sensitive(true);
+    Ok(header)
+}
+
 fn config(target: &Target) -> KResult<Config> {
     let mut config = Config::new(target.endpoint().as_str().parse().map_err(|_| tls())?);
     config.default_namespace = target.namespace.clone();
@@ -121,9 +129,7 @@ impl Cluster {
             return Ok(None);
         };
         let token = credential.token().await?;
-        let mut header = HeaderValue::from_str(&format!("Bearer {}", token.expose()))
-            .map_err(|_| failure(401))?;
-        header.set_sensitive(true);
+        let header = bearer(&token)?;
         request.headers_mut().insert(AUTHORIZATION, header);
         Ok(Some(token))
     }

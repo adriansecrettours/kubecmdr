@@ -1,5 +1,5 @@
 {
-  "reviewedBy": "PR #19 maintainer via explicit Codex approval",
+  "reviewedBy": "Adrian Stachowiak via explicit Pod Shell dependency approval",
   "allowed": [
     "Unicode-3.0",
     "Unlicense OR MIT",
@@ -47,8 +47,8 @@
   "exceptions": [],
   "evidence": {},
   "vendored": [],
-  "reviewedOn": "2026-12-13",
-  "reviewedRevision": "8221ce8a9c6232cb51331df08f04b6762e72ffc8",
+  "reviewedOn": "2026-12-14",
+  "reviewedRevision": "017951402125eb6764b54cc7fb4603971c4f46c5",
   "approvals": {
     "pkg:cargo/adler2@2.0.1": {
       "license": "0BSD OR MIT OR Apache-2.0",
@@ -3504,6 +3504,16 @@
       "license": "MIT",
       "selected": "MIT",
       "integrity": "sha512-Q3awXrwOfEV+qc3WmO5ONyE0yO7Q1gQ9/oyHxGLZ/pl7N3NO/ZztqQwKLuwMkV+CA1JYSIeO3gkHnRDIo4AVaA=="
+    },
+    "pkg:npm/%40xterm/addon-fit@0.11.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "sha512-jYcgT6xtVYhnhgxh3QgYDnnNMYTcf8ElbxxFzX0IZo+vabQqSPAjC3c1wJrKB5E19VwQei89QCiZZP86DCPF7g=="
+    },
+    "pkg:npm/%40xterm/xterm@6.0.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "sha512-TQwDdQGtwwDt+2cgKDLn0IRaSxYu1tSUjgKarSDkUM0ZNiSRXFpjxEsvc/Zgc5kq5omJ+V0a8/kIM2WD3sMOYg=="
     },
     "pkg:npm/ansi-regex@5.0.1": {
       "license": "MIT",

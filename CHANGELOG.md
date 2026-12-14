@@ -6,6 +6,7 @@
 
 ### Search and troubleshoot
 
+- Open a [Pod shell](README.md#pod-shells) from **Containers** in the Mac or Windows app or a local browser. Each running container can have its own terminal tab. Sessions stay open as you switch namespaces. Hosted sessions do not offer shell access.
 - Press **Cmd+F** or **Ctrl+F** to [search YAML and Pod logs](README.md#search-yaml-and-pod-logs), including unsaved YAML edits. Filter live logs for `timeout`, then switch to **Find** to read the surrounding lines without losing your search.
 - Turn off [**Wrap lines**](README.md#read-long-log-lines) to scroll across long log entries while **Follow** stays on. kubecmdr remembers your choice.
 - [Forward a TCP port](README.md#forward-a-tcp-port) from a Pod or Service to `127.0.0.1` in the Mac app or local browser. Copy addresses and stop connections under **Network → Port Forwards**. Switching clusters or disconnecting stops active forwards.

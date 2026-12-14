@@ -63,6 +63,12 @@ KUBECMDR_VOLUME_IMAGE=registry.example.org/library/busybox@sha256:73aaf090f3d85a
 
 The environment overrides `volumeHelperImage`. Both values must be valid if supplied. If cleanup is pending, [check ownership and release](acceptance.md#verify-volume-cleanup) before assuming another mount can proceed.
 
+## Pod shells
+
+[Start a shell](../../README.md#pod-shells) from the Containers tab. Each page allows two connecting or active sessions so that HTTP connections remain available for navigation, logs and session checks. Exit or close a session to free a slot. Collapsing the dock keeps it connected. Other pages using the same server can share the browser’s connection pool.
+
+Reloading the page ends the local session and clears terminal scrollback. If the shell is unavailable, check that the container is running and includes `/bin/sh`. For access errors, check Pod read access and `pods/exec` permissions with your cluster administrator.
+
 ## Port forwarding
 
 In the Mac app or local browser, click a grey TCP port in **Pods** or **Network → Services**. Check the cluster, namespace and destination before choosing **Start forwarding**. Hosted browser and Windows desktop sessions do not offer this action.
