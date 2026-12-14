@@ -169,7 +169,9 @@ Choose **Configuration** to compare ConfigMaps, Secrets, resource quotas, limit 
 
 The table shows details specific to each kind. For example, quotas pair usage with hard limits, autoscalers compare current metrics with targets, and disruption budgets show allowed disruptions. A dash means the cluster did not supply a value. Zero is a reported value.
 
-Open **Configuration → ResourceQuotas** or **LimitRanges** to compare [live CPU and memory usage](#compare-cpu-and-memory) across namespaces. Each row includes all running pods in its namespace, even when a quota has a narrower scope. Rows in the same namespace repeat the same totals. **Used / hard** shows Kubernetes quota accounting, which can differ from measured usage.
+Open **Configuration → ResourceQuotas** or **LimitRanges** to compare [live CPU and memory usage](#compare-cpu-and-memory) across namespaces. Each row includes all running pods in its namespace, even when a quota has a narrower scope. Rows in the same namespace repeat the same totals. Count each namespace once when comparing totals.
+
+The bars mark the running pods’ combined requests and limits. **Used / hard** shows Kubernetes quota accounting, which can differ from measured usage. In **LimitRanges**, the default and maximum values describe the configured rules.
 
 Open **Configuration → HorizontalPodAutoscalers** or **VerticalPodAutoscalers** to sort by measured **CPU** or **Memory**. Both columns sum [live usage](#compare-cpu-and-memory) across running pods for the target in the autoscaler’s namespace. For example, two pods using 100m and 150m show 250m in **CPU**. The HPA **Metrics** column compares current metrics with scaling targets. The VPA **Recommended CPU** and **Recommended memory** columns show suggested container requests.
 
