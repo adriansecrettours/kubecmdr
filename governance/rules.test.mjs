@@ -36,10 +36,7 @@ for (const [name, change] of Object.entries({
   unrestricted: ({ creation }) => (creation.rules = []),
   approvals: ({ main }) =>
     (params(main, "pull_request").required_approving_review_count = 0),
-  copilot: ({ main }) =>
-    (params(main, "copilot_code_review").review_on_push = false),
-  drafts: ({ main }) =>
-    (params(main, "copilot_code_review").review_draft_pull_requests = true),
+  extraRule: ({ main }) => main.rules.push({ type: "unexpected" }),
   signatures: ({ main }) =>
     (main.rules = main.rules.filter((r) => r.type !== "required_signatures")),
   stale: ({ main }) =>

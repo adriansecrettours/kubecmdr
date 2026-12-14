@@ -109,8 +109,8 @@ function inspectProtections(read, policyId, releaseId) {
 
 export function inspectPublication(read, policyId, releaseId) {
   const { issues, check } = inspectProtections(read, policyId, releaseId);
-  const env = "environments/copilot-policy";
-  check("Copilot policy environment", () => {
+  const env = "environments/openai-policy";
+  check("OpenAI policy environment", () => {
     const policy = read(env).deployment_branch_policy;
     const refs = read(env + "/deployment-branch-policies", "branch_policies");
     if (
@@ -120,11 +120,25 @@ export function inspectPublication(read, policyId, releaseId) {
       refs[0].name !== "main" ||
       refs[0].type !== "branch"
     )
-      issues.push("Restrict copilot-policy to the main branch alone");
+      issues.push("Restrict openai-policy to the main branch alone");
     const keys = read(env + "/secrets", "secrets");
-    if (keys.length !== 1 || keys[0].name !== "POLICY_PRIVATE_KEY")
-      issues.push("Require only the review App key in copilot-policy");
+    if (
+      keys.length !== 2 ||
+      !["POLICY_PRIVATE_KEY", "OPENAI_API_KEY"].every((name) =>
+        keys.some((k) => k.name === name),
+      )
+    )
+      issues.push(
+        "Require only the review App and OpenAI keys in openai-policy",
+      );
     const vars = read(env + "/variables", "variables");
+    if (
+      !vars.some(
+        (x) =>
+          x.name === "OPENAI_MODEL" && /^[a-zA-Z0-9._-]{1,100}$/.test(x.value),
+      )
+    )
+      issues.push("Verify the approved OpenAI model");
     if (
       !vars.some(
         (x) =>
@@ -136,14 +150,14 @@ export function inspectPublication(read, policyId, releaseId) {
   check("Repository review settings", () => {
     if (
       !read("actions/variables", "variables").some(
-        (x) => x.name === "COPILOT_POLICY_ENABLED" && x.value === "true",
+        (x) => x.name === "OPENAI_POLICY_ENABLED" && x.value === "true",
       )
     )
-      issues.push("Copilot policy is inactive");
+      issues.push("OpenAI policy is inactive");
     for (const scope of ["secrets", "organization-secrets"]) {
       if (
-        read("actions/" + scope, "secrets").some(
-          (x) => x.name === "POLICY_PRIVATE_KEY",
+        read("actions/" + scope, "secrets").some((x) =>
+          ["POLICY_PRIVATE_KEY", "OPENAI_API_KEY"].includes(x.name),
         )
       )
         issues.push("Remove broad policy key access");
@@ -152,8 +166,8 @@ export function inspectPublication(read, policyId, releaseId) {
   check("Packaging workflows", () => {
     const workflows = read("actions/workflows", "workflows");
     for (const file of [
-      "copilot-policy",
-      "copilot-signal",
+      "openai-policy",
+      "openai-signal",
       "quality",
       "dependencies",
     ]) {
@@ -230,7 +244,7 @@ if (import.meta.main) {
         console.log(
           sourceOnly
             ? "Source-only GitHub settings match. Verify live enforcement and publication clearance separately."
-            : "GitHub settings match. Verify App access, Copilot review and Azure signing separately before release.",
+            : "GitHub settings match. Verify App access, OpenAI review and Azure signing separately before release.",
         );
     }
   } catch (error) {

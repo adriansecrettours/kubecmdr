@@ -127,7 +127,7 @@ test("source publication checks protection and packaging without reading signing
       state: "disabled_manually",
     }),
   );
-  const policyEnv = "environments/copilot-policy";
+  const policyEnv = "environments/openai-policy";
   data[policyEnv] = {
     deployment_branch_policy: {
       custom_branch_policies: true,
@@ -137,19 +137,23 @@ test("source publication checks protection and packaging without reading signing
   data[policyEnv + "/deployment-branch-policies"] = [
     { type: "branch", name: "main" },
   ];
-  data[policyEnv + "/secrets"] = [{ name: "POLICY_PRIVATE_KEY" }];
+  data[policyEnv + "/secrets"] = [
+    { name: "POLICY_PRIVATE_KEY" },
+    { name: "OPENAI_API_KEY" },
+  ];
   data[policyEnv + "/variables"] = [
+    { name: "OPENAI_MODEL", value: "test-model" },
     { name: "POLICY_INSTALLATION_ID", value: "111" },
   ];
   data["actions/variables"] = [
-    { name: "COPILOT_POLICY_ENABLED", value: "true" },
+    { name: "OPENAI_POLICY_ENABLED", value: "true" },
   ];
   data["actions/secrets"] = [];
   data["actions/organization-secrets"] = [];
   const packaging = [...data["actions/workflows"]];
   for (const name of [
-    "copilot-policy",
-    "copilot-signal",
+    "openai-policy",
+    "openai-signal",
     "quality",
     "dependencies",
   ])
@@ -168,6 +172,12 @@ test("source publication checks protection and packaging without reading signing
       ...ids,
     );
   assert.deepEqual(source(10, 20), []);
+  const key = data[policyEnv + "/secrets"].pop();
+  assert.match(source(10, 20).join(), /OpenAI keys/);
+  data[policyEnv + "/secrets"].push(key);
+  data["actions/organization-secrets"].push(key);
+  assert.match(source(10, 20).join(), /broad policy/);
+  data["actions/organization-secrets"].pop();
   assert.ok(
     !paths.some(
       (path) => path.startsWith("environments/windows-signing") || path === sub,

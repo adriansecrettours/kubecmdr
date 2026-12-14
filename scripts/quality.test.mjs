@@ -16,13 +16,13 @@ for (const [filename, workflow] of workflows) {
     assert.deepEqual(workflow.permissions, { contents: "read" });
     assert.equal(Object.hasOwn(workflow.on, "pull_request_target"), false);
     const checked = structuredClone(workflow);
-    if (filename === "copilot-policy.yml") {
+    if (filename === "openai-policy.yml") {
       const job = checked.jobs.verify;
       assert.deepEqual(Object.keys(checked.jobs), ["verify"]);
-      assert.equal(job.environment, "copilot-policy");
+      assert.equal(job.environment, "openai-policy");
       assert.equal(
         job.if,
-        "github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && vars.COPILOT_POLICY_ENABLED == 'true'",
+        "github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && vars.OPENAI_POLICY_ENABLED == 'true'",
       );
       assert.deepEqual(Object.keys(checked.on).sort(), [
         "push",
@@ -31,7 +31,7 @@ for (const [filename, workflow] of workflows) {
         "workflow_run",
       ]);
       assert.deepEqual(checked.on.workflow_run, {
-        workflows: ["Quality", "Dependencies", "Copilot review event"],
+        workflows: ["Quality", "Dependencies", "OpenAI review event"],
         types: ["completed"],
       });
       assert.deepEqual(checked.on.push.branches, ["main"]);
@@ -53,13 +53,19 @@ for (const [filename, workflow] of workflows) {
         job.steps[3].env.POLICY_PRIVATE_KEY,
         "${{ secrets.POLICY_PRIVATE_KEY }}",
       );
+      assert.equal(
+        job.steps[3].env.OPENAI_API_KEY,
+        "${{ secrets.OPENAI_API_KEY }}",
+      );
+      assert.equal(job.steps[3].env.OPENAI_MODEL, "${{ vars.OPENAI_MODEL }}");
+      delete job.steps[3].env.OPENAI_API_KEY;
       delete job.steps[3].env.POLICY_PRIVATE_KEY;
       assert.doesNotMatch(
         JSON.stringify(checked),
         /github.event|artifacts|head_sha|github.token/,
       );
     }
-    if (filename === "copilot-signal.yml") {
+    if (filename === "openai-signal.yml") {
       assert.deepEqual(checked.jobs.notify.steps, [
         {
           run: 'echo "Review changed. The default branch policy reads GitHub directly."',
@@ -235,7 +241,7 @@ for (const [filename, workflow] of workflows) {
         /git push|gh pr merge|gh release|git\/tags|updateRef|mergePullRequest|approvePullRequest/,
       );
     });
-  } else if (filename !== "versioned.yml" && !filename.startsWith("copilot-")) {
+  } else if (filename !== "versioned.yml" && !filename.startsWith("openai-")) {
     test(
       workflow.name + " includes reviewed inventory with each download",
       () => {
@@ -524,7 +530,7 @@ test("docs CI checks structure and leaves historical authorization to the App", 
 test("PR work is cancelled per workflow and PR without cancelling releases", () => {
   for (const [, workflow] of workflows) {
     if (!Object.hasOwn(workflow.on, "pull_request")) {
-      if (workflow.name !== "Verify Copilot policy")
+      if (workflow.name !== "Verify OpenAI policy")
         assert.equal(workflow.concurrency, undefined);
       continue;
     }

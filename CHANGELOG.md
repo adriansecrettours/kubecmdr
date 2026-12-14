@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Proposed [GitHub-native reviews](docs/guides/review-operations.md) replace the separate review worker. The new rules require Copilot approval on the latest commit, three CI checks and an independent policy check. Activation is pending.
+- Staged [OpenAI reviews in GitHub Actions](docs/guides/review-operations.md) require signed consent for each head. The policy keeps the separate GitHub approval and three CI checks. Activation is pending.
 
 - Maintainers can [check source publication](docs/guides/branch-protection.md#check-the-live-settings) without Windows signing setup. The policy service rejects approval when its App ID matches the GitHub Actions issuer.
 
