@@ -15,6 +15,7 @@ fn main() {
         let mime = match file.extension().and_then(|v| v.to_str()) {
             Some("html") if file == root.join("index.html") => "text/html; charset=utf-8",
             Some("js") => "text/javascript",
+            Some("svg") => "image/svg+xml",
             Some("css") => "text/css",
             Some("wasm") => {
                 wasm = true;

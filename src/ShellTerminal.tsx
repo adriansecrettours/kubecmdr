@@ -75,7 +75,11 @@ function openTerminal(
     fontFamily:
       styles.getPropertyValue("--terminal-font-family").trim() ||
       "ui-monospace, SFMono-Regular, Menlo, monospace",
-    theme: { background: "#152238", foreground: "#e3ecfe" },
+    theme: {
+      background: styles.getPropertyValue("--terminal-bg").trim(),
+      foreground: styles.getPropertyValue("--terminal-fg").trim(),
+      cursor: styles.getPropertyValue("--peach").trim(),
+    },
     scrollback: 2000,
     logLevel: "off",
     disableStdin: true,

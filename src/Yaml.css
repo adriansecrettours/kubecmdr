@@ -1,17 +1,17 @@
 .yaml {
-  color: #53647b;
+  color: var(--text);
   tab-size: 2;
   user-select: text;
 }
 .yaml-key {
-  color: #154798;
+  color: var(--accent);
   font-weight: 600;
 }
 .yaml-string {
   color: #0a624f;
 }
 .yaml-number {
-  color: #97400d;
+  color: #884069;
 }
 .yaml-literal {
   color: #753bb5;
@@ -21,7 +21,7 @@
   font-weight: 700;
 }
 .yaml-comment {
-  color: #637287;
+  color: var(--muted);
   font-style: italic;
 }
 

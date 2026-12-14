@@ -19,7 +19,7 @@
   gap: 6px 18px;
   padding: 12px;
   margin: 0 calc(-1 * var(--inset)) 4px;
-  background: #f6f8fb;
+  background: var(--canvas);
   border-bottom: 1px solid var(--line);
 }
 .flux-counts b {
@@ -30,10 +30,10 @@
   color: #116950;
 }
 .flux-list [data-state="Reconciling"] {
-  color: var(--blue);
+  color: var(--accent);
 }
 .flux-list [data-state="Reconciling"]:before {
-  background: var(--blue);
+  background: var(--accent);
 }
 .flux-list [data-state="Suspended"]:before {
   background: #d79020;
@@ -68,13 +68,13 @@
   left: calc(14px - var(--indent));
   top: 0;
   bottom: 0;
-  border-left: 1px solid #cbd6e6;
+  border-left: 1px solid var(--border);
   pointer-events: none;
 }
 .flux-list li li:after {
   height: 24px;
   width: calc(var(--indent) - 10px);
-  border-bottom: 1px solid #cbd6e6;
+  border-bottom: 1px solid var(--border);
   border-radius: 0 0 0 5px;
 }
 .flux-list li li:last-child:before {
@@ -88,7 +88,7 @@
     ) 64px;
   align-items: center;
   padding: 5px 0;
-  border-bottom: 1px solid #edf1f7;
+  border-bottom: 1px solid var(--line);
   min-height: 50px;
 }
 .flux-row:hover,
@@ -122,7 +122,7 @@
   width: auto;
   max-width: 100%;
   text-align: left;
-  color: var(--blue);
+  color: var(--accent);
   font-weight: 600;
   min-height: 21px;
 }
@@ -163,7 +163,7 @@
 }
 .flux-graph-button {
   justify-self: end;
-  color: var(--blue);
+  color: var(--accent);
 }
 .flux-graph {
   display: flex;

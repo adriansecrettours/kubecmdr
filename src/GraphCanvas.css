@@ -57,10 +57,10 @@
   flex: 1;
   min-height: 145px;
   position: relative;
-  background: #f8fafd;
+  background: var(--canvas);
 }
 .graph-stage .react-flow {
-  --xy-edge-stroke: #59718f;
+  --xy-edge-stroke: var(--connector);
   --xy-edge-stroke-width: 2;
 }
 .graph-stage .react-flow__minimap {
@@ -92,24 +92,24 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: #f8fafd;
+  background: var(--canvas);
   color: var(--muted);
 }
 .graph-relation {
-  fill: #3f5675;
+  fill: var(--text);
   font-size: 14px;
   font-weight: 600;
-  stroke: #f8fafd;
+  stroke: var(--canvas);
   stroke-width: 4;
   paint-order: stroke;
   stroke-linejoin: round;
 }
 .graph-applied {
   border-radius: 14px;
-  border: 1.5px solid #a5bde7;
-  background: #3376ef09;
+  border: 1.5px solid var(--accent-border);
+  background: #ee602009;
   padding: 12px 18px;
-  color: #365a96;
+  color: var(--accent);
   height: 100%;
   font-weight: 600;
   font-size: 15px;
@@ -125,13 +125,13 @@ button.graph-card {
   gap: 3px;
   align-items: stretch;
   text-align: left;
-  border: 1.5px solid #b5c5db;
+  border: 1.5px solid var(--border);
   color: var(--muted);
-  box-shadow: 0 2px 6px #263e6410;
+  box-shadow: 0 2px 6px #30232a10;
   font-size: 14px;
 }
 button.graph-card.external {
-  border: 2px dashed #8294ac;
+  border: 2px dashed #a18f87;
 }
 .graph-card.dimmed {
   opacity: 0.33;
@@ -143,8 +143,8 @@ button.graph-card.external {
 button.graph-card.current,
 button.graph-card:hover:enabled,
 button.graph-card:focus-visible {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px #2469ee24;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #ef602735;
 }
 .graph-kind,
 .graph-health {
@@ -157,7 +157,7 @@ button.graph-card:focus-visible {
 }
 .graph-kind b {
   font-weight: 600;
-  color: #365a96;
+  color: var(--accent);
 }
 .graph-kind span {
   font-size: 12px;
@@ -165,7 +165,7 @@ button.graph-card:focus-visible {
 }
 .graph-card strong {
   font-size: 17px;
-  color: #192437;
+  color: var(--ink);
 }
 .graph-card :is(span, b, strong),
 .graph-applied {
@@ -194,7 +194,7 @@ button.graph-card:focus-visible {
 .graph-legend span::before {
   content: "";
   width: 20px;
-  border-top: 2px solid #59718f;
+  border-top: 2px solid var(--connector);
 }
 .graph-legend span:nth-child(2)::before {
   border-top-style: dashed;
@@ -202,7 +202,7 @@ button.graph-card:focus-visible {
 .graph-legend span:nth-child(3)::before {
   width: 14px;
   height: 10px;
-  border: 1px dashed #59718f;
+  border: 1px dashed var(--connector);
   border-radius: 3px;
 }
 @container (max-width:520px) {

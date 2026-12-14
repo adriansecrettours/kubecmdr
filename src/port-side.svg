@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="1024" height="1024">
+  <defs>
+    <linearGradient id="rim" x2="0.28" y2="1">
+      <stop stop-color="#ffc354"/>
+      <stop offset="1" stop-color="#ed481c"/>
+    </linearGradient>
+    <linearGradient id="dial" x2="0.28" y2="1">
+      <stop stop-color="#504047"/>
+      <stop offset="1" stop-color="#1c1b27"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#ef6027" stroke-linecap="round" stroke-width="10">
+    <path transform="rotate(0 50 50)" d="M50 7V93"/>
+    <path transform="rotate(45 50 50)" d="M50 7V93"/>
+    <path transform="rotate(90 50 50)" d="M50 7V93"/>
+    <path transform="rotate(135 50 50)" d="M50 7V93"/>
+  </g>
+  <circle cx="50" cy="50" r="36" fill="url(#rim)"/>
+  <circle cx="50" cy="50" r="29" fill="url(#dial)"/>
+  <circle cx="50" cy="50" r="29" stroke="#25141a" stroke-opacity=".35" stroke-width="2" fill="none"/>
+  <path d="M18 45A32 32 0 0 1 82 45" stroke="white" opacity=".55" fill="none" stroke-width="1.7"/>
+  <path d="M33 37 46 50 33 63M54 63H68" stroke="#ffb360" stroke-width="8" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+</svg>

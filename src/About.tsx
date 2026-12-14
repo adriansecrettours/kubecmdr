@@ -1,18 +1,12 @@
 import xtermLicense from "@xterm/xterm/LICENSE?raw";
 import fitLicense from "@xterm/addon-fit/LICENSE?raw";
+import mark from "./port-side.svg";
 import { X } from "lucide-react";
 import license from "../LICENSE?raw";
 import { version } from "../package.json";
 
 export function Logo() {
-  return (
-    <svg viewBox="0 0 32 34" aria-hidden="true">
-      <path fill="#568bff" d="M16 1 30 9 16 17 2 9Z" />
-      <path fill="#285de5" d="M2 11 15 18.5V33L2 25.5Z" />
-      <path fill="#1038ac" d="M30 11 17 18.5V33L30 25.5Z" />
-      <path fill="white" d="m16 6 5 3-5 3-5-3Z" />
-    </svg>
-  );
+  return <img src={mark} alt="" draggable={false} />;
 }
 
 export function About({ close }: { close?: () => void }) {

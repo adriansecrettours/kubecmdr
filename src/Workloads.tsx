@@ -15,7 +15,7 @@ const colors: Record<WorkloadStatus, string> = {
   failed: "#9b2039",
   error: "#d94b51",
   notReady: "#fc8b7e",
-  unknown: "#77869b",
+  unknown: "#a18f87",
 };
 
 export function statusLabel(status: WorkloadStatus) {

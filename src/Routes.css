@@ -44,7 +44,7 @@
   background: var(--tint);
 }
 .route-matcher code {
-  color: var(--blue);
+  color: var(--accent);
   background: transparent;
   padding: 0;
   white-space: nowrap;
@@ -54,7 +54,7 @@
   color: var(--muted);
 }
 .route-info {
-  background: #f6f9ff;
+  background: var(--hover);
   padding: 12px;
   line-height: 1.75;
   display: flow-root;

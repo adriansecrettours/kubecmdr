@@ -21,9 +21,9 @@
   margin: 0 12px 8px;
 }
 .cron-mode [aria-pressed="true"] {
-  color: var(--blue);
+  color: var(--accent);
   background: var(--tint);
-  border-color: #9bb8f8;
+  border-color: var(--accent-border);
 }
 .cron-controls span {
   margin-left: auto;
@@ -51,7 +51,7 @@
 }
 .cron-frequent {
   background: var(--tint);
-  color: #254577;
+  color: var(--accent);
   gap: 5px 16px;
 }
 .cron-key {
@@ -96,7 +96,7 @@
   min-height: clamp(20px, 2.7vh, 32px);
   font-size: 12px;
   padding: 1px;
-  background: #edf0f5;
+  background: var(--subtle);
 }
 .cron-grid .cron-quiet,
 .cron-key span:first-child:nth-last-child(4) {
@@ -105,26 +105,26 @@
 }
 .cron-grid .cron-level1,
 .cron-key span:nth-last-child(3) {
-  background: #e3edff;
-  color: #26457c;
+  background: var(--tint);
+  color: var(--accent-hover);
 }
 .cron-grid .cron-level2,
 .cron-key span:nth-last-child(2) {
-  background: #a7c7ff;
-  color: #172e58;
+  background: #ffc293;
+  color: #55240f;
 }
 .cron-grid .cron-level3,
 .cron-key span:last-child {
-  background: #3562bc;
+  background: var(--accent);
   color: white;
 }
 .cron-grid button:is(:hover, :active):enabled {
-  background: #c9dcff;
-  color: #15347a;
+  background: #ffd7b6;
+  color: var(--accent-hover);
 }
 .cron-grid button[aria-pressed="true"] {
   box-shadow:
-    inset 0 0 0 2px #122c65,
+    inset 0 0 0 2px #55240f,
     inset 0 0 0 3px white;
 }
 .cron-panel {
@@ -141,11 +141,11 @@
 }
 .cron-panel time {
   display: block;
-  color: var(--blue);
+  color: var(--accent);
 }
 .cron-panel button {
   float: right;
-  color: var(--blue);
+  color: var(--accent);
 }
 .cron-panel ul {
   list-style: none;

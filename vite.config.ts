@@ -30,7 +30,12 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: { "#adapter": fileURLToPath(new URL("./src/" + target + ".ts", import.meta.url)) },
     },
-    build: { outDir: "dist/" + target, target: "safari16" },
+    build: {
+      outDir: "dist/" + target,
+      target: "safari16",
+      // Both hosts restrict images to same-origin URLs.
+      assetsInlineLimit: (file) => file.endsWith("port-side.svg") ? false : undefined,
+    },
     server: { strictPort: true },
     test: { environment: "jsdom" },
   };

@@ -25,8 +25,8 @@
   flex-direction: column;
   min-width: 0;
   padding-top: 5px;
-  border-top: 1px solid #c8d3e2;
-  background: #f6f8fb;
+  border-top: 1px solid var(--border);
+  background: var(--canvas);
 }
 
 .shell-dock.is-maximized {
@@ -76,9 +76,9 @@
 }
 
 .shell-dock-tab:has([aria-selected="true"]) {
-  border-color: #b7c8e7;
+  border-color: var(--accent-border);
   background: var(--tint);
-  color: var(--blue);
+  color: var(--accent);
 }
 
 .shell-dock-tab > button[role="tab"] {
@@ -149,7 +149,7 @@
   align-items: center;
   gap: 4px;
   padding-right: 6px;
-  background: #f6f8fb;
+  background: var(--canvas);
 }
 
 .pod-container-heading > .pod-summary {

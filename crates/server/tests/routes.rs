@@ -95,6 +95,28 @@ async fn foreign_handles_denied() {
     );
 }
 #[tokio::test]
+async fn packaged_favicon_is_served_as_svg() {
+    let html = include_str!("../../../dist/web/index.html");
+    let path = html
+        .split('"')
+        .find(|part| part.starts_with("/assets/") && part.ends_with(".svg"))
+        .expect("expected an external SVG favicon for the self-only image policy");
+    let res = app()
+        .oneshot(
+            Request::get(path)
+                .header("host", "app.test")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.headers()["content-type"], "image/svg+xml");
+    assert_eq!(
+        to_bytes(res.into_body(), 64 * 1024).await.unwrap().as_ref(),
+        include_bytes!("../../../src/port-side.svg")
+    );
+}
+#[tokio::test]
 async fn embedded_assets() {
     for item in std::fs::read_dir("../../dist/web/assets").unwrap() {
         let path = item.unwrap().path();

@@ -7,7 +7,7 @@
   color: var(--muted);
 }
 .files-consent strong {
-  color: #192437;
+  color: var(--ink);
 }
 .files-consent svg {
   color: #a36715;
@@ -32,7 +32,7 @@
 }
 .files-tools input {
   margin: 0 6px 0 0;
-  accent-color: var(--blue);
+  accent-color: var(--accent);
 }
 .files-path {
   flex: 1;
@@ -41,11 +41,11 @@
 }
 .files-path button {
   padding: 3px 6px;
-  color: var(--blue);
+  color: var(--accent);
   white-space: pre;
 }
 .files-path [aria-current] {
-  color: #192437;
+  color: var(--ink);
   font-weight: 600;
 }
 .files-path svg {
@@ -65,7 +65,7 @@
   overflow: auto;
 }
 .files-tree {
-  background: #f8fafd;
+  background: var(--canvas);
   border-right: 1px solid var(--line);
   padding: 4px;
 }
@@ -75,8 +75,8 @@
   border-radius: 4px;
 }
 .files-node[data-current="true"] {
-  background: #e4edff;
-  color: #1849c0;
+  background: var(--tint);
+  color: var(--accent);
 }
 .files-node button {
   min-height: 25px;
@@ -97,8 +97,8 @@
   white-space: pre;
 }
 .files-folder {
-  color: var(--blue);
-  fill: #e0eaff;
+  color: var(--accent);
+  fill: var(--tint);
 }
 .files-pane {
   overflow-wrap: anywhere;
@@ -118,7 +118,7 @@
   font-size: 12px;
 }
 .files-summary strong {
-  color: #192437;
+  color: var(--ink);
 }
 .files-pane :is(th, td):nth-child(2) {
   text-align: right;
@@ -199,7 +199,7 @@
   left: 0;
   text-align: right;
   color: var(--muted);
-  background: #f8fafd;
+  background: var(--canvas);
   user-select: none;
 }
 
@@ -212,7 +212,7 @@
 }
 .volume-actions button[aria-expanded="true"] {
   background: var(--tint);
-  color: var(--blue);
+  color: var(--accent);
 }
 .volume-menu {
   position: fixed;
@@ -221,7 +221,7 @@
   background: white;
   border-radius: 8px;
   border: 1px solid var(--line);
-  box-shadow: 0 6px 20px #172a4521;
+  box-shadow: 0 6px 20px #30232a21;
 }
 .volume-menu button.plain {
   gap: 8px;
@@ -230,7 +230,7 @@
 .volume-menu svg,
 .volume-confirm h1 svg,
 .volume-window header > svg {
-  color: var(--blue);
+  color: var(--accent);
 }
 .volume-confirm {
   width: min(540px, 96vw);
@@ -239,10 +239,10 @@
   padding: 20px;
   font-size: 13px;
   color: inherit;
-  box-shadow: 0 12px 40px #172a4530;
+  box-shadow: 0 12px 40px #30232a30;
 }
 .volume-confirm::backdrop {
-  background: #16294352;
+  background: #30232a52;
 }
 .volume-confirm[open] {
   display: grid;
@@ -260,7 +260,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: 4px 16px;
   padding: 12px;
-  background: #f6f8fb;
+  background: var(--canvas);
   border-radius: 8px;
 }
 .volume-confirm dd {
@@ -286,7 +286,7 @@
   flex: none;
   height: 15px;
   margin: 2px 0;
-  accent-color: var(--blue);
+  accent-color: var(--accent);
 }
 .volume-namespace {
   display: grid;
@@ -350,10 +350,10 @@
   margin: auto;
   text-align: center;
   max-width: 56ch;
-  accent-color: var(--blue);
+  accent-color: var(--accent);
 }
 .volume-progress [role="status"] {
   font-size: 16px;
   font-weight: 600;
-  color: #192437;
+  color: var(--ink);
 }
