@@ -41,7 +41,7 @@ The first review on 2026-12-13 covered 17 expressions for 64 locked packages at 
 
 ### FluxCD graph intake
 
-The [review proposal](../policy/flux-graph-intake/proposal.json) and [intake lock](../policy/flux-graph-intake/package-lock.json) identify the 21 additional packages in PR #23 at revision cb14f60. The proposed terms cover 11 MIT, eight ISC and one BSD-3-Clause package, plus EPL-2.0 for elkjs 0.12.2. These files are review evidence only. They neither install dependencies in the application nor grant permission to ship them.
+The twelfth review on 2026-12-14 brought the policy total to 797 records. The [approved proposal](../policy/flux-graph-intake/proposal.json) and [intake lock](../policy/flux-graph-intake/package-lock.json) identify the 21 additional packages in PR #23 at revision cb14f60. The approved terms cover 11 MIT, eight ISC and one BSD-3-Clause package, plus EPL-2.0 for elkjs 0.12.2. The approval covers only the exact registry archives recorded in the dependency policy.
 
 Compare the registry URLs, versions, license expressions and SHA-512 values with the application lock. Verify the notices for the installed archives, including the supplemental credits in the [attribution catalog](../policy/attributions.json). Keep the original copyright notices and license texts with the desktop and hosted web distributions.
 

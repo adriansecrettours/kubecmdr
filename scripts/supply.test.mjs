@@ -374,7 +374,7 @@ test("license selection preserves AND clauses and WITH exceptions", () => {
     [],
   );
 });
-test("Flux graph review evidence matches the intake lock without granting approval", () => {
+test("Flux graph approvals match the reviewed archives and terms", () => {
   const read = (name) =>
     JSON.parse(
       readFileSync("policy/flux-graph-intake/" + name + ".json", "utf8"),
@@ -383,7 +383,10 @@ test("Flux graph review evidence matches the intake lock without granting approv
   const manifest = read("package");
   const proposal = read("proposal");
   const credits = loadAttributions();
-  assert.equal(proposal.status, "pending maintainer review");
+  const { approvals } = JSON.parse(
+    readFileSync("policy/dependencies.json", "utf8"),
+  );
+  assert.equal(proposal.status, "approved");
   assert.deepEqual(manifest.dependencies, {
     "@xyflow/react": "13.1.0",
     elkjs: "0.12.2",
@@ -415,6 +418,11 @@ test("Flux graph review evidence matches the intake lock without granting approv
     assert.equal(declared, pkg.license, name);
     assert.ok(declared.split(" OR ").includes(proposedTerms), name);
     const id = "pkg:npm/" + name.replace("@", "%40") + "@" + version;
+    assert.deepEqual(
+      approvals[id],
+      { license: declared, selected: proposedTerms, integrity: pkg.integrity },
+      id,
+    );
     if (
       name.startsWith("@types/") ||
       ["elkjs", "classcat", "react-compiler-runtime"].includes(name)
@@ -431,6 +439,17 @@ test("Flux graph review evidence matches the intake lock without granting approv
 test("recorded package approvals match the lockfiles and allowed terms", () => {
   const current = JSON.parse(readFileSync("policy/dependencies.json", "utf8"));
   const locked = new Map(inventoryFromLocks().map((r) => [r.id, r]));
+  // Use the reviewed intake lock until #23 adds these pins to the application.
+  const intake = JSON.parse(
+    readFileSync("policy/flux-graph-intake/package-lock.json", "utf8"),
+  ).packages;
+  for (const [path, pkg] of Object.entries(intake)) {
+    if (!path) continue;
+    const name = path.slice("node_modules/".length);
+    const id = "pkg:npm/" + name.replace("@", "%40") + "@" + pkg.version;
+    assert.equal(locked.has(id), false, id);
+    locked.set(id, { ...pkg, id, npmDev: false });
+  }
   assert.ok(Object.keys(current.approvals).length);
   const grants = JSON.parse(
     readFileSync("policy/repository-grants.json", "utf8"),
