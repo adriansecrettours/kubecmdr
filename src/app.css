@@ -1215,15 +1215,15 @@ tr:hover {
 tr[aria-selected="true"] {
   background: var(--tint);
 }
-/* Let the two new columns scroll before squeezing the existing metrics. */
-.hpa-usage {
+/* Let the two new columns scroll before squeezing the existing configuration values. */
+.configuration-usage {
   --usage-width: 180px;
   min-width: 100%;
   width: max-content;
   max-width: calc(100% + 2 * var(--usage-width));
 }
-.hpa-usage th:nth-last-child(2),
-.hpa-usage th:nth-last-child(3) {
+.configuration-usage th:nth-last-child(2),
+.configuration-usage th:nth-last-child(3) {
   width: var(--usage-width);
 }
 .configuration-header {
