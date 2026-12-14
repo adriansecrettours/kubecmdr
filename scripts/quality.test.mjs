@@ -76,18 +76,25 @@ for (const [filename, workflow] of workflows) {
       ]);
       assert.equal(checked.on.workflow_call.inputs.versioned.type, "boolean");
       assert.equal(checked.on.workflow_dispatch.inputs.versioned, undefined);
-      assert.equal(
-        checked.jobs.windows.if,
-        "(github.event_name == 'workflow_dispatch' && github.ref_type == 'branch') || (github.ref_type == 'tag' && inputs.versioned)",
-      );
+      assert.deepEqual(Object.keys(checked.jobs).sort(), [
+        "preview",
+        "windows",
+      ]);
       const job = checked.jobs.windows;
+      assert.equal(
+        job.if,
+        "github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v') && inputs.versioned",
+      );
       assert.deepEqual(job.permissions, {
         contents: "read",
         "id-token": "write",
       });
-      assert.equal(
-        job.environment,
-        "${{ github.ref_type == 'tag' && 'windows-signing' || 'windows-preview' }}",
+      assert.equal(job.environment, "windows-signing");
+      assert.equal(job.env.ARTIFACT_KIND, "signed");
+      assert.ok(job.steps.some((s) => s.run?.endsWith(" -RequireSignature")));
+      assert.doesNotMatch(
+        JSON.stringify(job),
+        /self_sign|build-windows-preview/,
       );
       const login = job.steps.filter((s) => s.uses?.startsWith("azure/login@"));
       assert.equal(login.length, 1);
@@ -100,13 +107,6 @@ for (const [filename, workflow] of workflows) {
       assert.match(
         readFileSync("scripts/build-signed-windows.ps1", "utf8"),
         /tauri build -- --runner "\$temp\/audit-runner\.cmd"/,
-      );
-      assert.ok(
-        job.steps.some((s) =>
-          s.run?.includes(
-            'tauri build -- --runner "$env:RUNNER_TEMP/audit-runner.cmd"',
-          ),
-        ),
       );
       delete job.permissions;
     }
@@ -213,6 +213,42 @@ for (const [filename, workflow] of workflows) {
     );
   }
 }
+
+test("manual Windows previews cannot use deployment environments or signing credentials", () => {
+  const workflow = workflows.find(([name]) => name === "windows-exe.yml")[1];
+  const preview = workflow.jobs.preview;
+  assert.ok(preview);
+  assert.equal(
+    preview.if,
+    "github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'",
+  );
+  assert.equal(preview["runs-on"], "windows-2022");
+  assert.deepEqual(workflow.permissions, { contents: "read" });
+  assert.equal(preview.permissions, undefined);
+  assert.equal(preview.environment, undefined);
+  assert.equal(
+    preview.env.ARTIFACT_KIND,
+    "${{ inputs.self_sign && 'self-signed' || 'unsigned' }}",
+  );
+  assert.equal(preview.needs, undefined);
+  assert.equal(workflow.env, undefined);
+  assert.doesNotMatch(
+    JSON.stringify(preview),
+    /azure|id-token|windows-signing|windows-preview["']|signing_|signer_subject|build-signed-windows|\bvars\b|\bsecrets\b/i,
+  );
+  const unsigned = preview.steps.find((s) => s.run?.includes("tauri build"));
+  const selfSigned = preview.steps.find((s) =>
+    s.run?.includes("build-windows-preview.ps1"),
+  );
+  assert.equal(unsigned.if, "inputs.self_sign == false");
+  assert.match(unsigned.run, /audit-runner\.cmd/);
+  assert.equal(selfSigned.if, "inputs.self_sign");
+  assert.equal(selfSigned.env.PREVIEW_RUNNER, "${{ runner.environment }}");
+  assert.equal(
+    preview.steps.find((s) => s.run?.includes("verify-windows.ps1")).if,
+    "inputs.self_sign == false",
+  );
+});
 
 test("DMG validates case-sensitive refs before checkout", () => {
   const [guard, checkout] = workflows.find(
