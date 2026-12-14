@@ -159,6 +159,8 @@ Choose **Configuration** to compare ConfigMaps, Secrets, resource quotas, limit 
 
 The table shows details specific to each kind. For example, quotas pair usage with hard limits, autoscalers compare current metrics with targets, and disruption budgets show allowed disruptions. A dash means the cluster did not supply a value. Zero is a reported value.
 
+Open **Configuration → PodDisruptionBudgets** to compare [CPU and memory usage](#compare-cpu-and-memory) alongside disruption allowances. Select either usage heading to sort. If two budgets select the same running pod, each row includes its usage. Adding the rows can therefore double-count that pod.
+
 #### Inspect a Secret
 
 1. Select **Configuration → Secrets** and check the namespace. The list shows each Secret’s type and key count.
