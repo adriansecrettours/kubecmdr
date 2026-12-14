@@ -291,6 +291,7 @@ Other tables combine pod samples. Green shows usage, blue marks requests and ora
 | Deployments, StatefulSets, DaemonSets, ReplicaSets | Owned pods with running containers, including ReplicaSets across a Deployment rollout |
 | Jobs and CronJobs | Active pods owned by the Job or its parent CronJob |
 | Namespaces | Running pods in the namespace, including standalone pods |
+| PodDisruptionBudgets (policy/v1) | Running pods matching the budget’s selector in its namespace. An empty selector (`{}`) matches all pods there. An omitted selector matches none. |
 | Services and NetworkPolicies | Running pods matching the selector in the same namespace. An empty policy selector selects all pods there. A Service without a selector contributes none. |
 | [Routes](docs/guides/routes.md), Ingresses, HTTPRoutes, GRPCRoutes, Gateways, GatewayClasses and IngressClasses | Running pods selected by backend Services, counted once per row |
 

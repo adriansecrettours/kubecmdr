@@ -57,12 +57,25 @@ function isGatewayRoute(kind: Kind) {
   );
 }
 
+const selectorFields = new Map([
+  ["NetworkPolicy", "podSelector"],
+  ["PodDisruptionBudget", "selector"],
+]);
+
 function supportsUsage(kind: Kind) {
   if (kind.kind === "Ingress") {
     return (
       kind.namespaced &&
       kind.plural === "ingresses" &&
       (kind.group === "networking.k8s.io" || kind.group === "extensions")
+    );
+  }
+  if (kind.kind === "PodDisruptionBudget") {
+    return (
+      kind.namespaced &&
+      kind.group === "policy" &&
+      kind.version === "v1" &&
+      kind.plural === "poddisruptionbudgets"
     );
   }
   if (kind.kind === "NetworkPolicy") {
@@ -386,10 +399,10 @@ export function useWorkloadUsage(
     return gatewayTargets(result, routing);
   }, [routed, ingressClass, result, routing]);
   const enabled = routed || supportsUsage(kind);
-  const networkRows =
+  const sourceRows =
     kind.kind === "Service" ||
     kind.kind === "Ingress" ||
-    kind.kind === "NetworkPolicy"
+    selectorFields.has(kind.kind)
       ? result
       : undefined;
   const usage = useAggregateUsage(
@@ -399,7 +412,7 @@ export function useWorkloadUsage(
     kinds,
     enabled ? kind.kind : undefined,
     namespaces ?? (view.namespace ? [view.namespace] : []),
-    networkRows,
+    sourceRows,
     targets,
   );
   return enabled ? usage : undefined;
@@ -412,7 +425,7 @@ function useAggregateUsage(
   kinds: Kind[],
   kind: string | undefined,
   namespaces: string[],
-  networkRows?: ModelResult,
+  sourceRows?: ModelResult,
   targets?: RouteTargets,
 ) {
   const intermediate = targets ? "Service" : kind && intermediates.get(kind);
@@ -455,11 +468,11 @@ function useAggregateUsage(
             children,
             samples,
             Date.now(),
-            networkRows,
+            sourceRows,
             targets,
           )
         : new Map<string, Totals>(),
-    [kind, pods, children, samples, networkRows, targets],
+    [kind, pods, children, samples, sourceRows, targets],
   );
 }
 
@@ -601,13 +614,16 @@ function serviceMatcher(
   };
 }
 
-function networkPolicyMatcher(policies: ModelResult) {
-  type Policy = { id: string; matches: ReturnType<typeof compilePodSelector> };
-  const byNamespace = new Map<string, Policy[]>();
-  for (const row of policies.rows) {
+function podSelectorMatcher(resources: ModelResult, field: string) {
+  type Selector = {
+    id: string;
+    matches: ReturnType<typeof compilePodSelector>;
+  };
+  const byNamespace = new Map<string, Selector[]>();
+  for (const row of resources.rows) {
     if (!row.namespace) continue;
-    const policy = policies.state.objects[row.namespace + "/" + row.name];
-    const matches = compilePodSelector(record(policy?.spec).podSelector);
+    const resource = resources.state.objects[row.namespace + "/" + row.name];
+    const matches = compilePodSelector(record(resource?.spec)[field]);
     const bucket = byNamespace.get(row.namespace) ?? [];
     bucket.push({ id: workloadKey(row), matches });
     byNamespace.set(row.namespace, bucket);
@@ -615,8 +631,8 @@ function networkPolicyMatcher(policies: ModelResult) {
   return (namespace: string, pod: Resource) => {
     const labels = record(record(pod.metadata).labels);
     const ids: string[] = [];
-    for (const policy of byNamespace.get(namespace) ?? []) {
-      if (policy.matches(labels)) ids.push(policy.id);
+    for (const resource of byNamespace.get(namespace) ?? []) {
+      if (resource.matches(labels)) ids.push(resource.id);
     }
     return ids;
   };
@@ -628,19 +644,20 @@ function aggregate(
   children: ModelResult | undefined,
   samples: ReadonlyMap<string, PodUsageSample>,
   now: number,
-  networkRows?: ModelResult,
+  sourceRows?: ModelResult,
   routeTargets?: Map<string, Set<string>>,
 ) {
   const totals: WorkloadUsage = new Map();
   if (!pods) return totals;
   const ingress = kind === "Ingress";
   const targetsByService =
-    ingress && networkRows ? ingressTargets(networkRows) : routeTargets;
+    ingress && sourceRows ? ingressTargets(sourceRows) : routeTargets;
   const services =
-    kind === "Service" ? networkRows : targetsByService && children;
+    kind === "Service" ? sourceRows : targetsByService && children;
+  const selectorField = selectorFields.get(kind);
   const match =
-    kind === "NetworkPolicy" && networkRows
-      ? networkPolicyMatcher(networkRows)
+    selectorField && sourceRows
+      ? podSelectorMatcher(sourceRows, selectorField)
       : services && serviceMatcher(services, targetsByService);
   const intermediate = intermediates.get(kind);
   const owners = new Map<string, string>();
@@ -659,12 +676,7 @@ function aggregate(
     if (phase === "Succeeded" || phase === "Failed") continue;
     if (!row.namespace) continue;
     let ids: string[];
-    if (
-      kind === "NetworkPolicy" ||
-      kind === "Service" ||
-      ingress ||
-      routeTargets
-    ) {
+    if (selectorField || kind === "Service" || ingress || routeTargets) {
       if (!match || phase !== "Running") continue;
       ids = match(row.namespace, obj);
       if (!ids.length) continue;
