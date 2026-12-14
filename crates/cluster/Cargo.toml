@@ -16,7 +16,8 @@ log = { version = "0.4", features = ["max_level_info"] }
 hyper = "1"
 hyper-util = { version = "0.1", features = ["client-legacy", "tokio"] }
 hyper-timeout = "0.5"
-tower = "0.5"
+tower = { version = "0.5", features = ["util"] }
+futures-channel = "0.3"
 tokio-tungstenite = "0.26"
 http-body-util = "0.1"
 futures-util = "0.3"

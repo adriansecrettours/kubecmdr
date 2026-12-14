@@ -481,3 +481,39 @@ it("routes lifecycle checks generation, snapshot type and terminal frame", async
   await duplicate.next();
   await expect(duplicate.next()).rejects.toThrow("resync");
 });
+
+it.each([
+  ["EOF", ""],
+  ["resync", '{"resync":true}\n'],
+  ["expired", '{"expired":true}\n'],
+])("shell_never_reopens after web %s", async (reason, tail) => {
+  const shell = {
+    type: "podShell",
+    object: { view: request.view, name: "api", uid: "old", namespace: "dev" },
+    container: "main",
+  } as const;
+  const ready = { generation: 7, sequence: 1, subscription: "shell", payload: { type: "shellReady" } };
+  const open = vi.fn(async () => body(encode(JSON.stringify(ready) + "\n" + tail)));
+  const expire = vi.fn();
+  const stream = subscribe(shell, new AbortController().signal, open, 0, expire);
+  expect((await stream.next()).value).toEqual(ready);
+  if (reason === "EOF") expect((await stream.next()).done).toBe(true);
+  else await expect(stream.next()).rejects.toThrow();
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(expire).toHaveBeenCalledTimes(reason === "expired" ? 1 : 0);
+});
+
+it("cancels a browser shell stream while waiting for ready", async () => {
+  const controller = new AbortController();
+  const cancel = vi.fn();
+  const open = vi.fn(async () => new ReadableStream<Uint8Array>({ cancel }));
+  const stream = subscribe({
+    type: "podShell",
+    object: { view: request.view, name: "api", uid: "old", namespace: "dev" },
+    container: "main",
+  }, controller.signal, open);
+  const pending = stream.next();
+  controller.abort();
+  expect((await pending).done).toBe(true);
+  expect(cancel).toHaveBeenCalledTimes(1);
+});

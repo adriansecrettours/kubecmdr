@@ -1,6 +1,7 @@
 mod commands;
 mod forward_listener;
 mod forwards;
+mod shell;
 mod streams;
 mod volume;
 mod yaml;
@@ -40,6 +41,7 @@ struct State {
     accounts: HashMap<AccountId, CancellationToken>,
     edit: Option<yaml::Slot>,
     volumes: volume::Volumes,
+    shells: HashMap<(ConnectionId, SubscriptionId), shell::Control>,
 }
 fn expired() -> AppError {
     AppError::new("invalidSession", "session", "Session unavailable.", false)
@@ -114,6 +116,7 @@ impl Engine {
         state.connected = None;
         state.account = None;
         self.sessions.close_owner(id);
+        state.shells.clear();
     }
     fn revoke(&self, id: SessionId, mode: Mode, account: AccountId, forgotten: bool) {
         for (&other, owner) in self.owners.lock().unwrap().iter() {

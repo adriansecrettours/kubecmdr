@@ -313,6 +313,7 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
       };
       return;
     }
+    if (req.type === "podShell") throw new Error("Shell fixture unavailable");
     if (req.type === "podLogs") {
       yield {
         ...base,

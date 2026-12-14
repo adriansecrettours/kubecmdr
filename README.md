@@ -13,6 +13,16 @@ kubecmdr is a Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and
 
 For GKE, [connect with Google Sign-In or Application Default Credentials (ADC)](docs/guides/google.md) to load the last hour of [cluster and Pod metrics](#graph-sources). See the [v0.2.0 verification results](docs/guides/acceptance.md#v020-desktop-release) for tested environments and remaining live checks.
 
+## Pod shells
+
+In the Mac or Windows app or a local browser, select a Pod, open **Containers** and choose **Start Pod Shell** beside a running container. Check the cluster, namespace, Pod and container above the prompt before typing. Commands run in that container and can change its files and processes.
+
+The container needs `/bin/sh`. kubecmdr launches interactive Bash when available on PATH and falls back to sh. The [Pod Files exec permissions](#pod-files) also apply to shells. Shell access is independent of the Files toggle and unavailable in hosted sessions.
+
+Each launch opens a tab. Drag the divider or focus it and use the arrow keys to resize. Use **Tab** for shell completion and **Shift+Tab** to move focus back to the dock. The terminal uses the same 11px font as Logs. You can collapse the dock or change namespaces without ending a shell. A [local browser page](docs/guides/local-web.md#pod-shells) allows two connecting or active shells.
+
+Use `exit` to end the shell. Its output stays visible until you close the tab. Closing the tab, switching clusters, disconnecting or reloading closes the connection. A remote process may continue after disconnection. To reconnect, start a new shell.
+
 ## Forward a TCP port
 
 In the Mac app or local browser, click a grey TCP port in **Pods** or **Services**. Check the destination, then leave the local port blank for automatic assignment or enter a port from 1 to 65535. Choose **Start forwarding**. HTTP and HTTPS enable browser actions. Automatic opening is optional.

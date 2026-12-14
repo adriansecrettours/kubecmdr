@@ -36,6 +36,7 @@ import { isCoreSecret } from "./host";
 import { SecretDetails } from "./SecretDetails";
 import { ResizeHandle } from "./ResizeHandle";
 import { compareNodes, isNodeSort, nodeCell, nodeHeaders, type NodeSort, type NodeMetrics } from "./NodeCells";
+import { ShellProvider } from "./ShellDock";
 import { usePodUsage } from "./usePodUsage";
 import {
   ContainerIndicators, comparePodValues, isPodSort, podCell, podHeaders, podValues, type PodSort,
@@ -382,7 +383,7 @@ export function Explorer({
     </>
   );
   return (
-    <>
+    <ShellProvider host={host} cluster={cluster}>
       {error && (
         <p role="alert">
           {error} {!kinds && <button onClick={discover}>Retry</button>}
@@ -481,7 +482,7 @@ export function Explorer({
           {dialog && <ForwardDialog {...dialog} cluster={cluster} controller={controller} onClose={() => setDialog(undefined)} />}
         </div>
       )}
-    </>
+    </ShellProvider>
   );
 }
 

@@ -1,0 +1,172 @@
+.shell-explorer,
+.shell-explorer-content {
+  display: contents;
+}
+
+.shell-explorer.has-shells {
+  --shell-dock-min-height: 140px;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: var(--workspace-min-height);
+}
+
+/* The app shell scrolls when the window is too short to fit both panes. */
+.shell-explorer.has-shells:has(.shell-dock-resize) {
+  min-height: calc(var(--workspace-min-height) + var(--shell-dock-min-height));
+}
+
+.shell-dock {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: 5px;
+  border-top: 1px solid #c8d3e2;
+  background: #f6f8fb;
+}
+
+.shell-dock.is-maximized {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+}
+
+.shell-dock-resize {
+  inset: -4px 0 auto;
+  height: 12px;
+  cursor: row-resize;
+}
+
+.shell-dock-resize::after {
+  width: 34px;
+  height: 3px;
+}
+
+.shell-dock-bar,
+.shell-dock-tabs,
+.shell-dock-controls,
+.shell-dock-tab {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+}
+
+.shell-dock-bar {
+  padding: 3px var(--inset);
+  border-bottom: 1px solid var(--line);
+}
+
+.shell-dock-tabs {
+  flex: 1;
+  overflow-x: auto;
+  padding: 2px;
+}
+
+.shell-dock-tab {
+  flex: none;
+  max-width: min(440px, 100%);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  gap: 0;
+}
+
+.shell-dock-tab:has([aria-selected="true"]) {
+  border-color: #b7c8e7;
+  background: var(--tint);
+  color: var(--blue);
+}
+
+.shell-dock-tab > button[role="tab"] {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.shell-dock-tab > button {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.shell-dock-tab > button.plain,
+.shell-dock-controls > button.plain {
+  min-height: 28px;
+  padding-inline: 5px;
+  white-space: nowrap;
+}
+
+.shell-dock-body,
+.shell-dock-panel,
+.shell-dock-terminal {
+  flex: 1;
+  min-height: 0;
+}
+
+.shell-dock-body,
+.shell-dock-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.shell-dock [hidden] {
+  display: none;
+}
+
+.shell-dock-panel {
+  padding: 4px var(--inset) 8px;
+  gap: 4px;
+}
+
+.shell-dock-target,
+.shell-dock-target > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  overflow-wrap: anywhere;
+}
+
+.shell-dock-target {
+  column-gap: 16px;
+  font-size: 12px;
+  max-height: 50%;
+  overflow: auto;
+}
+
+.shell-dock-target dt {
+  color: var(--muted);
+}
+
+.pod-container-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+  background: #f6f8fb;
+}
+
+.pod-container-heading > .pod-summary {
+  flex: 1 1 240px;
+}
+
+.pod-container-heading > .pod-shell-launch {
+  margin: 3px 0 3px 6px;
+  white-space: nowrap;
+}
+
+.pod-shell-reason {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -4,6 +4,8 @@ import { expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { desktopHost } from "./desktop";
+import { startShell } from "./shellSession";
+
 import { app } from "../src-tauri/tauri.conf.json";
 import capability from "../src-tauri/capabilities/default.json";
 
@@ -248,4 +250,24 @@ it("only sends the connection and opaque ID to open a forward", async () => {
     local: 51001, remote: 80, scheme: "http", status: "active",
   });
   expect(invoke).toHaveBeenLastCalledWith("open_forward", { connection: "c", id: "issued" });
+});
+
+it("shell_order_and_cancel releases a desktop subscription ID that arrives after close", async () => {
+  let resolveID!: (id: string) => void;
+  vi.mocked(invoke).mockClear();
+  vi.mocked(invoke).mockImplementation((cmd) => {
+    if (cmd === "subscribe") return new Promise((resolve) => { resolveID = resolve; });
+    return Promise.resolve(undefined);
+  });
+  const session = startShell(desktopHost(), {
+    view: { generation: 1, connection: "c", resource: "pods", namespace: "dev" },
+    name: "api", uid: "old", namespace: "dev",
+  }, "main");
+  const next = session.events[Symbol.asyncIterator]().next();
+  session.close();
+  expect((await next).done).toBe(true);
+  resolveID("late-shell");
+  const unsubscribe = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "cancel");
+  await vi.waitFor(() => expect(unsubscribe()).toEqual([["cancel", { id: "late-shell" }]]));
+  expect(invoke).toHaveBeenCalledTimes(2);
 });

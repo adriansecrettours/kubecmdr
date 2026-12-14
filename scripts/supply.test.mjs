@@ -378,34 +378,6 @@ test("recorded package approvals match the lockfiles and allowed terms", () => {
   const current = JSON.parse(readFileSync("policy/dependencies.json", "utf8"));
   const locked = new Map(inventoryFromLocks().map((r) => [r.id, r]));
   assert.ok(Object.keys(current.approvals).length);
-  // The trusted base must approve both packages before the app can install
-  // them. Retire this intake lock when the runtime lock takes ownership.
-  const intake = JSON.parse(
-    readFileSync("policy/pod-shell-intake/package-lock.json", "utf8"),
-  ).packages;
-  const versions = { "@xterm/addon-fit": "0.11.0", "@xterm/xterm": "6.0.0" };
-  assert.deepEqual(intake[""].dependencies, versions);
-  assert.equal(Object.keys(intake).length, 3);
-  for (const [name, version] of Object.entries(versions)) {
-    const pkg = intake["node_modules/" + name];
-    const id = "pkg:npm/" + name.replace("@", "%40") + "@" + version;
-    assert.equal(pkg.version, version);
-    assert.equal(
-      pkg.resolved,
-      "https://registry.npmjs.org/" +
-        name +
-        "/-/" +
-        name.split("/")[1] +
-        "-" +
-        version +
-        ".tgz",
-    );
-    assert.equal(pkg.license, "MIT");
-    assert.match(pkg.integrity, /^sha512-[A-Za-z0-9+/]{86}==$/);
-    assert.equal(current.approvals[id].selected, "MIT");
-    assert.equal(locked.has(id), false, id);
-    locked.set(id, { ...pkg, id, npmDev: false });
-  }
   const grants = JSON.parse(
     readFileSync("policy/repository-grants.json", "utf8"),
   );

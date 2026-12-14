@@ -2213,3 +2213,436 @@ async fn stateful_set_actions_are_scoped_to_the_selected_resource() {
     assert_eq!(log[12].body["preconditions"]["uid"], "old");
     assert_eq!(log[12].body["propagationPolicy"], "Background");
 }
+
+#[path = "../../../fixtures/cluster/shell_tty.rs"]
+mod shell_tty;
+
+async fn shell_setup(
+    behaviors: Vec<shell_tty::Tty>,
+) -> (shell_tty::Api, Fake, Engine, SessionId, ObjectRef) {
+    let api = shell_tty::start(behaviors).await;
+    let fake = Fake(
+        api.endpoint.clone(),
+        api.cert.as_bytes().to_vec(),
+        AccountId::new(),
+        Arc::default(),
+        None,
+    );
+    let engine = Engine::default();
+    let owner = fake.register(&engine);
+    let object = select(&engine, &fake, owner).await;
+    (api, fake, engine, owner, object)
+}
+
+fn shell_subscription(object: &ObjectRef) -> Subscription {
+    Subscription::PodShell {
+        object: object.clone(),
+        container: "worker".into(),
+    }
+}
+
+async fn shell_frame(feed: &mut Feed) -> Frame {
+    timeout(Duration::from_secs(2), feed.recv())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap()
+}
+
+async fn shell_ready(feed: &mut Feed, object: &ObjectRef) -> SubscriptionId {
+    let frame = shell_frame(feed).await;
+    assert_eq!(frame.sequence, 1);
+    assert_eq!(frame.generation, object.view.generation);
+    assert!(matches!(frame.payload, Payload::ShellReady));
+    frame.subscription
+}
+
+fn shell_input(object: &ObjectRef, shell: SubscriptionId, data: &[u8]) -> Command {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    Command::ShellInput {
+        connection: object.view.connection,
+        shell,
+        data: STANDARD.encode(data).into(),
+    }
+}
+
+#[tokio::test]
+async fn shell_owner_and_lifetime() {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use shell_tty::Tty::Echo;
+
+    let (mut api, fake, engine, owner, object) = shell_setup(vec![Echo; 5]).await;
+    let other = fake.register(&engine);
+    for ending in 0..5 {
+        let object = if ending >= 3 {
+            select(&engine, &fake, owner).await
+        } else {
+            object.clone()
+        };
+        let mut feed = engine
+            .subscribe(owner, shell_subscription(&object))
+            .await
+            .unwrap();
+        let shell = shell_ready(&mut feed, &object).await;
+        let connection = object.view.connection;
+        let input = shell_input(&object, shell, b"exit");
+        let close = Command::ShellClose { connection, shell };
+        let resize = Command::ShellResize {
+            connection,
+            shell,
+            cols: 81,
+            rows: 24,
+        };
+        let wrong_connection = Command::ShellInput {
+            connection: ConnectionId::new(),
+            shell,
+            data: "b2s=".to_owned().into(),
+        };
+        assert!(engine.call(other, input.clone()).await.is_err());
+        assert!(engine.call(owner, wrong_connection).await.is_err());
+        for command in [resize.clone(), close.clone()] {
+            assert!(engine.call(other, command).await.is_err());
+        }
+        let invalid = Command::ShellInput {
+            connection,
+            shell,
+            data: "not base64".to_owned().into(),
+        };
+        assert!(engine.call(owner, invalid).await.is_err());
+        assert!(engine
+            .call(owner, shell_input(&object, shell, &vec![0; 16 * 1024 + 1]))
+            .await
+            .is_err());
+        assert!(engine
+            .call(
+                owner,
+                Command::ShellResize {
+                    connection,
+                    shell,
+                    cols: 0,
+                    rows: 24
+                }
+            )
+            .await
+            .is_err());
+        assert!(matches!(
+            engine.call(owner, resize).await.unwrap(),
+            Reply::ShellAck
+        ));
+        let (id, frame) = timeout(Duration::from_secs(2), api.received.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(id, ending);
+        assert!(frame.starts_with(b"\x04"));
+        assert!(std::str::from_utf8(&frame)
+            .unwrap()
+            .contains("\"Width\":81"));
+
+        match ending {
+            0 => {
+                engine.call(owner, input.clone()).await.unwrap();
+                let mut output = Vec::new();
+                let mut sequence = 2;
+                loop {
+                    let frame = shell_frame(&mut feed).await;
+                    assert_eq!(
+                        (frame.sequence, frame.subscription, frame.generation),
+                        (sequence, shell, 9)
+                    );
+                    sequence += 1;
+                    match frame.payload {
+                        Payload::ShellOutput { data } => {
+                            output.extend(STANDARD.decode(data).unwrap())
+                        }
+                        Payload::ShellExit { code } => {
+                            assert_eq!(code, Some(0));
+                            break;
+                        }
+                        other => panic!("unexpected shell frame {other:?}"),
+                    }
+                }
+                assert_eq!(output, b"\x1b[31m\xf0\x9f\x8c\xb1");
+                assert!(engine.call(owner, input.clone()).await.is_err());
+                let end = shell_frame(&mut feed).await;
+                assert_eq!(end.sequence, sequence);
+                assert!(matches!(end.payload, Payload::End));
+                assert_eq!(
+                    api.received.recv().await.unwrap(),
+                    (0, b"\x00exit".to_vec())
+                );
+            }
+            1 => {
+                assert!(matches!(
+                    engine.call(owner, close.clone()).await.unwrap(),
+                    Reply::ShellAck
+                ));
+            }
+            2 => {
+                engine
+                    .call(owner, Command::Disconnect { connection })
+                    .await
+                    .unwrap();
+            }
+            3 => {
+                engine.call(owner, fake.connect()).await.unwrap();
+            }
+            _ => engine.expire(owner),
+        }
+        assert!(engine.call(owner, input).await.is_err());
+        assert!(engine.call(owner, close).await.is_err());
+        assert_eq!(
+            timeout(Duration::from_secs(2), api.closed.recv())
+                .await
+                .unwrap(),
+            Some(ending)
+        );
+        stopped(&mut feed).await;
+    }
+}
+
+#[tokio::test]
+async fn shell_pending_drop() {
+    let (mut api, _, engine, owner, object) =
+        shell_setup(vec![shell_tty::Tty::BlockVerification]).await;
+    let mut feed = timeout(
+        Duration::from_secs(2),
+        engine.subscribe(owner, shell_subscription(&object)),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        timeout(Duration::from_secs(2), api.opened.recv())
+            .await
+            .unwrap(),
+        Some(0)
+    );
+    timeout(Duration::from_secs(2), api.verifying.notified())
+        .await
+        .unwrap();
+    assert!(timeout(Duration::from_millis(20), feed.recv())
+        .await
+        .is_err());
+    let socket_closed = api.closed.recv();
+    drop(feed);
+    assert_eq!(
+        timeout(Duration::from_secs(2), socket_closed)
+            .await
+            .unwrap(),
+        Some(0)
+    );
+    assert!(api.received.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn shell_stalled_sibling() {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use shell_tty::Tty::{Echo, Flood};
+
+    let (mut api, _, engine, owner, object) = shell_setup(vec![Flood, Echo]).await;
+    let mut first = engine
+        .subscribe(owner, shell_subscription(&object))
+        .await
+        .unwrap();
+    let first_shell = shell_ready(&mut first, &object).await;
+    let mut second = engine
+        .subscribe(owner, shell_subscription(&object))
+        .await
+        .unwrap();
+    let second_shell = shell_ready(&mut second, &object).await;
+    engine
+        .call(owner, shell_input(&object, second_shell, b"ok"))
+        .await
+        .unwrap();
+    let frame = shell_frame(&mut second).await;
+    let Payload::ShellOutput { data } = frame.payload else {
+        panic!("expected output")
+    };
+    let second_echo = STANDARD.decode(data).unwrap();
+    assert_eq!(second_echo, b"ok");
+
+    assert_eq!(
+        timeout(Duration::from_secs(12), api.closed.recv())
+            .await
+            .unwrap(),
+        Some(0)
+    );
+    assert!(engine
+        .call(owner, shell_input(&object, first_shell, b"x"))
+        .await
+        .is_err());
+    engine
+        .call(
+            owner,
+            shell_input(&object, second_shell, b"still responsive"),
+        )
+        .await
+        .unwrap();
+    let frame = shell_frame(&mut second).await;
+    assert!(
+        matches!(frame.payload, Payload::ShellOutput { data } if STANDARD.decode(&data).unwrap() == b"still responsive")
+    );
+}
+
+#[tokio::test]
+async fn shell_missing_program_and_disconnect_have_distinct_errors() {
+    use shell_tty::Tty::{Disconnect, MissingShell};
+
+    let (_, _, engine, owner, object) = shell_setup(vec![MissingShell, Disconnect]).await;
+    for code in ["shellUnavailable", "shellTransport"] {
+        let mut feed = engine
+            .subscribe(owner, shell_subscription(&object))
+            .await
+            .unwrap();
+        shell_ready(&mut feed, &object).await;
+        let error = timeout(Duration::from_secs(2), feed.recv())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(error.code, code);
+        assert!(!error.message.contains("private-marker"));
+        stopped(&mut feed).await;
+    }
+}
+
+#[tokio::test]
+async fn shell_controls_bound_input_and_coalesce_resize() {
+    let (mut api, _, engine, owner, object) = shell_setup(vec![shell_tty::Tty::Echo]).await;
+    let mut feed = engine
+        .subscribe(owner, shell_subscription(&object))
+        .await
+        .unwrap();
+    let shell = shell_ready(&mut feed, &object).await;
+    let connection = object.view.connection;
+
+    for cols in [80, 90, 100] {
+        let reply = engine
+            .call(
+                owner,
+                Command::ShellResize {
+                    connection,
+                    shell,
+                    cols,
+                    rows: 24,
+                },
+            )
+            .await
+            .unwrap();
+        assert!(matches!(reply, Reply::ShellAck));
+    }
+    let (_, size) = timeout(Duration::from_secs(2), api.received.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(std::str::from_utf8(&size)
+        .unwrap()
+        .contains("\"Width\":100"));
+    assert!(api.received.try_recv().is_err());
+
+    let input = shell_input(&object, shell, b"x");
+    for _ in 0..32 {
+        assert!(matches!(
+            engine.call(owner, input.clone()).await.unwrap(),
+            Reply::ShellAck
+        ));
+    }
+    assert_eq!(
+        engine.call(owner, input).await.unwrap_err().code,
+        "shellBusy"
+    );
+    let close = Command::ShellClose { connection, shell };
+    assert!(matches!(
+        engine.call(owner, close).await.unwrap(),
+        Reply::ShellAck
+    ));
+    assert_eq!(
+        timeout(Duration::from_secs(2), api.closed.recv())
+            .await
+            .unwrap(),
+        Some(0)
+    );
+    stopped(&mut feed).await;
+}
+
+#[tokio::test]
+async fn shell_drains_tail_when_remote_exit_closes_controls() {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+
+    let (mut api, _, engine, owner, object) = shell_setup(vec![shell_tty::Tty::Echo; 2]).await;
+    for (id, resize) in [false, true].into_iter().enumerate() {
+        let mut feed = engine
+            .subscribe(owner, shell_subscription(&object))
+            .await
+            .unwrap();
+        let shell = shell_ready(&mut feed, &object).await;
+        let input = shell_input(&object, shell, b"x");
+        for _ in 0..32 {
+            engine.call(owner, input.clone()).await.unwrap();
+            assert_eq!(
+                timeout(Duration::from_secs(2), api.received.recv())
+                    .await
+                    .unwrap(),
+                Some((id, b"\x00x".to_vec()))
+            );
+            // Allow each echo to enqueue its own frame without reading the feed.
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        engine
+            .call(owner, shell_input(&object, shell, b"exit"))
+            .await
+            .unwrap();
+        assert_eq!(
+            timeout(Duration::from_secs(2), api.closed.recv())
+                .await
+                .unwrap(),
+            Some(id)
+        );
+        assert_eq!(
+            api.received.recv().await.unwrap(),
+            (id, b"\x00exit".to_vec())
+        );
+
+        let control = if resize {
+            Command::ShellResize {
+                connection: object.view.connection,
+                shell,
+                cols: 81,
+                rows: 24,
+            }
+        } else {
+            input
+        };
+        // Exercise stdin and resize independently while the feed stays full.
+        timeout(Duration::from_secs(2), async {
+            loop {
+                if let Err(error) = engine.call(owner, control.clone()).await {
+                    if error.code == "shellUnavailable" {
+                        break;
+                    }
+                    assert_eq!(error.code, "shellBusy");
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+
+        let mut output = Vec::new();
+        loop {
+            match shell_frame(&mut feed).await.payload {
+                Payload::ShellOutput { data } => output.extend(STANDARD.decode(data).unwrap()),
+                Payload::ShellExit { code } => {
+                    assert_eq!(code, Some(0));
+                    break;
+                }
+                other => panic!("unexpected shell frame {other:?}"),
+            }
+        }
+        let mut expected = vec![b'x'; 32];
+        expected.extend_from_slice(b"\x1b[31m\xf0\x9f\x8c\xb1");
+        assert_eq!(output, expected);
+        assert!(matches!(shell_frame(&mut feed).await.payload, Payload::End));
+    }
+}
