@@ -31,13 +31,17 @@ export function desiredRules(appId, releaseActorId) {
       { type: "non_fast_forward" },
       { type: "required_signatures" },
       {
+        type: "copilot_code_review",
+        parameters: { review_on_push: true, review_draft_pull_requests: false },
+      },
+      {
         type: "pull_request",
         parameters: {
           allowed_merge_methods: ["merge"],
           dismiss_stale_reviews_on_push: true,
           require_code_owner_review: false,
           require_last_push_approval: false,
-          required_approving_review_count: 0,
+          required_approving_review_count: 1,
           required_review_thread_resolution: true,
         },
       },
@@ -47,6 +51,9 @@ export function desiredRules(appId, releaseActorId) {
           strict_required_status_checks_policy: true,
           required_status_checks: [
             { context: "kubecmdr-policy", integration_id: appId },
+            { context: "docs-release", integration_id: 15368 },
+            { context: "unit-tests", integration_id: 15368 },
+            { context: "dependencies", integration_id: 15368 },
           ],
         },
       },

@@ -109,8 +109,59 @@ function inspectProtections(read, policyId, releaseId) {
 
 export function inspectPublication(read, policyId, releaseId) {
   const { issues, check } = inspectProtections(read, policyId, releaseId);
+  const env = "environments/copilot-policy";
+  check("Copilot policy environment", () => {
+    const policy = read(env).deployment_branch_policy;
+    const refs = read(env + "/deployment-branch-policies", "branch_policies");
+    if (
+      policy?.custom_branch_policies !== true ||
+      policy.protected_branches !== false ||
+      refs.length !== 1 ||
+      refs[0].name !== "main" ||
+      refs[0].type !== "branch"
+    )
+      issues.push("Restrict copilot-policy to the main branch alone");
+    const keys = read(env + "/secrets", "secrets");
+    if (keys.length !== 1 || keys[0].name !== "POLICY_PRIVATE_KEY")
+      issues.push("Require only the review App key in copilot-policy");
+    const vars = read(env + "/variables", "variables");
+    if (
+      !vars.some(
+        (x) =>
+          x.name === "POLICY_INSTALLATION_ID" && /^[1-9]\d*$/.test(x.value),
+      )
+    )
+      issues.push("Verify the policy installation ID");
+  });
+  check("Repository review settings", () => {
+    if (
+      !read("actions/variables", "variables").some(
+        (x) => x.name === "COPILOT_POLICY_ENABLED" && x.value === "true",
+      )
+    )
+      issues.push("Copilot policy is inactive");
+    for (const scope of ["secrets", "organization-secrets"]) {
+      if (
+        read("actions/" + scope, "secrets").some(
+          (x) => x.name === "POLICY_PRIVATE_KEY",
+        )
+      )
+        issues.push("Remove broad policy key access");
+    }
+  });
   check("Packaging workflows", () => {
     const workflows = read("actions/workflows", "workflows");
+    for (const file of [
+      "copilot-policy",
+      "copilot-signal",
+      "quality",
+      "dependencies",
+    ]) {
+      const expected = ".github/workflows/" + file + ".yml";
+      const entries = workflows.filter((w) => w.path === expected);
+      if (entries.length !== 1 || entries[0].state !== "active")
+        issues.push("Require active workflow " + expected);
+    }
     for (const name of ["macos-dmg", "windows-exe", "versioned"]) {
       const path = ".github/workflows/" + name + ".yml";
       const matches = workflows.filter((item) => item.path === path);
@@ -179,7 +230,7 @@ if (import.meta.main) {
         console.log(
           sourceOnly
             ? "Source-only GitHub settings match. Verify live enforcement and publication clearance separately."
-            : "GitHub settings match. Verify App access, review service and Azure signing separately before release.",
+            : "GitHub settings match. Verify App access, Copilot review and Azure signing separately before release.",
         );
     }
   } catch (error) {

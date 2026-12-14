@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { createHash, createHmac } from "node:crypto";
-import { reconcile, webhook, refresh } from "./app.mjs";
-import { openAI } from "./openai.mjs";
+import { createHash } from "node:crypto";
+import { reconcile, refresh } from "./app.mjs";
+
 import { solo, externalApproved } from "./fixtures.mjs";
 
 function digest(name) {
@@ -165,7 +165,7 @@ test("live dismissal overrides a delayed approval delivery and CLA revocation bl
   await reconcile(1, 13, c);
   assert.equal(c.events.at(-1).conclusion, "success");
   c.state.reviews[0].dismissed = true;
-  await deliver(c);
+  await refresh(1, c);
   assert.equal(c.events.at(-1).conclusion, "failure");
   c.state.reviews[0].dismissed = false;
   c.state.receipts[0].revoked = true;
@@ -205,90 +205,6 @@ test("re-read competing PRs during serialized retries", async () => {
   assert.ok(!c.events.some((e) => e.conclusion === "success"));
 });
 
-async function deliver(c, signature) {
-  const raw = Buffer.from(
-    JSON.stringify({ repository: { id: 1 }, review: { state: "approved" } }),
-  );
-  const signed =
-    "sha256=" + createHmac("sha256", "fixture").update(raw).digest("hex");
-  const claims = new Set();
-  c.claim ??= (key) => {
-    if (claims.has(key)) return false;
-    claims.add(key);
-    return true;
-  };
-  return webhook(raw, signature ?? signed, c);
-}
-test("authenticate raw body and refuse replay before reconciliation", async () => {
-  const c = fixture();
-  await assert.rejects(deliver(c, "sha256=" + "0".repeat(64)));
-  assert.equal(c.events.length, 0);
-  await deliver(c);
-  await assert.rejects(deliver(c));
-  assert.equal(c.events.length, 2);
-});
-
-test("OpenAI disabled by default, explicit pass requires current complete diff and strict output", async () => {
-  let request;
-  const response = {
-    id: "resp_fixture",
-    status: "completed",
-    output: [
-      {
-        type: "message",
-        role: "assistant",
-        status: "completed",
-        content: [
-          {
-            type: "output_text",
-            text: JSON.stringify({ headSha: solo.headSha, verdict: "pass" }),
-          },
-        ],
-      },
-    ],
-  };
-  const options = {
-    model: "fixture",
-    responses: {
-      async create(body) {
-        request = body;
-        return response;
-      },
-    },
-    now: () => solo.now,
-  };
-  const diff = { ...revision, complete: true, text: "synthetic change" };
-  await assert.rejects(openAI(options)(revision, diff));
-  options.enabled = true;
-  await assert.rejects(openAI(options)(revision, { ...diff, complete: false }));
-  assert.equal(request, undefined);
-  const review = openAI(options);
-  const result = await review(revision, diff);
-  assert.equal(result.conclusion, "success");
-  assert.equal(result.headSha, solo.headSha);
-  assert.ok(result.expiresAt > solo.now);
-  assert.equal(request.store, false);
-  assert.equal(request.text.format.strict, true);
-  assert.equal(request.text.format.type, "json_schema");
-  assert.match(request.input, /synthetic change/);
-  for (const text of [
-    "{}",
-    "not JSON",
-    JSON.stringify({ headSha: solo.baseSha, verdict: "pass" }),
-    JSON.stringify({ headSha: solo.headSha, verdict: "pass", blocking: true }),
-  ]) {
-    response.output[0].content[0].text = text;
-    await assert.rejects(review(revision, diff));
-  }
-  response.output[0].content[0].text = JSON.stringify({
-    headSha: solo.headSha,
-    verdict: "fail",
-  });
-  assert.equal((await review(revision, diff)).conclusion, "failure");
-  response.status = "incomplete";
-  await assert.rejects(review(revision, diff));
-});
-
 test("mixed attempts cannot be filtered into a successful run", async () => {
   const c = fixture();
   c.state.jobs.push({
@@ -311,40 +227,6 @@ test("approval expiring during final read cannot pass", async () => {
   c.now = () => (reads === 3 ? solo.automated.expiresAt : solo.now);
   await reconcile(1, 12, c);
   assert.equal(c.events.at(-1).conclusion, "failure");
-});
-
-test("provider gets a revision-bound diff from the trusted client", async () => {
-  const c = fixture();
-  c.diff = async (target) => ({ ...target, text: "fixture", complete: true });
-  c.review = openAI({
-    enabled: true,
-    model: "fixture",
-    now: c.now,
-    responses: {
-      create: async () => ({
-        id: "resp_fixture",
-        status: "completed",
-        output: [
-          {
-            type: "message",
-            role: "assistant",
-            status: "completed",
-            content: [
-              {
-                type: "output_text",
-                text: JSON.stringify({
-                  headSha: solo.headSha,
-                  verdict: "pass",
-                }),
-              },
-            ],
-          },
-        ],
-      }),
-    },
-  });
-  await reconcile(1, 12, c);
-  assert.equal(c.events.at(-1).conclusion, "success");
 });
 
 test("refresh invalidates every PR before the first provider call and fences older work", async () => {
@@ -387,11 +269,10 @@ for (const [reason, block] of Object.entries({
   signature: (s) => (s.commits[0].verified = false),
   objections: (s) => s.objections.push(1),
 })) {
-  test("skip diff and provider on " + reason, async () => {
+  test("skip review lookup on " + reason, async () => {
     const c = fixture();
     block(c.state);
     const calls = [];
-    c.diff = () => calls.push("diff");
     c.review = () => calls.push("review");
     await reconcile(1, 12, c);
     assert.deepEqual(calls, []);
@@ -413,30 +294,7 @@ test("provider rejection and outages revoke earlier success on the same head", a
   const c = fixture();
   await reconcile(1, 12, c);
   assert.equal(c.events.at(-1).conclusion, "success");
-  c.diff = async (target) => ({ ...target, text: "fixture", complete: true });
-  const response = {
-    id: "resp_fixture",
-    status: "completed",
-    output: [
-      {
-        type: "message",
-        role: "assistant",
-        status: "completed",
-        content: [
-          {
-            type: "output_text",
-            text: JSON.stringify({ headSha: solo.headSha, verdict: "fail" }),
-          },
-        ],
-      },
-    ],
-  };
-  c.review = openAI({
-    enabled: true,
-    model: "fixture",
-    now: c.now,
-    responses: { create: async () => response },
-  });
+  c.review = async () => ({ ...c.state.automated, conclusion: "failure" });
   await reconcile(1, 12, c);
   assert.equal(c.events.at(-1).conclusion, "failure");
   c.review = async () => {

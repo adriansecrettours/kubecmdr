@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Maintainers can prepare separate GitHub Apps and a [review service](docs/guides/review-operations.md) with revision-specific disclosure approval, persistent delivery tracking and provider limits. Live review remains disabled.
+- Proposed [GitHub-native reviews](docs/guides/review-operations.md) replace the separate review worker. The new rules require Copilot approval on the latest commit, three CI checks and an independent policy check. Activation is pending.
 
 - Maintainers can [check source publication](docs/guides/branch-protection.md#check-the-live-settings) without Windows signing setup. The policy service rejects approval when its App ID matches the GitHub Actions issuer.
 

@@ -1,6 +1,7 @@
+import { copilotReview, copilotId, declaration } from "./copilot.mjs";
 import { createHash } from "node:crypto";
 import { releaseSnapshot } from "../scripts/release.mjs";
-import { id, matches, revision } from "./github.mjs";
+import { id, revision } from "./github.mjs";
 import {
   all,
   publisher,
@@ -52,30 +53,6 @@ function reader(api) {
   };
 }
 
-// The approved disclosure covers the complete old and new contents, including modes.
-export async function changes(api, rev, limit) {
-  verify(id(limit) && limit <= 1_000_000);
-  const [base, head] = await Promise.all([
-    tree(api, rev.baseSha),
-    tree(api, rev.headSha),
-  ]);
-  const read = reader(api),
-    files = [];
-  let size = 0;
-  for (const path of [...new Set([...base.keys(), ...head.keys()])].sort()) {
-    const a = base.get(path),
-      b = head.get(path);
-    if (a?.sha === b?.sha && a?.mode === b?.mode) continue;
-    size += (a?.size ?? 0) + (b?.size ?? 0);
-    verify(size <= limit && files.length < 100);
-    const side = async (file) =>
-      file ? { mode: file.mode, text: await read(file) } : null;
-    files.push({ path, before: await side(a), after: await side(b) });
-  }
-  const text = JSON.stringify(files);
-  verify(files.length && Buffer.byteLength(text) <= limit);
-  return { ...rev, text, complete: true, digest: hash(text) };
-}
 const paths = [
   "package.json",
   "package-lock.json",
@@ -153,7 +130,7 @@ async function workflow(api, rev, run, issuer, head, read) {
   };
 }
 
-export function productionClient(api, config, declaration, review) {
+export function productionClient(api, config) {
   validate(config);
   const { repoId, maintainerId, issuer } = config;
   const pulls = () => all(api, "pulls?state=all&sort=created&direction=asc");
@@ -173,6 +150,9 @@ export function productionClient(api, config, declaration, review) {
       name: p.head.ref,
       authorId: p.user.id,
       ready: p.state === "open" && p.draft === false,
+      pendingCopilot:
+        !Array.isArray(p.requested_reviewers) ||
+        p.requested_reviewers.some((r) => r.id === copilotId),
       merge: p.merge_commit_sha,
       count: p.commits,
     };
@@ -181,7 +161,7 @@ export function productionClient(api, config, declaration, review) {
     config: { ...config, claRevision: null },
     now: Date.now,
     read,
-    review,
+    review: copilotReview(api),
     publish: publisher(api, config),
     async page(repo, number, key) {
       verify(repo === repoId && number === null && key === "open");
@@ -192,41 +172,16 @@ export function productionClient(api, config, declaration, review) {
         next: null,
       };
     },
-    async diff(rev) {
-      const diff = await changes(api, rev, config.maxBytes);
-      const approval = declaration(rev);
-      verify(
-        matches(rev, approval) &&
-          approval?.disclosure === true &&
-          approval.maintainerId === maintainerId &&
-          diff.digest === approval.digest,
-      );
-      const current = await read(rev.repoId, rev.prNumber);
-      verify(
-        current.ready &&
-          matches(rev, current) &&
-          current.authorId === maintainerId &&
-          current.base === "main",
-      );
-      return diff;
-    },
     async evidence(pr) {
-      const rev = revision(pr),
-        impact = declaration(rev);
+      const rev = revision(pr);
       if (
         !pr.ready ||
-        !impact ||
+        pr.pendingCopilot ||
+        pr.base !== "main" ||
         pr.authorId !== maintainerId ||
         pr.sourceRepoId !== repoId
       )
         return { state: { ...pr, complete: false }, fields: {} };
-      verify(
-        pr.base === "main" &&
-          matches(rev, impact) &&
-          impact.maintainerId === maintainerId &&
-          impact.disclosure === true &&
-          /^[a-f0-9]{64}$/.test(impact.digest),
-      );
       const rows = await pulls();
       verify(
         rows.some(
@@ -285,6 +240,9 @@ export function productionClient(api, config, declaration, review) {
           verified: true,
         };
       });
+      const headCommit = compare.commits.at(-1);
+      verify(headCommit.sha === rev.headSha);
+      const impact = declaration(rev, maintainerId, headCommit.commit.message);
       const threads = await api.threads(pr.prNumber);
       verify(
         threads.headRefOid === rev.headSha &&
@@ -296,6 +254,10 @@ export function productionClient(api, config, declaration, review) {
       const reviews = (await all(api, "pulls/" + pr.prNumber + "/reviews")).map(
         (r) => ({
           reviewerId: r.user.id,
+          reviewId: r.id,
+          commit: r.commit_id,
+          submitted: r.submitted_at,
+          actorType: r.user.type,
           state: r.state,
           dismissed: r.state === "DISMISSED",
         }),
