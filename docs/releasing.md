@@ -1,6 +1,6 @@
 # Releasing kubecmdr
 
-The [changelog](../CHANGELOG.md) records v0.1.0 and v0.2.0. Preserve the [Windows rebuild history](guides/windows.md) separately from the original tag. Packaging produces Actions artifacts. Publication requires a separate authorized decision.
+The [changelog](../CHANGELOG.md) records dated release notes and pending changes. Preserve the [Windows rebuild history](guides/windows.md) separately from the original tag. Packaging produces Actions artifacts. Publication requires a separate authorized decision.
 
 ## Prepare a version PR
 
