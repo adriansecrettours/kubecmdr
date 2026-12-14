@@ -56,7 +56,17 @@ const selectorFields = new Map([
   ["PodDisruptionBudget", "selector"],
 ]);
 
+const namespaceResources = new Set(["ResourceQuota", "LimitRange"]);
+
 function supportsUsage(kind: Kind) {
+  if (namespaceResources.has(kind.kind)) {
+    return (
+      kind.group === "" &&
+      kind.version === "v1" &&
+      kind.namespaced &&
+      kind.plural === kind.kind.toLowerCase() + "s"
+    );
+  }
   const autoscaler = autoscalers.get(kind.kind);
   if (autoscaler)
     return (
@@ -481,7 +491,9 @@ function useAggregateUsage(
   );
 }
 
-export function workloadKey(row: Row) {
+export function workloadKey(row: Row, kind?: string) {
+  // All quota and limit rows in a namespace share one aggregate.
+  if (kind && namespaceResources.has(kind) && row.namespace) return row.namespace;
   // Namespace rows are cluster-scoped. Pods refer to them by name.
   return row.namespace === null ? row.name : row.namespace + "/" + row.uid;
 }
@@ -683,7 +695,8 @@ function aggregate(
       if (!match || phase !== "Running") continue;
       ids = match(row.namespace, obj);
       if (!ids.length) continue;
-    } else if (kind === "Namespace") {
+    } else if (kind === "Namespace" || namespaceResources.has(kind)) {
+      if (phase !== "Running") continue;
       ids = [row.namespace];
     } else {
       const direct = controller(obj, intermediate ?? kind);

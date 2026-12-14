@@ -374,9 +374,82 @@ test("license selection preserves AND clauses and WITH exceptions", () => {
     [],
   );
 });
+test("Flux graph approvals match the reviewed archives and terms", () => {
+  const read = (name) =>
+    JSON.parse(
+      readFileSync("policy/flux-graph-intake/" + name + ".json", "utf8"),
+    );
+  const graph = read("package-lock").packages;
+  const manifest = read("package");
+  const proposal = read("proposal");
+  const credits = loadAttributions();
+  const { approvals } = JSON.parse(
+    readFileSync("policy/dependencies.json", "utf8"),
+  );
+  assert.equal(proposal.status, "approved");
+  assert.deepEqual(manifest.dependencies, {
+    "@xyflow/react": "13.1.0",
+    elkjs: "0.12.2",
+  });
+  assert.deepEqual(graph[""].dependencies, manifest.dependencies);
+  assert.equal(proposal.packages.length, 21);
+  const names = new Set(proposal.packages.map((p) => p.name));
+  assert.equal(names.size, 21);
+  assert.deepEqual(
+    new Set(Object.keys(graph)),
+    new Set(["", ...Array.from(names, (name) => "node_modules/" + name)]),
+  );
+  for (const { name, version, declared, proposedTerms } of proposal.packages) {
+    const pkg = graph["node_modules/" + name];
+    assert.equal(pkg.version, version, name);
+    if (manifest.dependencies[name])
+      assert.equal(version, manifest.dependencies[name]);
+    assert.equal(
+      pkg.resolved,
+      "https://registry.npmjs.org/" +
+        name +
+        "/-/" +
+        name.split("/").at(-1) +
+        "-" +
+        version +
+        ".tgz",
+    );
+    assert.match(pkg.integrity, /^sha512-[A-Za-z0-9+/]{86}==$/);
+    assert.equal(declared, pkg.license, name);
+    assert.ok(declared.split(" OR ").includes(proposedTerms), name);
+    const id = "pkg:npm/" + name.replace("@", "%40") + "@" + version;
+    assert.deepEqual(
+      approvals[id],
+      { license: declared, selected: proposedTerms, integrity: pkg.integrity },
+      id,
+    );
+    if (
+      name.startsWith("@types/") ||
+      ["elkjs", "classcat", "react-compiler-runtime"].includes(name)
+    ) {
+      assert.equal(credits[id]?.integrity, pkg.integrity, id);
+      assert.equal(credits[id].license, declared);
+      assert.ok(credits[id].attribution);
+      if (name === "react-compiler-runtime")
+        assert.match(credits[id].notice, /MIT License/);
+    }
+  }
+});
+
 test("recorded package approvals match the lockfiles and allowed terms", () => {
   const current = JSON.parse(readFileSync("policy/dependencies.json", "utf8"));
   const locked = new Map(inventoryFromLocks().map((r) => [r.id, r]));
+  // Use the reviewed intake lock until #23 adds these pins to the application.
+  const intake = JSON.parse(
+    readFileSync("policy/flux-graph-intake/package-lock.json", "utf8"),
+  ).packages;
+  for (const [path, pkg] of Object.entries(intake)) {
+    if (!path) continue;
+    const name = path.slice("node_modules/".length);
+    const id = "pkg:npm/" + name.replace("@", "%40") + "@" + pkg.version;
+    assert.equal(locked.has(id), false, id);
+    locked.set(id, { ...pkg, id, npmDev: false });
+  }
   assert.ok(Object.keys(current.approvals).length);
   const grants = JSON.parse(
     readFileSync("policy/repository-grants.json", "utf8"),

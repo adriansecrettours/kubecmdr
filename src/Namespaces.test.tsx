@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { afterEach, beforeAll, expect, test } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import configurationCases from "../fixtures/configuration.json";
 import { App } from "./App";
 import { fixtureHost } from "./fixtureHost.test-support";
 import type { Host, Frame } from "./host";
@@ -14,8 +15,12 @@ beforeAll(async () => {
   evaluate = await loadModel(await readFile("crates/wasm/pkg/kubecmdr_wasm_bg.wasm"));
 });
 
-async function start(denied = false) {
+async function start(denied = false, resource?: string) {
   const host = fixtureHost();
+  if (resource) host.extraKinds.push({
+    id: "config", group: "", version: "v1", namespaced: true, watchable: true,
+    section: "Configuration", kind: resource, plural: resource.toLowerCase() + "s",
+  });
   const user = userEvent.setup();
   const call = host.call.getMockImplementation()!;
   host.call.mockImplementation(async (cmd) => {
@@ -321,11 +326,7 @@ test("failed_pods_open_filtered_table and recovery leaves a clearable empty list
   expect(table().getByText("qa-api")).toBeVisible();
 });
 
-test("Namespaces sums running pods regardless of owner and isolates same-name pods", async () => {
-  const { host, user } = await start();
-  await user.click(trigger());
-  await user.click(option("dev"));
-  await user.keyboard("{Escape}");
+function namespaceUsage(host: ReturnType<typeof fixtureHost>, kind?: string) {
   const pod = (namespace: string, name: string, phase = "Running") => ({
     apiVersion: "v1", kind: "Pod",
     metadata: {
@@ -341,12 +342,17 @@ test("Namespaces sums running pods regardless of owner and isolates same-name po
   });
   const pods = [
     pod("dev", "api"), pod("dev", "standalone"), pod("ops", "api"),
-    pod("dev", "finished", "Succeeded"), pod("dev", "failed", "Failed"),
+    pod("dev", "finished", "Succeeded"), pod("dev", "failed", "Failed"), pod("dev", "starting", "Pending"),
   ];
   const namespaces = ["dev", "ops", "qa"].map(name => ({
     apiVersion: "v1", kind: "Namespace", metadata: { name, uid: "ns-" + name },
     status: { phase: "Active" },
   }));
+  const example = configurationCases.find(({ object }) => object.kind === kind);
+  const config = [["dev", "primary"], ["dev", "secondary"], ["ops", "operations"], ["qa", "empty"]]
+    .map(([namespace, name]) => ({ ...example?.object, metadata: { namespace, name, uid: name } }));
+  let update!: () => void;
+  const changed = new Promise<void>(resolve => { update = resolve; });
   host.subscribe.mockImplementation(async function* (req): AsyncGenerator<Frame> {
     if (req.type !== "view" && req.type !== "podUsage") return;
     const { generation, resource } = req.view;
@@ -360,10 +366,56 @@ test("Namespaces sums running pods regardless of owner and isolates same-name po
       return;
     }
     yield { ...base, payload: { type: "change", change: {
-      type: "snapshot", generation, resourceVersion: "1", objects: resource === "ns" ? namespaces : pods,
+      type: "snapshot", generation, resourceVersion: "1", objects: resource === "ns" ? namespaces : resource === "config" ? config : pods,
     } } };
-    yield { ...base, sequence: 2, payload: { type: "end" } };
+    const livePods = kind && resource === "p";
+    if (livePods) {
+      await changed;
+      yield { ...base, sequence: 2, payload: { type: "change", change: {
+        type: "upsert", generation, resourceVersion: "2", object: pod("dev", "starting"),
+      } } };
+    }
+    yield { ...base, sequence: livePods ? 3 : 2, payload: { type: "end" } };
   });
+  return update;
+}
+
+test.each(["ResourceQuota", "LimitRange"])("%s shows namespace usage alongside configuration", async kind => {
+  const { host, user } = await start(false, kind);
+  const update = namespaceUsage(host, kind);
+  await user.click(screen.getByRole("button", { name: kind + "s" }));
+  const row = (name: string) => table().getByText(name).closest("tr")!;
+  await table().findByText("primary");
+  const cpu = await within(row("primary")).findByText("250m");
+  const { cells } = configurationCases.find(({ object }) => object.kind === kind)!;
+  expect(table().getAllByRole("columnheader").map(h => h.textContent)).toEqual([
+    "Name", "Namespace", ...cells.map(([label]) => label), "CPU", "Memory", "Age",
+  ]);
+  for (const [, value] of cells) expect(within(row("primary")).getByText(value)).toBeVisible();
+  expect(cpu.querySelector(".allocation-track > span")).toHaveStyle({ width: "12.5%" });
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+  expect(within(row("primary")).getByText("512 Mi").querySelector(".allocation-track > span")).toHaveStyle({ width: "25%" });
+  expect(row("secondary")).toHaveTextContent("250m512 Mi");
+  expect(row("operations")).toHaveTextContent("800m256 Mi");
+  expect(row("empty")).toHaveTextContent("——");
+  await user.click(table().getByRole("button", { name: "Memory" }));
+  expect(table().getAllByRole("row")[1]).toBe(row("operations"));
+  await user.click(table().getByRole("button", { name: "CPU" }));
+  expect(table().getAllByRole("row")[3]).toBe(row("operations"));
+  expect(table().getAllByRole("row")[4]).toBe(row("empty"));
+  update();
+  expect(await within(row("primary")).findByText("375m")).toBeVisible();
+  expect(row("secondary")).toHaveTextContent("375m768 Mi");
+  expect(row("operations")).toHaveTextContent("800m256 Mi");
+});
+
+test("Namespaces sums running pods regardless of owner and isolates same-name pods", async () => {
+  const { host, user } = await start();
+  await user.click(trigger());
+  await user.click(option("dev"));
+  await user.keyboard("{Escape}");
+  namespaceUsage(host);
   await user.click(screen.getByRole("button", { name: "Namespaces" }));
   const dev = (await table().findByText("dev")).closest("tr")!;
   expect(await within(dev).findByText("250m")).toBeVisible();

@@ -1,5 +1,5 @@
 {
-  "reviewedBy": "Adrian Stachowiak via explicit Pod Shell dependency approval",
+  "reviewedBy": "Adrian Stachowiak via explicit FluxCD graph dependency approval",
   "allowed": [
     "Unicode-3.0",
     "Unlicense OR MIT",
@@ -42,13 +42,14 @@
     "BSD-3-Clause/MIT",
     "GPL-2.0-only",
     "GPL-2.0-only AND GPL-2.0-or-later AND verbatim",
-    "GPL-2.0-only AND GPL-2.0-or-later AND MPL-2.0"
+    "GPL-2.0-only AND GPL-2.0-or-later AND MPL-2.0",
+    "EPL-2.0 OR GPL-3.0-or-later"
   ],
   "exceptions": [],
   "evidence": {},
   "vendored": [],
   "reviewedOn": "2026-12-14",
-  "reviewedRevision": "017951402125eb6764b54cc7fb4603971c4f46c5",
+  "reviewedRevision": "cb14f60e3a3d4582dd2f247052637f24630a864b",
   "approvals": {
     "pkg:cargo/adler2@2.0.1": {
       "license": "0BSD OR MIT OR Apache-2.0",
@@ -3440,6 +3441,36 @@
       "selected": "MIT",
       "integrity": "sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA=="
     },
+    "pkg:npm/%40types/d3-color@3.1.3": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "sha512-iO90scth9WAbmgv7ogoq57O9YpKmFBbmoEoCHDB2xMBY0+/KVrqAaCDyCE16dUspeOvIxFFRI+0sEtqDqy2b4A=="
+    },
+    "pkg:npm/%40types/d3-drag@3.0.7": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "sha512-HE3jVKlzU9AaMazNufooRJ5ZpWmLIoc90A37WU2JMmeq28w1FQqCZswHZ3xR+SuxYftzHq6WU6KJHvqxKzTxxQ=="
+    },
+    "pkg:npm/%40types/d3-interpolate@3.0.4": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "sha512-mgLPETlrpVV1YRJIglr4Ez47g7Yxjl1lj7YKsiMCb27VJH9W8NVM6Bb9d8kkpG/uAQS5AmbA48q2IAolKKo1MA=="
+    },
+    "pkg:npm/%40types/d3-selection@3.0.14": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "sha512-MNPlh+N6rSlRKvFXYpjof2vI5jplJcKrupkztVPbILLXHGTuP1UruCpAwEFZcfDuV4WBy86dENp6tEhQcfwSEg=="
+    },
+    "pkg:npm/%40types/d3-transition@3.0.9": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "sha512-uZS5shfxzO3rGlu0cC3bjmMFKsXv+SmZZcgp0KD22ts4uGXp5EVYGzu/0YdwZeKmddhcAccYtREJKkPfXkZuCg=="
+    },
+    "pkg:npm/%40types/d3-zoom@3.0.9": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "sha512-0sE1406XBYJGiqD3AusTl9ZqC//2mIXix51tbom25gDCA8ri4xnSZg28CaSE8Srl6FClqABUKfsn0qghgdepMA=="
+    },
     "pkg:npm/%40types/deep-eql@4.0.2": {
       "license": "MIT",
       "selected": "MIT",
@@ -3515,6 +3546,16 @@
       "selected": "MIT",
       "integrity": "sha512-TQwDdQGtwwDt+2cgKDLn0IRaSxYu1tSUjgKarSDkUM0ZNiSRXFpjxEsvc/Zgc5kq5omJ+V0a8/kIM2WD3sMOYg=="
     },
+    "pkg:npm/%40xyflow/react@13.1.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "sha512-oghKYdtrt8SksOILgBuyxUJTG/0GRMnDvL6w/2gRk+V2MtPd598YqB3m+tP2BtLP7WpshSnfSutbuApfKigjLQ=="
+    },
+    "pkg:npm/%40xyflow/system@1.0.2": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "sha512-hy/Od6wdhHF7k5zQ1emTmgzTxZtT4ub1um2SXmOa1+I281l2Hgt1fcwYIR8H5+8/5bpep2FE1P39MWlEUg7XXA=="
+    },
     "pkg:npm/ansi-regex@5.0.1": {
       "license": "MIT",
       "selected": "MIT",
@@ -3545,6 +3586,11 @@
       "selected": "MIT",
       "integrity": "sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg=="
     },
+    "pkg:npm/classcat@5.0.5": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "sha512-JhZUT7JFcQy/EzW605k/ktHtncoo9vnyW/2GspNYwFlN1C/WmjuV/xtS04e9SOkL2sTdw0VAZ2UGCcQ9lR6p6w=="
+    },
     "pkg:npm/convert-source-map@2.0.0": {
       "license": "MIT",
       "selected": "MIT",
@@ -3564,6 +3610,51 @@
       "license": "MIT",
       "selected": "MIT",
       "integrity": "sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ=="
+    },
+    "pkg:npm/d3-color@3.1.1": {
+      "license": "ISC",
+      "selected": "ISC",
+      "integrity": "sha512-lfab8x0Bj0UO7SNsY8dZSbNIA6ipbkE3X0NG9nqjCu6CfCHZseuDnOSJY7hidKrjpP++i1M2qT+FlAdPKYRilA=="
+    },
+    "pkg:npm/d3-dispatch@3.0.2": {
+      "license": "ISC",
+      "selected": "ISC",
+      "integrity": "sha512-sAzH4Y4nsLo8eSqw5jKiZt+LU2wZmL/qS+OkxQGjhwazB/D7TY34R/QK1eshfGr7cZEKymKZ/Haem7m+lu98Sg=="
+    },
+    "pkg:npm/d3-drag@3.0.1": {
+      "license": "ISC",
+      "selected": "ISC",
+      "integrity": "sha512-OWeoayCq8J69hUIjvL+Mb6Q6Oaj/fyHV5XaXByEUAG+JUjIfTGDnk3qGpcXrD3VmQ3BSV96fcbM6fqq7C0tbPA=="
+    },
+    "pkg:npm/d3-ease@3.0.2": {
+      "license": "BSD-3-Clause",
+      "selected": "BSD-3-Clause",
+      "integrity": "sha512-B5znKqRmKROAN4oHWQ50W/qisVjA9GXh2WMsVKdFVp4DxWmcrOsweqgUOUVsv5th96kwaZlokU6SlV4J3gak1w=="
+    },
+    "pkg:npm/d3-interpolate@3.0.2": {
+      "license": "ISC",
+      "selected": "ISC",
+      "integrity": "sha512-IRzGU62DtxhvsnSTWMQIdnoZ6gA+BCWwBon1EJI6SjoN595799b6z/QRBzXfFhE8iupUPp3042yBNo0STPqnzQ=="
+    },
+    "pkg:npm/d3-selection@3.0.1": {
+      "license": "ISC",
+      "selected": "ISC",
+      "integrity": "sha512-ODSf35vqCrlCfp7hrm0eZjvOosSXSYLjqvIlhMBV9q9VOx7EBJG6pc+uXBswEZNJgCGJ+qnKYcWutbZDIxe/Xg=="
+    },
+    "pkg:npm/d3-timer@3.0.2": {
+      "license": "ISC",
+      "selected": "ISC",
+      "integrity": "sha512-1Il1aliroVSErrv5aulRBxAY+7+DnaoLIWGd1C6SsBTWDeobWiP/V69vwb8vT6abR1kKwaNe1196pmaQ1fK90A=="
+    },
+    "pkg:npm/d3-transition@3.0.2": {
+      "license": "ISC",
+      "selected": "ISC",
+      "integrity": "sha512-RcjCsdFgyFoDB+QXLC5m60ZkTN0k9zH+ovoLlTdJnDS1AbfbcuowiM4pCKSTOclNibS4f4J4cbv2m7O7y8NTOQ=="
+    },
+    "pkg:npm/d3-zoom@3.0.1": {
+      "license": "ISC",
+      "selected": "ISC",
+      "integrity": "sha512-kfjD3BDQu/FOatpZ6JdMSyIoDwTxIpI29ySTI2J5ZlDaH1WbuJGQJ2Q9oJkWTEZEW98j6idezoomSD3Cn2zwiw=="
     },
     "pkg:npm/data-urls@7.0.0": {
       "license": "MIT",
@@ -3594,6 +3685,11 @@
       "license": "MIT",
       "selected": "MIT",
       "integrity": "sha512-7ZgogeTnjuHbo+ct10G9Ffp0mif17idi0IyWNVA/wcwcm7NPOD/WEHVP3n7n3MhXqxoIYm8d6MuZohYWIZ4T3w=="
+    },
+    "pkg:npm/elkjs@0.12.2": {
+      "license": "EPL-2.0 OR GPL-3.0-or-later",
+      "selected": "EPL-2.0",
+      "integrity": "sha512-YC42gyUwsOeKWB/EVTr1abEnNhDEoz+qeLshCBufNW0qrJPcxk+/s1lih4Sbke4BOgjficJGvJ2D9jL/QTC/ew=="
     },
     "pkg:npm/entities@9.0.0": {
       "license": "BSD-2-Clause",
@@ -3816,6 +3912,11 @@
       "license": "MIT",
       "selected": "MIT",
       "integrity": "sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg=="
+    },
+    "pkg:npm/react-compiler-runtime@1.0.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "sha512-rRfjYv66HlG8896yPUDONgKzG5BxZD1nV9U6rkm+7VCuvQc903C4MjcoZR4zPw53IKSOX9wMQVpA1IAbRtzQ7w=="
     },
     "pkg:npm/react-dom@19.3.1": {
       "license": "MIT",
@@ -4178,6 +4279,11 @@
       "selected": "MIT",
       "creditSHA256": "e7ea2d6274fd070bb31e7ff07a3b8477d8c6a176924e4edced081cf9ed2e6a22",
       "fullNoticeSHA256": "0ebe898ed7220e07c0ecfcbc20abac0a729e532be2ca22a8b738a99cf39098c5"
+    },
+    "pkg:npm/zustand@5.1.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "sha512-ciJZlP48M1PTQbVQq81CGVFxHTLpZNrFjKqwjtCU34AWuXTZT/jrF3p9+fI84Cf1eSCMLapxqBy/SNTfwOBuqA=="
     }
   }
 }
