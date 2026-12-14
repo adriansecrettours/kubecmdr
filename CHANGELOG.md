@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Mac packaging checks distribution eligibility before requesting access to the [release environment](docs/releasing.md#collect-release-evidence). Maintainers must configure the Desktop OAuth client there before building a DMG.
 - Maintainers can [check release settings](docs/guides/branch-protection.md#check-the-live-settings) and generate the Windows signing identity from GitHub without changing repository settings.
 
 ## [0.3.0] - 2026-12-14
