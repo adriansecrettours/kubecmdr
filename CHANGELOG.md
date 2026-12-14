@@ -8,6 +8,8 @@
 
 - Added sortable [CPU and memory readings](README.md#configuration) to HorizontalPodAutoscalers and VerticalPodAutoscalers alongside scaling targets and recommendations.
 
+- Added an interactive [FluxCD Kustomization graph](docs/guides/fluxcd.md#explore-a-kustomization-graph) with resource health, ownership, external dependencies and direct access to Pod logs.
+
 ## [0.3.0] - 2026-12-14
 
 ### Search and troubleshoot

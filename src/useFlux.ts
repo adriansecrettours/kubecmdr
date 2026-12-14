@@ -245,11 +245,16 @@ function session(host: Host, connection: string) {
   };
 }
 
-export function useFlux(host: Host, connection: string): FluxController {
+export function useFlux(
+  host: Host,
+  connection: string,
+  paused = false,
+): FluxController {
   const store = useMemo(() => session(host, connection), [host, connection]);
   useEffect(() => {
+    if (paused) return;
     store.refresh();
     return store.cancel;
-  }, [store]);
+  }, [store, paused]);
   return useSyncExternalStore(store.subscribe, store.get);
 }

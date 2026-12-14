@@ -642,6 +642,9 @@ pub enum Subscription {
     PodHistory {
         object: ObjectRef,
     },
+    FluxGraph {
+        object: ObjectRef,
+    },
     Flux {
         view: ClusterView,
         parent: Option<ObjectRef>,
@@ -716,6 +719,9 @@ pub enum Payload {
         containers: Vec<ContainerUsage>,
         partial: bool,
     },
+    FluxGraph {
+        snapshot: FluxGraphSnapshot,
+    },
     Flux {
         snapshot: FluxSnapshot,
     },
@@ -759,6 +765,48 @@ pub struct FluxSnapshot {
     pub nodes: Vec<FluxNode>,
     pub edges: Vec<FluxEdge>,
     pub issues: Vec<FluxIssue>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FluxGraphSnapshot {
+    pub root: FluxNode,
+    pub nodes: Vec<GraphNode>,
+    pub edges: Vec<GraphEdge>,
+    pub issues: Vec<FluxIssue>,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GraphNode {
+    pub node: FluxNode,
+    pub scope: GraphScope,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GraphScope {
+    Applied,
+    Descendant,
+    External,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GraphEdge {
+    pub from: String,
+    pub to: String,
+    pub relation: GraphRelation,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GraphRelation {
+    Owner,
+    RoutesTo,
+    Selects,
+    Reads,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

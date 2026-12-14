@@ -1,11 +1,20 @@
 import { StatusBadge } from "./StatusBadge";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { ChevronRight, RefreshCw } from "lucide-react";
 import { Details } from "./Details";
 import { fluxCycle, fluxObject } from "./fluxGraph";
 import type { Host, Kind, FluxNode, ObjectRef, FluxIssue } from "./host";
 import { useFlux } from "./useFlux";
 import "./FluxTree.css";
+
+const KustomizationGraph = lazy(() => import("./KustomizationGraph"));
 
 export function supportsFlux({ group, kind }: Kind) {
   switch (group) {
@@ -36,6 +45,7 @@ function warning(issue: FluxIssue, index: number) {
 }
 
 type Selection = {
+  mode: "graph" | "details";
   object: ObjectRef;
   trigger: HTMLButtonElement;
   scroll: number;
@@ -48,35 +58,55 @@ type Props = {
   children?: ReactNode;
 };
 
-export function FluxTree({ host, connection, kinds, gke, children }: Props) {
-  const model = useFlux(host, connection);
+export function FluxTree(props: Props) {
+  return <ConnectedTree key={props.connection} {...props} />;
+}
+
+function ConnectedTree({ host, connection, kinds, gke, children }: Props) {
+  const [selection, select] = useState<Selection>();
+  const graph = selection?.mode === "graph" ? selection.object : undefined;
+  const model = useFlux(host, connection, !!graph);
   const { tree, issues, refresh } = model;
   const resources = new Map(kinds.map((kind) => [kind.id, kind]));
   const list = useRef<HTMLDivElement>(null);
-  const [selection, select] = useState<Selection>();
   const selected =
-    selection?.object.view.connection === connection
+    selection?.mode === "details"
       ? tree.nodesByUid.get(selection.object.uid)
       : undefined;
   const kind = selected && resources.get(selected.resource);
   // Hold the original View across background refreshes and close on UID removal.
   useLayoutEffect(() => {
-    if (selection && !selected) select(undefined);
+    if (selection?.mode === "details" && !selected) select(undefined);
   }, [selection, selected]);
 
+  const restored = useRef<HTMLButtonElement | null>(null);
   const previous = useRef<Selection | undefined>(undefined);
   useLayoutEffect(() => {
     const last = previous.current;
     previous.current = selection;
     if (selection || !last || !list.current) return;
     list.current.scrollTop = last.scroll;
-    const target = last.trigger.isConnected ? last.trigger : list.current;
-    target.focus({ preventScroll: true });
+    restored.current = last.trigger.isConnected ? last.trigger : null;
+    (restored.current ?? list.current).focus({ preventScroll: true });
   }, [selection]);
+
+  // On Back the resumed summary can remove the path we just focused.
+  useLayoutEffect(() => {
+    const button = restored.current;
+    if (!button || document.activeElement === button) return;
+    restored.current = null;
+    if (
+      !selection &&
+      !button.isConnected &&
+      document.activeElement === document.body
+    )
+      list.current?.focus({ preventScroll: true });
+  }, [tree, selection]);
 
   function openDetails(node: FluxNode, trigger: HTMLButtonElement) {
     const same = selection?.object.uid === node.row.uid;
     select({
+      mode: "details",
       object: same
         ? selection.object
         : fluxObject(node, { connection, generation: model.generation }),
@@ -153,6 +183,26 @@ export function FluxTree({ host, connection, kinds, gke, children }: Props) {
                   <StatusBadge label={status} />
                   {reason && reason !== status && <span>{reason}</span>}
                 </div>
+                {resource?.kind === "Kustomization" &&
+                  supportsFlux(resource) && (
+                    <button
+                      className="flux-graph-button"
+                      aria-label={"Graph for " + namespace + "/" + name}
+                      onClick={(e) =>
+                        select({
+                          mode: "graph",
+                          object: fluxObject(node, {
+                            connection,
+                            generation: model.generation,
+                          }),
+                          trigger: e.currentTarget,
+                          scroll: list.current!.scrollTop,
+                        })
+                      }
+                    >
+                      Graph
+                    </button>
+                  )}
               </div>
               {byParent.get(uid)?.map(warning)}
               {branch?.loading && <p role="status">Loading resources…</p>}
@@ -180,7 +230,7 @@ export function FluxTree({ host, connection, kinds, gke, children }: Props) {
   }
   return (
     <>
-      <div className="line toolbar flux-toolbar">
+      <div hidden={!!graph} className="line toolbar flux-toolbar">
         {children ?? <h1>FluxCD</h1>}
         <span>All namespaces</span>
         <button className="action" aria-label="Refresh" onClick={refresh}>
@@ -188,7 +238,7 @@ export function FluxTree({ host, connection, kinds, gke, children }: Props) {
           <span>Refresh</span>
         </button>
       </div>
-      <div className="flux-list" tabIndex={-1} ref={list}>
+      <div hidden={!!graph} className="flux-list" tabIndex={-1} ref={list}>
         <div className="flux-counts">
           <strong>Flux objects</strong>
           {Object.entries(tree.counts).map(([status, count]) => (
@@ -220,6 +270,22 @@ export function FluxTree({ host, connection, kinds, gke, children }: Props) {
           </>
         )}
       </div>
+      {graph && (
+        <Suspense
+          fallback={
+            <button onClick={() => select(undefined)}>Back to FluxCD</button>
+          }
+        >
+          <KustomizationGraph
+            key={JSON.stringify([connection, graph.uid])}
+            root={graph}
+            host={host}
+            kinds={kinds}
+            gke={gke}
+            onBack={() => select(undefined)}
+          />
+        </Suspense>
+      )}
       {selection && selected && kind && (
         <Details
           key={selected.row.uid}

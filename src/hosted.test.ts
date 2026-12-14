@@ -1,6 +1,6 @@
 import { routesFrame,routesRequest } from "./fixtureHost.test-support";
 import { createElement } from "react";
-import { fixtureHost, fluxRequest, fluxFrame } from "./fixtureHost.test-support";
+import { fixtureHost, fluxRequest, fluxFrame, graphRequest, graphFrame } from "./fixtureHost.test-support";
 import {
   render,
   screen,
@@ -327,12 +327,15 @@ test("volume_window disconnect reports cleanup of a revoked handle", async () =>
   port.close();
 });
 
-test("flux lifecycle sends exact parent and reads hosted NDJSON", async () => {
-  const end = { ...fluxFrame, sequence: 2, payload: { type: "end" } };
+test.each([
+  { name: "flux lifecycle", request: fluxRequest, snapshot: fluxFrame },
+  { name: "graph transport", request: graphRequest, snapshot: graphFrame },
+])("$name forwards the request and snapshot over hosted NDJSON", async ({ request, snapshot }) => {
+  const end = { ...snapshot, sequence: 2, payload: { type: "end" } };
   const fetch = vi.fn(
     async (_url: string, _init: RequestInit) =>
       new Response(
-        JSON.stringify(fluxFrame) + "\n" + JSON.stringify(end) + "\n",
+        JSON.stringify(snapshot) + "\n" + JSON.stringify(end) + "\n",
       ),
   );
   vi.stubGlobal("fetch", fetch);
@@ -342,12 +345,12 @@ test("flux lifecycle sends exact parent and reads hosted NDJSON", async () => {
   });
   const frames = [];
   for await (const frame of host.subscribe(
-    fluxRequest,
+    request,
     new AbortController().signal,
   ))
     frames.push(frame);
-  expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toEqual(fluxRequest);
-  expect(frames).toEqual([fluxFrame, end]);
+  expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toEqual(request);
+  expect(frames).toEqual([snapshot, end]);
 });
 
 test("hosted Secret reveals use fresh uncached authenticated calls", async () => {
@@ -423,6 +426,32 @@ test("forwards a deployment restart once", async () => {
   });
   await expect(host.call(command)).resolves.toEqual(reply);
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test("graph transport preserves checkout relationships and independent health", async () => {
+  const frames = [];
+  for await (const frame of fixtureHost().subscribe(graphRequest, new AbortController().signal))
+    frames.push(frame);
+  expect(frames.map((frame) => frame.payload.type)).toEqual(["fluxGraph", "end"]);
+  const payload = frames[0].payload;
+  if (payload.type !== "fluxGraph") throw new Error("Missing graph");
+  const { root, nodes, edges } = payload.snapshot;
+  expect(root.row).toMatchObject({ name: "checkout", status: "Ready" });
+  expect(nodes).toHaveLength(7);
+  expect(nodes.filter(({ node }) => node.resource === "Pod").map(({ node }) => node.row.status))
+    .toEqual(["Ready", "CrashLoopBackOff"]);
+  expect(nodes.filter(({ scope }) => scope === "external")).toMatchObject([
+    { node: { resource: "ConfigMap", row: { uid: "checkout-config" } } },
+  ]);
+  expect(edges).toEqual(expect.arrayContaining([
+    { from: "checkout-ingress", to: "checkout-service", relation: "routesTo" },
+    { from: "checkout-api", to: "checkout-api-76bf", relation: "owner" },
+    { from: "checkout-api-76bf", to: "checkout-api-76bf-ready", relation: "owner" },
+    { from: "checkout-api-76bf", to: "checkout-api-76bf-crash", relation: "owner" },
+    { from: "checkout-service", to: "checkout-api-76bf-ready", relation: "selects" },
+    { from: "checkout-service", to: "checkout-api-76bf-crash", relation: "selects" },
+    { from: "checkout-api-76bf-crash", to: "checkout-config", relation: "reads" },
+  ]));
 });
 
 test("local web detaches the opener before navigating an issued web port and reports blocked tabs", async () => {

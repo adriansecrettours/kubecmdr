@@ -299,3 +299,13 @@ On an authorized test cluster, repeat in the Mac app, Windows app and local brow
 On 2026-12-13, component and transport fixtures exercised launch gating, exact targets, duplicate tabs, dock resize and collapse, connection and owner cleanup, denied exec, missing `/bin/sh`, ordered output and shell exit. Headless Chrome under the production content security policy verified that two sessions opened, switching and collapsing preserved earlier output, the textarea received focus, and two closes removed the dock. A separate Chrome fixture measured both Logs and the terminal at 11 px and confirmed matching colors. The live Mac app, Windows app and local browser walkthroughs are pending. No authorized live test cluster was available.
 
 A local HTTP/1.1 fixture in Chrome accepted two of five launch attempts. With a resource watch and Follow Logs open, the page completed five session checks and still delivered keyboard input and resize commands. The fixture used simulated shell output.
+
+## FluxCD Kustomization graph
+
+Run these checks in the packaged desktop WebView and hosted web build using the same synthetic host fixture. Repeat at desktop width and 375 px with a keyboard and a pointer.
+
+1. Expand a tree path, scroll, and open **Graph** for `default/checkout`. Confirm the graph loads only on activation and the local layout worker runs under the production content security policy without external requests or violations.
+2. Check that the root stays Ready. Follow the Deployment through its ReplicaSet to the crashing Pod. Verify the Service selects both Pods and there is one external ConfigMap. Check isolated objects, search, filters, minimap, pan, zoom and Fit.
+3. Open **Logs**, refresh graph health manually and wait for a 30-second refresh. Verify the same logs and viewport remain. Close Details and check focus returns to the card. Choose **Back** and verify expansion, scroll and focus on the original path. Remove that path and check focus falls back to the tree.
+4. Test denied and missing targets, absent inventory, remote inventory, a confirmed empty inventory and an interrupted refresh. Verify partial results identify their origin and Retry works. Replace a selected Pod or root with the same name and a new UID. Check the replacement never opens automatically.
+5. Generate 100 Deployments with one ReplicaSet and eight Pods each. Use Back during layout and confirm the worker stops promptly. Reopen, search, pan, fit and refresh statuses without restarting layout. Separately exceed the resolver edge limit and check the omission warning and Retry.

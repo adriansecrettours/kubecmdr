@@ -141,6 +141,7 @@ export async function* subscribe(
       ? "metricHistory"
       : request.type === "clusterInfo" ||
           request.type === "flux" ||
+          request.type === "fluxGraph" ||
           request.type === "routes" ||
           request.type === "workloads" ||
           request.type === "podUsage" ||

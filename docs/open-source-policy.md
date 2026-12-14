@@ -41,9 +41,9 @@ The first review on 2026-12-13 covered 17 expressions for 64 locked packages at 
 
 ### FluxCD graph intake
 
-The twelfth review on 2026-12-14 brought the policy total to 797 records. The [approved proposal](../policy/flux-graph-intake/proposal.json) and [intake lock](../policy/flux-graph-intake/package-lock.json) identify the 21 additional packages in PR #23 at revision cb14f60. The approved terms cover 11 MIT, eight ISC and one BSD-3-Clause package, plus EPL-2.0 for elkjs 0.12.2. The approval covers only the exact registry archives recorded in the dependency policy.
+The twelfth review on 2026-12-14 brought the policy total to 797 records. The [approved proposal](../policy/flux-graph-intake/proposal.json) and [application lock](../package-lock.json) identify the 21 additional packages in PR #23 at revision cb14f60. The approved terms cover 11 MIT, eight ISC and one BSD-3-Clause package, plus EPL-2.0 for elkjs 0.12.2. The approval covers only the exact registry archives recorded in the dependency policy.
 
-Compare the registry URLs, versions, license expressions and SHA-512 values with the application lock. Verify the notices for the installed archives, including the supplemental credits in the [attribution catalog](../policy/attributions.json). Keep the original copyright notices and license texts with the desktop and hosted web distributions.
+The supply tests check registry URLs, versions, license expressions and SHA-512 values against the application lock. Verify the notices for the installed archives, including the supplemental credits in the [attribution catalog](../policy/attributions.json). Keep the original copyright notices and license texts with the desktop and hosted web distributions.
 
 Before distributing the layout worker, verify the [elkjs source revision](https://github.com/kieler/elkjs/tree/4ef2a1def157aab8a5ba6ae0807f888c982f8f7d) and the corresponding Eclipse Layout Kernel sources, including build inputs and any modifications. Include the EPL-2.0 notice and source availability instructions with the artifact. Keep distribution on hold if source or notice coverage is incomplete.
 

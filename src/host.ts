@@ -234,6 +234,17 @@ export type FluxNode = {
 export type FluxEdge = { from: string; to: string; relation: "source" | "inventory" | "owner" };
 export type FluxIssue = { parent: string | null; label: string; reason: string };
 export type FluxSnapshot = { nodes: FluxNode[]; edges: FluxEdge[]; issues: FluxIssue[] };
+export type GraphScope = "applied" | "descendant" | "external";
+export type GraphNode = { node: FluxNode; scope: GraphScope };
+export type GraphRelation = "owner" | "routesTo" | "selects" | "reads";
+export type GraphEdge = { from: string; to: string; relation: GraphRelation };
+export type FluxGraphSnapshot = {
+  root: FluxNode;
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  issues: FluxIssue[];
+  truncated: boolean;
+};
 export type FluxView = Pick<View, "connection" | "generation">;
 
 export type RouteParent = {
@@ -255,6 +266,7 @@ export type Subscription =
   | { type: "volumeRead"; handle: string; path: string; action: "list" | "preview" }
   | { type: "podFiles"; object: ObjectRef; container: string; path: string; action: FileAction }
   | { type:"routes"; view: Pick<View,"connection"|"generation">; namespaces:string[] }
+  | { type: "fluxGraph"; object: ObjectRef }
   | { type: "flux"; view: FluxView; parent: ObjectRef | null }
   | { type: "workloads"; view: Pick<View, "connection" | "generation"> }
   | { type: "clusterHistory"; view: Pick<View, "connection" | "generation"> }
@@ -314,6 +326,7 @@ export type Frame = {
     | { type: "volumeRead"; result: FileResult }
     | { type: "podFiles"; result: FileResult }
     | { type:"routes"; snapshot:RouteSnapshot }
+    | { type: "fluxGraph"; snapshot: FluxGraphSnapshot }
     | { type: "flux"; snapshot: FluxSnapshot }
     | MetricHistory
     | { type: "podUsage"; samples: PodUsageSample[] }

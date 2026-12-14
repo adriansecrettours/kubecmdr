@@ -199,6 +199,8 @@ The active Kubernetes identity needs `list` for the table, `watch` for live upda
 
 Open **Cluster → FluxCD** to see reconciliation health across all namespaces. Select a Kustomization or HelmRelease name for details, or expand its arrow to inspect managed resources down to individual Pods. The menu appears when kubecmdr discovers a supported Flux API.
 
+Choose **Graph** beside a Kustomization to [trace its deployed resources](docs/guides/fluxcd.md#explore-a-kustomization-graph). Follow ownership and reference links, filter by health and open a Pod’s logs without leaving the graph.
+
 See [Trace a FluxCD failure](docs/guides/fluxcd.md) for state definitions, refresh behavior, read permissions and missing inventory troubleshooting.
 
 ### Search YAML and Pod logs

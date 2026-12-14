@@ -1,6 +1,7 @@
 use super::*;
+use relations::Target;
 
-fn child_kind(kind: &Kind) -> Option<(&'static str, &'static str)> {
+pub(super) fn child_kind(kind: &Kind) -> Option<(&'static str, &'static str)> {
     match (kind.group.as_str(), kind.kind.as_str()) {
         ("apps", "Deployment") => Some(("apps", "ReplicaSet")),
         ("apps", "ReplicaSet" | "StatefulSet" | "DaemonSet") | ("batch", "Job") => {
@@ -11,7 +12,7 @@ fn child_kind(kind: &Kind) -> Option<(&'static str, &'static str)> {
     }
 }
 
-fn branch_node(kind: &Kind, object: &Value) -> FluxNode {
+pub(super) fn branch_node(kind: &Kind, object: &Value) -> FluxNode {
     let mut node = flux_node(kind, object);
     if supported(kind) {
         return node;
@@ -48,16 +49,26 @@ fn branch_node(kind: &Kind, object: &Value) -> FluxNode {
     node
 }
 
-fn issue(parent: &ObjectRef, label: &str, reason: &str) -> FluxIssue {
+pub(super) fn issue(parent: &ObjectRef, label: &str, reason: &str) -> FluxIssue {
+    uid_issue(&parent.uid, label, reason)
+}
+
+pub(super) fn uid_issue(uid: &str, label: &str, reason: &str) -> FluxIssue {
     FluxIssue {
-        parent: Some(parent.uid.clone()),
+        parent: Some(uid.into()),
         label: label.chars().take(384).collect(),
-        reason: reason.into(),
+        reason: reason.chars().take(128).collect(),
     }
 }
 
+pub(super) struct Inventory<T> {
+    pub scanned: usize,
+    pub nodes: Vec<T>,
+    pub failures: Vec<(Target, String)>,
+}
+
 impl Cluster {
-    fn discovered(&self, group: &str, kind: &str) -> KResult<&Kind> {
+    pub(super) fn discovered(&self, group: &str, kind: &str) -> KResult<&Kind> {
         self.catalog
             .get()
             .and_then(|catalog| {
@@ -69,31 +80,29 @@ impl Cluster {
             .ok_or_else(|| failure(404))
     }
 
-    async fn inventory_node(&self, id: &str) -> KResult<FluxNode> {
-        let mut parts = id.split('_');
-        let (Some(ns), Some(name), Some(group), Some(kind), None) = (
-            parts.next(),
-            parts.next(),
-            parts.next(),
-            parts.next(),
-            parts.next(),
-        ) else {
-            return Err(invalid());
-        };
-        if kind == "Secret" {
+    pub(super) async fn named_object<T>(
+        &self,
+        target: &Target,
+        project: fn(&Kind, &Value) -> T,
+    ) -> KResult<T> {
+        if target.kind == "Secret" {
             return Err(denied());
         }
-        let kind = self.discovered(group, kind)?;
-        let namespace = (!ns.is_empty()).then_some(ns);
+        let kind = self.discovered(&target.group, &target.kind)?;
+        let namespace = (!target.namespace.is_empty()).then_some(target.namespace.as_str());
         if kind.namespaced != namespace.is_some() {
             return Err(invalid());
         }
-        let object = typed(self.json(Read::Object(kind, namespace, name)).await?, kind)?;
+        let object = typed(
+            self.json(Read::Object(kind, namespace, &target.name))
+                .await?,
+            kind,
+        )?;
         let meta = &object["metadata"];
-        if meta["name"] != name || meta["namespace"].as_str() != namespace {
+        if meta["name"] != target.name || meta["namespace"].as_str() != namespace {
             return Err(invalid());
         }
-        Ok(branch_node(kind, &object))
+        Ok(project(kind, &object))
     }
 
     pub(super) async fn flux_branch(&self, parent: &ObjectRef) -> KResult<FluxSnapshot> {
@@ -144,16 +153,17 @@ impl Cluster {
             }
             FluxRelation::Owner
         } else {
-            if object["spec"].get("kubeConfig").is_some() {
-                snapshot.issues.push(issue(parent, "Inventory", "remote"));
-            } else if let Some(entries) = object["status"]["inventory"]["entries"].as_array() {
-                self.inventory(parent, entries, deadline, &mut snapshot)
-                    .await;
-            } else {
-                snapshot
-                    .issues
-                    .push(issue(parent, "Inventory", "unavailable"));
-            }
+            snapshot.nodes = self
+                .inventory(
+                    parent,
+                    &kind,
+                    &object,
+                    deadline,
+                    &mut snapshot.issues,
+                    branch_node,
+                )
+                .await
+                .nodes;
             FluxRelation::Inventory
         };
         let mut seen = HashSet::new();
@@ -172,46 +182,104 @@ impl Cluster {
         Ok(snapshot)
     }
 
-    async fn inventory(
+    pub(super) async fn inventory<T>(
         &self,
         parent: &ObjectRef,
-        entries: &[Value],
+        kind: &Kind,
+        object: &Value,
         deadline: Instant,
-        snapshot: &mut FluxSnapshot,
-    ) {
+        issues: &mut Vec<FluxIssue>,
+        project: fn(&Kind, &Value) -> T,
+    ) -> Inventory<T> {
+        let mut inventory = Inventory {
+            scanned: 0,
+            nodes: vec![],
+            failures: vec![],
+        };
+        if object["spec"].get("kubeConfig").is_some() {
+            issues.push(issue(parent, "Inventory", "remote"));
+            return inventory;
+        }
+        let Some(entries) = object["status"]["inventory"]["entries"].as_array() else {
+            issues.push(issue(parent, "Inventory", "unavailable"));
+            return inventory;
+        };
         let mut seen = HashSet::new();
-        let mut ids = Vec::new();
+        inventory.scanned = entries.len().min(ITEM_LIMIT);
+        let mut targets = Vec::new();
         for entry in entries.iter().take(ITEM_LIMIT) {
-            match string(&entry["id"]) {
-                Some(id) if seen.insert(id) => ids.push(id),
-                Some(_) => (),
-                None => snapshot
-                    .issues
-                    .push(issue(parent, "Inventory", "invalidResponse")),
+            let Some(id) = string(&entry["id"]) else {
+                issues.push(issue(parent, "Inventory", "invalidResponse"));
+                continue;
+            };
+            if !seen.insert(id) {
+                continue;
             }
+            let Ok(target) = inventory_target(id) else {
+                issues.push(issue(parent, id, "invalidResponse"));
+                continue;
+            };
+            if target.kind == "Secret" {
+                issues.push(issue(parent, id, "secretOmitted"));
+                continue;
+            }
+            if target.group == kind.group
+                && target.kind == kind.kind
+                && Some(&target.namespace) == parent.namespace.as_ref()
+                && target.name == parent.name
+            {
+                continue;
+            }
+            targets.push((id, target));
         }
         if entries.len() > ITEM_LIMIT {
-            snapshot
-                .issues
-                .push(issue(parent, "Inventory", "incomplete"));
+            issues.push(issue(parent, "Inventory", "incomplete"));
         }
         // Unordered completion preserves fast siblings behind a stalled read.
         let mut results = HashMap::new();
-        let requests = (0..ids.len()).map(|index| {
-            let id = ids[index];
-            async move { (id, self.inventory_node(id).await) }
+        let requests = (0..targets.len()).map(|index| {
+            let (id, target) = &targets[index];
+            async move { (*id, self.named_object(target, project).await) }
         });
         let mut reads = stream::iter(requests).buffer_unordered(READ_LIMIT);
-        while let Ok(Some((id, result))) = timeout_at(deadline, reads.next()).await {
+        while Instant::now() < deadline {
+            let Ok(Some((id, result))) = timeout_at(deadline, reads.next()).await else {
+                break;
+            };
             results.insert(id, result);
         }
         drop(reads);
-        for id in ids {
-            match results.remove(id) {
-                Some(Ok(node)) => snapshot.nodes.push(node),
-                Some(Err(err)) => snapshot.issues.push(issue(parent, id, &err.code)),
-                None => snapshot.issues.push(issue(parent, id, "timeout")),
-            }
+        for (id, target) in targets {
+            let reason = match results.remove(id) {
+                Some(Ok(node)) => {
+                    inventory.nodes.push(node);
+                    continue;
+                }
+                Some(Err(err)) => err.code,
+                None => "timeout".into(),
+            };
+            issues.push(issue(parent, id, &reason));
+            inventory.failures.push((target, reason));
         }
+        inventory
     }
+}
+
+fn inventory_target(id: &str) -> KResult<Target> {
+    let mut parts = id.split('_');
+    let (Some(ns), Some(name), Some(group), Some(kind), None) = (
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+    ) else {
+        return Err(invalid());
+    };
+    Ok(Target {
+        group: group.into(),
+        kind: kind.into(),
+        namespace: ns.into(),
+        name: name.into(),
+    })
 }

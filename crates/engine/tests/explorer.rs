@@ -1083,6 +1083,54 @@ async fn files_bad_ca() {
 }
 
 #[tokio::test]
+async fn flux_graph_transport_checks_owner_and_returns_one_snapshot_then_end() {
+    let (p, trace) = server(vec![
+        (200, CORE),
+        (200, r#"{"groups":[{"name":"kustomize.toolkit.fluxcd.io","preferredVersion":{"version":"v1"}}]}"#),
+        (200, r#"{"resources":[{"name":"kustomizations","kind":"Kustomization","namespaced":true,"verbs":["list"]}]}"#),
+        (200, r#"{"metadata":{"namespace":"prod","name":"checkout","uid":"current"},"status":{"inventory":{"entries":[]}}}"#),
+    ]).await;
+    let e = Engine::default();
+    let id = p.register(&e);
+    let Reply::Connected { connection, .. } = e.call(id, p.connect()).await.unwrap() else {
+        panic!()
+    };
+    let Reply::Kinds { kinds, .. } = e.call(id, Command::Kinds { connection }).await.unwrap()
+    else {
+        panic!()
+    };
+    let resource = kinds.iter().find(|k| k.kind == "Kustomization").unwrap().id;
+    let request = Subscription::FluxGraph {
+        object: ObjectRef {
+            view: View {
+                connection,
+                resource,
+                namespace: Some("prod".into()),
+                generation: 19,
+            },
+            namespace: Some("prod".into()),
+            name: "checkout".into(),
+            uid: "current".into(),
+        },
+    };
+    assert!(e.subscribe(p.register(&e), request.clone()).await.is_err());
+    assert_eq!(trace.lock().unwrap().len(), 3);
+    let mut feed = e.subscribe(id, request).await.unwrap();
+    let first = feed.recv().await.unwrap().unwrap();
+    let Payload::FluxGraph { snapshot } = first.payload else {
+        panic!()
+    };
+    assert_eq!(snapshot.root.row.uid, "current");
+    assert_eq!((first.generation, first.sequence), (19, 1));
+    let end = feed.recv().await.unwrap().unwrap();
+    assert_eq!(end.subscription, first.subscription);
+    assert_eq!((end.generation, end.sequence), (19, 2));
+    assert!(matches!(end.payload, Payload::End));
+    assert!(feed.recv().await.is_none());
+    assert_eq!(trace.lock().unwrap().len(), 4);
+}
+
+#[tokio::test]
 async fn flux_summary_checks_ownership_and_skips_unsupported_kinds() {
     let (p, trace) = server(vec![(200, CORE), (200, "{}"), (200, "follow")]).await;
     let e = Engine::default();

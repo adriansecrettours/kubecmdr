@@ -10,6 +10,34 @@ Open **Cluster → FluxCD** to inspect all namespaces on the current connection.
 
 A source can be Ready while a Kustomization fails. Each row shows that object's own state. The summary counts each Flux object once, even if it appears on several paths. Expanding workloads does not change those counts.
 
+## Explore a Kustomization graph
+
+Choose **Graph** beside a Kustomization. The header shows its own reconciliation state. A **Ready** Kustomization can still have a crashing Pod.
+
+1. Choose **Pod** under **All kinds** and **CrashLoopBackOff** under **All statuses** if that status is present. Other resources dim so you can still follow their connections.
+2. Follow the solid ownership arrows from a Deployment through its ReplicaSet to the Pod. A dashed **selects** arrow from a Service means the Pod matches its selector. The match alone cannot tell you whether the Pod receives traffic.
+3. Select the Pod and open **Logs**. Close details to resume exploring. **Back** returns to the same place in the FluxCD tree.
+
+To find a resource, enter part of its name or namespace. Press **Enter** for the next match or **Shift+Enter** for the previous one. Use **Clear filters** to restore all matches. Drag the background to pan, use the minimap to navigate, or select **Fit view** to see the entire graph.
+
+### Read the connections
+
+| Visual cue | Meaning |
+| --- | --- |
+| **Applied by** group | Resources listed directly in the selected Kustomization’s inventory, including objects without links. |
+| **Descendant** | A resource created by a controller, such as a ReplicaSet or Pod. |
+| Solid arrow | The source controller owns the target. |
+| Dashed arrow | An Ingress routes to a Service, a Service selects Pods, or a workload reads a ConfigMap or uses a persistent volume claim. |
+| Dashed border and **External** | A referenced resource outside the inventory and its controller descendants. The graph follows one hop and stops there. |
+
+The graph loads supported descendants automatically. Nested Kustomizations and HelmReleases appear as individual cards. Return to the tree to inspect their inventories separately. Secrets are omitted and remote clusters are unsupported.
+
+### Check for missing or stale data
+
+The graph refreshes every 30 seconds while open. Use **Refresh** to check immediately. A **Partial graph** shows the resources that loaded and lists problems such as missing targets, denied reads or a traversal limit. The graph needs permission to get referenced objects and list controller children and matching Pods in their namespaces. Check the warning before treating a missing link as evidence that no relationship exists.
+
+A **Stale graph** shows the last successful snapshot after a temporary failure. Select **Retry** to read it again. If the Kustomization was removed or replaced, go **Back** and select the current object.
+
 ## Interpret Flux states
 
 | State | Meaning |
