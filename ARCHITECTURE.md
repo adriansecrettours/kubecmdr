@@ -52,6 +52,8 @@ The shared consumer drops stale frames. It serializes changes through `Host.eval
 ## Operations beyond ordinary reads
 
 - [YAML review](docs/guides/yaml-editing.md) uses `get` and `patch` on an eligible existing resource. The browser posts review separately to `/api/v1/yaml/review`. Kubernetes previews with a dry run before an explicit apply. Recheck after an unknown outcome.
+- [Pod shells](README.md#pod-shells) bind a TTY to the local owner and connection. Rust checks the Pod UID and container ID before and after the exec upgrade and withholds interactive input until both checks pass. Kubernetes exec has no atomic UID precondition. The fixed startup command may run during a replacement race. Shell streams never retry, and hosted requests are rejected independently of the UI.
+
 - [Pod Files](README.md#pod-files) requires per-connection consent and exec rights. Even fixed utilities run container code. Cancellation stops waiting and cannot guarantee remote termination. Hosted operators must enable editing and Files separately.
 
 ## Volume browsing

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added [Pod shells](README.md#pod-shells) in the desktop apps and local browser. Start a terminal from a running container and keep multiple sessions open while navigating the cluster.
+
 - Added [TCP port forwarding](README.md#forward-a-tcp-port) from Pods and Services in the Mac app and local browser. Green buttons show local ports. Manage active connections under **Network → Port Forwards**.
 - Added [resource type search](README.md#find-a-resource-type) to the collapsed sidebar menu. The sidebar starts at 220px. Its visibility, separate desktop and narrow-screen widths, and the details panel height now survive restarts, including local browser server port changes.
 - Standardized [local timestamps](README.md#read-local-timestamps) across views with seconds and a short time zone. Table timestamps stay on one line.

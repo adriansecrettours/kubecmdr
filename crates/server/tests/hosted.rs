@@ -523,3 +523,55 @@ async fn hosted_denies_forwarding_before_connection_lookup() {
         assert_eq!(body["code"], "forwardUnsupported");
     }
 }
+
+#[tokio::test]
+async fn shell_is_rejected_with_valid_hosted_auth() {
+    let app = server().router();
+    let cookie = cookie(&login(&app, "alice").await);
+    let auth = tab(&app, &cookie).await;
+    assert_eq!(
+        send(
+            &app,
+            "/api/v1/call",
+            &cookie,
+            &auth,
+            json!({"type":"sources"})
+        )
+        .await
+        .status(),
+        200
+    );
+    let connection = ConnectionId::new();
+    let shell = SubscriptionId::new();
+    for (path, body) in [
+        (
+            "/api/v1/subscribe",
+            json!({"type":"podShell","container":"worker","object":{
+                "view":{"connection":connection,"resource":ResourceId::new(),"namespace":"prod","generation":1},
+                "namespace":"prod","name":"api","uid":"old"
+            }}),
+        ),
+        (
+            "/api/v1/call",
+            json!({"type":"shellInput","connection":connection,"shell":shell,"data":"b2s="}),
+        ),
+        (
+            "/api/v1/call",
+            json!({"type":"shellResize","connection":connection,"shell":shell,"cols":80,"rows":24}),
+        ),
+        (
+            "/api/v1/call",
+            json!({"type":"shellClose","connection":connection,"shell":shell}),
+        ),
+    ] {
+        let response = send(&app, path, &cookie, &auth, body).await;
+        assert!(!response.status().is_success());
+        assert_eq!(response.status(), 403);
+        let body: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 65536).await.unwrap()).unwrap();
+        assert_eq!(
+            body["message"],
+            "Container shells are available only in local sessions."
+        );
+    }
+}

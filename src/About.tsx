@@ -31,7 +31,11 @@ export function About({ close }: { close?: () => void }) {
           </button>
         )}
       </div>
-      <pre tabIndex={0}>{license}<span>{"\n\n@xterm/xterm 6.0.0\n" + xtermLicense + "\n@xterm/addon-fit 0.11.0\n" + fitLicense}</span></pre>
+      <pre tabIndex={0}>
+        {license}
+        <span>{"\n\n@xterm/xterm 6.0.0\n"}{xtermLicense}</span>
+        <span>{"\n@xterm/addon-fit 0.11.0\n"}{fitLicense}</span>
+      </pre>
     </div>
   );
 }

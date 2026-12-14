@@ -159,6 +159,11 @@ impl Engine {
                     enabled: state.files_enabled == Some(connection),
                 }
             }
+            Command::ShellInput { .. }
+            | Command::ShellResize { .. }
+            | Command::ShellClose { .. } => {
+                return self.shell_control(id, cmd);
+            }
             Command::Disconnect { connection } => {
                 let mut state = owner.state.lock().unwrap();
                 self.sessions.get(id, connection)?;

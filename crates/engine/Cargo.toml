@@ -8,11 +8,12 @@ license.workspace = true
 kubecmdr-core = { path = "../core" }
 kubecmdr-cluster = { path = "../cluster" }
 tokio = { version = "1", features = ["macros","rt","net","io-util","sync","time"] }
+base64 = "0.22"
+futures-util = { version = "0.3", features = ["sink"] }
 tokio-util = "0.7"
 serde_yaml_ng = "0.10"
 
 [dev-dependencies]
-futures-util = "0.3"
 kubecmdr-local = { path = "../local" }
 async-trait = "0.1"
 rcgen = "0.14"

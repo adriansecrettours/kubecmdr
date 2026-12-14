@@ -4,12 +4,18 @@ use axum::{
     http::{Request, StatusCode},
     Router,
 };
-use kubecmdr_core::{AccountId, AccountRef, Command, ProviderKind, Reply, Selection};
+use kubecmdr_core::{
+    AccountId, AccountRef, Command, Frame, Payload, ProviderKind, Reply, Selection,
+};
 use kubecmdr_local::{GoogleReference, Profile, References};
 use kubecmdr_server::local::{Local, LocalOptions};
 use serde_json::{json, Value};
 use std::{fs, time::Duration};
 use tower::ServiceExt;
+
+#[allow(dead_code)]
+#[path = "../../../fixtures/cluster/shell_tty.rs"]
+mod shell_tty;
 
 const ORIGIN: &str = "http://127.0.0.1:23456";
 async fn post(app: &Router, auth: &Value, body: Value) -> (StatusCode, Value) {
@@ -461,4 +467,152 @@ async fn layout_survives_port_changes_and_requires_a_valid_tab() {
     assert!(tab["layout"]["details"].is_null());
     assert_eq!(tab["layout"]["sidebar"], 310);
     assert!(!Profile::Desktop.path(dir.path()).exists());
+}
+
+#[tokio::test]
+async fn shell_authenticated_post() {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use futures_util::StreamExt;
+    use tokio::time::timeout;
+
+    let mut api = shell_tty::start(vec![shell_tty::Tty::Echo; 2]).await;
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config");
+    fs::write(
+        &config,
+        format!(
+            "contexts: [{{name: demo, context: {{cluster: c, user: u}}}}]\nusers: [{{name: u, user: {{token: synthetic}}}}]\nclusters: [{{name: c, cluster: {{server: '{}', certificate-authority-data: '{}'}}}}]",
+            api.endpoint, STANDARD.encode(&api.cert),
+        ),
+    )
+    .unwrap();
+    let local = Local::new(
+        dir.path(),
+        ORIGIN,
+        LocalOptions {
+            kubeconfig: Some(config),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let app = local.router();
+    let (_, auth) = post(&app, &Value::Null, json!({"link":local.issue().unwrap()})).await;
+    let (_, foreign) = post(&app, &Value::Null, json!({"link":local.issue().unwrap()})).await;
+    let (_, sources) = post(&app, &auth, json!({"type":"sources"})).await;
+    let (status, connected) = post(
+        &app, &auth, json!({"type":"connect","selection":{"type":"local","source":sources["sources"][0]["id"],"context":"demo"}}),
+    ).await;
+    assert_eq!(status, 200, "{connected}");
+    let connection = &connected["connection"];
+    let (_, kinds) = post(&app, &auth, json!({"type":"kinds","connection":connection})).await;
+    let shell_request = json!({"type":"podShell","container":"worker","object":{
+        "view":{"connection":connection,"resource":kinds["kinds"][0]["id"],"namespace":"prod","generation":7},
+        "namespace":"prod","name":"api","uid":"old"
+    }});
+    let subscribe = |auth| {
+        send_at(
+            &app,
+            ORIGIN,
+            "/api/v1/subscribe",
+            auth,
+            shell_request.clone(),
+        )
+    };
+    assert_eq!(subscribe(&Value::Null).await.status(), 401);
+    let mut bad = auth.clone();
+    bad["csrf"] = json!("wrong");
+    assert_eq!(subscribe(&bad).await.status(), 403);
+
+    for id in 0..2 {
+        let response = subscribe(&auth).await;
+        assert_eq!(response.status(), 200);
+        assert_eq!(response.headers()["content-type"], "application/x-ndjson");
+        let mut body = response.into_body().into_data_stream();
+        let data = timeout(Duration::from_secs(2), body.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        let ready: Frame = serde_json::from_slice(&data).unwrap();
+        assert_eq!((ready.generation, ready.sequence), (7, 1));
+        assert!(matches!(ready.payload, Payload::ShellReady));
+        let shell = ready.subscription;
+        let resize = json!({"type":"shellResize","connection":connection,"shell":shell,"cols":100,"rows":25});
+        let close = json!({"type":"shellClose","connection":connection,"shell":shell});
+        let input = |bytes: &[u8]| json!({"type":"shellInput","connection":connection,"shell":shell,"data":STANDARD.encode(bytes)});
+        assert_eq!(post(&app, &foreign, input(b"x")).await.0, 403);
+        assert_eq!(
+            post(&app, &auth, resize).await,
+            (StatusCode::OK, json!({"type":"shellAck"}))
+        );
+        let (observed, size) = timeout(Duration::from_secs(2), api.received.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(observed, id);
+        assert!(size.starts_with(b"\x04"));
+        if id == 0 {
+            assert_eq!(
+                post(&app, &auth, input(b"ok")).await,
+                (StatusCode::OK, json!({"type":"shellAck"}))
+            );
+            let data = timeout(Duration::from_secs(2), body.next())
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap();
+            let frame: Frame = serde_json::from_slice(&data).unwrap();
+            assert_eq!((frame.sequence, frame.subscription), (2, shell));
+            assert!(
+                matches!(frame.payload, Payload::ShellOutput { data } if STANDARD.decode(&data).unwrap() == b"ok")
+            );
+            assert_eq!(post(&app, &auth, input(b"exit")).await.0, 200);
+            let mut next = 3;
+            let mut exited = false;
+            loop {
+                let data = timeout(Duration::from_secs(2), body.next())
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .unwrap();
+                let frame: Frame = serde_json::from_slice(&data).unwrap();
+                assert_eq!(
+                    (frame.sequence, frame.subscription, frame.generation),
+                    (next, shell, 7)
+                );
+                next += 1;
+                match frame.payload {
+                    Payload::ShellOutput { .. } => assert!(!exited),
+                    Payload::ShellExit { code } => {
+                        assert!(!exited);
+                        assert_eq!(code, Some(0));
+                        exited = true;
+                    }
+                    Payload::End => {
+                        assert!(exited);
+                        break;
+                    }
+                    other => panic!("unexpected shell frame {other:?}"),
+                }
+            }
+            assert!(exited);
+            assert_eq!(api.received.recv().await.unwrap(), (id, b"\x00ok".to_vec()));
+            assert_eq!(
+                api.received.recv().await.unwrap(),
+                (id, b"\x00exit".to_vec())
+            );
+        } else {
+            assert_eq!(
+                post(&app, &auth, close.clone()).await,
+                (StatusCode::OK, json!({"type":"shellAck"}))
+            );
+        }
+        assert_eq!(
+            timeout(Duration::from_secs(2), api.closed.recv())
+                .await
+                .unwrap(),
+            Some(id)
+        );
+        assert_eq!(post(&app, &auth, close).await.0, 403);
+    }
 }
