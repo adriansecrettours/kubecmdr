@@ -1,5 +1,7 @@
 # kubecmdr
 
+<img align="right" src="src-tauri/icons/icon.png" alt="kubecmdr wheel and terminal prompt" width="96" height="96">
+
 Copyright © 2026 Dadasco sp. z o.o. · [Business Source License 1.1](LICENSE)
 
 kubecmdr is a Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and metrics in the Mac or Windows app, a browser on your Mac or a privately hosted browser session. Review and apply YAML edits to an existing resource using your Kubernetes permissions. [Pod Files](#pod-files) uses Kubernetes exec. [Browse Files](#browse-persistent-volumes) mounts persistent storage read-only in a temporary Job. The Rust host calls Kubernetes and Google APIs directly. You can connect without installing `kubectl` or `gcloud`.
@@ -312,7 +314,7 @@ Open **Workloads → CronJobs → Calendar** to compare planned starts across a 
 
 Select **CPU** or **Memory** to sort by measured usage. A dash means no reading is available. A measured zero stays visible. Nodes use cores and GiB with the same [allocatable capacity scale as Info](#read-node-cpu-and-memory-bars). Pod values use millicores and MiB. Pod bars compare each value with the largest visible value in that column.
 
-Other tables combine pod samples. Green shows usage, blue marks requests and orange marks limits. The full bar represents the combined limit when available. Otherwise it represents the larger of the row’s requests and the highest visible usage. Hover over a reading to check its scale.
+Other tables combine pod samples. The green bar shows usage. Purple and orange ticks mark requests and limits, respectively. The full bar represents the combined limit when available. Otherwise it represents the larger of the row’s requests and the highest visible usage. Hover over a reading to check its scale.
 
 | Table | Pods included |
 | --- | --- |
@@ -361,7 +363,7 @@ The table follows live changes, so its count can differ from the last snapshot. 
 
 #### Read node CPU and memory bars
 
-The full width of each bar represents the node's allocatable capacity. Green shows measured usage. The blue **Req** marker shows the sum of requests and the orange **Lim** marker shows configured limits for Pods assigned to that node. Completed and failed Pods are excluded.
+The full width of each bar represents the node's allocatable capacity. Green shows measured usage. The purple **Req** marker shows the sum of requests and the orange **Lim** marker shows configured limits for Pods assigned to that node. Completed and failed Pods are excluded.
 
 On a node with 8 allocatable cores, **Lim 10 (125%)** means the combined CPU limits exceed capacity. The marker stops at the right edge. **Partial** means the sum covers only configured limits, with a count of Pods missing some or all limits. **No limit** means no limit was configured for that resource. A dash means the value is unavailable.
 
@@ -395,7 +397,7 @@ If the Metrics API becomes available after you connect or API discovery failed t
 | Amber circle | Running, not ready |
 | Amber clock | Waiting |
 | Red cross | Failed or backing off |
-| Blue double check | Completed successfully |
+| Purple double check | Completed successfully |
 | Gray question mark | Status unknown |
 
 **Ports** lists unique declared container ports and protocols. Select a TCP button to [forward a port](#forward-a-tcp-port) on Mac or local web. **Controlled by** shows the immediate controller, so a Deployment-managed Pod typically shows its ReplicaSet.
