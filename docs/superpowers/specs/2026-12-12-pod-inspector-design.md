@@ -1,6 +1,6 @@
 # Pod details with nine tabs
 
-Developers investigating a failing Pod should be able to identify the affected container, see why it stopped and inspect its configuration, usage and logs without searching YAML. Use FreeLens as the reference for information coverage. Apply this to core Pods in the shared desktop and web explorer. Preserve other resource inspectors and the existing Pod list.
+Developers investigating a failing Pod should be able to identify the affected container, see why it stopped and inspect its configuration, usage and logs without searching YAML. Apply this to core Pods in the shared desktop and web explorer. Preserve other resource inspectors and the existing Pod list.
 
 ## Approaches
 
