@@ -1,4 +1,23 @@
 import { readFileSync } from "node:fs";
+import { checkRelease, releaseSnapshot } from "./release.mjs";
+
+const {
+  GITHUB_REF,
+  GITHUB_RUN_ID,
+  GITHUB_RUN_ATTEMPT,
+  GITHUB_SHA,
+  GITHUB_REPOSITORY,
+} = process.env;
+if (
+  GITHUB_REF !== "refs/heads/main" ||
+  !/^[1-9]\d*$/.test(GITHUB_RUN_ID) ||
+  !/^[1-9]\d*$/.test(GITHUB_RUN_ATTEMPT) ||
+  !/^[0-9a-f]{40}$/.test(GITHUB_SHA) ||
+  !GITHUB_REPOSITORY
+)
+  throw Error(
+    "Run release preparation from main with a valid workflow run and attempt.",
+  );
 
 const version = process.env.VERSION.trim().replace(/^v/, "");
 if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(version))
@@ -8,7 +27,7 @@ if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(version))
 function edit(path, transform) {
   const before = readFileSync(path, "utf8");
   const after = transform(before);
-  return { path, contents: Buffer.from(after).toString("base64") };
+  if (before !== after) changes.set(path, after);
 }
 
 function manifest(text) {
@@ -25,23 +44,41 @@ function desktop(text) {
   );
 }
 
-const additions = [
-  edit("package.json", manifest),
-  edit("package-lock.json", manifest),
-  edit("src-tauri/tauri.conf.json", (text) =>
-    text.replace(/^  "version": "[^"]+"/m, `  "version": "${version}"`),
+const changes = new Map();
+edit("package.json", manifest);
+edit("package-lock.json", manifest);
+edit("src-tauri/tauri.conf.json", (text) =>
+  text.replace(/^  "version": "[^"]+"/m, `  "version": "${version}"`),
+);
+edit("src-tauri/Cargo.toml", desktop);
+edit("Cargo.lock", desktop);
+const date = new Date().toISOString().slice(0, 10);
+edit("CHANGELOG.md", (text) =>
+  text.replace(
+    /^## Unreleased$/m,
+    "## Unreleased\n\n## [" + version + "] - " + date,
   ),
-  edit("src-tauri/Cargo.toml", desktop),
-  edit("Cargo.lock", desktop),
-];
+);
+
+const read = (path) => readFileSync(path, "utf8");
+const base = releaseSnapshot(read);
+const head = releaseSnapshot((path) => changes.get(path) ?? read(path));
+if (head.npm !== version || !changes.has("CHANGELOG.md"))
+  throw Error("Expected an Unreleased section and the requested version");
+const errors = checkRelease(base, head, { visible: true });
+if (errors.length) throw Error(errors.join("\n"));
+const additions = Array.from(changes, ([path, text]) => ({
+  path,
+  contents: Buffer.from(text).toString("base64"),
+}));
 
 const input = {
   branch: {
-    repositoryNameWithOwner: process.env.GITHUB_REPOSITORY,
-    branchName: "main",
+    repositoryNameWithOwner: GITHUB_REPOSITORY,
+    branchName: "release/version-" + GITHUB_RUN_ID + "-" + GITHUB_RUN_ATTEMPT,
   },
-  expectedHeadOid: process.env.GITHUB_SHA,
-  message: { headline: "Set build version to v" + version },
+  expectedHeadOid: GITHUB_SHA,
+  message: { headline: "Prepare v" + version },
   fileChanges: { additions },
 };
 console.log(

@@ -9,7 +9,7 @@
 - Standardized [local timestamps](README.md#read-local-timestamps) across views with seconds and a short time zone. Table timestamps stay on one line.
 - Added compact, sortable CPU and memory readings for nodes, workloads, namespaces and networking resources. Shared status badges now distinguish scheduled and suspended CronJobs.
 
-- Added a manual GitHub Actions workflow to show existing release tags above the version field and set the build version directly on main.
+- Changed **Prepare next release** to propose the version and dated notes on a fresh branch. The run opens a draft PR when configured or provides a link to create it.
 
 - Added [Restart, Scale and Delete for StatefulSets](README.md#deployment-and-statefulset-actions), with separate permission checks, exact name confirmation for deletion and warnings about volume claim retention.
 - Added **Browse Files** for filesystem PVs and PVCs. A temporary Job mounts the claim read-only in a separate viewer. Hosted access requires an operator allowlist.
