@@ -14,6 +14,7 @@ import type { RouteRow } from "./routeRows";
 import { amount } from "./metrics";
 import { podSelectorIndex } from "./podSelector";
 import { list } from "./podDetails";
+import { podReferences } from "./podReferences";
 import { quantity, record, text } from "./resourceValues";
 import { usageFor, usePodUsage } from "./usePodUsage";
 import { useInventory } from "./useRows";
@@ -58,8 +59,12 @@ const selectorFields = new Map([
 
 const namespaceResources = new Set(["ResourceQuota", "LimitRange"]);
 
+function isReferencedConfig(kind: string) {
+  return kind === "ConfigMap" || kind === "Secret";
+}
+
 function supportsUsage(kind: Kind) {
-  if (namespaceResources.has(kind.kind)) {
+  if (namespaceResources.has(kind.kind) || isReferencedConfig(kind.kind)) {
     return (
       kind.group === "" &&
       kind.version === "v1" &&
@@ -407,6 +412,7 @@ export function useWorkloadUsage(
   const sourceRows =
     kind.kind === "Service" ||
     kind.kind === "Ingress" ||
+    isReferencedConfig(kind.kind) ||
     autoscalers.has(kind.kind) ||
     selectorFields.has(kind.kind)
       ? result
@@ -645,6 +651,26 @@ function podSelectorMatcher(resources: ModelResult, field: string) {
   return selectors.match;
 }
 
+function referenceMatcher(
+  resources: ModelResult,
+  kind: "ConfigMap" | "Secret",
+) {
+  const ids = new Map(
+    resources.rows.map((row) => [
+      row.namespace + "/" + row.name,
+      workloadKey(row),
+    ]),
+  );
+  return (namespace: string, pod: Resource) => {
+    const matches: string[] = [];
+    for (const name of podReferences(record(pod.spec), kind)) {
+      const id = ids.get(namespace + "/" + name);
+      if (id) matches.push(id);
+    }
+    return matches;
+  };
+}
+
 function aggregate(
   kind: string,
   pods: ModelResult | undefined,
@@ -663,11 +689,14 @@ function aggregate(
   const services =
     kind === "Service" ? sourceRows : targetsByService && children;
   const selectorField = selectorFields.get(kind);
-  const match =
-    autoscalerMatch ??
-    (selectorField && sourceRows
-      ? podSelectorMatcher(sourceRows, selectorField)
-      : services && serviceMatcher(services, targetsByService));
+  let match = autoscalerMatch;
+  if (isReferencedConfig(kind) && sourceRows) {
+    match = referenceMatcher(sourceRows, kind);
+  } else if (selectorField && sourceRows) {
+    match = podSelectorMatcher(sourceRows, selectorField);
+  } else if (services) {
+    match = serviceMatcher(services, targetsByService);
+  }
   const intermediate = intermediates.get(kind);
   const owners = new Map<string, string>();
   if (!ingress && intermediate && children) {
@@ -687,6 +716,7 @@ function aggregate(
     let ids: string[];
     if (
       autoscalerMatch ||
+      isReferencedConfig(kind) ||
       selectorField ||
       kind === "Service" ||
       ingress ||
