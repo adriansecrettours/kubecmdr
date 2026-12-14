@@ -1,3 +1,4 @@
+import { focusSearch } from "./TextSearch";
 import { formatTimestamp } from "./timestamp";
 import { PodConfiguration } from "./PodConfiguration";
 import { useEffect, useState, useRef } from "react";
@@ -8,6 +9,7 @@ import { message, request } from "./transport";
 import { podContainers } from "./podDetails";
 import { ResizeHandle } from "./ResizeHandle";
 import { PodContainers } from "./PodContainers";
+import { useOpenShell } from "./ShellDock";
 import { PodOverview } from "./PodOverview";
 import { Events } from "./ResourceEvents";
 import { PodMetrics } from "./PodMetrics";
@@ -45,6 +47,7 @@ export function PodInspector({
   editYaml,
 }: DetailsProps) {
   const { uid, name, namespace } = row;
+  const launcher = useOpenShell();
   // Details remounts this component when its identity or scope changes.
   const [object] = useState(() => ({ view, uid, name, namespace }));
   const [tab, setTab] = useState<PodTab>(applied ? "YAML" : "Overview");
@@ -131,6 +134,7 @@ export function PodInspector({
       id="resource-details"
       className={"pod-inspector" + (expanded ? " is-expanded" : "")}
       onKeyDown={(e) => {
+        focusSearch(e);
         if (e.key === "Escape") close();
       }}
     >
@@ -227,6 +231,8 @@ export function PodInspector({
           <PodFiles host={host} object={object} names={names} />
         ) : tab === "Containers" ? (
           <PodContainers
+            onShell={launcher && ((container) => launcher.open(object, container))}
+            shellLimitReached={launcher?.limitReached}
             items={items}
             key={snapshot.revision}
             expanded={opened ?? new Set()}

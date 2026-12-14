@@ -11,6 +11,11 @@ import configurationCases from "../fixtures/configuration.json";
 import { fixtureHost, volumeFixture } from "./fixtureHost.test-support";
 import type { Host, Reply } from "./host";
 beforeEach(stubPanelStorage);
+import { startShell } from "./shellSession";
+vi.mock("./shellSession", () => ({ startShell: vi.fn() }));
+vi.mock("./ShellTerminal", () => ({
+  ShellTerminal: ({ visible }: { visible: boolean }) => <div hidden={!visible}>Fixture terminal</div>,
+}));
 afterEach(cleanup);
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -168,6 +173,79 @@ test("drops late frames and clears logs on account switch", async () => {
   expect(screen.queryByText("old log")).toBeNull();
   expect(screen.queryByText("late")).toBeNull();
   expect(previousSignal.aborted).toBe(true);
+});
+
+function shellFixture(mode: "desktop" | "hosted" = "desktop") {
+  const host = fixtureHost(mode);
+  const call = host.call.getMockImplementation()!;
+  host.call.mockImplementation(async (command) => {
+    const reply = await call(command);
+    if (reply.type === "details") {
+      reply.object = {
+        metadata: reply.object.metadata,
+        spec: { containers: [{ name: "proxy" }] },
+        status: { containerStatuses: [{ name: "proxy", state: { running: {} } }] },
+      };
+    }
+    return reply;
+  });
+  return host;
+}
+
+test("shell_dock_lifetime", async () => {
+  const user = userEvent.setup();
+  const close = vi.fn();
+  const host = shellFixture();
+  const start = vi.mocked(startShell);
+  start.mockReset();
+  start.mockReturnValue({
+    signal: new AbortController().signal,
+    events: { async *[Symbol.asyncIterator]() {} },
+    input: vi.fn(),
+    resize: vi.fn(),
+    close,
+  });
+  render(<App host={host} />);
+  await user.click(await screen.findByText("old-cluster"));
+  await user.click(await screen.findByText("api"));
+  const inspector = within(await screen.findByRole("complementary"));
+  await user.click(await inspector.findByRole("button", { name: "Containers" }));
+  await user.click(await screen.findByRole("button", { name: "Start Pod Shell" }));
+  const details = host.call.mock.calls.find(([cmd]) => cmd.type === "details")?.[0];
+  expect(details?.type).toBe("details");
+  if (details?.type === "details") expect(startShell).toHaveBeenCalledWith(host, details.object, "proxy");
+  expect(screen.getByRole("tab", { name: /api.*proxy/ })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Collapse Pod shells" }));
+  expect(screen.getByRole("button", { name: "Expand Pod shells" })).toHaveTextContent("1 shell");
+  expect(screen.getByText("Fixture terminal")).not.toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Namespaces All namespaces" }));
+  await user.type(screen.getByLabelText("Find namespace"), "default{Enter}{Escape}");
+  await user.click(within(screen.getByRole("navigation")).getByRole("button", { name: "Nodes" }));
+  await user.click(screen.getByRole("button", { name: "Expand Pod shells" }));
+  expect(screen.getByText("Fixture terminal")).toBeVisible();
+  expect(close).not.toHaveBeenCalled();
+  expect(startShell).toHaveBeenCalledTimes(1);
+  await user.click(picker());
+  await user.click(await screen.findByText("new-cluster"));
+  expect(await screen.findByText("api")).toBeVisible();
+  expect(screen.queryByRole("tablist", { name: "Pod shells" })).toBeNull();
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
+test("hides Pod shell launch for an authenticated hosted session", async () => {
+  const user = userEvent.setup();
+  const host = shellFixture("hosted");
+  render(<App host={{ ...host, session: { mode: "hosted", signal: new AbortController().signal } }} />);
+  await user.click(await screen.findByText("old@example.org"));
+  await user.type(await screen.findByLabelText("Project ID"), "prod");
+  await user.type(screen.getByLabelText("Location"), "us");
+  await user.type(screen.getByLabelText("Cluster name"), "finance");
+  await user.click(screen.getByText("Connect"));
+  await user.click(await screen.findByText("api"));
+  const inspector = within(await screen.findByRole("complementary"));
+  await user.click(await inspector.findByRole("button", { name: "Containers" }));
+  expect(await screen.findByText("proxy", { selector: "strong" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Start Pod Shell" })).toBeNull();
 });
 
 const sidebarHandle = () => screen.getByRole("separator", { name: /sidebar/i });
@@ -1680,7 +1758,7 @@ test("updates Configuration summaries live and keeps generic views and cluster s
   await user.click(nav.getByText("PodDisruptionBudgets"));
   const headers = () => screen.getAllByRole("columnheader").map(h => h.textContent);
   expect(await screen.findByText("Disruptions allowed")).toBeVisible();
-  expect(headers()).toEqual(["Name", "Namespace", "Current healthy", "Desired healthy", "Disruptions allowed", "Age"]);
+  expect(headers()).toEqual(["Name", "Namespace", "Current healthy", "Desired healthy", "Disruptions allowed", "CPU", "Memory", "Age"]);
   expect(screen.getByRole("columnheader", { name: "Name" })).toHaveAttribute("aria-sort", "ascending");
   expect(screen.getByText("1")).toBeVisible();
   host.release();
@@ -1797,6 +1875,8 @@ async function networkUsageFixture(gateways = false) {
   const kind = { version: "v1", watchable: true, namespaced: true, kind: "Service", plural: "services" };
   host.extraKinds.push(
     { ...kind, group: "", section: "Network", id: "svc" },
+    { ...kind, group: "policy", kind: "PodDisruptionBudget", plural: "poddisruptionbudgets",
+      section: "Configuration", id: "budgets" },
     { ...kind, group: "networking.k8s.io", kind: "NetworkPolicy", plural: "networkpolicies",
       section: "Discovered", id: "policies" },
     { ...kind, group: "gateway.networking.k8s.io", kind: "GatewayClass", plural: "gatewayclasses",
@@ -1846,6 +1926,33 @@ async function networkUsageFixture(gateways = false) {
         } } };
         yield { ...base, sequence: 2, payload: { type: "end" } };
       }
+      return;
+    }
+    if (req.type === "view" && req.view.resource === "budgets") {
+      const generation = req.view.generation;
+      const base = { generation, subscription: "budgets" };
+      const budget = (name: string, selector?: Record<string, unknown>, namespace = "prod") => ({
+        apiVersion: "policy/v1", kind: "PodDisruptionBudget", metadata: { name, uid: name, namespace },
+        spec: { minAvailable: 1, selector }, status: { currentHealthy: 2, desiredHealthy: 1, disruptionsAllowed: 1 },
+      });
+      const objects = [
+        budget("everything", {}),
+        budget("unselected"),
+        budget("store", { matchLabels: { app: "shop" } }),
+        budget("frontend", {
+          matchLabels: { app: "shop" },
+          matchExpressions: [{ key: "tier", operator: "In", values: ["frontend"] }],
+        }),
+        budget("other-store", { matchLabels: { app: "shop" } }, "other"),
+      ];
+      yield { ...base, sequence: 1, payload: { type: "change", change: {
+        type: "snapshot", generation, resourceVersion: "1", objects,
+      } } };
+      await assigned;
+      yield { ...base, sequence: 2, payload: { type: "change", change: {
+        type: "upsert", generation, resourceVersion: "2", object: budget("store", { matchLabels: { app: "blog" } }),
+      } } };
+      yield { ...base, sequence: 3, payload: { type: "end" } };
       return;
     }
     if (req.type === "view" && req.view.resource === "policies") {
@@ -2014,6 +2121,32 @@ async function networkUsageFixture(gateways = false) {
   });
   return { user, assign };
 }
+
+test("PodDisruptionBudgets sum running pods by namespace and follow live selector changes", async () => {
+  const { user, assign } = await networkUsageFixture();
+  await user.click(screen.getByRole("button", { name: "PodDisruptionBudgets" }));
+  const row = (name: string) => screen.getByText(name).closest("tr")!;
+  await screen.findByText("everything");
+  const cpu = await within(row("store")).findByText("300m");
+  expect(row("store")).toHaveTextContent("300m256 Mi");
+  expect(row("everything")).toHaveTextContent("700m384 Mi");
+  expect(row("frontend")).toHaveTextContent("100m128 Mi");
+  expect(row("other-store")).toHaveTextContent("150m128 Mi");
+  expect(row("unselected")).toHaveTextContent("——");
+  expect(cpu.querySelector(".allocation-track > span")).toHaveStyle({ width: "15%" });
+  expect(cpu.querySelector(".allocation-request")).toHaveStyle({ left: "25%" });
+  expect(cpu.querySelector(".allocation-limit")).toHaveStyle({ left: "100%" });
+  const memory = within(row("store")).getByText("256 Mi");
+  expect(memory.querySelector(".allocation-track > span")).toHaveStyle({ width: "12.5%" });
+  await user.click(screen.getByRole("button", { name: "CPU" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("frontend"));
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  await user.click(screen.getByRole("button", { name: "Memory" }));
+  expect(screen.getAllByRole("row")[1]).toBe(row("everything"));
+  expect(screen.getAllByRole("row")[5]).toBe(row("unselected"));
+  assign();
+  await waitFor(() => expect(row("store")).toHaveTextContent("400m128 Mi"));
+});
 
 test("NetworkPolicies sum only running subject pods in their own namespace", async () => {
   const { user, assign } = await networkUsageFixture();

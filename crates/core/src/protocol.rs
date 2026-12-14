@@ -165,6 +165,29 @@ pub enum Selection {
         endpoint: Endpoint,
     },
 }
+/// Base64 terminal bytes that serialize as a string and stay out of diagnostics.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ShellData(String);
+
+impl From<String> for ShellData {
+    fn from(data: String) -> Self {
+        Self(data)
+    }
+}
+
+impl AsRef<[u8]> for ShellData {
+    fn as_ref(&self) -> &[u8] {
+        self.0.as_bytes()
+    }
+}
+
+impl std::fmt::Debug for ShellData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("[redacted]")
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(
     rename_all = "camelCase",
@@ -312,6 +335,21 @@ pub enum Command {
     FileAccess {
         connection: ConnectionId,
         enable: bool,
+    },
+    ShellInput {
+        connection: ConnectionId,
+        shell: SubscriptionId,
+        data: ShellData,
+    },
+    ShellResize {
+        connection: ConnectionId,
+        shell: SubscriptionId,
+        cols: u16,
+        rows: u16,
+    },
+    ShellClose {
+        connection: ConnectionId,
+        shell: SubscriptionId,
     },
     Disconnect {
         connection: ConnectionId,
@@ -482,6 +520,7 @@ pub enum Reply {
         adjusted: bool,
     },
     YamlCleared {},
+    ShellAck,
     LoggedOut,
 }
 
@@ -571,6 +610,7 @@ impl std::fmt::Debug for Reply {
             Self::YamlConflict { .. } => "YamlConflict",
             Self::YamlResult { .. } => "YamlResult",
             Self::YamlCleared { .. } => "YamlCleared",
+            Self::ShellAck => "ShellAck",
             Self::LoggedOut => "LoggedOut",
         })
     }
@@ -635,6 +675,10 @@ pub enum Subscription {
         #[serde(default)]
         previous: bool,
     },
+    PodShell {
+        object: ObjectRef,
+        container: String,
+    },
     PodUsage {
         view: View,
     },
@@ -698,6 +742,13 @@ pub enum Payload {
     },
     Status {
         message: String,
+    },
+    ShellReady,
+    ShellOutput {
+        data: ShellData,
+    },
+    ShellExit {
+        code: Option<i32>,
     },
     End,
 }

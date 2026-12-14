@@ -18,3 +18,5 @@ mod details;
 pub mod edit;
 mod logs;
 pub mod volume;
+
+pub use client::shell::{ShellIo, TerminalSize};

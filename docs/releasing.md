@@ -1,14 +1,17 @@
 # Releasing kubecmdr
 
-The [changelog](../CHANGELOG.md) records v0.1.0 and v0.2.0. Preserve the [Windows rebuild history](guides/windows.md) separately from the original tag. Packaging produces Actions artifacts. Publication requires a separate authorized decision.
+The [changelog](../CHANGELOG.md) records dated release notes and pending changes. Preserve the [Windows rebuild history](guides/windows.md) separately from the original tag. Packaging produces Actions artifacts. Publication requires a separate authorized decision.
 
-## Set the build version on main
+## Prepare a version PR
 
-In **Actions → Prepare next release → Run workflow**, select `main`. Read the existing tags above **Next version** and enter a version such as `0.3.0` or `v0.3.0` to commit the six version fields listed below directly to `main`. Subsequent builds use that version. If main advances during the run, dispatch again from the latest revision.
+In **Actions → Prepare next release → Run workflow**, select `main`. Leave **Next version** blank to list tags without creating a branch. The form shows a snapshot. When adding or removing a `v` tag, update the version input description in the [workflow](../.github/workflows/prepare-release.yml). The [repository tags](https://github.com/dadasco/kubecmdr/tags) and each run summary show the live list.
 
-The form shows a snapshot. When adding or removing a `v` tag, update the version input description in the [workflow](../.github/workflows/prepare-release.yml). The [repository tags](https://github.com/dadasco/kubecmdr/tags) and each run summary show the live list. Leaving the field blank only lists tags.
+1. Check that Unreleased contains the intended notes. Enter a higher version such as `0.4.0` or `v0.4.0`. If the current build version still lacks a dated entry, enter that version to propose just the notes.
+2. The workflow validates the six version fields and moves the Unreleased notes under the requested version with today's UTC date. It keeps an empty Unreleased heading. It creates `release/version-<run ID>-<attempt>` at the dispatched main commit and writes one GitHub-signed commit there. If main has advanced before branch creation, dispatch again from current main.
+3. Open the draft PR from the run summary. Without the optional credential below, follow the comparison link and select **Create draft pull request** against `main`. If the PR request fails, check for an existing PR before using the same link.
+4. Review the date and notes, return deferred items to Unreleased, and follow the review steps below. Only merging the PR changes `main`. The workflow never merges, tags or publishes a release.
 
-The workflow opens no PR and runs no builds or tests. It leaves Unreleased notes in place. Before tagging, prepare the dated changelog entry for the selected version in a reviewed change.
+For automatic draft creation, configure the Actions secret `RELEASE_PR_TOKEN` with a fine-grained token limited to this repository and [Pull requests write access](https://docs.github.com/en/rest/pulls/pulls#create-a-pull-request). Only the final step receives this credential. Branch creation and the commit use the built-in token. Leave the repository-wide setting for Actions to create and approve pull requests disabled.
 
 ## Prepare a reviewed PR
 

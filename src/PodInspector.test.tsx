@@ -7,6 +7,7 @@ import {
   fireEvent,
   act,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Details } from "./Details";
 import { PanelSizes } from "./ResizeHandle";
 import { fixtureHost } from "./fixtureHost.test-support";
@@ -144,6 +145,63 @@ test("links unscheduled pods to Events", async () => {
   fireEvent.click(await screen.findByText("View events"));
   expect(button("Events")).toHaveAttribute("aria-pressed", "true");
 });
+test("remembers wrapping across pods without interrupting Follow", async () => {
+  const values = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+  });
+  try {
+    const { host, ui } = setup();
+    const { rerender } = render(ui());
+    await screen.findByText(/Snapshot/);
+    click("Logs");
+    await screen.findByText("old log");
+    expect(button("Wrap lines")).toHaveAttribute("aria-pressed", "true");
+    click("Follow");
+    const output = await screen.findByText("old log");
+    const signal = host.signals.at(-1);
+    const user = userEvent.setup();
+    button("Stop").focus();
+    await user.tab();
+    expect(button("Wrap lines")).toHaveFocus();
+    await user.keyboard(" ");
+    expect(output.closest(".log")).toHaveAttribute("data-wrap", "false");
+    expect(host.signals.at(-1)).toBe(signal);
+    expect(signal?.aborted).toBe(false);
+    await act(async () => host.release());
+    expect(output).toHaveTextContent("old loglate");
+
+    rerender(ui("b"));
+    await screen.findByText(/Snapshot/);
+    click("Logs");
+    expect(button("Wrap lines")).toHaveAttribute("aria-pressed", "false");
+    click("Previous instance");
+    const pane = (await screen.findByText("previous log")).closest(".log");
+    expect(pane).toHaveAttribute("data-wrap", "false");
+    click("Wrap lines");
+    expect(pane).toHaveAttribute("data-wrap", "true");
+    expect(values.get("kubecraft.logs.wrap")).toBe("true");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+test("allows wrapping changes when storage is blocked", async () => {
+  const blocked = () => {
+    throw new Error("storage blocked");
+  };
+  vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked });
+  try {
+    render(setup().ui());
+    await screen.findByText(/Snapshot/);
+    click("Logs");
+    await screen.findByText("old log");
+    click("Wrap lines");
+    expect(button("Wrap lines")).toHaveAttribute("aria-pressed", "false");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 test("switching to Previous aborts follow and ignores late output", async () => {
   const { host, ui } = setup();
   render(ui());
@@ -177,6 +235,11 @@ test("links previous logs without falling back when unavailable", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "No previous instance",
   );
+  fireEvent.change(screen.getByRole("searchbox"), {
+    target: { value: "missing" },
+  });
+  click("Filter");
+  expect(screen.getByRole("alert")).toBeVisible();
   expect(host.subscribe).toHaveBeenCalledTimes(1);
   expect(host.subscribe.mock.calls[0][0]).toMatchObject({
     previous: true,
@@ -279,9 +342,86 @@ test("keeps Files opt-in alongside the diagnostic tabs", async () => {
   click("Files");
   expect(await screen.findByText("Enable Files")).toBeVisible();
   expect(host.call.mock.calls.at(-1)?.[0]).toMatchObject({
-    type: "fileAccess", connection: "c", enable: false,
+    type: "fileAccess",
+    connection: "c",
+    enable: false,
   });
   expect(host.subscribe).not.toHaveBeenCalled();
   click("YAML");
   expect(button("Copy YAML")).toBeVisible();
+});
+test("Escape clears before closing", async () => {
+  const { ui, close } = setup();
+  render(ui());
+  await screen.findByText(/Snapshot/i);
+  click("YAML");
+  fireEvent.keyDown(button("YAML"), { key: "f", metaKey: true });
+  const field = screen.getByRole("searchbox");
+  expect(field).toHaveFocus();
+  fireEvent.change(field, { target: { value: "sample" } });
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(field).toHaveValue("");
+  expect(close).not.toHaveBeenCalled();
+});
+import { renderHook } from "@testing-library/react";
+import { useLogSearch } from "./PodLogs";
+test("selected duplicate survives eviction and then advances", () => {
+  const { result } = renderHook(useLogSearch);
+  act(() => result.current.append("x\n".repeat(2000)));
+  act(() => result.current.search.setQuery("x"));
+  act(() => result.current.search.move(1));
+  act(() => result.current.append("x\n"));
+  expect(result.current.search.active?.start).toBe(0);
+  act(() => result.current.append("x\n"));
+  expect(result.current.search.active?.start).toBe(0);
+  act(() => result.current.append("b\n".repeat(2000)));
+  expect(result.current.search.active).toBeNull();
+});
+test("partial line completes once", () => {
+  const { result } = renderHook(useLogSearch);
+  act(() => result.current.search.setQuery("error"));
+  act(() => result.current.append("err"));
+  expect(result.current.search.hits).toHaveLength(0);
+  act(() => result.current.append("or\n"));
+  expect(result.current.search.hits).toHaveLength(1);
+});
+test("filtering does not reconnect", async () => {
+  const { host, ui } = setup();
+  render(ui());
+  await screen.findByText(/Snapshot/i);
+  click("Logs");
+  await screen.findByText("old log");
+  const calls = host.subscribe.mock.calls.length;
+  fireEvent.change(screen.getByRole("searchbox"), {
+    target: { value: "missing" },
+  });
+  click("Filter");
+  expect(screen.queryByText("old log")).toBeNull();
+  expect(screen.getByText("No matches")).toBeVisible();
+  click("Clear search");
+  expect(screen.getByText("old log")).toBeVisible();
+  expect(host.subscribe).toHaveBeenCalledTimes(calls);
+});
+test("fast initial stream opens at the latest output", async () => {
+  const original = Object.getOwnPropertyDescriptor(
+    HTMLPreElement.prototype,
+    "scrollHeight",
+  );
+  Object.defineProperty(HTMLPreElement.prototype, "scrollHeight", {
+    configurable: true,
+    get() {
+      return this.textContent === "previous log" ? 5000 : 20;
+    },
+  });
+  try {
+    render(setup().ui());
+    await screen.findByText(/Snapshot/);
+    click("Logs");
+    click("Previous instance");
+    expect((await screen.findByText("previous log")).scrollTop).toBe(5000);
+  } finally {
+    if (original)
+      Object.defineProperty(HTMLPreElement.prototype, "scrollHeight", original);
+    else Reflect.deleteProperty(HTMLPreElement.prototype, "scrollHeight");
+  }
 });

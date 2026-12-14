@@ -1,8 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { SearchBar, useTextSearch } from "./TextSearch";
+import { markedSlice } from "./Yaml";
+import {
+  useCallback,
+  useLayoutEffect,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { ContainerSelect } from "./PodFiles";
 import type { Host, ObjectRef } from "./host";
 import { message, payloads } from "./transport";
 const limit = 1024 * 1024;
+const wrapKey = "kubecraft.logs.wrap";
 export function tail(value: string) {
   // Count a running partial line as one. Preserve the final newline if present.
   let i = value.endsWith("\n") ? value.length - 1 : value.length;
@@ -38,6 +47,21 @@ export function Logs({
   const [previous, setPrevious] = useState(initialPrevious);
   const container = names.includes(choice) ? choice : names[0];
   const [follow, setFollow] = useState<boolean | null>(false);
+  const [wrap, setWrap] = useState(() => {
+    try {
+      return localStorage.getItem(wrapKey) !== "false";
+    } catch {
+      return true;
+    }
+  });
+  function toggleWrap() {
+    setWrap(!wrap);
+    try {
+      localStorage.setItem(wrapKey, String(!wrap));
+    } catch {
+      // Keep the current view usable when storage is blocked.
+    }
+  }
   if (!container) return <p>No containers found.</p>;
   function switchMode(next: boolean) {
     if (previous !== next) {
@@ -46,7 +70,7 @@ export function Logs({
     }
   }
   return (
-    <div className="log">
+    <div className="log" data-wrap={wrap}>
       <div className="line">
         <ContainerSelect
           names={names}
@@ -68,6 +92,9 @@ export function Logs({
         >
           {follow ? "Stop" : "Follow"}
         </button>
+        <button aria-pressed={wrap} onClick={toggleWrap}>
+          Wrap lines
+        </button>
         <small>Starts with the last 200 lines</small>
       </div>
       <LogStream
@@ -76,6 +103,26 @@ export function Logs({
       />
     </div>
   );
+}
+type LogBuffer = { text: string; base: number };
+export function appendLog(buffer: LogBuffer, chunk: string): LogBuffer {
+  const next = buffer.text + chunk;
+  const text = tail(next);
+  return { text, base: buffer.base + next.length - text.length };
+}
+export function useLogSearch() {
+  const [buffer, setBuffer] = useState({ text: "", base: 0 });
+  const append = useCallback(
+    (chunk: string) => setBuffer((prev) => appendLog(prev, chunk)),
+    [],
+  );
+  const reset = useCallback(() => setBuffer({ text: "", base: 0 }), []);
+  return {
+    search: useTextSearch(buffer.text, buffer.base),
+    append,
+    reset,
+    output: buffer.text,
+  };
 }
 function LogStream({
   host,
@@ -92,7 +139,7 @@ function LogStream({
   follow: boolean | null;
   setFollow: (value: boolean | null) => void;
 }) {
-  const [output, setOutput] = useState("");
+  const { search, append, reset, output } = useLogSearch();
 
   const [error, setError] = useState("");
   const log = useRef<HTMLPreElement>(null);
@@ -100,7 +147,7 @@ function LogStream({
     if (follow === null) return;
     const c = new AbortController();
     const { signal } = c;
-    setOutput("");
+    reset();
     setError("");
     async function read(follow: boolean) {
       try {
@@ -116,7 +163,7 @@ function LogStream({
           signal,
         )) {
           if (signal.aborted) return;
-          if (p.type === "log") setOutput((value) => tail(value + p.chunk));
+          if (p.type === "log") append(p.chunk);
         }
       } catch (e) {
         if (!signal.aborted) setError(message(e));
@@ -126,18 +173,35 @@ function LogStream({
     }
     void read(follow);
     return () => c.abort();
-  }, [host, object, container, follow, previous, setFollow]);
-  useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [output]);
+  }, [host, object, container, follow, previous, setFollow, reset, append]);
+  const { query, mode, position, display, hits, active } = search;
+  useLayoutEffect(() => {
+    if (position !== null)
+      log.current
+        ?.querySelector("mark[data-active]")
+        ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [position, query]);
+  // A short response can finish in the same render as its first chunk.
+  const previousOutput = useRef("");
+  useLayoutEffect(() => {
+    const received = previousOutput.current !== output;
+    previousOutput.current = output;
+    if (
+      log.current &&
+      (!query || mode === "filter") &&
+      (received || follow === true)
+    )
+      log.current.scrollTop = log.current.scrollHeight;
+  }, [output, query, mode, follow]);
   return (
     <>
-      {" "}
+      <SearchBar search={search} logs />
       {error && <p role="alert">{error}</p>}
       <pre ref={log}>
-        {output ||
-          (!error &&
-            (follow === null ? "No log output." : "Waiting for logs…"))}
+        {output
+          ? markedSlice(display, 0, hits, active)
+          : !error &&
+            (follow === null ? "No log output." : "Waiting for logs…")}
       </pre>
     </>
   );

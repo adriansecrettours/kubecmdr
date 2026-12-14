@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { SearchBar, useTextSearch } from "./TextSearch";
+import { useRef, useState, useLayoutEffect } from "react";
 import { Copy, Pencil } from "lucide-react";
 import type { DetailsProps } from "./Details";
 import type { ObjectRef } from "./host";
@@ -15,6 +16,12 @@ export function ResourceYaml({
 }) {
   const [copyStatus, setCopyStatus] = useState("");
   const yaml = useRef<HTMLDivElement>(null);
+  const search = useTextSearch(details?.yaml ?? "");
+  useLayoutEffect(() => {
+    yaml.current
+      ?.querySelector("mark[data-active]")
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [search.active]);
   async function copyYaml(text: string) {
     try {
       await navigator.clipboard.writeText(text);
@@ -67,7 +74,8 @@ export function ResourceYaml({
       )}
       {details ? (
         <div ref={yaml}>
-          <Yaml text={details.yaml} />
+          <SearchBar search={search} />
+          <Yaml text={details.yaml} hits={search.hits} active={search.active} />
         </div>
       ) : (
         "Loading…"

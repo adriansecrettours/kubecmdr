@@ -7,11 +7,14 @@
   color: #192437;
   background: #f6f8fb;
   --control-height: 28px;
+  --workspace-min-height: 380px;
   --inset: 12px;
   --muted: #58697f;
   --line: #dae1ec;
   --blue: #2155d6;
   --tint: #edf3ff;
+  --terminal-font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --terminal-font-size: 11px;
   --shadow: 0 1px 2px #172a4508, 0 6px 20px #172a4504;
 }
 * {
@@ -147,11 +150,7 @@ strong {
 }
 code,
 pre {
-  font:
-    12px/1.55 ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    monospace;
+  font: 12px/1.55 var(--terminal-font-family);
 }
 code {
   display: block;
@@ -575,7 +574,7 @@ main.connections {
   isolation: isolate;
   display: flex;
   flex: 1;
-  min-height: 380px;
+  min-height: var(--workspace-min-height);
 }
 nav {
   position: relative;
@@ -1344,7 +1343,7 @@ dd,
   gap: 6px;
 }
 .log pre {
-  font-size: 11px;
+  font-size: var(--terminal-font-size);
   background: #152238;
   color: #e3ecfe;
   overflow: auto;
@@ -1354,6 +1353,31 @@ dd,
   padding: 6px 9px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.shell-terminal {
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.shell-terminal[hidden] {
+  display: none;
+}
+.shell-terminal-screen {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 7px;
+  background: #152238;
+}
+.shell-terminal-screen > .xterm {
+  padding: 6px 9px;
+}
+.log[data-wrap="false"] pre {
+  white-space: pre;
+  overflow-wrap: normal;
 }
 @media (max-width: 910px) {
   .brand {
@@ -1459,8 +1483,8 @@ dd,
     justify-content: space-between;
     padding-inline: 4px;
   }
-  .workspace {
-    min-height: 550px;
+  :root {
+    --workspace-min-height: 550px;
   }
 }
 

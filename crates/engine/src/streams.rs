@@ -2,6 +2,9 @@ use super::*;
 
 impl Engine {
     pub async fn subscribe(&self, id: SessionId, request: Subscription) -> KResult<Feed> {
+        if let Subscription::PodShell { object, container } = request {
+            return self.start_shell(id, object, container);
+        }
         let owner = self.owner(id)?;
         let connection = match &request {
             Subscription::VolumeStatus { handle } => {
@@ -12,6 +15,7 @@ impl Engine {
                 path,
                 action,
             } => return self.volume_read(id, &owner, handle.as_str(), path.clone(), *action),
+            Subscription::PodShell { .. } => unreachable!(),
             Subscription::Routes { view, .. }
             | Subscription::Flux { view, .. }
             | Subscription::Workloads { view }
@@ -29,6 +33,7 @@ impl Engine {
         let (cluster, cancel) = self.cluster(id, &owner, connection)?;
         match request {
             Subscription::VolumeStatus { .. } | Subscription::VolumeRead { .. } => unreachable!(),
+            Subscription::PodShell { .. } => unreachable!(),
             Subscription::ClusterHistory { view } => cluster.history(view.generation, None, cancel),
             Subscription::PodFiles {
                 object,

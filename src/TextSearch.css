@@ -1,0 +1,36 @@
+.text-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+  flex: none;
+}
+.text-search input {
+  flex: 1 1 8rem;
+  min-width: 6rem;
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid #acbacb;
+  border-radius: 5px;
+}
+.text-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.text-search button {
+  padding: 4px 6px;
+  min-height: 28px;
+}
+.text-search button[aria-pressed="true"] {
+  background: #daeafe;
+  color: #164688;
+}
+.text-search svg {
+  width: 15px;
+  height: 15px;
+}
+.text-search [role="status"] {
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

@@ -13,6 +13,16 @@ kubecmdr is a Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and
 
 For GKE, [connect with Google Sign-In or Application Default Credentials (ADC)](docs/guides/google.md) to load the last hour of [cluster and Pod metrics](#graph-sources). See the [v0.2.0 verification results](docs/guides/acceptance.md#v020-desktop-release) for tested environments and remaining live checks.
 
+## Pod shells
+
+In the Mac or Windows app or a local browser, select a Pod, open **Containers** and choose **Start Pod Shell** beside a running container. Check the cluster, namespace, Pod and container above the prompt before typing. Commands run in that container and can change its files and processes.
+
+The container needs `/bin/sh`. kubecmdr launches interactive Bash when available on PATH and falls back to sh. The [Pod Files exec permissions](#pod-files) also apply to shells. Shell access is independent of the Files toggle and unavailable in hosted sessions.
+
+Each launch opens a tab. Drag the divider or focus it and use the arrow keys to resize. Use **Tab** for shell completion and **Shift+Tab** to move focus back to the dock. The terminal uses the same 11px font as Logs. You can collapse the dock or change namespaces without ending a shell. A [local browser page](docs/guides/local-web.md#pod-shells) allows two connecting or active shells.
+
+Use `exit` to end the shell. Its output stays visible until you close the tab. Closing the tab, switching clusters, disconnecting or reloading closes the connection. A remote process may continue after disconnection. To reconnect, start a new shell.
+
 ## Forward a TCP port
 
 In the Mac app or local browser, click a grey TCP port in **Pods** or **Services**. Check the destination, then leave the local port blank for automatic assignment or enter a port from 1 to 65535. Choose **Start forwarding**. HTTP and HTTPS enable browser actions. Automatic opening is optional.
@@ -159,6 +169,8 @@ Choose **Configuration** to compare ConfigMaps, Secrets, resource quotas, limit 
 
 The table shows details specific to each kind. For example, quotas pair usage with hard limits, autoscalers compare current metrics with targets, and disruption budgets show allowed disruptions. A dash means the cluster did not supply a value. Zero is a reported value.
 
+Open **Configuration → PodDisruptionBudgets** to compare [CPU and memory usage](#compare-cpu-and-memory) alongside disruption allowances. Select either usage heading to sort. If two budgets select the same running pod, each row includes its usage. Adding the rows can therefore double-count that pod.
+
 #### Inspect a Secret
 
 1. Select **Configuration → Secrets** and check the namespace. The list shows each Secret’s type and key count.
@@ -176,6 +188,14 @@ Open **Cluster → FluxCD** to see reconciliation health across all namespaces. 
 Choose **Graph** beside a Kustomization to [trace its deployed resources](docs/guides/fluxcd.md#explore-a-kustomization-graph). Follow ownership and reference links, filter by health and open a Pod’s logs without leaving the graph.
 
 See [Trace a FluxCD failure](docs/guides/fluxcd.md) for state definitions, refresh behavior, read permissions and missing inventory troubleshooting.
+
+### Search YAML and Pod logs
+
+With focus in **YAML**, **Edit YAML** or **Logs**, press **Cmd+F** on Mac or **Ctrl+F** on Windows and Linux. You can also click the search field. Type literal text and use **Aa** to match case. In the search field, press **Enter** for the next match, **Shift+Enter** for the previous one or **Escape** to clear the search. The editor searches your unsaved draft.
+
+In **Logs**, use **Find** to see a match in context or **Filter** to show only matching lines. Switch between them without retyping your query. For example, filter for `timeout`, then switch to Find to read the lines leading up to each timeout.
+
+**Follow** keeps receiving logs while you search. Find pauses automatic scrolling while you inspect matches. Filter follows new matching lines. Clear the query to return to the latest output while Follow is on. Search covers only the selected container’s loaded output, up to 2,000 lines or 1 MiB, whichever comes first.
 
 ### Edit resource YAML
 
@@ -285,6 +305,7 @@ Other tables combine pod samples. Green shows usage, blue marks requests and ora
 | Deployments, StatefulSets, DaemonSets, ReplicaSets | Owned pods with running containers, including ReplicaSets across a Deployment rollout |
 | Jobs and CronJobs | Active pods owned by the Job or its parent CronJob |
 | Namespaces | Running pods in the namespace, including standalone pods |
+| PodDisruptionBudgets (policy/v1) | Running pods matching the budget’s selector in its namespace. An empty selector (`{}`) matches all pods there. An omitted selector matches none. |
 | Services and NetworkPolicies | Running pods matching the selector in the same namespace. An empty policy selector selects all pods there. A Service without a selector contributes none. |
 | [Routes](docs/guides/routes.md), Ingresses, HTTPRoutes, GRPCRoutes, Gateways, GatewayClasses and IngressClasses | Running pods selected by backend Services, counted once per row |
 
@@ -376,6 +397,12 @@ The header follows the Pod list. The configuration, container states and YAML co
 1. In **Overview**, check the conditions and failure summary. Choose **Inspect** beside a container to see its current and previous states. If scheduling failed, open **Events** for the scheduler's message.
 2. In **Containers**, compare the last exit reason, code and time with requests, limits and health probes. For example, if the reason is `OOMKilled`, check the memory limit and open **View metrics**. The highlighted row shows the selected container when available. The Pod graph can include other containers.
 3. Choose **Previous logs** for the most recently terminated instance. This requests up to 200 lines once and requires access to `pods/log`. If Kubernetes no longer has those logs, the panel reports the error. Select **Current** to return to the running instance and use **Follow**.
+
+#### Read long log lines
+
+Open **Logs** and turn off **Wrap lines** beside **Follow** to keep each line on one row. Scroll horizontally inside the log pane to read the rest. You can switch wrapping on or off while following logs without clearing the output or stopping the stream.
+
+Wrapping starts on. The setting applies to current and previous logs across Pods and containers. The app or browser remembers it locally for the same site and port. If local storage is blocked, the setting lasts until you close the log view.
 
 #### Inspect configuration
 

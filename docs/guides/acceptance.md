@@ -287,6 +287,19 @@ Repeat on desktop, local web and hosted web with synthetic data. Use a disposabl
 
 On 2026-12-12, the synthetic hosted HTTPS check passed through the production handler. It verified a single binary key response, cross-user denial and no-store headers. Rust tests covered watch recovery, redaction and YAML denial. Component tests covered masking, key rotation, focus, clipboard behavior and stale replies. These checks used synthetic data. Live cluster and native window behavior remain unverified.
 
+## Pod shell checks
+
+On an authorized test cluster, repeat in the Mac app, Windows app and local browser. Use a multi-container Pod with an image that contains Bash and one that contains only `/bin/sh`. Include a waiting or terminated container, a shell-less image and a namespace where the connected identity is denied `pods/exec`.
+
+1. In Pod details → **Containers**, start each running container and check the cluster, namespace, Pod and container in the dock header. Confirm the Bash and sh-only images both open interactive shells. Verify that a waiting or terminated container has a disabled action, and that denied exec and a missing shell give separate safe errors.
+2. Launch two sessions for the same container and confirm the duplicate is numbered. Open **Logs** while a shell is running. Compare the computed monospace font sizes in Logs and the terminal at 11 px.
+3. Resize the dock with its divider and arrow keys, then maximize, restore and collapse. While collapsed, change the namespace and resource. Restore the dock, check scrollback, and verify that the active terminal reports its new dimensions. With focus in the terminal, verify that Tab reaches the shell and Shift+Tab leaves it.
+4. Exit one shell and check that its final output stays visible. Close each tab individually and check that the dock disappears after the last close. Open another session and switch clusters, then repeat with a browser reload.
+
+On 2026-12-13, component and transport fixtures exercised launch gating, exact targets, duplicate tabs, dock resize and collapse, connection and owner cleanup, denied exec, missing `/bin/sh`, ordered output and shell exit. Headless Chrome under the production content security policy verified that two sessions opened, switching and collapsing preserved earlier output, the textarea received focus, and two closes removed the dock. A separate Chrome fixture measured both Logs and the terminal at 11 px and confirmed matching colors. The live Mac app, Windows app and local browser walkthroughs are pending. No authorized live test cluster was available.
+
+A local HTTP/1.1 fixture in Chrome accepted two of five launch attempts. With a resource watch and Follow Logs open, the page completed five session checks and still delivered keyboard input and resize commands. The fixture used simulated shell output.
+
 ## FluxCD Kustomization graph
 
 Run these checks in the packaged desktop WebView and hosted web build using the same synthetic host fixture. Repeat at desktop width and 375 px with a keyboard and a pointer.

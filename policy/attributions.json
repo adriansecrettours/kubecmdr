@@ -3422,6 +3422,18 @@
       "license": "MIT",
       "source": "LICENSE + Headers in dist/diff.d.ts, dist/diff.js"
     },
+    "pkg:npm/%40xterm/addon-fit@0.11.0": {
+      "attribution": "Copyright (c) 2019, The xterm.js authors (https://github.com/xtermjs/xterm.js)\nCopyright (c) 2017 The xterm.js authors. All rights reserved.",
+      "integrity": "sha512-jYcgT6xtVYhnhgxh3QgYDnnNMYTcf8ElbxxFzX0IZo+vabQqSPAjC3c1wJrKB5E19VwQei89QCiZZP86DCPF7g==",
+      "license": "MIT",
+      "source": "LICENSE + copyright headers in src/**/*.ts"
+    },
+    "pkg:npm/%40xterm/xterm@6.0.0": {
+      "attribution": "Copyright (c) 2017-2019, The xterm.js authors (https://github.com/xtermjs/xterm.js)\nCopyright (c) 2014-2016, SourceLair Private Company (https://www.sourcelair.com)\nCopyright (c) 2012-2013, Christopher Jeffrey (https://github.com/chjj/)\nCopyright (c) 2011 Fabrice Bellard\nCopyright (c) 2012-2013, Christopher Jeffrey (MIT License)\nCopyright (c) 2014 The xterm.js authors. All rights reserved.\nCopyright (c) 2014-2020 The xterm.js authors. All rights reserved.\nCopyright (c) 2016 The xterm.js authors. All rights reserved.\nCopyright (c) 2017 The xterm.js authors. All rights reserved.\nCopyright (c) 2018 The xterm.js authors. All rights reserved.\nCopyright (c) 2018, 2023 The xterm.js authors. All rights reserved.\nCopyright (c) 2019 The xterm.js authors. All rights reserved.\nCopyright (c) 2021 The xterm.js authors. All rights reserved.\nCopyright (c) 2022 The xterm.js authors. All rights reserved.\nCopyright (c) 2023 The xterm.js authors. All rights reserved.\nCopyright (c) 2024 The xterm.js authors. All rights reserved.\nCopyright (c) Microsoft Corporation. All rights reserved.",
+      "integrity": "sha512-TQwDdQGtwwDt+2cgKDLn0IRaSxYu1tSUjgKarSDkUM0ZNiSRXFpjxEsvc/Zgc5kq5omJ+V0a8/kIM2WD3sMOYg==",
+      "license": "MIT",
+      "source": "LICENSE + copyright headers in src/**/*.ts"
+    },
     "pkg:npm/ansi-regex@5.0.1": {
       "attribution": "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)",
       "integrity": "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==",

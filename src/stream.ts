@@ -26,15 +26,18 @@ export async function* decode(
   body: ReadableStream<Uint8Array>,
   timeout = 60000,
   maxLength = 64 * 1024 * 1024,
+  signal?: AbortSignal,
 ): AsyncGenerator<Packet> {
   const reader = body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let pending = "";
+  const cancel = () => {
+    void reader.cancel().catch(() => {});
+  };
+  signal?.addEventListener("abort", cancel, { once: true });
   try {
-    while (true) {
-      const timer = setTimeout(() => {
-        void reader.cancel().catch(() => {});
-      }, timeout);
+    while (!signal?.aborted) {
+      const timer = setTimeout(cancel, timeout);
       const { done, value } = await reader
         .read()
         .finally(() => clearTimeout(timer));
@@ -62,6 +65,7 @@ export async function* decode(
     if (error instanceof Oversized) throw error;
     throw new Interrupted();
   } finally {
+    signal?.removeEventListener("abort", cancel);
     await reader.cancel().catch(() => {});
     reader.releaseLock();
   }
@@ -80,6 +84,35 @@ function pause(ms: number, signal: AbortSignal) {
   });
 }
 
+async function* readFrames(
+  signal: AbortSignal,
+  open: () => Promise<ReadableStream<Uint8Array>>,
+  expire?: () => void,
+): AsyncGenerator<Frame> {
+  if (signal.aborted) return;
+  try {
+    for await (const packet of decode(
+      await open(),
+      undefined,
+      undefined,
+      signal,
+    )) {
+      if (signal.aborted) return;
+      if (!packet || typeof packet !== "object" || "resync" in packet)
+        throw new Interrupted();
+      if ("heartbeat" in packet) continue;
+      if ("expired" in packet) {
+        expire?.();
+        throw new Error("Session expired.");
+      }
+      if ("error" in packet) throw packet.error;
+      yield packet;
+    }
+  } catch (error) {
+    if (!signal.aborted) throw error;
+  }
+}
+
 export async function* subscribe(
   request: Subscription,
   signal: AbortSignal,
@@ -87,6 +120,15 @@ export async function* subscribe(
   delay = 250,
   expire?: () => void,
 ): AsyncGenerator<Frame> {
+  if (request.type === "podShell") {
+    // ShellSession validates the original frames for both web and desktop.
+    for await (const frame of readFrames(signal, open, expire)) {
+      if (signal.aborted) return;
+      yield frame;
+      if (frame.payload?.type === "end") return;
+    }
+    return;
+  }
   // Volume subscriptions carry a private handle. The engine stamps the
   // generation from the inspection that issued it.
   let generation =
@@ -114,16 +156,8 @@ export async function* subscribe(
     let expected = 1;
     let subscription = "";
     try {
-      for await (const packet of decode(await open())) {
+      for await (const packet of readFrames(signal, open, expire)) {
         if (signal.aborted) return;
-        if (!packet || typeof packet !== "object" || "resync" in packet)
-          throw new Interrupted();
-        if ("heartbeat" in packet) continue;
-        if ("expired" in packet) {
-          expire?.();
-          throw new Error("Session expired.");
-        }
-        if ("error" in packet) throw packet.error;
         const { payload } = packet;
         generation ??= packet.generation;
         if (
