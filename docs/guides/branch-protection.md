@@ -9,18 +9,18 @@ For this private organization repository, [rulesets](https://docs.github.com/en/
 Use a trusted checkout and an authenticated GitHub CLI with read access to repository administration and Actions. The [setup check](../../governance/release-setup.mjs) makes only GET requests to GitHub.com for `dadasco/kubecmdr`.
 
 - Run `node governance/release-setup.mjs --source-only` to list initial gaps. Without verified App IDs the command always exits nonzero.
-- Verify both GitHub App installations and repository access separately. Run `node governance/release-setup.mjs --source-only "$POLICY_APP_ID" "$RELEASE_APP_ID"` to check the repository identity, default branch, merge settings, main protection and all three permanent rulesets. The check also requires the Windows, macOS and versioned packaging workflows to be manually disabled. Account for temporary freeze rules separately during cutover.
+- Verify both GitHub App installations and repository access separately. Run `node governance/release-setup.mjs --source-only "$POLICY_APP_ID" "$RELEASE_APP_ID"` to check the repository identity, default branch, merge settings, main protection and all three permanent rulesets. The check also verifies both Copilot workflows, the activation variable and the main-only policy environment. It requires the Windows, macOS and versioned packaging workflows to be manually disabled. Account for temporary freeze rules separately during cutover.
 - Investigate every unexpected ruleset or failed read. Verify live policy decisions, issuer identity and tag enforcement. A matching configuration grants no authority to publish or resume work.
 
 The release App controls tag creation. [Production Windows signing](windows.md#configure-release-signing) has a separate identity and verification process.
 
 ## Activation and verification
 
-Prepare separate private Apps with the [review service profiles](review-operations.md#prepare-the-service). The rules generator rejects the GitHub Actions issuer for either role. Verify the App identities and installation scope before rendering the final rules.
+Check the two private Apps against the [review profiles](review-operations.md#prepare-the-service). The rules generator rejects the GitHub Actions issuer for either role. Verify the App identities and installation scope before rendering the final rules.
 
 Keep merges and releases frozen during the approved cutover. First complete [review deployment](review-operations.md) and the applicable private publication checks. During a controlled cutover, verify both temporary locks before applying permanent settings. A designated administrator can then apply the repository fields through [repository settings](https://docs.github.com/en/rest/repos/repos#update-a-repository) and each of the other three objects as separate [repository rulesets](https://docs.github.com/en/rest/repos/rules#create-a-repository-ruleset). Activate tag immutability before granting creation access.
 
-- Main requires a PR, a current base, verified signatures, resolved discussions and a merge commit. Nobody can bypass these rules, force push or delete main. Native approvals stay at zero so the trusted App can enforce conditional human review. Only its `kubecmdr-policy` result counts. It verifies all three PR jobs listed in review operations. External merges remain blocked pending approved terms and verification.
+- Main requires a PR, a current base, verified signatures, resolved discussions and a merge commit. Nobody can bypass these rules, force push or delete main. Require one approval and dismiss stale approvals. Request Copilot review when ready and on each new push. Require `docs-release`, `unit-tests` and `dependencies` from GitHub Actions and `kubecmdr-policy` from the review App. The App independently verifies the latest Copilot approval even if a human already approved. External merges remain blocked pending approved terms and verification.
 - Only the release App may create v* tags. Before granting it access, verify that it checks the [release contract](../releasing.md), including exact version and reviewed main commit. Even that App cannot replace or delete a matching tag.
 - Enable automatic deletion of eligible merged branches during cutover. Fork owners should check for outstanding work and remove their own merged branches. Always start with a fresh name.
 
@@ -28,4 +28,4 @@ Read back repository details and each full ruleset by ID with administration acc
 
 ## Incident recovery
 
-Freeze merges and releases on drift or outage. Preserve evidence privately, revoke compromised access and restore the last reviewed settings and service. Repeat readback, refresh affected PRs and retest before lifting the freeze. Never bypass checks. Revert faulty changes through a signed PR and correct a bad release with a new reviewed version.
+Freeze merges and releases on drift or outage. Preserve evidence privately, revoke compromised access and restore the last reviewed settings and policy workflows. Repeat readback, refresh affected PRs and retest before lifting the freeze. Never bypass checks. Revert faulty changes through a signed PR and correct a bad release with a new reviewed version.

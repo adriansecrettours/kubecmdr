@@ -11,7 +11,7 @@ git status --short --branch
 npm run start:task -- docs/example-unique-topic
 ```
 
-Choose a new name for every PR, including documentation. The helper requires a clean checkout, fetches upstream main and creates a topic without an upstream. It checks local branches and the intended push remote (`fork` when configured, otherwise `origin`). Check `git remote -v` first and keep fetch and push URLs pointed at the same repository for each remote. Never reuse a merged name. Deleted branches may be absent locally. The planned review service checks merged PR history by source repository ID and name. Commit ancestry shows which commits a topic contains. It cannot prove when someone created the local branch or began editing.
+Choose a new name for every PR, including documentation. The helper requires a clean checkout, fetches upstream main and creates a topic without an upstream. It checks local branches and the intended push remote (`fork` when configured, otherwise `origin`). Check `git remote -v` first and keep fetch and push URLs pointed at the same repository for each remote. Never reuse a merged name. Deleted branches may be absent locally. The proposed GitHub policy check checks merged PR history by source repository ID and name. Commit ancestry shows which commits a topic contains. It cannot prove when someone created the local branch or began editing.
 
 To isolate a task while preserving another checkout, run `git fetch origin main:refs/remotes/origin/main`, then `git worktree add --detach ../new-task origin/main`. Run the helper inside the new worktree. Configure your signing key with `git config --local user.signingkey KEY` and enable signing with `git config --local commit.gpgsign true`. For SSH signing also set `git config --local gpg.format ssh` and use the public key path as KEY.
 
@@ -56,4 +56,11 @@ If parity tests cannot load the generated module, verify `wasm-bindgen --version
 
 Update relevant guides and release notes alongside the change. Review [third-party intake](docs/open-source-policy.md) for new dependencies. Stage only intended paths, inspect `git diff --cached` and commit with `git commit -S`. Verify with `git log -1 --show-signature`. Run `git fetch origin main:refs/remotes/origin/main` again and integrate updates with `git merge --no-ff -S origin/main` on the topic. Rerun checks. Push only the topic with `git push -u origin HEAD` (or `git push -u fork HEAD` for a fork) and open a PR against main using the [template](.github/pull_request_template.md).
 
-The planned merge policy requires verified signatures, current checks and automated review for every revision. External work also needs explicit independent maintainer approval and verified CLA coverage, including co-authors. Resolve conversations and request fresh review after changes. Keep merges blocked on missing evidence or outages. Never bypass checks or push directly to main. See [review operations](docs/guides/review-operations.md) for offline tests and activation prerequisites.
+For GitHub-native review, include the declaration below in the signed head commit message, including after updating the branch. Use `visible` for user-visible changes and `internal` otherwise. Explain which guides changed or why the existing guidance still applies. For a historical release correction also include one `Review-Correction` line explaining why.
+
+```text
+Review-Impact: visible
+Review-Docs: Updated review operations and branch protection.
+```
+
+The proposed merge policy requires verified signatures, current checks and an explicit Copilot approval for the latest commit. Keep the PR in draft until ready for review. External work also needs explicit independent maintainer approval and verified CLA coverage, including co-authors. Resolve conversations and request fresh review after changes. Keep merges blocked on missing evidence or outages. Never bypass checks or push directly to main. See [review operations](docs/guides/review-operations.md) for offline tests and activation prerequisites.

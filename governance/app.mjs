@@ -1,4 +1,3 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { decide, preflight } from "./decision.mjs";
 import { id, matches, pages, publish, revision, snapshot } from "./github.mjs";
@@ -77,9 +76,7 @@ async function evaluate(item, client) {
   const before = await snapshot(client, pr);
   if (!active.has(item) || preflight({ ...before, now: client.now() }).length)
     return;
-  const diff = await client.diff?.({ ...rev });
-  if (!active.has(item)) return;
-  const automated = await client.review({ ...rev }, diff);
+  const automated = await client.review({ ...rev });
   if (!active.has(item)) return;
   const current = await read();
   if (matches(rev, current)) {
@@ -114,33 +111,10 @@ async function evaluate(item, client) {
   });
 }
 
-// Also used by the scheduler and by the authenticated CLA change feed.
+// Reconcile every open PR from authoritative API reads.
 export async function refresh(repoId, client) {
   if (!id(repoId) || repoId !== client.config.repoId)
     throw Error("Unknown installation");
   const open = await pages(client, repoId, null, "open");
   await sweep(repoId, open, client);
-}
-
-export async function webhook(raw, signature, client) {
-  const { secret, repoId, appId } = client.config;
-  if (
-    !secret ||
-    !Buffer.isBuffer(raw) ||
-    typeof signature !== "string" ||
-    !/^sha256=[a-f0-9]{64}$/.test(signature)
-  )
-    throw Error("Missing authentication");
-  const mac = createHmac("sha256", secret).update(raw).digest();
-  if (!timingSafeEqual(mac, Buffer.from(signature.slice(7), "hex")))
-    throw Error("Invalid signature");
-  const body = JSON.parse(raw);
-  if (
-    body.repository?.id !== repoId ||
-    (await client.claim(signature)) !== true
-  )
-    throw Error("Unknown or repeated delivery");
-  if (body.check_run?.app?.id === appId || body.check_suite?.app?.id === appId)
-    return;
-  await refresh(repoId, client);
 }

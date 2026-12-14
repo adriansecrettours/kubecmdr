@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHash, createHmac, generateKeyPairSync } from "node:crypto";
-import { readFileSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { createHash, generateKeyPairSync } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { reconcile } from "./app.mjs";
-import { accept, ledger, provider, start } from "./service.mjs";
-import { changes, productionClient } from "./evidence.mjs";
+import { productionClient } from "./evidence.mjs";
+import { nativeConfig } from "./native.mjs";
+import { templates } from "./prepare.mjs";
+import { copilotDecision, copilotId, declaration } from "./copilot.mjs";
 import { installation, validate } from "./installation.mjs";
 import { desiredRules } from "./rules.mjs";
 
@@ -18,11 +18,6 @@ const config = {
   installationId: 62,
   releaseId: 63,
   maintainerId: 152498,
-  model: "fixture",
-  maxDailyRequests: 5,
-  maxBytes: 500000,
-  maxOutputTokens: 500,
-  providerEnabled: true,
 };
 const rev = {
   repoId: config.repoId,
@@ -38,7 +33,7 @@ const repo = {
 };
 
 test("service needs explicit activation and separate issuers", () => {
-  assert.throws(() => start(config));
+  assert.throws(() => nativeConfig({}));
   for (const key of ["appId", "releaseId"]) {
     assert.throws(() => validate({ ...config, [key]: config.issuer }));
     assert.throws(() =>
@@ -80,50 +75,6 @@ test("installation JWT is scoped to the expected App, account and repository", a
   await assert.rejects(installation(config, privateKey, send));
 });
 
-test("authenticated deliveries survive restart, deduplicate and preserve later work", () => {
-  const dir = mkdtempSync(join(tmpdir(), "review-")),
-    path = join(dir, "queue");
-  let q = ledger(path);
-  try {
-    const key = "x".repeat(40);
-    const receive = (extra = {}, secret = key) => {
-      const raw = Buffer.from(
-        JSON.stringify({
-          repository: repo,
-          installation: { id: 62 },
-          ...extra,
-        }),
-      );
-      return accept(
-        raw,
-        "sha256=" + createHmac("sha256", secret).update(raw).digest("hex"),
-        config,
-        key,
-        q,
-      );
-    };
-    assert.throws(() => receive({}, "wrong"));
-    assert.throws(() => receive({ installation: { id: 63 } }));
-    assert.equal(receive({ check_run: { app: { id: 61 } } }), false);
-    assert.equal(receive(), true);
-    const cursor = q.cursor();
-    q.reserve(1);
-    q.close();
-    q = ledger(path);
-    assert.equal(q.cursor(), cursor);
-    assert.throws(() => q.reserve(1));
-    assert.equal(receive(), false);
-    receive({ action: "opened" });
-    q.complete(cursor);
-    assert.ok(q.cursor() > cursor);
-    q.complete(q.cursor());
-    assert.equal(q.cursor(), null);
-  } finally {
-    q.close();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 function fixture() {
   const { headSha, baseSha } = rev,
     merge = "c".repeat(40),
@@ -135,6 +86,7 @@ function fixture() {
     user: { id: config.maintainerId },
     state: "open",
     draft: false,
+    requested_reviewers: [],
     merge_commit_sha: merge,
     commits: 1,
   };
@@ -164,6 +116,12 @@ function fixture() {
   ].map((path) => blob(path, readFileSync(path)));
   const parent = { truncated: false, tree: common },
     tip = {
+      missing: (s) => (s.reviews = []),
+      human: (s) => (s.reviews[0].user = { type: "User", id: 123 }),
+      pending: (s) => (s.pr.requested_reviewers = [{ id: copilotId }]),
+      stale: (s) => (s.reviews[0].commit_id = rev.baseSha),
+      commented: (s) => s.reviews.push({ ...approval(10), state: "COMMENTED" }),
+      declaration: (s) => (s.commit.commit.message = "missing"),
       truncated: false,
       tree: [...common, blob("docs/fixture.md", "fixture")],
     };
@@ -172,7 +130,8 @@ function fixture() {
     author: { id: config.maintainerId, type: "User" },
     commit: {
       verification: { verified: true },
-      message: "change",
+      message:
+        "change\n\nReview-Impact: internal\nReview-Docs: Guide unchanged",
       tree: { sha: tree },
     },
   };
@@ -217,7 +176,7 @@ function fixture() {
     jobs,
     writes,
     requests: 0,
-    verdict: "pass",
+    reviews: [approval()],
   };
   const api = async (path, method, payload) => {
     const p = path.split("?")[0];
@@ -237,7 +196,11 @@ function fixture() {
         total_commits: 1,
         commits: [commit],
       };
-    if (p === "pulls/17/reviews") return [];
+    if (p === "pulls/17/reviews") {
+      state.requests++;
+      if (state.down) throw Error("Unavailable");
+      return structuredClone(state.reviews);
+    }
     if (p === "git/trees/" + headSha) return tip;
     if (p === "git/trees/" + baseSha) return parent;
     if (p.startsWith("git/blobs/")) return files.get(p.split("/")[2]);
@@ -270,54 +233,8 @@ function fixture() {
     throw Error("Unexpected route " + path);
   };
   api.threads = async () => threads;
-  const review = provider(
-    config,
-    {
-      reserve() {
-        state.requests++;
-      },
-    },
-    "fixture",
-    async (url, options) => {
-      assert.equal(url, "https://api.openai.com/v1/responses");
-      const input = JSON.parse(options.body);
-      assert.equal(input.store, false);
-      assert.equal(input.max_output_tokens, 500);
-      assert.equal(JSON.parse(input.input).headSha, rev.headSha);
-      return {
-        ok: !state.down,
-        status: 503,
-        json: async () => ({
-          id: "result",
-          status: "completed",
-          output: [
-            {
-              type: "message",
-              role: "assistant",
-              status: "completed",
-              content: [
-                {
-                  type: "output_text",
-                  text: JSON.stringify({ headSha, verdict: state.verdict }),
-                },
-              ],
-            },
-          ],
-        }),
-      };
-    },
-  );
-  state.api = api;
   state.make = async () => {
-    state.approval = {
-      ...rev,
-      maintainerId: config.maintainerId,
-      documentation: "fixture",
-      visible: false,
-      disclosure: true,
-      digest: (await changes(api, rev, config.maxBytes)).digest,
-    };
-    const client = productionClient(api, config, () => state.approval, review);
+    const client = productionClient(api, config);
     return () => reconcile(config.repoId, 17, client);
   };
   return state;
@@ -327,16 +244,16 @@ test("authenticated readback replaces the same policy result after failure and o
     run = await s.make();
   await run();
   assert.deepEqual(s.writes, ["failure", "success"]);
-  s.verdict = "fail";
+  s.reviews[0].state = "DISMISSED";
   await run();
   assert.equal(s.check.conclusion, "failure");
-  s.verdict = "pass";
+  s.reviews.push(approval(10));
   await run();
   assert.equal(s.check.conclusion, "success");
   s.down = true;
   await assert.rejects(run());
   assert.equal(s.check.conclusion, "failure");
-  assert.equal(s.requests, 4);
+  assert.ok(s.requests > 4);
 });
 test("post-publication changes invalidate even after a successful provider result", async () => {
   const s = fixture(),
@@ -346,9 +263,12 @@ test("post-publication changes invalidate even after a successful provider resul
   assert.deepEqual(s.writes, ["failure", "success", "failure"]);
 });
 for (const [name, mutate] of Object.entries({
-  missing: (s) => (s.approval = null),
-  disclosure: (s) => (s.approval.digest = "0".repeat(64)),
-  stale: (s) => (s.approval.baseSha = rev.headSha),
+  missing: (s) => (s.reviews = []),
+  human: (s) => (s.reviews[0].user = { type: "User", id: 123 }),
+  pending: (s) => (s.pr.requested_reviewers = [{ id: copilotId }]),
+  stale: (s) => (s.reviews[0].commit_id = rev.baseSha),
+  commented: (s) => s.reviews.push({ ...approval(10), state: "COMMENTED" }),
+  declaration: (s) => (s.commit.commit.message = "missing"),
   truncated: (s) => (s.tip.truncated = true),
   unbound: (s) => (s.runs[0].pull_requests = []),
   unsigned: (s) => (s.commit.commit.verification.verified = false),
@@ -356,9 +276,9 @@ for (const [name, mutate] of Object.entries({
   runner: (s) => (s.jobs[0].runner_group_name = "self-hosted"),
   thread: (s) => (s.threads.reviewThreads.totalCount = 1),
   attempt: (s) => s.jobs[0].run_attempt++,
-  binary: (s) => (s.tip.tree.at(-1).mode = "120000"),
+  draft: (s) => (s.pr.draft = true),
 })) {
-  test("block before disclosure: " + name, async () => {
+  test("block policy approval: " + name, async () => {
     const s = fixture(),
       run = await s.make();
     mutate(s);
@@ -368,32 +288,70 @@ for (const [name, mutate] of Object.entries({
       assert.match(error.message, /Unverified review evidence/);
     }
     assert.deepEqual(s.writes, ["failure"]);
-    assert.equal(s.requests, 0);
   });
 }
-import { templates, candidate } from "./prepare.mjs";
-test("separate inactive App profiles and unapproved digest candidate", async () => {
-  const profiles = templates();
-  assert.throws(() => start(profiles.config));
-  assert.equal(profiles.policy.default_permissions.contents, "read");
-  assert.equal(profiles.release.default_permissions.checks, "read");
-  assert.equal(profiles.release.default_events.length, 0);
-  const s = fixture();
-  const proposal = await candidate(s.api, config, 17);
-  assert.equal(proposal.disclosure, false);
-  assert.equal(proposal.expiresAt, null);
-  assert.equal(s.requests, 0);
-  assert.deepEqual(s.writes, []);
-  await assert.rejects(changes(s.api, rev, 10));
+
+function approval(id = 9) {
+  return {
+    id,
+    user: { id: copilotId, type: "Bot", login: "Copilot" },
+    state: "APPROVED",
+    commit_id: rev.headSha,
+    submitted_at: "2026-01-02T00:00:00Z",
+  };
+}
+test("Copilot must be the verified bot on this revision and its last review must approve", () => {
+  const allow = (rows) => copilotDecision(rev, rows).conclusion === "success";
+  assert.ok(allow([approval()]));
+  for (const wrong of [
+    { user: { id: 11, type: "Bot", login: "Copilot" } },
+    { user: { id: copilotId, type: "User" } },
+    { commit_id: rev.baseSha },
+    { state: "COMMENTED" },
+    { state: "DISMISSED" },
+    { state: "CHANGES_REQUESTED" },
+    { submitted_at: null },
+    { submitted_at: "2999-01-01T00:00:00Z" },
+  ])
+    assert.ok(!allow([{ ...approval(), ...wrong }]));
+  assert.ok(!allow([approval(), approval()]));
+  assert.ok(!allow([approval(10), approval(9)]));
 });
-test("withdrawn disclosure is checked again after collecting file contents", async () => {
-  const s = fixture();
-  await s.make();
-  const client = productionClient(
-    s.api,
-    config,
-    () => ({ ...s.approval, disclosure: false }),
-    null,
+test("new evidence after publication revokes success", async () => {
+  const s = fixture(),
+    run = await s.make();
+  s.after = () => (s.reviews[0].state = "DISMISSED");
+  await run();
+  assert.deepEqual(s.writes, ["failure", "success", "failure"]);
+});
+test("activation requires trusted main workflow and an installation", () => {
+  const env = {
+    GITHUB_REPOSITORY: "dadasco/kubecmdr",
+    GITHUB_REPOSITORY_ID: "1493706001",
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_WORKFLOW_REF:
+      "dadasco/kubecmdr/.github/workflows/copilot-policy.yml@refs/heads/main",
+    GITHUB_EVENT_NAME: "workflow_run",
+    POLICY_ENABLED: "true",
+    POLICY_PRIVATE_KEY: "fixture",
+    POLICY_INSTALLATION_ID: "62",
+  };
+  assert.equal(nativeConfig(env).appId, 6214250);
+  for (const key of Object.keys(env))
+    assert.throws(() => nativeConfig({ ...env, [key]: "" }));
+  assert.throws(() =>
+    nativeConfig({ ...env, GITHUB_EVENT_NAME: "pull_request_review" }),
   );
-  await assert.rejects(client.diff(rev));
+  assert.equal(templates().config.activation, false);
+  assert.deepEqual(templates().policy.default_events, []);
+});
+test("signed declarations must be unambiguous and explain documentation", () => {
+  const message = "Review-Impact: visible\nReview-Docs: Update guide";
+  assert.equal(declaration(rev, 152498, message).visible, true);
+  for (const m of [
+    message + "\n" + message,
+    "Review-Impact: visible",
+    message.replace("visible", "maybe"),
+  ])
+    assert.throws(() => declaration(rev, 152498, m));
 });

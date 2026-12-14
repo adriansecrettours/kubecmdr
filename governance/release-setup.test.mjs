@@ -127,6 +127,36 @@ test("source publication checks protection and packaging without reading signing
       state: "disabled_manually",
     }),
   );
+  const policyEnv = "environments/copilot-policy";
+  data[policyEnv] = {
+    deployment_branch_policy: {
+      custom_branch_policies: true,
+      protected_branches: false,
+    },
+  };
+  data[policyEnv + "/deployment-branch-policies"] = [
+    { type: "branch", name: "main" },
+  ];
+  data[policyEnv + "/secrets"] = [{ name: "POLICY_PRIVATE_KEY" }];
+  data[policyEnv + "/variables"] = [
+    { name: "POLICY_INSTALLATION_ID", value: "111" },
+  ];
+  data["actions/variables"] = [
+    { name: "COPILOT_POLICY_ENABLED", value: "true" },
+  ];
+  data["actions/secrets"] = [];
+  data["actions/organization-secrets"] = [];
+  const packaging = [...data["actions/workflows"]];
+  for (const name of [
+    "copilot-policy",
+    "copilot-signal",
+    "quality",
+    "dependencies",
+  ])
+    data["actions/workflows"].unshift({
+      path: ".github/workflows/" + name + ".yml",
+      state: "active",
+    });
   delete data[sub];
   delete data[env];
   const source = (...ids) =>
@@ -139,12 +169,33 @@ test("source publication checks protection and packaging without reading signing
     );
   assert.deepEqual(source(10, 20), []);
   assert.ok(
-    !paths.some((path) => path.startsWith("environments/") || path === sub),
+    !paths.some(
+      (path) => path.startsWith("environments/windows-signing") || path === sub,
+    ),
   );
   assert.match(source().join(), /App IDs/);
   assert.match(source(20, 10).join(), /integration_id/);
   assert.throws(() => source(10, 10));
-  for (const w of data["actions/workflows"]) {
+  data[policyEnv + "/deployment-branch-policies"].push({
+    type: "tag",
+    name: "main",
+  });
+  data["actions/secrets"].push({ name: "POLICY_PRIVATE_KEY" });
+  data["actions/variables"][0].value = "false";
+  data["actions/workflows"][0].state = "disabled_manually";
+  const drift = source(10, 20).join();
+  for (const marker of [
+    "inactive",
+    "main branch",
+    "broad policy",
+    "active workflow",
+  ])
+    assert.ok(drift.includes(marker), drift);
+  data[policyEnv + "/deployment-branch-policies"].pop();
+  data["actions/secrets"].pop();
+  data["actions/variables"][0].value = "true";
+  data["actions/workflows"][0].state = "active";
+  for (const w of packaging) {
     w.state = "active";
     assert.match(source(10, 20).join(), /disabled/);
     w.state = "disabled_manually";

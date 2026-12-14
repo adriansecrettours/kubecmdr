@@ -1,0 +1,40 @@
+name: Verify Copilot policy
+
+on:
+  workflow_run:
+    workflows: [Quality, Dependencies, Copilot review event]
+    types: [completed]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "11,26,41,56 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kubecmdr-policy
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && vars.COPILOT_POLICY_ENABLED == 'true'
+    environment: copilot-policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --include=dev --ignore-scripts --no-audit --no-fund
+      - run: node governance/native.mjs
+        env:
+          POLICY_ENABLED: ${{ vars.COPILOT_POLICY_ENABLED }}
+          POLICY_INSTALLATION_ID: ${{ vars.POLICY_INSTALLATION_ID }}
+          POLICY_PRIVATE_KEY: ${{ secrets.POLICY_PRIVATE_KEY }}

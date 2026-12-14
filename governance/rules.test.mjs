@@ -14,6 +14,9 @@ test("readback tolerates generated metadata and rule ordering", () => {
   assert.deepEqual(drift(expected, actual), []);
   assert.deepEqual(status(actual.main).required_status_checks, [
     { context: "kubecmdr-policy", integration_id: 10 },
+    { context: "docs-release", integration_id: 15368 },
+    { context: "unit-tests", integration_id: 15368 },
+    { context: "dependencies", integration_id: 15368 },
   ]);
   assert.deepEqual(actual.creation.bypass_actors, [
     { actor_type: "Integration", actor_id: 20, bypass_mode: "always" },
@@ -32,7 +35,11 @@ for (const [name, change] of Object.entries({
     (status(main).required_status_checks[0].integration_id = 99),
   unrestricted: ({ creation }) => (creation.rules = []),
   approvals: ({ main }) =>
-    (params(main, "pull_request").required_approving_review_count = 1),
+    (params(main, "pull_request").required_approving_review_count = 0),
+  copilot: ({ main }) =>
+    (params(main, "copilot_code_review").review_on_push = false),
+  drafts: ({ main }) =>
+    (params(main, "copilot_code_review").review_draft_pull_requests = true),
   signatures: ({ main }) =>
     (main.rules = main.rules.filter((r) => r.type !== "required_signatures")),
   stale: ({ main }) =>

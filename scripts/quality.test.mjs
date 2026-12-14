@@ -16,6 +16,61 @@ for (const [filename, workflow] of workflows) {
     assert.deepEqual(workflow.permissions, { contents: "read" });
     assert.equal(Object.hasOwn(workflow.on, "pull_request_target"), false);
     const checked = structuredClone(workflow);
+    if (filename === "copilot-policy.yml") {
+      const job = checked.jobs.verify;
+      assert.deepEqual(Object.keys(checked.jobs), ["verify"]);
+      assert.equal(job.environment, "copilot-policy");
+      assert.equal(
+        job.if,
+        "github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && vars.COPILOT_POLICY_ENABLED == 'true'",
+      );
+      assert.deepEqual(Object.keys(checked.on).sort(), [
+        "push",
+        "schedule",
+        "workflow_dispatch",
+        "workflow_run",
+      ]);
+      assert.deepEqual(checked.on.workflow_run, {
+        workflows: ["Quality", "Dependencies", "Copilot review event"],
+        types: ["completed"],
+      });
+      assert.deepEqual(checked.on.push.branches, ["main"]);
+      assert.deepEqual(checked.concurrency, {
+        group: "kubecmdr-policy",
+        "cancel-in-progress": false,
+      });
+      assert.equal(job.steps.length, 4);
+      assert.match(job.steps[0].uses, /^actions\/checkout@/);
+      assert.equal(job.steps[0].with.ref, "${{ github.sha }}");
+      assert.match(job.steps[1].uses, /^actions\/setup-node@/);
+      assert.equal(job.steps[1].with["package-manager-cache"], false);
+      assert.equal(
+        job.steps[2].run,
+        "npm ci --include=dev --ignore-scripts --no-audit --no-fund",
+      );
+      assert.equal(job.steps[3].run, "node governance/native.mjs");
+      assert.equal(
+        job.steps[3].env.POLICY_PRIVATE_KEY,
+        "${{ secrets.POLICY_PRIVATE_KEY }}",
+      );
+      delete job.steps[3].env.POLICY_PRIVATE_KEY;
+      assert.doesNotMatch(
+        JSON.stringify(checked),
+        /github.event|artifacts|head_sha|github.token/,
+      );
+    }
+    if (filename === "copilot-signal.yml") {
+      assert.deepEqual(checked.jobs.notify.steps, [
+        {
+          run: 'echo "Review changed. The default branch policy reads GitHub directly."',
+        },
+      ]);
+      assert.deepEqual(checked.on.pull_request_review.types, [
+        "submitted",
+        "dismissed",
+        "edited",
+      ]);
+    }
     if (filename === "prepare-release.yml") {
       assert.deepEqual(Object.keys(checked.on), ["workflow_dispatch"]);
       const job = checked.jobs.prepare;
@@ -180,7 +235,7 @@ for (const [filename, workflow] of workflows) {
         /git push|gh pr merge|gh release|git\/tags|updateRef|mergePullRequest|approvePullRequest/,
       );
     });
-  } else if (filename !== "versioned.yml") {
+  } else if (filename !== "versioned.yml" && !filename.startsWith("copilot-")) {
     test(
       workflow.name + " includes reviewed inventory with each download",
       () => {
@@ -469,7 +524,8 @@ test("docs CI checks structure and leaves historical authorization to the App", 
 test("PR work is cancelled per workflow and PR without cancelling releases", () => {
   for (const [, workflow] of workflows) {
     if (!Object.hasOwn(workflow.on, "pull_request")) {
-      assert.equal(workflow.concurrency, undefined);
+      if (workflow.name !== "Verify Copilot policy")
+        assert.equal(workflow.concurrency, undefined);
       continue;
     }
     assert.equal(

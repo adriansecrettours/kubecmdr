@@ -1,0 +1,16 @@
+name: Copilot review event
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    if: github.repository_id == '1493706001' && vars.COPILOT_POLICY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: echo "Review changed. The default branch policy reads GitHub directly."
