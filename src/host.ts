@@ -130,7 +130,10 @@ export type Command =
   | { type: "scaleStatefulSet"; object: ObjectRef; replicas: number; resourceVersion: string }
   | { type: "checkStatefulSetRestart" | "restartStatefulSet"; object: ObjectRef }
   | { type: "revealSecret"; object: ObjectRef; resourceVersion: string; key: string }
-  | { type: "details" | "events"; object: ObjectRef };
+  | { type: "details" | "events"; object: ObjectRef }
+  | { type: "shellInput"; connection: string; shell: string; data: string }
+  | { type: "shellResize"; connection: string; shell: string; cols: number; rows: number }
+  | { type: "shellClose"; connection: string; shell: string };
 export type Reply =
   | { type: "volumeOffer"; offer: VolumeOffer }
   | { type: "volumeStarted"; ticket: string }
@@ -177,6 +180,7 @@ export type Reply =
   | { type: "secretValue"; value: string; encoding: "utf8" | "base64" }
   | { type: "details"; yaml: string; object: Resource }
   | { type: "events"; events: Resource[] }
+  | { type: "shellAck" }
   | { type: "saved" | "removed" | "signInCancelled" | "disconnected" | "forgotten" | "loggedOut" };
 export type ResultOf<T extends Reply["type"]> = Extract<Reply, { type: T }>;
 export type FileAction = "list" | "preview" | "usage";
@@ -260,7 +264,8 @@ export type Subscription =
   | { type: "clusterInfo"; view: Pick<View, "connection" | "generation"> }
   | { type: "view"; view: View }
   | { type: "namespaces"; view: View; namespaces: string[] }
-  | { type: "podLogs"; object: ObjectRef; container: string; follow: boolean; previous?: boolean };
+  | { type: "podLogs"; object: ObjectRef; container: string; follow: boolean; previous?: boolean }
+  | { type: "podShell"; object: ObjectRef; container: string };
 export type Change = { generation: number; resourceVersion: string } & (
   | { type: "snapshot"; objects: Resource[] }
   | { type: "upsert"; object: Resource }
@@ -317,6 +322,9 @@ export type Frame = {
     | WorkloadSnapshot
     | { type: "change"; change: Change }
     | { type: "log"; chunk: string }
+    | { type: "shellReady" }
+    | { type: "shellOutput"; data: string }
+    | { type: "shellExit"; code: number | null }
     | { type: "status"; message: string }
     | { type: "end" };
 };

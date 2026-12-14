@@ -32,6 +32,8 @@ test("the native About window loads the full license without creating a host", a
   expect(screen.getByText(`Version ${version}`)).toBeVisible();
   expect(screen.getByText("© 2026 Dadasco sp. z o.o.")).toBeVisible();
   const terms = screen.getByText(/Covenants of Licensor/);
-  expect(terms.textContent).toBe(license);
+  expect(terms.textContent).toContain(license);
+  expect(terms.textContent).toContain("@xterm/xterm 6.0.0");
+  expect(terms.textContent).toContain("@xterm/addon-fit 0.11.0");
   expect(terms.tabIndex).toBe(0);
 });

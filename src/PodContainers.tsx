@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import type { Resource } from "./host";
 import type { OpenPodTab } from "./PodInspector";
@@ -119,45 +119,80 @@ export function PodContainers({
   expanded,
   toggle,
   open,
+  onShell,
+  shellLimitReached,
 }: {
   items: PodContainer[];
   expanded: Set<string>;
   toggle: (name: string) => void;
   open: OpenPodTab;
+  shellLimitReached?: boolean;
+  onShell?: (name: string) => void;
 }) {
+  const reasonId = useId();
   if (!items.length) return <p>No containers declared.</p>;
   return items.map(({ group, name, spec, status, failing }, i) => {
     const show = expanded.has(name);
+    const state = record(status?.state);
+    const running = Boolean(
+      state.running && !state.waiting && !state.terminated,
+    );
+    const canStart = running && !shellLimitReached;
+    const reason = running
+      ? "Local browser limit of two shells reached. Close an active or connecting shell to start another."
+      : "The container must be running to start a shell.";
+    const reasonForRow = `${reasonId}-${i}`;
     return (
       <section className="pod-container" key={name}>
-        <button
-          className="pod-summary"
-          aria-expanded={show}
-          onClick={() => toggle(name)}
-        >
-          <ChevronRight />
-          <strong>{name}</strong>
-          <small>
-            {group === "app"
-              ? "Application"
-              : group === "init"
-                ? spec.restartPolicy === "Always"
-                  ? "Init sidecar"
-                  : "Init"
-                : "Ephemeral"}
-          </small>
-          <span className={failing ? "pod-failing" : ""}>
-            {stateLabel(status?.state)}
-          </span>
-          <span>
-            {status?.ready == null
-              ? "Readiness unknown"
-              : status.ready
-                ? "Ready"
-                : "Not ready"}{" "}
-            · {String(status?.restartCount ?? "—")} restarts
-          </span>
-        </button>
+        <div className={onShell ? "pod-container-heading" : undefined}>
+          <button
+            className="pod-summary"
+            aria-expanded={show}
+            onClick={() => toggle(name)}
+          >
+            <ChevronRight />
+            <strong>{name}</strong>
+            <small>
+              {group === "app"
+                ? "Application"
+                : group === "init"
+                  ? spec.restartPolicy === "Always"
+                    ? "Init sidecar"
+                    : "Init"
+                  : "Ephemeral"}
+            </small>
+            <span className={failing ? "pod-failing" : ""}>
+              {stateLabel(state)}
+            </span>
+            <span>
+              {status?.ready == null
+                ? "Readiness unknown"
+                : status.ready
+                  ? "Ready"
+                  : "Not ready"}{" "}
+              · {String(status?.restartCount ?? "—")} restarts
+            </span>
+          </button>
+          {onShell && (
+            <>
+              <button
+                type="button"
+                className="pod-shell-launch"
+                disabled={!canStart}
+                aria-describedby={canStart ? undefined : reasonForRow}
+                title={canStart ? undefined : reason}
+                onClick={() => onShell(name)}
+              >
+                Start Pod Shell
+              </button>
+              {!canStart && (
+                <span className="pod-shell-reason" id={reasonForRow}>
+                  {reason}
+                </span>
+              )}
+            </>
+          )}
+        </div>
         {show && <ContainerInfo item={items[i]} open={open} />}
       </section>
     );

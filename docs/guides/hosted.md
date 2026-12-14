@@ -63,6 +63,8 @@ Restart patches the pod template annotation. Scale updates the scale subresource
 
 Files is disabled by default. To permit it, set `allow_pod_files = true` at the top level of `hosted.toml` and restart the service. Each user must still enable Files for each active connection. Only allow access for trusted workloads. Image utilities execute inside the container and can expose mounted Secrets and service account tokens to the server and browser.
 
+Interactive [Pod shells](../../README.md#pod-shells) are unavailable in hosted sessions, even when Pod Files is enabled.
+
 The server uses the signed-in user’s existing credentials and unchanged OAuth scopes. Review [Kubernetes permissions and container requirements](../../README.md#pod-files) before enabling. Allow WebSocket upgrades from the **server to Kubernetes** for `pods/exec`. The browser continues to use the normal HTTP subscription route. Keep exec query strings, paths and response bodies out of logs. Forward disconnects promptly. Cancellation closes the transport but the remote process may continue.
 
 ## Volume browser

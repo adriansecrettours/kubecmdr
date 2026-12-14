@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added [Pod shells](README.md#pod-shells) in the desktop apps and local browser. Start a terminal from a running container and keep multiple sessions open while navigating the cluster.
 - Added [search in YAML and Pod logs](README.md#search-yaml-and-pod-logs). Find text in unsaved drafts, jump between log matches or filter live logs to matching lines.
 - Added sortable [CPU and memory columns](README.md#compare-cpu-and-memory) to PodDisruptionBudgets. Each row totals the running pods selected by that budget.
 
