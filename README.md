@@ -2,7 +2,7 @@
 
 Copyright © 2026 Dadasco sp. z o.o. · [Business Source License 1.1](LICENSE)
 
-kubecmdr is a Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and metrics in the Mac or Windows app, a browser on your Mac or a privately hosted browser session. Review and apply YAML edits to an existing resource using your Kubernetes permissions. Optional [Pod Files](#pod-files) uses Kubernetes exec. The Rust host calls Kubernetes and Google APIs directly. You can connect without installing `kubectl` or `gcloud`.
+kubecmdr is a Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and metrics in the Mac or Windows app, a browser on your Mac or a privately hosted browser session. Review and apply YAML edits to an existing resource using your Kubernetes permissions. [Pod Files](#pod-files) uses Kubernetes exec. [Browse Files](#browse-persistent-volumes) mounts persistent storage read-only in a temporary Job. The Rust host calls Kubernetes and Google APIs directly. You can connect without installing `kubectl` or `gcloud`.
 
 | Mode | Where credentials stay | Start here |
 | --- | --- | --- |
@@ -12,6 +12,14 @@ kubecmdr is a Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and
 | Hosted browser | Linux server with individual Google sessions for GKE | [Configure private HTTPS access](docs/guides/hosted.md) |
 
 For GKE, [connect with Google Sign-In or Application Default Credentials (ADC)](docs/guides/google.md) to load the last hour of [cluster and Pod metrics](#graph-sources). See the [v0.2.0 verification results](docs/guides/acceptance.md#v020-desktop-release) for tested environments and remaining live checks.
+
+## Forward a TCP port
+
+In the Mac app or local browser, click a grey TCP port in **Pods** or **Services**. Check the destination, then leave the local port blank for automatic assignment or enter a port from 1 to 65535. Choose **Start forwarding**. HTTP and HTTPS enable browser actions. Automatic opening is optional.
+
+A green port shows the assigned local port. Click it again or open **Network → Port Forwards** to copy the address, open a web port or stop forwarding. The list covers all namespaces on this connection. Switching clusters or disconnecting stops the forwards.
+
+**Other processes on this machine can use the listener** at `127.0.0.1`. Forward only trusted applications and stop when finished. See [permissions, Pod selection and session lifetime](docs/guides/local-web.md#port-forwarding). Hosted browser and Windows desktop sessions do not offer forwarding.
 
 ## License
 
@@ -27,7 +35,7 @@ Use macOS 13 or later. Sign in to GitHub with access to the private repository. 
 2. Open the DMG, drag **kubecmdr** to **Applications**, eject the image and open the app from Applications.
 3. This private build uses an ad hoc signature and lacks Apple notarization. If macOS blocks first launch and you trust this build, follow [Apple’s instructions](https://support.apple.com/en-us/102445) for **System Settings → Privacy & Security → Open Anyway**.
 
-To build a new installer on GitHub, [configure the Desktop OAuth client](docs/guides/google.md#configure-a-desktop-client) and choose **Run workflow** in the [macOS DMG workflow](https://github.com/dadasco/kubecmdr/actions/workflows/macos-dmg.yml). A version tag matching the package version, such as `v0.2.0`, also starts the workflow. It checks the desktop UI and native host, mounts the DMG read-only and verifies the app’s identity, version, architecture and signature. The workflow uploads the installer and checksum as a private Actions artifact. Publishing them to a GitHub release is a separate step.
+To build a new installer on GitHub, [configure the Desktop OAuth client](docs/guides/google.md#configure-a-desktop-client) and choose **Run workflow** in the [macOS DMG workflow](https://github.com/dadasco/kubecmdr/actions/workflows/macos-dmg.yml). A [release tag](docs/releasing.md) matching the package version, such as `v0.2.0`, also starts the workflow. It checks the desktop UI and native host, mounts the DMG read-only and verifies the app’s identity, version, architecture and signature. The workflow uploads the installer and checksum as a private Actions artifact. Publishing them to a GitHub release is a separate step.
 
 ## Build the Mac app
 
@@ -58,35 +66,74 @@ The Mac app and local browser each keep a separate profile. Hosted GKE entries l
 
 ## Browse resources
 
-Use **Hide sidebar** at the left of the resource toolbar to make more room for the table and details. The resource kind dropdown stays available when the sidebar is hidden. On narrow screens, **Show sidebar** opens the list over the table. Choose a resource kind or press Escape to close it.
+### Find a resource type
 
-Drag the sidebar’s right edge or the top edge of the details panel to resize it. You can also focus a divider with Tab and use the arrow keys, Home or End. Double-click a divider to reset it. The app remembers the sizes for the current session, with a separate width for the narrow-screen sidebar.
+Type part of a resource type in **Filter resources**. For example, `deploy` matches **Deployments**. Under **Discovered**, you can also search by API group or version. Hover over a kind to see its complete name. To find an individual object in the selected table, use **Search by name**.
 
-**Discovered** groups resources by API group, such as `apps` or `monitoring.coreos.com`. Search by kind, group or version. Hover over a kind to see its complete name. Select a row to inspect labels and annotations in **Overview**. Expand long values with **Show value**. The **YAML** tab highlights syntax and preserves the original text for copying. Large or densely tokenized documents display as plain text.
+Choose **Hide sidebar** to give the table more space. Click the current resource type in the toolbar to open **Find resource**. It uses the same case-insensitive matching as the sidebar and starts with an empty search each time. The sidebar keeps its own filter.
 
-### Deployment actions
+- Type a query and press Enter to select the first match.
+- Use ↑ or ↓ to move through the results and Enter to select one.
+- Press Escape to close the dropdown without changing the selection.
 
-In **Workloads → Deployments**, open **⋮** in the **Actions** column. Check the cluster, namespace and Deployment name before confirming. **Cancel** leaves the Deployment unchanged.
+On narrow screens, **Show sidebar** opens a temporary list over the table. Choose a resource type or press Escape to close it. Opening this list leaves your desktop sidebar preference unchanged.
 
-Each action uses the connected identity and has its own [permission check](docs/guides/hosted.md#deployment-actions). An action stays disabled if its check fails or access is denied. Stale rows cannot be changed. These actions work independently of YAML editing on desktop, in the local browser and in hosted sessions.
+To browse cluster events, choose **Cluster → Events** in the sidebar or search for **Events** in **Find resource**. Both menus show one entry even when the cluster exposes two Events APIs. kubecmdr uses `events.k8s.io` when discovery lists it and falls back to core `v1` when that’s the only Events API available.
 
-#### Restart a Deployment
+### Resize and restore panels
 
-Choose **Restart** and confirm. Restart updates the pod template’s `kubectl.kubernetes.io/restartedAt` annotation. Kubernetes follows the Deployment’s rollout strategy, which may interrupt service. Paused Deployments wait until resumed. Watch the ready replica count and Pod status to follow progress.
+Drag the sidebar’s right edge or the top edge of the details panel. For keyboard control, press Tab to focus a divider, then use the arrow keys to resize it. Home and End select the minimum and maximum sizes. Double-click a divider to clear its saved size and restore the default.
 
-#### Scale a Deployment
+| Setting | Default |
+| --- | --- |
+| Desktop sidebar | Expanded, 220 px wide |
+| Narrow-screen sidebar | Closed, 220 px wide when open |
+| Details panel height | 43% of the available height |
 
-Choose **Scale** to see the current desired replica count. Enter a whole number or use **−** and **+**, then choose **Scale** to apply the change. **Zero stops all replicas** and keeps the Deployment so you can scale it back up later.
+The app saves the desktop sidebar’s expanded or collapsed state, both sidebar widths and the details height locally. If the window is too small, the panel temporarily shrinks to fit. Switching clusters keeps your preferences.
 
-If the Deployment changes while the dialog is open, Kubernetes can reject the update. Reopen Scale to review the latest count before retrying.
+The [local browser server](docs/guides/local-web.md#layout-preferences) saves these settings in its Mac profile, so they survive a restart even when the port changes. The desktop app and hosted browser each keep their own settings in local storage.
 
-#### Delete a Deployment
+### Inspect a resource
 
-Choose **Delete**, type the exact Deployment name, then choose **Delete** again. Case and whitespace must match. Kubernetes removes the Deployment and cleans up its managed ReplicaSets and Pods in the background.
+Select a row to inspect labels and annotations in **Overview**. Expand long values with **Show value**. The **YAML** tab highlights syntax and preserves the original text for copying. Large or densely tokenized documents display as plain text.
 
-A request acknowledgement means Kubernetes accepted the action. Check live status for completion. If the result is uncertain, check the Deployment and its Pods before retrying.
+### Deployment and StatefulSet actions
+
+Under **Workloads**, choose **Deployments** or **StatefulSets**. Open **⋮** in the **Actions** column for the workload. Check the cluster, namespace and name before confirming. **Cancel** leaves the workload unchanged.
+
+Each action uses the connected identity and has its own [permission check](docs/guides/hosted.md#deployment-and-statefulset-actions). An action stays disabled if its check fails or access is denied. Stale rows cannot be changed. These actions work independently of YAML editing on desktop, in the local browser and in hosted sessions.
+
+**Before scaling down or deleting a StatefulSet**, check its [volume claim retention policy](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#persistentvolumeclaim-retention). Setting `whenScaled` or `whenDeleted` to `Delete` can remove persistent volume claims for the affected Pods.
+
+#### Restart
+
+Choose **Restart** and confirm to update the Pod template’s `kubectl.kubernetes.io/restartedAt` annotation. Watch Pod status and the ready replica count to follow progress.
+
+- Deployments follow their rollout strategy. Paused Deployments wait until resumed.
+- StatefulSets follow their update strategy. With `OnDelete`, existing Pods keep running until manually deleted. A rolling update partition can limit which Pods restart.
+
+#### Scale
+
+Choose **Scale** to see the desired replica count. Enter a whole number or use **−** and **+**, then choose **Scale** to apply the change. **Zero stops all replicas** and keeps the workload so you can scale it back up later.
+
+If the workload changes while the dialog is open, Kubernetes can reject the update. Reopen Scale to review the latest count before retrying.
+
+#### Delete
+
+Choose **Delete**, type the exact workload name, then choose **Delete** again. Case and whitespace must match. Kubernetes removes the workload and cleans up its managed Pods in the background. For Deployments, this also removes managed ReplicaSets.
+
+A request acknowledgement means Kubernetes accepted the action. Check live status for completion. If the result is uncertain, check the workload and its Pods before retrying.
+
+### Read local timestamps
+
+Resource details, events, metrics, Lease renewals, file modification times and individual CronJob starts use your device’s local time. For example, `2026-12-13 14:35:07 CET` shows the date, 24-hour time with seconds and the zone abbreviation. The abbreviation follows daylight saving time at that instant. If your device has no short name for the zone, it shows a GMT offset.
+
+Timestamps stay on one line in tables. Scroll horizontally to see the full row on a narrow screen. Age columns show elapsed time. Raw YAML, JSON and log text keep their original timestamps.
 
 ### Read resource status
+
+Status badges keep the state visible in text. Green marks healthy states such as **Ready** and **Scheduled**. Amber marks states such as **Pending** and **Suspended**. Red flags failures and gray indicates an unknown or unclassified state.
 
 For resources without a dedicated status summary, **Status** shows the condition type with the most recent `lastTransitionTime`. If timestamps tie or none are valid, the first matching condition in API order wins. When no condition has a usable type, the table shows `status.phase`.
 
@@ -96,7 +143,7 @@ A dash means the resource has no status to display. If every row in the current 
 
 ### Services
 
-Open **Network → Services** to compare addresses and ports. Select **Status** to sort by Service type. A load balancer keeps the **LoadBalancer** label while it waits for an address.
+Open **Network → Services** to compare addresses and ports. On Mac and local web, select an individual TCP port to [forward it locally](#forward-a-tcp-port). Select **Status** to sort by Service type. A load balancer keeps the **LoadBalancer** label while it waits for an address.
 
 | Column | How to read it |
 | --- | --- |
@@ -146,11 +193,100 @@ Choose a running Linux container. Files tries `stat`, `find`, `head` and `du` di
 - Select a regular file to preview up to 1 MiB of UTF-8 text. One additional byte checks for truncation. Links and special files show metadata only.
 - **Calculate total size** requests recursive disk usage once, including hidden entries and nested mounts, without following symlinks. **Cancel** stops waiting. Browsing times out after 10 seconds and disk usage after 30 seconds. Closing the transport cannot guarantee the remote process stops.
 
+### Browse persistent volumes
+
+The PersistentVolumes table shows **Claim namespace** and **Claim name** from `spec.claimRef`. After temporary browsing, released PVs show their saved original claim when the temporary UID matches. Choose **Browse Files** from a PersistentVolume or PersistentVolumeClaim row. Check the cluster, namespace, binding, consumers and image before confirming. Desktop and local web require you to attest to the [trust and admission controls](#volume-browser-requirements) below. [Hosted web](docs/guides/hosted.md#volume-browser) requires operator opt-in. Allow pop-ups and keep the parent open. Cancelling confirmation or blocking the pop-up creates no Job.
+
+**The entire claim is visible**, even outside application subpaths. Only browse trusted storage with trusted writers. A writer can change a file between checks and reads. Reads compete for I/O and provide no snapshot. kubecmdr creates one temporary Job in the claim namespace. For bound volumes it leaves the application and binding alone and runs fixed commands only in the verified helper. This consent grants no terminal, Pod Files or YAML editing access.
+
+- Use a Bound filesystem claim and matching Bound PV, or follow the [released volume workflow](#browse-a-released-volume). Block volumes and hostPath are excluded. ReadWriteMany and ReadOnlyMany need driver support for a concurrent mount. ReadWriteOncePod requires an unused claim.
+- With active ReadWriteOnce consumers, all must be running on the same known, ready, schedulable node. The scheduler must place the helper there. An unused claim can schedule normally. A new consumer, replacement, termination or loss of safe placement ends exclusive browsing. Binding changes or lost monitoring also end access. **A mount can delay application relocation or failover**, especially during outages. Never force detach.
+- Open folders on demand and refresh to see changes. Each listing stops at 5,000 entries or 2 MiB. Two reads can run at once. The 10-second timeout can arrive first on large or slow directories. Preview up to 1 MiB per regular file. Links and special files show metadata only. Files inaccessible to UID/GID 65532 stay inaccessible. No recursive usage scans, downloads, uploads, edits or execution of file content.
+- Startup times out after 90 seconds while connected. The Job deadline starts at 30 minutes. **Extend** adds 30 minutes after safety and permission checks. A denied patch leaves the deadline unchanged. Choose **Cancel** while starting or **End session** when ready. Closing or disconnecting also stops renewals and requests cleanup.
+- Local and hosted web windows acknowledge the session every five seconds. The server starts cleanup after 20 seconds without an acknowledgement, even if the status connection appears open. A suspended or heavily throttled browser can lose its session. Reopen **Browse Files** to start again.
+- Volume watches request a 24-hour timeout. Losing any required watch ends the session even if the Job deadline was extended. The API server or a proxy may close watches earlier.
+- The backend renews every 10 seconds. On deletion the helper exits on SIGTERM with a five-second Pod grace period. A running helper exits after 45 seconds without renewal. **Loss before startup can leave a pending Job until its deadline.** Finished Jobs become eligible for TTL cleanup after 60 seconds. Actual removal and mount release can lag. For pending cleanup, [verify the exact Job and Pod](docs/guides/acceptance.md#verify-volume-cleanup).
+
+#### Browse a released volume
+
+On desktop or local web, select **Browse Files** on a **Released** filesystem PV with reclaim policy **Retain**. If the former namespace exists, the old claim name must be unused and no Pod may still reference it. If it was deleted, select an existing trusted namespace and choose **Check namespace**. The dropdown preselects `default` when available. If you cannot list namespaces, enter the name manually. Review the proposed temporary PVC and explicitly approve replacing the old claim reference. The browser checks the PV again, creates a matching PVC in the confirmed namespace and replaces the stale reference directly with the new claim identity. BusyBox starts only after both sides report Bound.
+
+Only proceed in a trusted namespace. Other users able to create Pods there could mount the temporary claim. **Keep the policy at Retain throughout the session and cleanup.** Kubernetes cannot atomically check PV policy and delete a PVC. On close, kubecmdr removes the helper first, then checks the PV and unused claim before deleting the temporary PVC. The PV normally returns to Released with the deleted temporary claim's reference. The original reference is permanently replaced.
+
+Before mounting, kubecmdr saves the original PVC name and namespace in `kubecmdr.io/original-claim-name` and `kubecmdr.io/original-claim-namespace` on the PV in the same patch as the binding change. The temporary claim and Job use a shortened name with a unique `-kubecmdr-…` suffix. The `kubecmdr.io/temporary-claim-uid` annotation ties the saved values to that binding. Repeated browsing keeps the original values. An older anonymous helper reference alone cannot identify the original claim.
+
+A crash or failed safety check can leave a PVC behind. Job TTL does not clean up claims. [Verify cleanup](docs/guides/acceptance.md#verify-volume-cleanup) before reusing storage.
+
+#### Troubleshoot volume startup
+
+- **Missing PriorityClass**. Follow the [setup instructions](#volume-browser-requirements). End any earlier session before creating the class, since a pending Job can start when the class appears.
+- **Missing namespace**. For a released PV, check who can create Pods in the selected namespace before accepting the preselection. A terminating namespace cannot host the temporary PVC.
+- **AttachVolume failed**. Inspect the helper Pod’s events. If the storage provider reports a missing disk, check its identifier, project and zone against the PV. A retained PV can outlive its disk. Rebinding cannot recover deleted files. Ask the storage operator to verify backups and restore to a separate disk if needed.
+- **Cleanup pending**. [Check the Job, Pod and temporary claim](docs/guides/acceptance.md#verify-volume-cleanup). Keep the reclaim policy at Retain and leave unfamiliar objects alone.
+
+#### Volume browser requirements
+
+The connected identity needs API discovery, access to list the resources being browsed and `create` on `selfsubjectaccessreviews.authorization.k8s.io`. The browser checks the following additional rights. Enable WebSocket upgrades to Kubernetes.
+
+| Scope | Resource | Verbs |
+| --- | --- | --- |
+| Cluster | persistentvolumes | get, watch |
+| Cluster | priorityclasses.scheduling.k8s.io | get on `kubecmdr-volume-browser`. Optional create for local setup only. |
+| Cluster, active ReadWriteOnce only | nodes | get, watch |
+| Claim namespace | persistentvolumeclaims | get, watch |
+| Claim namespace | pods | get, list, watch |
+| Claim namespace | pods/exec | get, create |
+| Claim namespace | jobs.batch | create, get, watch, delete. Add patch for extension only. |
+
+For released volumes, you also need `patch` on the selected PV plus `get` on the former and target namespaces and both `create` and `delete` on PVCs in the target namespace. Restrict PV patch rights to trusted operators.
+
+Job creation and exec rights can allow arbitrary code outside kubecmdr. Limit them to trusted identities and namespaces. **Operators must enforce the helper template at admission** on Jobs and Pods, including updates. kubecmdr checks the admitted Job and owned Pod before exec. These checks cannot undo admission changes or make a Pod name lookup and exec atomic. It installs no policy.
+
+Require a single Linux worker with the approved digest and command, `terminationGracePeriodSeconds: 5`, no retries (`restartPolicy: Never`, `backoffLimit: 0`), `podReplacementPolicy: Failed`, no preemption, no host access, token, injected credentials, extra containers or mounts. Require UID/GID 65532, no fsGroup, no privilege escalation, all capabilities dropped, RuntimeDefault seccomp and a read-only root filesystem. Only allow the intended claim at `/volume` with both PVC source and mount `readOnly: true`, plus a 1 MiB memory emptyDir at `/run/browser` for heartbeats. The runtime must support `recursiveReadOnly: Enabled` and report it in Pod status. Require Job deadline and TTL controllers. Check quota for requests of 10m CPU and 16 MiB memory and limits of 100m and 64 MiB.
+
+The browser checks the following PriorityClass before offering a session and again before Job creation. If it is missing, desktop and local web users with permission to create PriorityClasses can review the cluster, confirm the settings and choose **Create PriorityClass**. This persistent, cluster-wide change is separate from opening the browser. Existing classes are never modified. Before creating the class, check for pending helper Jobs from earlier sessions. Kubernetes may retry them once the class exists. For hosted use or restricted accounts, ask a cluster operator to provision it once.
+
+```yaml
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: kubecmdr-volume-browser
+value: -1
+globalDefault: false
+preemptionPolicy: Never
+```
+
+The default Linux amd64/arm64 image is `docker.io/library/busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662`. Use a trusted mirror that preserves the digest or verify a replacement with compatible `/bin/busybox` applets including sh, sleep, rm, touch, stat, find and head. Only `repository@sha256:<64 hex digits>` is accepted. For example, with the Mac app closed, merge this setting into `~/Library/Application Support/kubecmdr/app.kubecmdr.desktop/profile.json`, preserving other entries.
+
+```json
+{
+  "volumeHelperImage": "registry.example.org/library/busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"
+}
+```
+
+See [local web settings](docs/guides/local-web.md#volume-browser) or [hosted settings](docs/guides/hosted.md#volume-browser) for server overrides.
+
 ### CronJob calendar
 
 Open **Workloads → CronJobs → Calendar** to compare planned starts across a week in your local time zone. The calendar keeps your namespace, name and status filters. Select any hour to see job names, namespaces and start times.
 
-**Green means no additional starts.** Jobs that repeat regularly every 15 minutes or more often appear above the grid and count toward the hourly total. Check the [CronJob calendar guide](docs/guides/cronjob-calendar.md) before choosing a maintenance window.
+**Green means no additional starts.** Jobs that repeat regularly every 15 minutes or more often appear above the grid and count toward the hourly total. For a window from 04:45 to 05:15, [check both hours](docs/guides/cronjob-calendar.md#check-a-window-that-crosses-an-hour) and confirm whether earlier jobs are still running.
+
+### Compare CPU and memory
+
+Select **CPU** or **Memory** to sort by measured usage. A dash means no reading is available. A measured zero stays visible. Nodes use cores and GiB with the same [allocatable capacity scale as Info](#read-node-cpu-and-memory-bars). Pod values use millicores and MiB. Pod bars compare each value with the largest visible value in that column.
+
+Other tables combine pod samples. Green shows usage, blue marks requests and orange marks limits. The full bar represents the combined limit when available. Otherwise it represents the larger of the row’s requests and the highest visible usage. Hover over a reading to check its scale.
+
+| Table | Pods included |
+| --- | --- |
+| Deployments, StatefulSets, DaemonSets, ReplicaSets | Owned pods with running containers, including ReplicaSets across a Deployment rollout |
+| Jobs and CronJobs | Active pods owned by the Job or its parent CronJob |
+| Namespaces | Running pods in the namespace, including standalone pods |
+| Services and NetworkPolicies | Running pods matching the selector in the same namespace. An empty policy selector selects all pods there. A Service without a selector contributes none. |
+| [Routes](docs/guides/routes.md), Ingresses, HTTPRoutes, GRPCRoutes, Gateways, GatewayClasses and IngressClasses | Running pods selected by backend Services, counted once per row |
+
+These totals require access to Pod objects and Pod metrics as well as the resources linking a row to its pods. Missing samples can leave a total unavailable. Resources you cannot list can limit coverage.
 
 ### Nodes
 
@@ -161,6 +297,8 @@ Open **Cluster → Nodes** to compare each node’s first internal IP address, k
 **Conditions** shows **Ready**, **NotReady** or **Unknown** alongside active conditions such as **DiskPressure**. During deletion, **Terminating** appears alongside readiness. For CPU and memory usage, open **Cluster → Info**.
 
 ### Find a route
+
+[Trace a request to its destination](docs/guides/routes.md) and troubleshoot missing paths or incomplete controller reports.
 
 Open **Network → Routes** when Ingress, HTTPRoute or GRPCRoute is available. The **URL** column shows each declared hostname once. **Matchers** lists its paths or RPCs, match types and destinations. For example, `GET /orders` and `POST /orders` appear together under `api.example.com`. A matcher attached to multiple gateways appears once.
 
@@ -221,7 +359,7 @@ If the Metrics API becomes available after you connect or API discovery failed t
 | Blue double check | Completed successfully |
 | Gray question mark | Status unknown |
 
-**Ports** lists unique declared container ports and protocols. **Controlled by** shows the immediate controller, so a Deployment-managed Pod typically shows its ReplicaSet.
+**Ports** lists unique declared container ports and protocols. Select a TCP button to [forward a port](#forward-a-tcp-port) on Mac or local web. **Controlled by** shows the immediate controller, so a Deployment-managed Pod typically shows its ReplicaSet.
 
 **CPU** and **Memory** show live usage in millicores and MiB. The list reads the Metrics API every 15 seconds and requires `list` on `pods` in the `metrics.k8s.io` API group. All namespaces uses one cluster-wide list. Selecting specific namespaces issues a list per namespace, with additional requests for pagination. Missing, stale or incomplete measurements appear as `—`. A zero is a measured value. Sort by usage to find the busiest Pods first or last. Missing values stay at the bottom.
 
@@ -236,6 +374,12 @@ The header follows the Pod list. The configuration, container states and YAML co
 1. In **Overview**, check the conditions and failure summary. Choose **Inspect** beside a container to see its current and previous states. If scheduling failed, open **Events** for the scheduler's message.
 2. In **Containers**, compare the last exit reason, code and time with requests, limits and health probes. For example, if the reason is `OOMKilled`, check the memory limit and open **View metrics**. The highlighted row shows the selected container when available. The Pod graph can include other containers.
 3. Choose **Previous logs** for the most recently terminated instance. This requests up to 200 lines once and requires access to `pods/log`. If Kubernetes no longer has those logs, the panel reports the error. Select **Current** to return to the running instance and use **Follow**.
+
+#### Read long log lines
+
+Open **Logs** and turn off **Wrap lines** beside **Follow** to keep each line on one row. Scroll horizontally inside the log pane to read the rest. You can switch wrapping on or off while following logs without clearing the output or stopping the stream.
+
+Wrapping starts on. The setting applies to current and previous logs across Pods and containers. The app or browser remembers it locally for the same site and port. If local storage is blocked, the setting lasts until you close the log view.
 
 #### Inspect configuration
 
@@ -292,7 +436,7 @@ npm run typecheck
 
 ## Build the browser UI
 
-The browser runs the shared Rust resource model as WebAssembly. Both browser modes use the Rust server for authentication, cluster reads, streaming, Deployment actions and eligible YAML edits. The server embeds the web assets at build time.
+The browser runs the shared Rust resource model as WebAssembly. Both browser modes use the Rust server for authentication, cluster reads, streaming, Deployment and StatefulSet actions and eligible YAML edits. The server embeds the web assets at build time.
 
 With `npm ci` complete, bootstrap the web tools once from the repository root on Apple Silicon. This installs a separate stable compiler and matching WASM standard library under `target/tools`, leaving Homebrew Rust and your shell profile unchanged. Repeat after `cargo clean`.
 
@@ -345,3 +489,13 @@ npm run verify
 ```
 
 This runs the automated checks with synthetic data, rebuilds both frontends, the Mac app and the server, and replaces the local `kubecmdr:test` image. It exits successfully when all automated checks pass. A failure or blocked automated check returns a nonzero exit code. Record interactive checks and authorized live tests separately in the [acceptance record](docs/guides/acceptance.md). A successful automated run alone leaves `liveGke` blocked and `releaseVerified` false.
+
+## Contributor handbook
+
+Start with [Contributing](CONTRIBUTING.md) or the [agent instructions](AGENTS.md) ([Claude entry point](CLAUDE.md)). External merges are on hold pending [contributor agreement review](CLA.md) and verification.
+
+- Trace a request in the [architecture guide](ARCHITECTURE.md).
+- Build a view with the [frontend guide](docs/frontend-guide.md) and [design system](docs/design-system.md). For packaging on Windows, see the [Windows guide](docs/guides/windows.md).
+- Review the [third-party software policy](docs/open-source-policy.md) before adding dependencies. Follow [private security reporting](SECURITY.md) for sensitive findings.
+- Check [branch protection](docs/guides/branch-protection.md), [review operations](docs/guides/review-operations.md) and [publication clearance](docs/guides/publication.md).
+- Read the [changelog](CHANGELOG.md) and [release procedure](docs/releasing.md).

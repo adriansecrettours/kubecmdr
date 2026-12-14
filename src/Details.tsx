@@ -1,4 +1,5 @@
 import { focusSearch } from "./TextSearch";
+import { formatTimestamp } from "./timestamp";
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { X } from "lucide-react";
 import type {
@@ -144,7 +145,7 @@ function GenericDetails({
                 Status: row.status,
                 Ready: row.ready,
                 Restarts: row.restarts,
-                Created: row.createdAt,
+                Created: formatTimestamp(row.createdAt),
                 Containers: containers(details.object).join(", "),
                 UID: uid,
               }).map(
@@ -189,7 +190,7 @@ function Conditions({ resource }: { resource: Resource }) {
             <dd>
               {[text(reason), text(message)].filter(Boolean).join(" · ")}
               {text(lastTransitionTime) && (
-                <p>Condition transition · {text(lastTransitionTime)}</p>
+                <p>Condition transition · {formatTimestamp(text(lastTransitionTime))}</p>
               )}
             </dd>
           </div>

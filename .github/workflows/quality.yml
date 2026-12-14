@@ -1,0 +1,60 @@
+name: Quality
+
+on:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  docs-release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run test:scripts
+      - run: npm run format:check
+      - run: cargo fmt --all -- --check
+      - name: Validate guides, changed Markdown and release metadata
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --name-only --diff-filter=ACMRT -z "$BASE" HEAD -- ':(icase)*.md' > "$RUNNER_TEMP/markdown"
+          mapfile -d '' -t pages < "$RUNNER_TEMP/markdown"
+          node scripts/docs.mjs "${pages[@]}"
+          node scripts/release.mjs --base "$BASE" --structure-only
+
+  unit-tests:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      # The server library embeds dist/web, and Vitest loads the generated WASM.
+      - run: rustup target add wasm32-unknown-unknown
+      - run: node scripts/ci-tool.mjs wasm-bindgen
+      - run: npm run build:web
+      - run: npm run typecheck
+      - run: npm test -- --run
+      - run: cargo test --workspace --lib --locked

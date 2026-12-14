@@ -1,4 +1,5 @@
 import { focusSearch } from "./TextSearch";
+import { formatTimestamp } from "./timestamp";
 import { PodConfiguration } from "./PodConfiguration";
 import { useEffect, useState, useRef } from "react";
 import { X, RefreshCw, Maximize2, Minimize2 } from "lucide-react";
@@ -109,7 +110,7 @@ export function PodInspector({
           setSnapshot({
             ...r,
             revision: attempt,
-            time: new Date().toLocaleTimeString(),
+            time: formatTimestamp(Date.now()),
           });
         },
         (e) => {

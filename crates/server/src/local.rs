@@ -1,8 +1,13 @@
 pub use crate::launch::Local;
 use crate::{launch::launch, protect, router, Access};
-use axum::{extract::DefaultBodyLimit, routing::post, Router};
+use axum::{
+    extract::{DefaultBodyLimit, State},
+    http::{HeaderMap, StatusCode},
+    routing::post,
+    Json, Router,
+};
 use kubecmdr_core::{AppError, KResult};
-use kubecmdr_local::{LocalHost, Profile};
+use kubecmdr_local::{LayoutChange, LocalHost, LocalLayout, Profile};
 use std::{
     ffi::OsString,
     io::{self, IsTerminal},
@@ -53,6 +58,18 @@ impl Local {
                 return Err(problem("Startup files must be readable regular files."));
             }
         }
+        let profile = Profile::LocalServer.load(home)?;
+        let image = profile
+            .volume_helper_image
+            .as_deref()
+            .map(kubecmdr_engine::HelperImage::parse)
+            .transpose()?;
+        let image = crate::hosted::setting("KUBECMDR_VOLUME_IMAGE")?
+            .as_deref()
+            .map(kubecmdr_engine::HelperImage::parse)
+            .transpose()?
+            .or(image)
+            .unwrap_or_default();
         let host = LocalHost::new(Profile::LocalServer, home)?;
         if let Some(path) = options.kubeconfig {
             host.add_kubeconfig(path)?;
@@ -63,15 +80,40 @@ impl Local {
         if let Some(path) = options.oauth_client {
             host.set_oauth_client(path)?;
         }
-        Ok(Arc::new(Self::from_host(origin, host)))
+        Ok(Arc::new(Self::from_host(
+            origin,
+            host,
+            image,
+            LocalLayout::load(home),
+        )))
     }
     pub fn router(self: &Arc<Self>) -> Router {
         let routes = Router::new()
             .route("/api/v1/launch", post(launch))
+            .route("/api/v1/layout", post(save_layout))
             .layer(DefaultBodyLimit::max(1024))
             .with_state(self.clone());
         router(self.engine.clone(), self.clone()).merge(protect(routes, self.origin()))
     }
+}
+
+async fn save_layout(
+    State(local): State<Arc<Local>>,
+    headers: HeaderMap,
+    Json(change): Json<LayoutChange>,
+) -> Result<StatusCode, StatusCode> {
+    crate::routes::check(local.as_ref(), &headers).map_err(|(status, _)| status)?;
+    tokio::task::spawn_blocking(move || local.layout.update(change))
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .map_err(|e| {
+            if e.code == "invalidLayout" {
+                StatusCode::BAD_REQUEST
+            } else {
+                StatusCode::INTERNAL_SERVER_ERROR
+            }
+        })?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn run_local(options: LocalOptions) -> KResult<()> {

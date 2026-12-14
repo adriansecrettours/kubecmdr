@@ -1,3 +1,7 @@
+import { useRouteUsage, WorkloadCell } from "./WorkloadUsage";
+import { usageScales } from "./AllocationTrack";
+import { comparePodValues } from "./PodCells";
+import { StatusBadge } from "./StatusBadge";
 import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, RefreshCw, Search } from "lucide-react";
 import type { Host, Kind, RouteParent } from "./host";
@@ -60,9 +64,7 @@ function parentFacts(parent: RouteParent, host: string, index: number) {
       <p>
         {parentLabel(parent)} {constraint} ·{" "}
         {parent.kind === "IngressClass" ? "Acceptance" : "Parent status"}{" "}
-        <span className="route-status" data-status={parent.status}>
-          {parent.status}
-        </span>
+        <StatusBadge label={parent.status} />
       </p>
       {parent.listenersPartial && <p>Listener information incomplete</p>}
       {parent.kind === "Gateway" &&
@@ -126,7 +128,41 @@ export function Routes({
   const all = useMemo(() => (snapshot ? routeRows(snapshot) : []), [snapshot]);
   const rows = useMemo(() => filterRoutes(all, query), [all, query]);
   const [limit, setLimit] = useState(250);
-  const groups = useMemo(() => groupRoutes(rows), [rows]);
+  const usage = useRouteUsage(
+    host,
+    connection,
+    generation,
+    kinds,
+    namespaces,
+    rows,
+  );
+  const [sort, setSort] = useState<{
+    field: "cpu" | "memory";
+    descending: boolean;
+  }>();
+  const groups = useMemo(() => {
+    const groups = groupRoutes(rows);
+    if (sort)
+      groups.sort((a, b) =>
+        comparePodValues(
+          usage.get(a.label)?.[sort.field].usage ?? null,
+          usage.get(b.label)?.[sort.field].usage ?? null,
+          sort.descending,
+        ),
+      );
+    return groups;
+  }, [rows, sort, usage]);
+  const peaks = useMemo(
+    () =>
+      usageScales(
+        Array.from(usage.values(), (t) => ({
+          cpu: t.cpu.usage,
+          memory: t.memory.usage,
+        })),
+      ),
+    [usage],
+  );
+  const fields = ["cpu", "memory"] as const;
   const visible = groups.slice(0, limit);
   const selected = rows.find((r) => r.id === selection);
   const kind = selected && kinds.find((k) => k.id === selected.source.resource);
@@ -246,6 +282,36 @@ export function Routes({
                 <tr>
                   <th>URL</th>
                   <th>Matchers</th>
+                  {fields.map((field) => (
+                    <th
+                      key={field}
+                      className="route-usage"
+                      aria-sort={
+                        sort?.field !== field
+                          ? "none"
+                          : sort.descending
+                            ? "descending"
+                            : "ascending"
+                      }
+                    >
+                      <button
+                        onClick={() =>
+                          setSort({
+                            field,
+                            descending:
+                              sort?.field === field && !sort.descending,
+                          })
+                        }
+                      >
+                        {field === "cpu" ? "CPU" : "Memory"}
+                        {sort?.field === field && (
+                          <span aria-hidden="true">
+                            {sort.descending ? "↓" : "↑"}
+                          </span>
+                        )}
+                      </button>
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -253,13 +319,22 @@ export function Routes({
                   <tr key={label}>
                     <td>{label}</td>
                     <td>{rows.map(matcher)}</td>
+                    {fields.map((field) => (
+                      <td key={field} className="route-usage">
+                        <WorkloadCell
+                          reading={usage.get(label)?.[field]}
+                          field={field}
+                          peak={peaks[field]}
+                        />
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </tbody>
               {groups.length > limit && (
                 <tfoot>
                   <tr>
-                    <td colSpan={2}>
+                    <td colSpan={4}>
                       <button onClick={() => setLimit((n) => n + 250)}>
                         Show more · {limit} of {groups.length} hostnames
                         displayed

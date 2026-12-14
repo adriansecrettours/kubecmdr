@@ -13,7 +13,7 @@ use axum::{
     Router,
 };
 use kubecmdr_core::{AppError, KResult, Registry, SessionId};
-use kubecmdr_engine::Engine;
+use kubecmdr_engine::{Engine, HelperImage, VolumePolicy};
 use kubecmdr_google::OAuthClient;
 use serde::Deserialize;
 use std::{
@@ -42,6 +42,7 @@ pub(crate) struct Config {
     allow_pod_files: bool,
 }
 pub struct HostedOptions {
+    volumes: VolumePolicy,
     pub(crate) config: Config,
     pub(crate) client: Arc<OAuthClient>,
     pub(crate) redirect: String,
@@ -67,12 +68,57 @@ fn endpoint(s: &str) -> bool {
             !ip.is_loopback() && !ip.is_link_local() && (1..224).contains(&ip.octets()[0])
         })
 }
+pub(crate) fn setting(key: &str) -> KResult<Option<String>> {
+    std::env::var_os(key)
+        .map(|s| s.into_string().map_err(|_| config_error()))
+        .transpose()
+}
+
+pub fn volume_policy(image: Option<&str>, rules: Option<&str>) -> KResult<VolumePolicy> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Rule {
+        cluster: String,
+        namespace: String,
+    }
+    let rules: Vec<Rule> =
+        serde_json::from_str(rules.unwrap_or("[]")).map_err(|_| config_error())?;
+    let mut allowlist = std::collections::HashSet::new();
+    for Rule { cluster, namespace } in rules {
+        let (resource, url) = cluster.split_once('@').ok_or_else(config_error)?;
+        let parts = resource.split('/').collect::<Vec<_>>();
+        let ["projects", project, "locations", location, "clusters", name] = parts.as_slice()
+        else {
+            return Err(config_error());
+        };
+        let parsed = Url::parse(url).map_err(|_| config_error())?;
+        if ![project, location, name].iter().all(|part| label(part))
+            || !label(&namespace)
+            || parsed.scheme() != "https"
+            || parsed.origin().ascii_serialization() != url
+            || parsed.port() == Some(0)
+            || !parsed.host_str().is_some_and(endpoint)
+        {
+            return Err(config_error());
+        }
+        allowlist.insert((cluster, namespace));
+    }
+    Ok(VolumePolicy::Hosted {
+        image: image
+            .map(HelperImage::parse)
+            .transpose()?
+            .unwrap_or_default(),
+        allowlist,
+    })
+}
+
 impl HostedOptions {
     pub fn register(&self, engine: &Engine, registry: Registry) -> SessionId {
-        engine.register_with_options(
+        engine.register_with_volume(
             registry,
             self.config.allow_yaml_edits,
             self.config.allow_pod_files,
+            self.volumes.clone(),
         )
     }
 
@@ -117,6 +163,10 @@ impl HostedOptions {
             return Err(config_error());
         }
         Ok(Self {
+            volumes: volume_policy(
+                setting("KUBECMDR_VOLUME_IMAGE")?.as_deref(),
+                setting("KUBECMDR_VOLUME_ALLOWLIST")?.as_deref(),
+            )?,
             client: Arc::new(OAuthClient {
                 client_id: config.client_id.clone(),
                 client_secret: secret.into(),

@@ -5,6 +5,7 @@ import { message, request } from "./transport";
 import { Connections } from "./Connections";
 import { ClusterControls } from "./ClusterControls";
 import { describe, key, name, type Catalog } from "./clusters";
+import { VolumeWindows } from "./VolumeBrowse";
 import { Explorer } from "./Explorer";
 import { About, Logo } from "./About";
 import { PanelSizes } from "./ResizeHandle";
@@ -23,7 +24,7 @@ export function App({ host }: { host: Host }) {
   }, [session]);
   if (!expired)
     return (
-      <PanelSizes>
+      <PanelSizes layout={host.layout}>
         <ActiveApp host={host} />
       </PanelSizes>
     );
@@ -39,13 +40,32 @@ export function App({ host }: { host: Host }) {
   );
 }
 
+const sidebarOpenKey = "kubecraft.sidebar.open";
+
+function savedSidebarOpen() {
+  try {
+    return localStorage.getItem(sidebarOpenKey) !== "false";
+  } catch {
+    return true;
+  }
+}
+
 function ActiveApp({ host }: { host: Host }) {
   const [caps, setCaps] = useState<ResultOf<"capabilities">>();
   const [catalog, update] = useState<Catalog>({ sources: [], accounts: [], saved: [] });
   const generation = useRef(0);
   const [switching, setSwitching] = useState(false);
   const [active, setActive] = useState<Active>();
-  const [sidebar, setSidebar] = useState(true);
+  const [sidebar, setSidebar] = useState(() => host.layout ? host.layout.values.open ?? true : savedSidebarOpen());
+  function changeSidebar(open: boolean) {
+    setSidebar(open);
+    if (host.layout) return host.layout.save({ open });
+    try {
+      localStorage.setItem(sidebarOpenKey, String(open));
+    } catch {
+      // Keep the choice for this session when storage is unavailable.
+    }
+  }
   const [error, setError] = useState("");
   const [closing, setClosing] = useState(false);
   const [ended, setEnded] = useState(false);
@@ -205,32 +225,35 @@ function ActiveApp({ host }: { host: Host }) {
           <About close={() => about.current?.close()} />
         </dialog>
       )}
-      {error && <p role="alert">{error}</p>}
-      {ended ? (
-        <main>You’ve signed out. Reopen kubecmdr to sign in again.</main>
-      ) : closing ? (
-        <main>Closing session…</main>
-      ) : switching ? (
-        <main role="status">Connecting…</main>
-      ) : clusters ? (
-        active ? (
-          <Explorer
-            key={active.connection}
-            host={host}
-            active={active}
-            yamlEdits={clusters.caps.yamlEdits}
-            cluster={cluster}
-            dismissGuard={dismissGuard}
-            navigate={navigate}
-            sidebar={sidebar}
-            setSidebar={setSidebar}
-          />
+      <VolumeWindows>
+        {error && <p role="alert">{error}</p>}
+        {ended ? (
+          <main>You’ve signed out. Reopen kubecmdr to sign in again.</main>
+        ) : closing ? (
+          <main>Closing session…</main>
+        ) : switching ? (
+          <main role="status">Connecting…</main>
+        ) : clusters ? (
+          active ? (
+            <Explorer
+              key={active.connection}
+              host={host}
+              active={active}
+              portForwarding={clusters.caps.portForwarding && mode !== "hosted"}
+              yamlEdits={clusters.caps.yamlEdits}
+              cluster={cluster}
+              dismissGuard={dismissGuard}
+              navigate={navigate}
+              sidebar={sidebar}
+              setSidebar={changeSidebar}
+            />
+          ) : (
+            <Connections {...clusters} />
+          )
         ) : (
-          <Connections {...clusters} />
-        )
-      ) : (
-        !error && <main>Opening kubecmdr…</main>
-      )}
+          !error && <main>Opening kubecmdr…</main>
+        )}
+      </VolumeWindows>
     </div>
   );
 }

@@ -177,7 +177,7 @@ code {
   justify-content: space-between;
 }
 .shell {
-  --nav-width: 188px;
+  --nav-width: 220px;
   height: 100vh;
   height: 100dvh;
   display: flex;
@@ -631,7 +631,8 @@ aside .resize-handle::after {
 nav input {
   width: 100%;
 }
-nav h2 {
+nav h2,
+.resource-options h2 {
   margin: 9px 0 3px;
   padding: 4px 7px;
   gap: 7px;
@@ -646,7 +647,8 @@ nav h2 svg {
   color: #365b97;
   stroke-width: 2;
 }
-nav .api-group h3 {
+nav .api-group h3,
+.resource-options .api-group h3 {
   margin: 5px 6px 1px 8px;
   color: var(--muted);
   font-size: 12px;
@@ -711,7 +713,7 @@ nav button[aria-current="true"]:hover {
   height: 18px;
 }
 .toolbar h1,
-.namespaces > button span,
+.toolbar-picker > button span,
 .watch > span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -722,18 +724,13 @@ nav button[aria-current="true"]:hover {
   margin-right: 3px;
   max-width: 34%;
 }
-.kind-select,
 .container-select {
   position: relative;
   min-width: 0;
 }
-.kind-select {
-  max-width: 26%;
-}
 .container-select {
   width: min(240px, 100% - 86px);
 }
-.kind-select select,
 .container-select select {
   display: block;
   appearance: none;
@@ -742,7 +739,6 @@ nav button[aria-current="true"]:hover {
   text-overflow: ellipsis;
   cursor: pointer;
 }
-.kind-select svg,
 .container-select svg {
   position: absolute;
   top: 50%;
@@ -775,24 +771,24 @@ nav button[aria-current="true"]:hover {
   margin-right: auto;
   max-width: 350px;
 }
-.namespaces {
+.toolbar-picker {
   position: relative;
   min-width: 0;
   max-width: 25%;
 }
-.namespaces > button {
+.toolbar-picker > button {
   display: flex;
   width: 100%;
   justify-content: space-between;
 }
-.namespaces > button[aria-expanded="true"] {
+.toolbar-picker > button[aria-expanded="true"] {
   border-color: #b6caf4;
   background: var(--tint);
 }
-.namespaces > button svg {
+.toolbar-picker > button svg {
   color: var(--muted);
 }
-.namespace-picker {
+.picker-dialog {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
@@ -811,17 +807,17 @@ nav button[aria-current="true"]:hover {
   white-space: normal;
   font-size: 13px;
 }
-.namespace-picker .search {
+.picker-dialog .search {
   margin: 2px 2px 4px;
 }
-.namespace-options {
+.picker-options {
   overflow: auto;
   border-top: 1px solid var(--line);
   padding-top: 3px;
   margin-top: 3px;
 }
-.namespace-picker label:not(.search),
-.namespace-options button {
+.picker-dialog label:not(.search),
+.picker-options button {
   display: flex;
   justify-content: flex-start;
   align-items: center;
@@ -833,12 +829,23 @@ nav button[aria-current="true"]:hover {
   cursor: pointer;
   min-height: var(--control-height);
 }
-.namespace-picker label:not(.search):hover,
-.namespace-picker label:has(:checked) {
+.resource-options button {
+  border: 0;
+  box-shadow: none;
+  text-align: left;
+  font-weight: 400;
+}
+.resource-options .api-group button {
+  padding-left: 20px;
+}
+.resource-options button[aria-current="true"],
+.resource-options button:hover:enabled,
+.picker-dialog label:not(.search):hover,
+.picker-dialog label:has(:checked) {
   background: var(--tint);
   color: var(--blue);
 }
-.namespace-picker input[type="checkbox"] {
+.picker-dialog input[type="checkbox"] {
   flex: none;
   min-height: 0;
   height: 15px;
@@ -847,7 +854,7 @@ nav button[aria-current="true"]:hover {
   padding: 0;
   accent-color: var(--blue);
 }
-.namespace-options small {
+.picker-options small {
   padding: 5px;
 }
 .search svg {
@@ -1005,6 +1012,8 @@ nav button[aria-current="true"]:hover {
 }
 .trend footer {
   display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
   justify-content: space-between;
 }
 .trend svg {
@@ -1092,14 +1101,32 @@ nav button[aria-current="true"]:hover {
 .allocation .line > * {
   white-space: nowrap;
 }
+.pod-metrics .node-list td:first-child,
+.single-line-row .configuration-cell,
+.compact-usage {
+  max-width: none;
+  white-space: nowrap;
+}
+.compact-usage .allocation-track {
+  display: inline-block;
+  vertical-align: middle;
+  width: 44px;
+  margin: 0 6px 0 0;
+}
+.node-usage .allocation-track {
+  width: 76px;
+  margin-right: 9px;
+}
 .allocation-track {
+  display: block;
   position: relative;
   height: 8px;
   background: #e6ebf3;
   border-radius: 4px;
   margin: 8px 0 4px;
 }
-.allocation-track div {
+.allocation-track > span {
+  display: block;
   height: 100%;
   border-radius: inherit;
   background: #169879;
@@ -1170,6 +1197,10 @@ th {
   padding: 0 10px;
   height: 27px;
 }
+table time {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
 td:first-child,
 th:first-child {
   padding-left: var(--inset);
@@ -1217,7 +1248,6 @@ th svg {
   width: 13px;
   color: var(--blue);
 }
-.health:before,
 .watch:before {
   flex: none;
   content: "";
@@ -1228,15 +1258,11 @@ th svg {
   border-radius: 50%;
   background: #90a0b7;
 }
-.good:before,
 .live:before {
   background: #15a47f;
 }
 .bad {
   color: #ae3d2c;
-}
-.bad:before {
-  background: #e7684f;
 }
 .empty {
   text-align: center;
@@ -1329,6 +1355,10 @@ dd,
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.log[data-wrap="false"] pre {
+  white-space: pre;
+  overflow-wrap: normal;
+}
 @media (max-width: 910px) {
   .brand {
     flex-basis: auto;
@@ -1411,11 +1441,11 @@ dd,
   .toolbar > .search {
     flex-basis: 60px;
   }
-  .namespaces {
+  .toolbar-picker {
     max-width: 30%;
     position: static;
   }
-  .namespace-picker {
+  .picker-dialog {
     left: 12px;
     top: calc(100% - 4px);
   }
@@ -1443,13 +1473,7 @@ dd,
     padding-inline: 8px;
     gap: 5px;
   }
-  .kind-select select {
-    padding-inline: 5px 22px;
-  }
-  .kind-select svg {
-    right: 5px;
-  }
-  .namespaces > button {
+  .toolbar-picker > button {
     padding-inline: 5px;
     gap: 3px;
   }
@@ -1608,11 +1632,10 @@ button.brand {
 
 .node-conditions {
   display: flex;
-  flex-wrap: wrap;
   gap: 4px;
   padding-block: 3px;
 }
-.node-badge {
+.status-badge {
   display: inline-block;
   padding: 1px 7px;
   border-radius: 5px;
@@ -1621,16 +1644,15 @@ button.brand {
   background: #edf0f5;
   color: var(--muted);
 }
-.node-badge.ok {
+.status-badge.good {
   background: #def6eb;
   color: #096846;
 }
-.node-badge.warning {
+.status-badge.warning {
   background: #fff1ce;
   color: #854900;
 }
-
-.node-badge.error {
+.status-badge.bad {
   background: #ffebe8;
   color: #a22d1e;
 }
@@ -1700,12 +1722,12 @@ button.brand {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.deployment-actions {
+.workload-actions {
   width: 1%;
   text-align: center;
   font-size: 12px;
 }
-.deployment-actions button,
+.workload-actions button,
 .restart-notice button {
   display: inline-grid;
   place-items: center;
@@ -1716,12 +1738,12 @@ button.brand {
   border: 0;
   background: transparent;
 }
-.deployment-actions button[aria-expanded="true"],
-.deployment-actions button:hover:enabled {
+.workload-actions button[aria-expanded="true"],
+.workload-actions button:hover:enabled {
   background: var(--tint);
   color: var(--blue);
 }
-.deployment-menu,
+.workload-menu,
 .restart-dialog {
   color: #192437;
   border: 1px solid var(--line);
@@ -1729,7 +1751,7 @@ button.brand {
   background: white;
   box-shadow: 0 10px 32px #14244824, 0 2px 6px #1424480d;
 }
-.deployment-menu {
+.workload-menu {
   position: fixed;
   z-index: 20;
   padding: 4px;
@@ -1737,7 +1759,7 @@ button.brand {
   max-height: calc(100vh - 12px);
   overflow-y: auto;
 }
-.deployment-menu button {
+.workload-menu button {
   justify-content: flex-start;
   box-shadow: none;
   display: flex;
@@ -1747,7 +1769,7 @@ button.brand {
   padding: 7px 10px;
   border: 0;
 }
-.deployment-menu p {
+.workload-menu p {
   padding: 4px 10px 7px;
   color: var(--muted);
   font-size: 12px;
@@ -1835,8 +1857,4 @@ button.brand {
   background: #ebfaf5;
   border-radius: 6px;
   font-size: 13px;
-}
-.log[data-wrap="false"] pre {
-  white-space: pre;
-  overflow-wrap: normal;
 }

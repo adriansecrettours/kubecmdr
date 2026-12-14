@@ -49,6 +49,8 @@ pub struct RouteMatch {
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Backend {
+    /// Only core Service destinations can be joined to pod selectors.
+    pub service_name: Option<String>,
     pub label: String,
     pub namespace: String,
     pub weight: Option<i64>,
@@ -202,6 +204,10 @@ fn ingress_rule(host: &str, path: Option<&Value>, backend: &Value, ns: &str) -> 
             ..Default::default()
         }],
         backends: vec![Backend {
+            service_name: backend["service"]["name"]
+                .as_str()
+                .or_else(|| backend["serviceName"].as_str())
+                .map(str::to_owned),
             label,
             namespace: ns.into(),
             ..Default::default()
@@ -265,6 +271,13 @@ pub fn project_route(resource: &str, o: &Value) -> Result<RouteSource, String> {
             let backends = items(&r["backendRefs"])
                 .iter()
                 .map(|b| Backend {
+                    service_name: if default(&b["kind"], "Service") == "Service"
+                        && s(&b["group"]).is_empty()
+                    {
+                        b["name"].as_str().map(str::to_owned)
+                    } else {
+                        None
+                    },
                     label: destination(b),
                     namespace: default(&b["namespace"], ns).into(),
                     weight: b["weight"].as_i64(),

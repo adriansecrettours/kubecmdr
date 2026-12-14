@@ -149,6 +149,17 @@ it("forwards the workloads view and aggregate snapshot through IPC", async () =>
   await stream.return!();
   expect(invoke).toHaveBeenCalledWith("cancel", { id: "nodes" });
 });
+it("volume_window closes a cancelled native launch and refuses late delivery", async () => {
+  vi.mocked(invoke).mockResolvedValueOnce("volume-abc");
+  const child = await desktopHost().openVolumeWindow!();
+  child.close();
+  expect(child.closed.aborted).toBe(true);
+  await expect(child.deliver("stale")).rejects.toThrow();
+  expect(invoke).toHaveBeenCalledWith("control_volume", {
+    label: "volume-abc",
+    action: "close",
+  });
+});
 
 it("flux lifecycle forwards exact parent and snapshot over IPC", async () => {
   vi.mocked(invoke).mockResolvedValue("flux");
@@ -229,4 +240,12 @@ it("forwards a deployment restart once", async () => {
   vi.mocked(invoke).mockResolvedValueOnce(reply);
   await expect(desktopHost().call(command)).resolves.toEqual(reply);
   expect(invoke).toHaveBeenLastCalledWith("call", { command });
+});
+
+it("only sends the connection and opaque ID to open a forward", async () => {
+  await desktopHost().openForward!("c", {
+    id: "issued", kind: "Pod", name: "api", namespace: "dev", uid: "uid",
+    local: 51001, remote: 80, scheme: "http", status: "active",
+  });
+  expect(invoke).toHaveBeenLastCalledWith("open_forward", { connection: "c", id: "issued" });
 });

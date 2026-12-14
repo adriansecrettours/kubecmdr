@@ -3,10 +3,12 @@ import protocol from "../fixtures/protocol.json";
 import type {
   Account,
   Change,
+  Cleanup,
   Command,
   FileEntry,
   FileResult,
   Frame,
+  Forward,
   Host,
   Kind,
   Mode,
@@ -79,10 +81,26 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
   const kind = { section: "generic", group: "", version: "v1", namespaced: true, watchable: true };
   const baseline = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: api\n  namespace: default\n";
   const draft = { type: "yamlDraft", edit: "edit", baseline, yaml: baseline } as const;
+  let forwards: Forward[] = [];
+  let nextId = 0;
   const call = vi.fn(async (cmd: Command): Promise<Reply> => {
     switch (cmd.type) {
       case "capabilities":
-        return { type: "capabilities", mode, providers: ["google", "adc", "kubeconfig"], yamlEdits };
+        return { type: "capabilities", mode, yamlEdits, portForwarding: mode !== "hosted", providers: ["google", "adc", "kubeconfig"] };
+      case "listForwards":
+      case "stopForward":
+        if (cmd.type === "stopForward") forwards = forwards.filter((f) => f.id !== cmd.id);
+        return { type: "forwards", items: forwards, failures: [] };
+      case "startForward": {
+        const { object, remote, scheme, local } = cmd;
+        const forward: Forward = {
+          id: String(++nextId), kind: object.view.resource === "p" ? "Pod" : "Service",
+          namespace: object.namespace!, name: object.name, uid: object.uid,
+          remote, scheme, local: local ?? 51000 + nextId, status: "active",
+        };
+        forwards = [...forwards, forward];
+        return { type: "forwardStarted", forward };
+      }
       case "sources":
         return {
           type: "sources",
@@ -140,9 +158,11 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
       }
       case "connect":
         filesConnection = undefined;
+        forwards = [];
         return { ...protocol.reply, type: "connected" };
       case "disconnect":
         filesConnection = undefined;
+        forwards = [];
         return { type: "disconnected" };
       case "kinds":
         return {
@@ -236,6 +256,7 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
     signal: AbortSignal,
   ): AsyncGenerator<Frame> {
     signals.push(signal);
+    if ("handle" in req) throw new Error("Volume session unavailable.");
     const generation = ("object" in req ? req.object.view : req.view).generation;
     const base = { ...protocol.frame, generation };
     if (req.type === "clusterHistory" || req.type === "podHistory") {
@@ -382,8 +403,97 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
     endWatch: () => { watch = false; },
     setPod: (object: Resource) => { pod = object; },
     pickFile: vi.fn<NonNullable<Host["pickFile"]>>(),
+    openForward: vi.fn<NonNullable<Host["openForward"]>>(),
     openSignIn: vi.fn<NonNullable<Host["openSignIn"]>>(),
   };
+}
+
+export function volumeFixture(namespaceNames: string[] | null = ["trusted-recovery", "default", "alpha"]) {
+  const host = fixtureHost("localWeb");
+  const original = host.call.getMockImplementation()!;
+  const closed = new AbortController();
+  let finish!: (value: Cleanup | undefined) => void;
+  const launcher = {
+    closed: closed.signal,
+    close: () => closed.abort(),
+    focus: vi.fn(),
+    cleanup: new Promise<Cleanup | undefined>((resolve) => {
+      finish = resolve;
+    }),
+    deliver: vi.fn(async () => {}),
+  };
+  const offer = {
+    offer: "single-use",
+    claim: "orders",
+    claimUid: "pvc1",
+    pvUid: "pv1",
+    pv: "disk",
+    namespace: "default",
+    cluster: "prod",
+    mode: "ReadWriteOnce",
+    consumers: ["writer"],
+    image: "busybox@sha256:" + "a".repeat(64),
+    hosted: false,
+    canExtend: true,
+    temporaryClaim: false,
+  };
+  host.call.mockImplementation(async (cmd) => {
+    if (cmd.type === "kinds") {
+      const result = await original(cmd);
+      if (result.type !== "kinds") throw new Error();
+      const core = { ...result.kinds[0], section: "Storage" };
+      result.kinds.push(
+        { ...core, kind: "Namespace", id: "ns", namespaced: false, plural: "namespaces" },
+        {
+          ...core,
+          kind: "PersistentVolume",
+          id: "pv",
+          namespaced: false,
+          plural: "persistentvolumes",
+        },
+        { ...core, kind: "PersistentVolumeClaim", id: "pvc", plural: "persistentvolumeclaims" },
+      );
+      return result;
+    }
+    if (cmd.type === "inspectVolume") return { type: "volumeOffer", offer: { ...offer } };
+    if (cmd.type === "startVolume") return { type: "volumeStarted", ticket: "ticket" };
+    return original(cmd);
+  });
+  const subscribe = host.subscribe.getMockImplementation()!;
+  host.subscribe.mockImplementation(async function* (req, signal) {
+    for await (const frame of subscribe(req, signal)) {
+      if (req.type === "view" && req.view.resource === "ns" &&
+          frame.payload.type === "change" && frame.payload.change.type === "snapshot") {
+        if (!namespaceNames) throw new Error("Forbidden");
+        frame.payload.change.objects = [...namespaceNames, "retiring"].map((name) => ({
+          metadata: { name, uid: name },
+          status: { phase: name === "retiring" ? "Terminating" : "Active" },
+        }));
+      }
+      if (
+        "view" in req &&
+        "resource" in req.view &&
+        ["pv", "pvc"].includes(req.view.resource) &&
+        frame.payload.type === "change" &&
+        frame.payload.change.type === "snapshot"
+      ) {
+        frame.payload.change.objects = [
+          {
+            apiVersion: "v1",
+            kind: req.view.resource === "pv" ? "PersistentVolume" : "PersistentVolumeClaim",
+            spec: { claimRef: { namespace: "old-app", name: "old-orders" } },
+            status: { phase: "Released" },
+            metadata:
+              req.view.resource === "pv"
+                ? { name: "disk", uid: offer.pvUid }
+                : { name: "orders", namespace: "default", uid: offer.claimUid },
+          },
+        ];
+      }
+      yield frame;
+    }
+  });
+  return { ...host, openVolumeWindow: vi.fn(async () => launcher), launcher, finish, offer };
 }
 
 export function fluxNode(

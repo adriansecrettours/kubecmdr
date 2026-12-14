@@ -2647,7 +2647,7 @@ dependencies = [
 
 [[package]]
 name = "kubecmdr-desktop"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kubecmdr-core",
  "kubecmdr-engine",
@@ -2672,6 +2672,7 @@ name = "kubecmdr-engine"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "kubecmdr-cluster",
  "kubecmdr-core",
  "kubecmdr-local",

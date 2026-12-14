@@ -22,6 +22,8 @@ pub enum Sort {
     #[default]
     Name,
     Namespace,
+    ClaimNamespace,
+    ClaimName,
     Age,
     Ready,
     Status,
@@ -83,6 +85,10 @@ pub struct Row {
     pub uid: String,
     pub namespace: Option<String>,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub claim_namespace: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub claim_name: Option<String>,
     pub created_at: Option<String>,
     pub age_seconds: Option<u64>,
     pub ready: Option<String>,
@@ -106,6 +112,19 @@ impl Row {
     }
 }
 
+fn claim_fields(object: &Resource) -> (Option<&str>, Option<&str>) {
+    if object["kind"] != "PersistentVolume" || object["apiVersion"] != "v1" {
+        return (None, None);
+    }
+    if object["status"]["phase"] == "Released" {
+        if let Some((ns, name)) = crate::saved_claim(object) {
+            return (Some(ns), Some(name));
+        }
+    }
+    let claim = &object["spec"]["claimRef"];
+    (text(&claim["namespace"]), text(&claim["name"]))
+}
+
 pub fn rows(state: &State, query: &Query) -> Vec<Row> {
     let search = query.search.trim().to_ascii_lowercase();
     let now = parse_timestamp(query.now.as_deref());
@@ -116,6 +135,7 @@ pub fn rows(state: &State, query: &Query) -> Vec<Row> {
             let metadata = &object["metadata"];
             let name = text(&metadata["name"])?;
             let namespace = text(&metadata["namespace"]);
+            let (claim_namespace, claim_name) = claim_fields(object);
             if query
                 .namespace
                 .as_deref()
@@ -124,13 +144,17 @@ pub fn rows(state: &State, query: &Query) -> Vec<Row> {
                 || query
                     .workload_status
                     .is_some_and(|expected| workload_status(object) != Some(expected))
-                || (!search.is_empty() && !name.to_ascii_lowercase().contains(&search))
+                || (!search.is_empty()
+                    && ![Some(name), claim_namespace, claim_name]
+                        .into_iter()
+                        .flatten()
+                        .any(|field| field.to_ascii_lowercase().contains(&search)))
             {
                 return None;
             }
 
             text(&metadata["uid"])?;
-            Some(project_row(object, now))
+            Some(project_row(object, now, (claim_namespace, claim_name)))
         })
         .collect();
 
@@ -138,6 +162,8 @@ pub fn rows(state: &State, query: &Query) -> Vec<Row> {
         let primary = match query.sort {
             Sort::Name => left.name.cmp(&right.name),
             Sort::Namespace => left.namespace.cmp(&right.namespace),
+            Sort::ClaimNamespace => left.claim_namespace.cmp(&right.claim_namespace),
+            Sort::ClaimName => left.claim_name.cmp(&right.claim_name),
             Sort::Age => left.age_seconds.cmp(&right.age_seconds),
             Sort::Ready => left_ready.cmp(right_ready),
             Sort::Status => left.status_label().cmp(right.status_label()),
@@ -158,14 +184,18 @@ pub fn rows(state: &State, query: &Query) -> Vec<Row> {
 
 /// Project one Kubernetes object using the same display fields as list rows.
 pub fn resource_row(object: &Resource, now: Option<&str>) -> Row {
-    project_row(object, parse_timestamp(now)).0
+    project_row(object, parse_timestamp(now), claim_fields(object)).0
 }
 
 fn parse_timestamp(value: Option<&str>) -> Option<DateTime<FixedOffset>> {
     value.and_then(|date| DateTime::parse_from_rfc3339(date).ok())
 }
 
-fn project_row(object: &Resource, now: Option<DateTime<FixedOffset>>) -> (Row, Option<(u64, u64)>) {
+fn project_row(
+    object: &Resource,
+    now: Option<DateTime<FixedOffset>>,
+    (claim_namespace, claim_name): (Option<&str>, Option<&str>),
+) -> (Row, Option<(u64, u64)>) {
     let metadata = &object["metadata"];
     let created_at = text(&metadata["creationTimestamp"]);
     let age_seconds = parse_timestamp(created_at)
@@ -181,6 +211,8 @@ fn project_row(object: &Resource, now: Option<DateTime<FixedOffset>>) -> (Row, O
             uid: text(&metadata["uid"]).unwrap_or_default().to_owned(),
             namespace: text(&metadata["namespace"]).map(str::to_owned),
             name: text(&metadata["name"]).unwrap_or_default().to_owned(),
+            claim_namespace: claim_namespace.map(str::to_owned),
+            claim_name: claim_name.map(str::to_owned),
             created_at: created_at.map(str::to_owned),
             age_seconds,
             ready: health

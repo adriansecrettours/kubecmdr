@@ -3,12 +3,18 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 test("image runs with no host credentials or desktop runtime", () => {
-  const runtime = readFileSync("Dockerfile", "utf8")
-    .split(/^FROM /m)
-    .at(-1);
+  const dockerfile = readFileSync("Dockerfile", "utf8");
+  const runtime = dockerfile.split(/^FROM /m).at(-1);
+  assert.match(
+    dockerfile,
+    /^FROM gcr\.io\/distroless\/static-debian13:nonroot@sha256:[0-9a-f]{64} AS upstream$/m,
+  );
+  assert.match(dockerfile, /^COPY --from=upstream \/ \/runtime\/$/m);
+  assert.match(runtime, /^scratch\n/);
+  assert.match(runtime, /^WORKDIR \/home\/nonroot$/m);
   assert.match(
     runtime,
-    /^gcr\.io\/distroless\/static-debian13:nonroot@sha256:[0-9a-f]{64}$/m,
+    /^ENV SSL_CERT_FILE=\/etc\/ssl\/certs\/ca-certificates\.crt$/m,
   );
   assert.match(runtime, /^USER 65532:65532$/m);
   assert.match(
@@ -17,6 +23,7 @@ test("image runs with no host credentials or desktop runtime", () => {
   );
   assert.doesNotMatch(runtime, /tauri|kubeconfig|gcloud/i);
   assert.deepEqual(runtime.match(/^COPY .+$/gm), [
+    "COPY --from=filtered /runtime/ /",
     "COPY --from=server /app/target/release/kubecmdr-server /kubecmdr-server",
   ]);
   const manifest = (name) =>

@@ -26,6 +26,7 @@ macro_rules! ids {
     )*}
 }
 ids!(
+    ForwardId,
     ConnectionId,
     SubscriptionId,
     ResourceId,
@@ -35,6 +36,52 @@ ids!(
     EditId,
     ReviewId
 );
+
+/// Random bearer capabilities are held in memory and never logged.
+pub fn volume_capability() -> String {
+    Uuid::new_v4().to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VolumeOffer {
+    pub offer: Redacted<String>,
+    pub cluster: String,
+    pub namespace: String,
+    pub claim: String,
+    pub claim_uid: String,
+    pub pv: String,
+    pub pv_uid: String,
+    pub mode: String,
+    pub consumers: Vec<String>,
+    pub image: String,
+    pub can_extend: bool,
+    pub hosted: bool,
+    pub temporary_claim: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, tag = "type")]
+pub enum Cleanup {
+    Released,
+    Pending { namespace: String, name: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VolumeStatus {
+    pub phase: String,
+    pub remaining: u64,
+    pub reason: Option<String>,
+    pub cleanup: Option<Cleanup>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VolumeAction {
+    List,
+    Preview,
+}
 
 /// Wire-compatible data that must not appear in debug output.
 #[derive(Clone, Serialize, Deserialize)]
@@ -126,7 +173,48 @@ pub enum Selection {
     deny_unknown_fields
 )]
 pub enum Command {
+    CreateVolumePriority {
+        object: ObjectRef,
+    },
+    InspectReleasedVolume {
+        object: ObjectRef,
+        namespace: String,
+    },
+    InspectVolume {
+        object: ObjectRef,
+    },
+    StartVolume {
+        offer: Redacted<String>,
+        trusted: bool,
+        #[serde(default)]
+        confirm_rebind: bool,
+    },
+    ClaimVolume {
+        ticket: Redacted<String>,
+    },
+    AckVolume {
+        handle: Redacted<String>,
+    },
+    ExtendVolume {
+        handle: Redacted<String>,
+    },
+    EndVolume {
+        handle: Redacted<String>,
+    },
     Capabilities,
+    StartForward {
+        object: ObjectRef,
+        remote: u16,
+        local: Option<u16>,
+        scheme: Scheme,
+    },
+    ListForwards {
+        connection: ConnectionId,
+    },
+    StopForward {
+        connection: ConnectionId,
+        id: ForwardId,
+    },
     Sources,
     LocalChoices,
     ActivateAdc {
@@ -187,6 +275,29 @@ pub enum Command {
     RestartDeployment {
         object: ObjectRef,
     },
+    CheckStatefulSetScale {
+        object: ObjectRef,
+    },
+    CheckStatefulSetDelete {
+        object: ObjectRef,
+    },
+    ReadStatefulSetScale {
+        object: ObjectRef,
+    },
+    ScaleStatefulSet {
+        object: ObjectRef,
+        replicas: i32,
+        resource_version: String,
+    },
+    DeleteStatefulSet {
+        object: ObjectRef,
+    },
+    CheckStatefulSetRestart {
+        object: ObjectRef,
+    },
+    RestartStatefulSet {
+        object: ObjectRef,
+    },
     RevealSecret {
         object: ObjectRef,
         resource_version: String,
@@ -231,7 +342,7 @@ pub enum Command {
     },
     Logout,
 }
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(
     rename_all = "camelCase",
     rename_all_fields = "camelCase",
@@ -239,7 +350,31 @@ pub enum Command {
     deny_unknown_fields
 )]
 pub enum Reply {
+    VolumeOffer {
+        offer: VolumeOffer,
+    },
+    VolumeStarted {
+        ticket: Redacted<String>,
+    },
+    VolumeClaimed {
+        handle: Redacted<String>,
+    },
+    VolumeAcknowledged,
+    VolumeExtended {
+        remaining: u64,
+    },
+    VolumeEnded {
+        cleanup: Cleanup,
+    },
+    ForwardStarted {
+        forward: Forward,
+    },
+    Forwards {
+        items: Vec<Forward>,
+        failures: Vec<ForwardFailure>,
+    },
     Capabilities {
+        port_forwarding: bool,
         mode: Mode,
         providers: Vec<ProviderKind>,
         yaml_edits: bool,
@@ -294,6 +429,22 @@ pub enum Reply {
     },
     DeploymentScaled,
     DeploymentDeleted,
+    StatefulSetRestartAccess {
+        allowed: bool,
+    },
+    StatefulSetRestarted,
+    StatefulSetScaleAccess {
+        allowed: bool,
+    },
+    StatefulSetDeleteAccess {
+        allowed: bool,
+    },
+    StatefulSetScale {
+        replicas: i32,
+        resource_version: String,
+    },
+    StatefulSetScaled,
+    StatefulSetDeleted,
     SecretValue {
         value: Redacted<String>,
         encoding: String,
@@ -333,6 +484,98 @@ pub enum Reply {
     YamlCleared {},
     LoggedOut,
 }
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Scheme {
+    Tcp,
+    Http,
+    Https,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ForwardStatus {
+    Active,
+    Reconnecting,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Forward {
+    pub id: ForwardId,
+    pub kind: String,
+    pub namespace: String,
+    pub name: String,
+    pub uid: String,
+    pub remote: u16,
+    pub local: u16,
+    pub scheme: Scheme,
+    pub status: ForwardStatus,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ForwardFailure {
+    pub id: ForwardId,
+    pub message: String,
+}
+
+// Keep reply payloads out of diagnostics, including future sensitive variants.
+impl std::fmt::Debug for Reply {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::VolumeOffer { .. } => "VolumeOffer",
+            Self::VolumeStarted { .. } => "VolumeStarted",
+            Self::VolumeClaimed { .. } => "VolumeClaimed",
+            Self::VolumeAcknowledged => "VolumeAcknowledged",
+            Self::VolumeExtended { .. } => "VolumeExtended",
+            Self::VolumeEnded { .. } => "VolumeEnded",
+            Self::ForwardStarted { .. } => "ForwardStarted",
+            Self::Forwards { .. } => "Forwards",
+            Self::Capabilities { .. } => "Capabilities",
+            Self::Sources { .. } => "Sources",
+            Self::LocalChoices { .. } => "LocalChoices",
+            Self::AdcActivated { .. } => "AdcActivated",
+            Self::Saved => "Saved",
+            Self::Removed => "Removed",
+            Self::SignInCancelled => "SignInCancelled",
+            Self::SignInStart { .. } => "SignInStart",
+            Self::SignInStatus { .. } => "SignInStatus",
+            Self::Projects { .. } => "Projects",
+            Self::Clusters { .. } => "Clusters",
+            Self::Connected { .. } => "Connected",
+            Self::Kinds { .. } => "Kinds",
+            Self::DeploymentRestartAccess { .. } => "DeploymentRestartAccess",
+            Self::DeploymentRestarted => "DeploymentRestarted",
+            Self::DeploymentScaleAccess { .. } => "DeploymentScaleAccess",
+            Self::DeploymentDeleteAccess { .. } => "DeploymentDeleteAccess",
+            Self::DeploymentScale { .. } => "DeploymentScale",
+            Self::DeploymentScaled => "DeploymentScaled",
+            Self::DeploymentDeleted => "DeploymentDeleted",
+            Self::StatefulSetRestartAccess { .. } => "StatefulSetRestartAccess",
+            Self::StatefulSetRestarted => "StatefulSetRestarted",
+            Self::StatefulSetScaleAccess { .. } => "StatefulSetScaleAccess",
+            Self::StatefulSetDeleteAccess { .. } => "StatefulSetDeleteAccess",
+            Self::StatefulSetScale { .. } => "StatefulSetScale",
+            Self::StatefulSetScaled => "StatefulSetScaled",
+            Self::StatefulSetDeleted => "StatefulSetDeleted",
+            Self::SecretValue { .. } => "SecretValue",
+            Self::Details { .. } => "Details",
+            Self::Events { .. } => "Events",
+            Self::FileAccess { .. } => "FileAccess",
+            Self::Disconnected => "Disconnected",
+            Self::Forgotten => "Forgotten",
+            Self::YamlDraft { .. } => "YamlDraft",
+            Self::YamlReview { .. } => "YamlReview",
+            Self::YamlConflict { .. } => "YamlConflict",
+            Self::YamlResult { .. } => "YamlResult",
+            Self::YamlCleared { .. } => "YamlCleared",
+            Self::LoggedOut => "LoggedOut",
+        })
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(
     rename_all = "camelCase",
@@ -341,6 +584,14 @@ pub enum Reply {
     deny_unknown_fields
 )]
 pub enum Subscription {
+    VolumeStatus {
+        handle: Redacted<String>,
+    },
+    VolumeRead {
+        handle: Redacted<String>,
+        path: Redacted<String>,
+        action: VolumeAction,
+    },
     Routes {
         view: ClusterView,
         namespaces: Vec<String>,
@@ -396,6 +647,12 @@ pub enum Subscription {
     deny_unknown_fields
 )]
 pub enum Payload {
+    VolumeStatus {
+        status: VolumeStatus,
+    },
+    VolumeRead {
+        result: Redacted<FileResult>,
+    },
     PodFiles {
         result: FileResult,
     },

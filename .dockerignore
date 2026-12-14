@@ -7,10 +7,13 @@
 !crates/cluster/src/edit/*.rs
 !crates/cluster/src/files/*.rs
 !crates/cluster/src/flux/*.rs
+!crates/cluster/src/volume/*.rs
+!crates/cluster/src/volume/session/*.rs
 !crates/core/Cargo.toml
 !crates/core/src/*.rs
 !crates/engine/Cargo.toml
 !crates/engine/src/*.rs
+!crates/engine/src/forward_listener/*.rs
 !crates/google/Cargo.toml
 !crates/google/src/*.rs
 !crates/local/Cargo.toml
@@ -35,3 +38,6 @@
 !src/**/*.tsx
 !src/**/*.css
 !scripts/build-wasm.mjs
+!scripts/compiler.mjs
+!policy/dependencies.json
+!scripts/ci-tool.mjs

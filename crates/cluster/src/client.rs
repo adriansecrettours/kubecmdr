@@ -1,3 +1,7 @@
+mod forward_channel;
+pub use forward_channel::ForwardChannel;
+mod forward_target;
+pub use forward_target::ForwardTarget;
 mod restart;
 
 use crate::policy::Read;
@@ -62,29 +66,34 @@ pub(crate) fn failure(status: u16) -> AppError {
     AppError::new(code, "kubernetes", message, retryable)
 }
 
+fn config(target: &Target) -> KResult<Config> {
+    let mut config = Config::new(target.endpoint().as_str().parse().map_err(|_| tls())?);
+    config.default_namespace = target.namespace.clone();
+    config.connect_timeout = Some(Duration::from_secs(10));
+    config.read_timeout = Some(Duration::from_secs(270));
+    if let Trust::CaPem(pem) = &target.trust {
+        let roots = CertificateDer::pem_slice_iter(pem)
+            .map(|cert| cert.map(|c| c.to_vec()).map_err(|_| tls()))
+            .collect::<KResult<Vec<_>>>()?;
+        if roots.is_empty() {
+            return Err(tls());
+        }
+        config.root_cert = Some(roots);
+    }
+    if let Auth::ClientIdentity {
+        certificate_pem,
+        key_pem,
+    } = &target.auth
+    {
+        config.auth_info.client_certificate_data = Some(STANDARD.encode(certificate_pem));
+        config.auth_info.client_key_data = Some(STANDARD.encode(key_pem).into());
+    }
+    Ok(config)
+}
+
 impl Cluster {
     pub fn new(target: Arc<Target>) -> KResult<Self> {
-        let mut config = Config::new(target.endpoint().as_str().parse().map_err(|_| tls())?);
-        config.default_namespace = target.namespace.clone();
-        config.connect_timeout = Some(Duration::from_secs(10));
-        config.read_timeout = Some(Duration::from_secs(270));
-        if let Trust::CaPem(pem) = &target.trust {
-            let roots = CertificateDer::pem_slice_iter(pem)
-                .map(|cert| cert.map(|c| c.to_vec()).map_err(|_| tls()))
-                .collect::<KResult<Vec<_>>>()?;
-            if roots.is_empty() {
-                return Err(tls());
-            }
-            config.root_cert = Some(roots);
-        }
-        if let Auth::ClientIdentity {
-            certificate_pem,
-            key_pem,
-        } = &target.auth
-        {
-            config.auth_info.client_certificate_data = Some(STANDARD.encode(certificate_pem));
-            config.auth_info.client_key_data = Some(STANDARD.encode(key_pem).into());
-        }
+        let config = config(&target)?;
         // The default kube-client TraceLayer records request URIs including exec arguments.
         // Keep the same verified TLS connector and timeouts without that layer.
         let mut connector = hyper_timeout::TimeoutConnector::new(
@@ -193,8 +202,10 @@ impl Cluster {
                             "The Kubernetes response exceeds the 4 MiB editing limit.",
                             false,
                         )
-                    } else {
+                    } else if error.is::<LengthLimitError>() {
                         invalid()
+                    } else {
+                        failure(0)
                     }
                 })?
             },
@@ -297,4 +308,65 @@ fn send_failure(err: kube_client::Error) -> AppError {
             .or_else(|| error.source());
     }
     failure(0)
+}
+
+impl Cluster {
+    // Cleanup must remain possible after the connection token is cancelled.
+    // The supervisor bounds the lifetime of those requests independently.
+    pub(crate) async fn volume_send(&self, op: crate::policy::VolumeRequest<'_>) -> KResult<Body> {
+        let mut request = op.build()?;
+        self.authenticate(&mut request).await?;
+        self.volume_response(request).await
+    }
+
+    async fn volume_response(&self, request: Request<Body>) -> KResult<Body> {
+        let response = self.client.send(request).await.map_err(send_failure)?;
+        if response.status() == http::StatusCode::CONFLICT {
+            return Err(AppError::new(
+                "volumeConflict",
+                "browseVolume",
+                "The resource changed during volume browsing. Refresh and check its binding.",
+                false,
+            ));
+        }
+        if !response.status().is_success() {
+            return Err(failure(response.status().as_u16()));
+        }
+        Ok(response.into_body())
+    }
+
+    async fn volume_body(body: Body) -> KResult<Value> {
+        let data = Limited::new(body, 64 * 1024 * 1024)
+            .collect()
+            .await
+            .map_err(|_| invalid())?;
+        serde_json::from_slice(&data.to_bytes()).map_err(|_| invalid())
+    }
+
+    pub(crate) async fn volume_json(&self, op: crate::policy::VolumeRequest<'_>) -> KResult<Value> {
+        let result = async { Self::volume_body(self.volume_send(op).await?).await };
+        tokio::time::timeout(Duration::from_secs(5), result)
+            .await
+            .map_err(|_| failure(0))?
+    }
+
+    // Cancellation while obtaining credentials must drop the operation.
+    // Only the already authenticated send can be retained during teardown.
+    pub(crate) async fn prepare_volume_create(
+        &self,
+        ns: &str,
+        job: &Value,
+    ) -> KResult<impl std::future::Future<Output = KResult<Value>> + Send + 'static> {
+        let mut request = crate::policy::VolumeRequest::Create(ns, job).build()?;
+        tokio::time::timeout(Duration::from_secs(5), self.authenticate(&mut request))
+            .await
+            .map_err(|_| failure(0))??;
+        let cluster = self.clone();
+        Ok(async move {
+            let result = async { Self::volume_body(cluster.volume_response(request).await?).await };
+            tokio::time::timeout(Duration::from_secs(5), result)
+                .await
+                .map_err(|_| failure(0))?
+        })
+    }
 }

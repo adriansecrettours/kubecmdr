@@ -1,3 +1,4 @@
+import { StatusBadge } from "./StatusBadge";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, RefreshCw } from "lucide-react";
 import { Details } from "./Details";
@@ -23,22 +24,6 @@ export function supportsFlux({ group, kind }: Kind) {
     default:
       return false;
   }
-}
-
-function State({ status, count }: { status: string; count?: number }) {
-  const tone =
-    /^(Ready|Running|Succeeded|Complete|Available|Bound|Active)$/.test(status)
-      ? "good"
-      : /Failed|BackOff|Error|Not.?Ready|Warning|Lost|Unhealthy|Pending|Evicted/i.test(
-            status,
-          )
-        ? "bad"
-        : "";
-  return (
-    <span className={"health " + tone} data-state={status}>
-      {status} {count !== undefined && <b>{count}</b>}
-    </span>
-  );
 }
 
 function warning(issue: FluxIssue, index: number) {
@@ -165,7 +150,7 @@ export function FluxTree({ host, connection, kinds, gke, children }: Props) {
                   {revision && <span title="Revision">{revision}</span>}
                 </div>
                 <div className="flux-health">
-                  <State status={status} />
+                  <StatusBadge label={status} />
                   {reason && reason !== status && <span>{reason}</span>}
                 </div>
               </div>
@@ -207,7 +192,7 @@ export function FluxTree({ host, connection, kinds, gke, children }: Props) {
         <div className="flux-counts">
           <strong>Flux objects</strong>
           {Object.entries(tree.counts).map(([status, count]) => (
-            <State key={status} status={status} count={count} />
+            <StatusBadge key={status} label={status} count={count} />
           ))}
         </div>
         {model.loading && <p role="status">Loading Flux objects…</p>}

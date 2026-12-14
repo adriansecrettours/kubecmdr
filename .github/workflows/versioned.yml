@@ -1,0 +1,107 @@
+name: Versioned build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Require a version tag
+        run: test "$GITHUB_REF_TYPE" = tag
+      - run: npm ci
+      - run: node scripts/release.mjs --tag "$GITHUB_REF_NAME"
+      - run: npm run test:scripts
+      - run: npm run format:check
+      - run: cargo fmt --all -- --check
+      - run: node scripts/docs.mjs
+
+  workspace:
+    needs: metadata
+    runs-on: macos-15
+    timeout-minutes: 60
+    outputs:
+      macos: ${{ steps.distribution.outputs.macos }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build:desktop
+      - run: rustup target add wasm32-unknown-unknown
+      - run: node scripts/ci-tool.mjs wasm-bindgen
+      - run: npm run build:web
+      - run: npm run typecheck
+      - run: npm test -- --run
+      - run: cargo test --workspace --locked
+      - name: Exercise authenticated hosted streams with the tested server
+        run: |
+          export PATH="$(brew --prefix openssl@3)/bin:$PATH"
+          node scripts/check-image.mjs --stream-only
+      - name: Report macOS distribution holds
+        id: distribution
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync } from "node:fs";
+          import { macosDistributionHolds as holds } from "./scripts/restrictions.mjs";
+          appendFileSync(process.env.GITHUB_OUTPUT, "macos=" + (holds.length === 0) + "\n");
+          if (holds.length) appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            "macOS distribution blocked pending review of " + holds.length + " Apple dependencies.\n");
+          JS
+
+  windows-tests:
+    needs: metadata
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build:desktop
+      - run: cargo test --locked -p kubecmdr-desktop -p kubecmdr-local -p kubecmdr-engine -p kubecmdr-cluster -p kubecmdr-google -p kubecmdr-core
+
+  hosted:
+    needs: metadata
+    uses: ./.github/workflows/dependencies.yml
+
+  windows:
+    needs: [workspace, windows-tests, hosted]
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/windows-exe.yml
+    with:
+      versioned: true
+
+  macos:
+    needs: [workspace, windows-tests, hosted]
+    if: github.event_name == 'push' && needs.workspace.outputs.macos == 'true'
+    uses: ./.github/workflows/macos-dmg.yml
+    secrets:
+      KUBECMDR_DESKTOP_OAUTH_JSON: ${{ secrets.KUBECMDR_DESKTOP_OAUTH_JSON }}

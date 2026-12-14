@@ -1,0 +1,13 @@
+{
+  "identifier": "volume",
+  "windows": [
+    "volume-*"
+  ],
+  "permissions": [
+    "allow-receive-volume",
+    "allow-volume-call",
+    "allow-volume-subscribe",
+    "allow-volume-advance",
+    "allow-volume-cancel"
+  ]
+}

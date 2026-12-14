@@ -31,7 +31,7 @@ $config = "$temp/tauri-signing.json"
 $command = @{ cmd = $tool.FullName; args = $arguments + @('%1') }
 @{ bundle = @{ windows = @{ signCommand = $command } } } |
     ConvertTo-Json -Depth 6 | Set-Content $config -Encoding utf8NoBOM
-npm run tauri build -- --config $config --bundles nsis -- --locked
+npm run tauri build -- --runner "$temp/audit-runner.cmd" --config $config --bundles nsis -- --locked
 if ($LASTEXITCODE -ne 0) { throw 'Signed NSIS build failed' }
 
 # Tauri restores the original portable file after packaging.

@@ -1,11 +1,14 @@
 {
   "name": "kubecmdr",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "BUSL-1.1",
   "type": "module",
   "scripts": {
+    "start:task": "node scripts/branch.mjs",
     "test": "vitest --dir src",
+    "test:scripts": "node --test scripts/*.test.mjs",
+    "format:check": "prettier --check \"scripts/*.mjs\" \".github/workflows/*.yml\" package.json",
     "verify": "node scripts/verify.mjs",
     "typecheck": "tsc --noEmit",
     "dev": "vite --mode desktop",
@@ -29,10 +32,16 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "entities": "^9.0.0",
+    "github-slugger": "^2.0.0",
     "jsdom": "^29.1.1",
+    "marked": "^18.4.1",
     "prettier": "^3.10.2",
+    "semver": "7.8.6",
+    "smol-toml": "1.9.1",
     "typescript": "^6.0.3",
     "vite": "^8.4.2",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "yaml": "2.9.1"
   }
 }
