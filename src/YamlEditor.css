@@ -498,3 +498,6 @@
     border-left-color: Highlight;
   }
 }
+.yaml-editor-panel > .text-search {
+  padding-inline: 12px;
+}

@@ -169,6 +169,8 @@ Choose **Configuration** to compare ConfigMaps, Secrets, resource quotas, limit 
 
 The table shows details specific to each kind. For example, quotas pair usage with hard limits, autoscalers compare current metrics with targets, and disruption budgets show allowed disruptions. A dash means the cluster did not supply a value. Zero is a reported value.
 
+Open **Configuration → PodDisruptionBudgets** to compare [CPU and memory usage](#compare-cpu-and-memory) alongside disruption allowances. Select either usage heading to sort. If two budgets select the same running pod, each row includes its usage. Adding the rows can therefore double-count that pod.
+
 #### Inspect a Secret
 
 1. Select **Configuration → Secrets** and check the namespace. The list shows each Secret’s type and key count.
@@ -184,6 +186,14 @@ The active Kubernetes identity needs `list` for the table, `watch` for live upda
 Open **Cluster → FluxCD** to see reconciliation health across all namespaces. Select a Kustomization or HelmRelease name for details, or expand its arrow to inspect managed resources down to individual Pods. The menu appears when kubecmdr discovers a supported Flux API.
 
 See [Trace a FluxCD failure](docs/guides/fluxcd.md) for state definitions, refresh behavior, read permissions and missing inventory troubleshooting.
+
+### Search YAML and Pod logs
+
+With focus in **YAML**, **Edit YAML** or **Logs**, press **Cmd+F** on Mac or **Ctrl+F** on Windows and Linux. You can also click the search field. Type literal text and use **Aa** to match case. In the search field, press **Enter** for the next match, **Shift+Enter** for the previous one or **Escape** to clear the search. The editor searches your unsaved draft.
+
+In **Logs**, use **Find** to see a match in context or **Filter** to show only matching lines. Switch between them without retyping your query. For example, filter for `timeout`, then switch to Find to read the lines leading up to each timeout.
+
+**Follow** keeps receiving logs while you search. Find pauses automatic scrolling while you inspect matches. Filter follows new matching lines. Clear the query to return to the latest output while Follow is on. Search covers only the selected container’s loaded output, up to 2,000 lines or 1 MiB, whichever comes first.
 
 ### Edit resource YAML
 
@@ -293,6 +303,7 @@ Other tables combine pod samples. Green shows usage, blue marks requests and ora
 | Deployments, StatefulSets, DaemonSets, ReplicaSets | Owned pods with running containers, including ReplicaSets across a Deployment rollout |
 | Jobs and CronJobs | Active pods owned by the Job or its parent CronJob |
 | Namespaces | Running pods in the namespace, including standalone pods |
+| PodDisruptionBudgets (policy/v1) | Running pods matching the budget’s selector in its namespace. An empty selector (`{}`) matches all pods there. An omitted selector matches none. |
 | Services and NetworkPolicies | Running pods matching the selector in the same namespace. An empty policy selector selects all pods there. A Service without a selector contributes none. |
 | [Routes](docs/guides/routes.md), Ingresses, HTTPRoutes, GRPCRoutes, Gateways, GatewayClasses and IngressClasses | Running pods selected by backend Services, counted once per row |
 

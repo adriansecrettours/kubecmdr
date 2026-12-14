@@ -2,6 +2,8 @@
 
 Select a resource and open **YAML → Edit YAML**. Check the name, kind, cluster and namespace in the editor. kubecmdr loads a fresh copy. The editable YAML omits status and generated metadata so the patch can preserve those fields. You can copy the YAML from the viewer or the draft from the editor.
 
+To find a field such as `image:`, click the search box or press **Cmd+F** on Mac or **Ctrl+F** on Windows and Linux. The count updates as you edit the draft. Select **Aa** for an exact case match. With the search box focused, press **Enter** or **Shift+Enter** to move between matches and **Escape** to clear the search. Searching leaves your draft unchanged.
+
 1. Make your changes and choose **Review changes**. For a Deployment, for example, change `spec.replicas` and the image of one named container.
 2. Check the field paths and before and after values. Kubernetes previews the patch with a dry run and kubecmdr shows any additional admission changes separately. If admission rewrites or drops a field you edited, revise the draft and review again.
 3. Choose **Apply** to send the reviewed patch. **Back to editor** keeps your draft and requires a fresh review. Reviews expire after five minutes. After a successful patch, the YAML viewer shows the server’s result. Check workload status separately if you need to verify the rollout.

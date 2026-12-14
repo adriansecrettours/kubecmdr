@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Added [Pod shells](README.md#pod-shells) in the desktop apps and local browser. Start a terminal from a running container and keep multiple sessions open while navigating the cluster.
+- Added [search in YAML and Pod logs](README.md#search-yaml-and-pod-logs). Find text in unsaved drafts, jump between log matches or filter live logs to matching lines.
+- Added sortable [CPU and memory columns](README.md#compare-cpu-and-memory) to PodDisruptionBudgets. Each row totals the running pods selected by that budget.
+
 - Added [Wrap lines](README.md#read-long-log-lines) to Pod logs. Turn it off to scroll horizontally while following logs. The app remembers your choice locally.
 
 - Added [TCP port forwarding](README.md#forward-a-tcp-port) from Pods and Services in the Mac app and local browser. Green buttons show local ports. Manage active connections under **Network → Port Forwards**.
@@ -10,7 +13,7 @@
 - Standardized [local timestamps](README.md#read-local-timestamps) across views with seconds and a short time zone. Table timestamps stay on one line.
 - Added compact, sortable CPU and memory readings for nodes, workloads, namespaces and networking resources. Shared status badges now distinguish scheduled and suspended CronJobs.
 
-- Added a manual GitHub Actions workflow to show existing release tags above the version field and set the build version directly on main.
+- Changed **Prepare next release** to propose the version and dated notes on a fresh branch. The run opens a draft PR when configured or provides a link to create it.
 
 - Added [Restart, Scale and Delete for StatefulSets](README.md#deployment-and-statefulset-actions), with separate permission checks, exact name confirmation for deletion and warnings about volume claim retention.
 - Added **Browse Files** for filesystem PVs and PVCs. A temporary Job mounts the claim read-only in a separate viewer. Hosted access requires an operator allowlist.
