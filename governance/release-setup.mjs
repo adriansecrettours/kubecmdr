@@ -111,7 +111,10 @@ export function inspectPublication(read, policyId, releaseId) {
   const { issues, check } = inspectProtections(read, policyId, releaseId);
   const env = "environments/openai-policy";
   check("OpenAI policy environment", () => {
-    const policy = read(env).deployment_branch_policy;
+    const environment = read(env);
+    if (environment.can_admins_bypass !== false)
+      issues.push("Disable administrator bypass for openai-policy");
+    const policy = environment.deployment_branch_policy;
     const refs = read(env + "/deployment-branch-policies", "branch_policies");
     if (
       policy?.custom_branch_policies !== true ||

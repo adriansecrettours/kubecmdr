@@ -9,6 +9,11 @@ const status = (branch) => params(branch, "required_status_checks");
 
 test("readback tolerates generated metadata and rule ordering", () => {
   const actual = structuredClone(expected);
+  assert.equal(
+    params(actual.main, "pull_request").required_approving_review_count,
+    0,
+  );
+  assert.deepEqual(actual.main.bypass_actors, []);
   actual.main.id = 42;
   actual.main.rules.reverse();
   assert.deepEqual(drift(expected, actual), []);
@@ -35,7 +40,7 @@ for (const [name, change] of Object.entries({
     (status(main).required_status_checks[0].integration_id = 99),
   unrestricted: ({ creation }) => (creation.rules = []),
   approvals: ({ main }) =>
-    (params(main, "pull_request").required_approving_review_count = 0),
+    (params(main, "pull_request").required_approving_review_count = 1),
   extraRule: ({ main }) => main.rules.push({ type: "unexpected" }),
   signatures: ({ main }) =>
     (main.rules = main.rules.filter((r) => r.type !== "required_signatures")),
