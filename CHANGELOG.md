@@ -19,7 +19,7 @@
 ### Navigate and compare resources
 
 - [Find a resource type](README.md#find-a-resource-type) from the toolbar with the sidebar hidden. kubecmdr restores sidebar visibility, separate widths for desktop and narrow screens, and the details panel height across restarts.
-- [Sort by CPU or memory](README.md#compare-cpu-and-memory) across nodes, workloads, namespaces and networking resources. Status badges distinguish scheduled and suspended CronJobs.
+- [Sort by CPU or memory](README.md#compare-cpu-and-memory) across nodes, workloads, namespaces and networking resources. PodDisruptionBudgets show the total usage of the running Pods each budget selects. Status badges distinguish scheduled and suspended CronJobs.
 - [Local timestamps](README.md#read-local-timestamps) include seconds and a time zone. Raw YAML, JSON and log text keep their original timestamps.
 - New guides explain how to [trace HTTP and gRPC routes](docs/guides/routes.md) and [check CronJob starts across a maintenance window](docs/guides/cronjob-calendar.md#which-starts-affect-the-color).
 
