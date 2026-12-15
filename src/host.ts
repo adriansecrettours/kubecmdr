@@ -235,9 +235,9 @@ export type FluxEdge = { from: string; to: string; relation: "source" | "invento
 export type FluxIssue = { parent: string | null; label: string; reason: string };
 export type FluxSnapshot = { nodes: FluxNode[]; edges: FluxEdge[]; issues: FluxIssue[] };
 export type GraphScope = "applied" | "descendant" | "external";
-export type GraphNode = { node: FluxNode; scope: GraphScope };
+export type GraphNode = { node: FluxNode; scope: GraphScope; scaledDown?: boolean };
 export type GraphRelation = "owner" | "routesTo" | "selects" | "reads";
-export type GraphEdge = { from: string; to: string; relation: GraphRelation };
+export type GraphEdge = { from: string; to: string; relation: GraphRelation; subset?: string };
 export type FluxGraphSnapshot = {
   root: FluxNode;
   nodes: GraphNode[];

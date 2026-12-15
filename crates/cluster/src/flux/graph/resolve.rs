@@ -481,6 +481,7 @@ impl Resolution {
             .nodes
             .into_values()
             .map(|(item, scope)| GraphNode {
+                scaled_down: item.scaled_down,
                 node: Arc::try_unwrap(item)
                     .map(|object| object.node)
                     .unwrap_or_else(|shared| shared.node.clone()),

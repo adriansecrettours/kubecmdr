@@ -26,6 +26,8 @@ import {
   Search,
   X,
 } from "lucide-react";
+import type { ReleaseBox } from "./useReleaseGraphs";
+import { groupGraph, type ResourceGroup } from "./graphGroups";
 import { StatusBadge, statusTone } from "./StatusBadge";
 import type { FluxGraphSnapshot, FluxNode, GraphNode, Kind } from "./host";
 import {
@@ -33,7 +35,7 @@ import {
   edgeId,
   layoutGraph,
   topologyKey,
-  relationLabel,
+  edgeLabel,
   type GraphLayout,
 } from "./kustomizationLayout";
 import "@xyflow/react/dist/style.css";
@@ -42,48 +44,167 @@ import "./GraphCanvas.css";
 type Props = {
   snapshot: FluxGraphSnapshot;
   kinds: Kind[];
+  selectedUid?: string;
+  pending?: Set<string>;
+  releases?: Map<string, ReleaseBox>;
+  onRelease?(node: FluxNode): void;
   onOpen(node: FluxNode, trigger: HTMLButtonElement): void;
 };
 type ResourceNode = Node<
   GraphNode & {
     kind: string;
+    group?: ResourceGroup;
+    toggle(group: ResourceGroup): void;
+    focusDisclosure(button: HTMLButtonElement | null): void;
+
     dimmed: boolean;
     current: boolean;
     onOpen: Props["onOpen"];
+    loadingRelease?: boolean;
+    onRelease?: Props["onRelease"];
   },
   "resource"
 >;
 type Group = Node<{ label: string }, "applied">;
 function ResourceCard({
-  data: { node, scope, kind, dimmed, current, onOpen },
+  data: {
+    node,
+    scope,
+    kind,
+    dimmed,
+    current,
+    onOpen,
+    onRelease,
+    loadingRelease,
+    group,
+    toggle,
+
+    focusDisclosure,
+  },
 }: NodeProps<ResourceNode>) {
   const { name, namespace, status } = node.row;
+  if (group && !group.expanded) {
+    const summary = group.summary;
+    return (
+      <button
+        type="button"
+        className={
+          "graph-card graph-stack nodrag nopan" + (dimmed ? " dimmed" : "")
+        }
+        ref={focusDisclosure}
+        data-disclosure={group.id}
+        aria-expanded={false}
+        aria-label={"Expand " + name + " · " + summary}
+        onClick={() => toggle(group)}
+      >
+        <span className="graph-kind">
+          <b>{group.label}</b>
+          <ChevronRight size={16} />
+        </span>
+        <strong>× {group.items.length}</strong>
+        <span>{namespace}</span>
+        <span className="graph-health" title={summary}>
+          <StatusBadge label={summary} tone={statusTone(status)} />
+        </span>
+      </button>
+    );
+  }
   return (
-    <button
-      type="button"
-      data-graph-uid={node.row.uid}
-      className={[
-        "graph-card",
-        "nodrag",
-        scope,
-        dimmed ? "dimmed" : "",
-        current ? "current" : "",
-      ].join(" ")}
-      onClick={(event) => onOpen(node, event.currentTarget)}
-    >
-      <span className="graph-kind">
-        <b title={kind}>{kind}</b>
-        {scope !== "applied" && (
-          <span>{scope === "external" ? "External" : "Descendant"}</span>
-        )}
-      </span>
-      <strong title={name}>{name}</strong>
-      <span title={namespace ?? undefined}>{namespace ?? "Cluster scope"}</span>
-      <span className="graph-health">
-        <StatusBadge label={status || "Unknown"} />
-        {node.reason && <span title={node.reason}>{node.reason}</span>}
-      </span>
-    </button>
+    <>
+      {" "}
+      <button
+        type="button"
+        data-graph-uid={node.row.uid}
+        className={[
+          "graph-card",
+          "nodrag nopan",
+          scope,
+          dimmed ? "dimmed" : "",
+          current ? "current" : "",
+        ].join(" ")}
+        onClick={(event) => onOpen(node, event.currentTarget)}
+      >
+        <span className="graph-kind">
+          <b title={kind}>{kind}</b>
+          {scope !== "applied" && (
+            <span>{scope === "external" ? "External" : "Descendant"}</span>
+          )}
+        </span>
+        <strong title={name}>{name}</strong>
+        <span title={namespace ?? undefined}>
+          {namespace ?? "Cluster scope"}
+        </span>
+        <span className="graph-health">
+          <StatusBadge label={status || "Unknown"} />
+          {node.reason && <span title={node.reason}>{node.reason}</span>}
+        </span>
+      </button>
+      {onRelease && (
+        <button
+          type="button"
+          className="graph-release nodrag nopan"
+          title={
+            loadingRelease
+              ? "Loading resources. Click to cancel."
+              : "Expand HelmRelease"
+          }
+          ref={focusDisclosure}
+          data-disclosure={
+            loadingRelease ? undefined : ":release/" + node.row.uid
+          }
+          aria-expanded={false}
+          aria-label={
+            (loadingRelease ? "Cancel loading" : "Expand") +
+            " HelmRelease " +
+            namespace +
+            "/" +
+            name
+          }
+          onClick={() => onRelease(node)}
+        >
+          {loadingRelease ? "Cancel…" : "+ Expand"}
+        </button>
+      )}
+    </>
+  );
+}
+type ExpandedBox = Node<
+  {
+    group: ResourceGroup;
+    locked: boolean;
+    toggle(group: ResourceGroup): void;
+    focusDisclosure(button: HTMLButtonElement | null): void;
+  },
+  "expanded"
+>;
+function ExpandedGroup({
+  data: { group, locked, toggle, focusDisclosure },
+}: NodeProps<ExpandedBox>) {
+  return (
+    <div className="graph-expanded">
+      <div className="graph-expanded-header">
+        <strong title={group.label}>
+          {group.label} {group.summary || "× " + group.items.length}
+        </strong>
+        <button
+          type="button"
+          className="graph-collapse nodrag nopan"
+          style={{ pointerEvents: "auto" }}
+          ref={focusDisclosure}
+          data-disclosure={group.id}
+          aria-expanded={true}
+          aria-label={"Collapse " + group.label}
+          disabled={locked}
+          title={
+            locked ? "Close Details to collapse" : "Collapse " + group.label
+          }
+          onClick={() => toggle(group)}
+        >
+          <Minus size={14} />
+          Collapse
+        </button>
+      </div>
+    </div>
   );
 }
 function AppliedGroup({ data: { label } }: NodeProps<Group>) {
@@ -130,7 +251,7 @@ function Relationships({
             path,
             label: { x, y },
           } = layout.routes.get(id)!;
-          const label = relationLabel[edge.relation];
+          const label = edgeLabel(edge);
           const dimmed = !matched.has(edge.from) || !matched.has(edge.to);
           return (
             <g
@@ -168,14 +289,24 @@ function Relationships({
     </ViewportPortal>
   );
 }
-const nodeTypes = { resource: ResourceCard, applied: AppliedGroup };
+const nodeTypes = {
+  resource: ResourceCard,
+  applied: AppliedGroup,
+  expanded: ExpandedGroup,
+};
 
-function useLayout(snapshot: FluxGraphSnapshot) {
-  const key = useMemo(() => topologyKey(snapshot), [snapshot]);
+function useLayout(
+  snapshot: FluxGraphSnapshot,
+  containers: Map<string, string>,
+) {
+  const key = useMemo(
+    () => topologyKey(snapshot, containers),
+    [snapshot, containers],
+  );
   const [attempt, retry] = useState(0);
   const [result, setResult] = useState<{ key: string; layout?: GraphLayout }>();
   const start = useEffectEvent((signal: AbortSignal) =>
-    layoutGraph(snapshot, signal),
+    layoutGraph(snapshot, signal, containers),
   );
   useEffect(() => {
     const controller = new AbortController();
@@ -215,8 +346,87 @@ function filterOptions(active: string, values: string[]) {
     .map((choice) => <option key={choice}>{choice}</option>);
 }
 
-function Canvas({ snapshot, kinds, onOpen }: Props) {
-  const { layout, failed, retry } = useLayout(snapshot);
+function Canvas({
+  snapshot,
+  kinds,
+  onOpen,
+  onRelease,
+  selectedUid,
+  releases,
+  pending,
+}: Props) {
+  const [expanded, setExpanded] = useState(new Set<string>());
+  const view = useMemo(() => {
+    const result = groupGraph(snapshot, expanded, selectedUid, kinds);
+    const releaseByBox = new Map<string, ReleaseBox>();
+    const inside = new Set<string>();
+    for (const release of releases?.values() ?? []) {
+      releaseByBox.set(release.id, release);
+      result.groups.set(release.id, release);
+      result.containers.set(release.release.row.uid, release.id);
+      for (const item of release.items) {
+        const uid = item.node.row.uid;
+        inside.add(uid);
+        const member = result.members.get(uid);
+        result.containers.set(member?.id ?? uid, release.id);
+      }
+    }
+    return { ...result, releaseByBox, inside };
+  }, [snapshot, expanded, selectedUid, kinds, releases]);
+  // A refresh can turn a selected singleton into a group. Keep it open
+  // when Details closes so the original card can receive focus again.
+  const selectedGroup = selectedUid && view.members.get(selectedUid)?.id;
+  useEffect(() => {
+    if (selectedGroup)
+      setExpanded((previous) =>
+        previous.has(selectedGroup)
+          ? previous
+          : new Set(previous).add(selectedGroup),
+      );
+  }, [selectedGroup]);
+  const { layout, failed, retry } = useLayout(view.snapshot, view.containers);
+  const [target, centerOn] = useState<{
+    id: string;
+    instant?: boolean;
+    releaseUid?: string;
+  }>();
+  const focusId = useRef<string | undefined>(undefined);
+  function focusDisclosure(button: HTMLButtonElement | null) {
+    if (button && focusId.current === button.dataset.disclosure) {
+      focusId.current = undefined;
+      button.focus({ preventScroll: true });
+    }
+  }
+  function toggleRelease(node: FluxNode) {
+    const id = ":release/" + node.row.uid;
+    focusId.current = id;
+    centerOn({
+      releaseUid: node.row.uid,
+      id:
+        releases?.has(node.row.uid) || pending?.has(node.row.uid)
+          ? node.row.uid
+          : id,
+      instant: true,
+    });
+    onRelease?.(node);
+  }
+  function toggle(group: ResourceGroup) {
+    const release = view.releaseByBox.get(group.id);
+    if (release) {
+      toggleRelease(release.release);
+      return;
+    }
+    focusId.current = group.id;
+    const next = new Set(expanded);
+    if (group.expanded) next.delete(group.id);
+    else next.add(group.id);
+    centerOn({
+      id: group.id,
+      instant: true,
+    });
+    setExpanded(next);
+  }
+
   const { fitView, setCenter, zoomIn, zoomOut, viewportInitialized } =
     useReactFlow();
   const fitted = useRef(false);
@@ -231,10 +441,10 @@ function Canvas({ snapshot, kinds, onOpen }: Props) {
   const [status, setStatus] = useState("");
   const [current, select] = useState<string>();
   const query = search.trim().toLowerCase();
-  const byId = new Map(kinds.map((k) => [k.id, k.kind]));
+  const byId = new Map(kinds.map((k) => [k.id, k]));
   const resources = snapshot.nodes.map((entry) => ({
     ...entry,
-    kind: byId.get(entry.node.resource) ?? entry.node.resource,
+    kind: byId.get(entry.node.resource)?.kind ?? entry.node.resource,
   }));
   const matches = resources.filter(
     ({ kind: label, node: { row } }) =>
@@ -252,14 +462,35 @@ function Canvas({ snapshot, kinds, onOpen }: Props) {
         ((index < 0 && delta < 0 ? 0 : index) + delta + matches.length) %
           matches.length
       ].node.row.uid;
-    const point = layout!.get(next)!;
+    const group = view.members.get(next);
+    if (group && !group.expanded) setExpanded(new Set(expanded).add(group.id));
+    centerOn({ id: next });
     select(next);
-    void setCenter(point.x + card.width / 2, point.y + card.height / 2, {
-      zoom: 1,
-      duration: 220,
-    });
   }
-  const nodes: (ResourceNode | Group)[] = [];
+  useEffect(() => {
+    if (!layout || !target) return;
+    if (target.releaseUid && pending?.has(target.releaseUid)) return;
+    centerOn(undefined);
+    const box = layout.boxes.get(target.id);
+    const point = box ?? layout.get(target.id);
+    if (!point) return;
+    void setCenter(
+      point.x + (box?.width ?? card.width) / 2,
+      point.y + card.height / 2,
+      {
+        zoom: 1,
+        duration: target.instant ? 0 : 220,
+      },
+    );
+  }, [layout, target, setCenter, pending]);
+  for (const group of view.groups.values()) {
+    if (
+      !group.expanded &&
+      group.items.some((item) => matched.has(item.node.row.uid))
+    )
+      matched.add(group.id);
+  }
+  const nodes: (ResourceNode | Group | ExpandedBox)[] = [];
   if (layout) {
     const root = snapshot.root.row;
     if (layout.group) {
@@ -274,8 +505,31 @@ function Canvas({ snapshot, kinds, onOpen }: Props) {
         data: { label: "Applied by " + root.namespace + "/" + root.name },
       });
     }
-    for (const entry of resources) {
+    for (const [id, { x, y, width, height }] of layout.boxes) {
+      const group = view.groups.get(id)!;
+      nodes.push({
+        id: ":box/" + id,
+        type: "expanded",
+        position: { x, y },
+        width,
+        height,
+        measured: { width, height },
+        data: {
+          group,
+          locked:
+            selectedGroup === id ||
+            (view.releaseByBox.has(id) &&
+              !!selectedUid &&
+              group.items.some((item) => item.node.row.uid === selectedUid)),
+          toggle,
+          focusDisclosure,
+        },
+      });
+    }
+    for (const entry of view.snapshot.nodes) {
       const id = entry.node.row.uid;
+      const group = view.groups.get(id);
+      const resource = byId.get(entry.node.resource);
       nodes.push({
         id,
         type: "resource",
@@ -283,9 +537,26 @@ function Canvas({ snapshot, kinds, onOpen }: Props) {
         ...card,
         measured: card,
         zIndex: 2,
+        style: { pointerEvents: "auto" },
         data: {
           ...entry,
+          kind: byId.get(entry.node.resource)?.kind ?? entry.node.resource,
+          group,
+          toggle,
+          focusDisclosure,
+
           onOpen,
+          loadingRelease: pending?.has(id),
+          onRelease:
+            resource?.kind === "HelmRelease" &&
+            resource.group === "helm.toolkit.fluxcd.io" &&
+            resource.namespaced &&
+            id !== root.uid &&
+            onRelease &&
+            !releases?.has(id) &&
+            !view.inside.has(id)
+              ? toggleRelease
+              : undefined,
           dimmed: !matched.has(id),
           current: current === id && matched.has(id),
         },
@@ -382,7 +653,7 @@ function Canvas({ snapshot, kinds, onOpen }: Props) {
           {layout && (
             <Relationships
               layout={layout}
-              snapshot={snapshot}
+              snapshot={view.snapshot}
               matched={matched}
             />
           )}
@@ -409,7 +680,7 @@ function Canvas({ snapshot, kinds, onOpen }: Props) {
               <Maximize />
             </button>
           </Panel>
-          <MiniMap<ResourceNode | Group>
+          <MiniMap<ResourceNode | Group | ExpandedBox>
             width={144}
             height={86}
             pannable
