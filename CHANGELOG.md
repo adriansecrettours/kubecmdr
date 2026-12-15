@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [YAML search](docs/guides/yaml-editing.md) now protects the draft’s undo history even when you type as soon as the editor opens.
+
 - [FluxCD graphs](docs/guides/fluxcd.md) group sibling Pods and scaled-down ReplicaSets. Expand a HelmRelease inside its Kustomization or open its graph from the FluxCD tree.
 
 - The [source-only publication procedure](docs/guides/publication.md) keeps release tags locked and defers production review keys until main protection is verified. Maintainers can [check release evidence](docs/releasing.md) before tagging. Versioned builds verify the signed tag before packaging.
