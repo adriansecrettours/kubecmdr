@@ -51,12 +51,15 @@ impl Owner {
             (VolumePolicy::Hosted { image, allowlist }, Mode::Hosted) => {
                 // GKE validates this full resource path on resolve. Include the
                 // actual endpoint too, since private IPs can overlap across projects.
-                let Some(Selection::Google {
-                    project,
-                    location,
-                    cluster,
-                    ..
-                }) = &state.connected
+                let Some((
+                    Selection::Google {
+                        project,
+                        location,
+                        cluster,
+                        ..
+                    },
+                    _,
+                )) = &state.connected
                 else {
                     return Err(denied());
                 };

@@ -51,7 +51,7 @@ pub struct Local {
     state: Mutex<StateMap>,
 }
 impl Local {
-    pub(crate) fn from_host(
+    pub fn from_host(
         origin: &str,
         host: LocalHost,
         image: HelperImage,

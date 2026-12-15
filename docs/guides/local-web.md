@@ -30,7 +30,7 @@ target/release/kubecmdr-server local \
   --oauth-client "$HOME/desktop-client.json"
 ```
 
-- **Kubeconfig** lists contexts from `~/.kube/config` and additional registered files. Select a context to connect. Use verified HTTPS with static bearer tokens or client certificates. Executable authentication is blocked.
+- **Kubeconfig** lists contexts from `~/.kube/config` and additional registered files. Select a context to connect. Use verified HTTPS with [native OIDC](oidc.md), static bearer tokens or client certificates. OIDC browser sign-in starts only on request. Tabs share renewals and file preferences within the local server profile. Executable authentication is blocked.
 - **ADC** displays the selected path before activation. With no saved selection it uses `GOOGLE_APPLICATION_CREDENTIALS` and then the standard gcloud location. Only `authorized_user` credentials work.
 - **Google Sign-In** uses a [Desktop OAuth client](google.md). Allow pop-ups and complete authentication in the separate tab. Return to kubecmdr to select your cluster.
 

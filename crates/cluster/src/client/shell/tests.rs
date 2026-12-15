@@ -20,7 +20,7 @@ use tokio_tungstenite::{
 const POD_PATH: &str = "/api/v1/namespaces/work/pods/api-0";
 const CORE: &str = include_str!("../../../../../fixtures/cluster/core.json");
 
-struct Tokens;
+struct Tokens(Arc<Trace>);
 
 #[async_trait::async_trait]
 impl Credential for Tokens {
@@ -28,8 +28,9 @@ impl Credential for Tokens {
         Ok(AccessToken::new("fake0"))
     }
 
-    async fn invalidate(&self, _: &AccessToken) {
-        panic!("the upgrade should never refresh and retry credentials");
+    async fn invalidate(&self, rejected: &AccessToken) {
+        assert_eq!(rejected.expose(), "fake0");
+        *self.0.invalidations.lock().unwrap() += 1;
     }
 }
 
@@ -41,6 +42,7 @@ struct Request {
 
 #[derive(Default)]
 struct Trace {
+    invalidations: Mutex<usize>,
     requests: Mutex<Vec<Request>>,
     frames: Mutex<Vec<Vec<u8>>>,
     post_check: Notify,
@@ -61,6 +63,15 @@ async fn fixture(
     after: Option<Value>,
     exec: Exec,
 ) -> (Cluster, ObjectRef, Arc<Trace>) {
+    fixture_with_auth(before, after, exec, false).await
+}
+
+async fn fixture_with_auth(
+    before: Value,
+    after: Option<Value>,
+    exec: Exec,
+    oidc: bool,
+) -> (Cluster, ObjectRef, Arc<Trace>) {
     let cert = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
     #[allow(deprecated)] // Test server uses the same ring provider as kube-rs.
     let tls =
@@ -74,13 +85,14 @@ async fn fixture(
             )
             .unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let target = Target::new(
+    let trace = Arc::<Trace>::default();
+    let mut target = Target::new(
         &format!("https://{}", listener.local_addr().unwrap()),
         Trust::CaPem(cert.cert.pem().into_bytes()),
-        Auth::Credential(Arc::new(Tokens)),
+        Auth::Credential(Arc::new(Tokens(trace.clone()))),
     )
     .unwrap();
-    let trace = Arc::<Trace>::default();
+    target.oidc = oidc;
     let capture = trace.clone();
     tokio::spawn(async move {
         let tls = TlsAcceptor::from(Arc::new(tls));
@@ -401,15 +413,29 @@ async fn shell_init_and_ephemeral_membership() {
 }
 
 #[tokio::test]
+async fn oidc_renew_shell_upgrade_failure_is_sanitized_and_never_retried() {
+    check_upgrade_failure(true).await;
+}
+
+#[tokio::test]
 async fn shell_upgrade_failure_is_sanitized_and_never_retried() {
+    check_upgrade_failure(false).await;
+}
+
+async fn check_upgrade_failure(oidc: bool) {
     for (status, code) in [(401, "unauthorized"), (403, "forbidden")] {
-        let (cluster, object, trace) = fixture(app_pod(), None, Exec::Reject(status)).await;
+        let (cluster, object, trace) =
+            fixture_with_auth(app_pod(), None, Exec::Reject(status), oidc).await;
         let error = error(
             cluster
                 .open_shell(&object, "sidecar", CancellationToken::new())
                 .await,
         );
         assert_eq!(error.code, code);
+        assert_eq!(
+            *trace.invalidations.lock().unwrap(),
+            usize::from(oidc && status == 401)
+        );
         assert_eq!(trace.requests.lock().unwrap().len(), 4);
     }
 }
@@ -450,4 +476,36 @@ async fn shell_cancellation_during_post_check_closes_socket() {
         .await
         .unwrap();
     assert!(trace.frames.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn oidc_renew_mutation_never_replayed() {
+    let (cluster, _, trace) = fixture_with_auth(app_pod(), None, Exec::Reject(401), true).await;
+    let response = cluster
+        .authenticated(false, || {
+            Ok(http::Request::patch(format!("{POD_PATH}/exec?fixture"))
+                .body(Body::empty())
+                .unwrap())
+        })
+        .await;
+    assert_eq!(response.unwrap().status(), 401);
+    let requests = trace.requests.lock().unwrap();
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[2].method, "PATCH");
+    assert_eq!(*trace.invalidations.lock().unwrap(), 1);
+}
+
+#[tokio::test]
+async fn oidc_second_get_rejection_is_invalidated_without_another_retry() {
+    let (cluster, _, trace) = fixture_with_auth(app_pod(), None, Exec::Reject(401), true).await;
+    let response = cluster
+        .authenticated(true, || {
+            Ok(http::Request::get(format!("{POD_PATH}/exec?fixture"))
+                .body(Body::empty())
+                .unwrap())
+        })
+        .await;
+    assert_eq!(response.unwrap().status(), 401);
+    assert_eq!(trace.requests.lock().unwrap().len(), 4);
+    assert_eq!(*trace.invalidations.lock().unwrap(), 2);
 }

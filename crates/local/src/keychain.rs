@@ -1,5 +1,15 @@
 use kubecmdr_core::{AccountId, KResult};
 
+#[cfg(target_os = "macos")]
+pub(crate) fn missing() -> kubecmdr_core::AppError {
+    kubecmdr_core::AppError::new(
+        "keychainMissing",
+        "credentials",
+        "The saved credential was not found.",
+        false,
+    )
+}
+
 pub trait Keychain: Send + Sync {
     fn put(&self, id: AccountId, token: &[u8]) -> KResult<()>;
     fn get(&self, id: AccountId) -> KResult<Vec<u8>>;
@@ -27,7 +37,13 @@ mod mac {
             set_generic_password(self.0.service(), &id.to_string(), token).map_err(|_| failure())
         }
         fn get(&self, id: AccountId) -> KResult<Vec<u8>> {
-            get_generic_password(self.0.service(), &id.to_string()).map_err(|_| failure())
+            get_generic_password(self.0.service(), &id.to_string()).map_err(|e| {
+                if e.code() == -25300 {
+                    missing()
+                } else {
+                    failure()
+                }
+            })
         }
         fn delete(&self, id: AccountId) -> KResult<()> {
             match delete_generic_password(self.0.service(), &id.to_string()) {

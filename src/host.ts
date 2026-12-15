@@ -112,6 +112,12 @@ export type Command =
   | { type: "startForward"; object: ObjectRef; remote: number; local: number | null; scheme: Scheme }
   | { type: "listForwards"; connection: string }
   | { type: "stopForward"; connection: string; id: ForwardId }
+  | { type: "oidcInfo"; source: string; context: string }
+  | { type: "oidcSet"; source: string; expected: number; share: boolean }
+  | { type: "oidcBegin"; snapshot: string; source: string; context: string }
+  | { type: "oidcRetrySave"; source: string; context: string }
+  | { type: "oidcStatus"; attempt: string }
+  | { type: "oidcCancel"; attempt: string }
   | { type: "capabilities" | "sources" | "localChoices" | "signInStart" | "logout" }
   | { type: "activateAdc"; source: string }
   | { type: "saveConnection"; selection: Selection; label: string | null }
@@ -146,6 +152,20 @@ export type Reply =
   | { type: "forwardStarted"; forward: Forward }
   | { type: "forwards"; items: Forward[]; failures: ForwardFailure[] }
   | {
+      type: "oidcInfo";
+      snapshot: string | null;
+      revoked: boolean;
+      eligible: boolean;
+      share: boolean;
+      revision: number;
+      reason: string | null;
+      issuer: string | null;
+      state: "none" | "ready" | "login" | "reconnect" | "unsaved" | "noRefresh";
+    }
+  | { type: "oidcDone" }
+  | { type: "oidcStarted"; attempt: string }
+  | { type: "oidcProgress"; complete: boolean }
+  | {
       type: "sources";
       sources: { id: string; label: string; contexts: { name: string; namespace: string }[] }[];
       accounts: Account[];
@@ -160,7 +180,7 @@ export type Reply =
   | { type: "signInStatus"; account: Account | null }
   | { type: "projects"; projects: { id: string; name: string }[] }
   | { type: "clusters"; page: { clusters: Cluster[]; unreachable: string[] } }
-  | { type: "connected"; connection: string; namespace: string }
+  | { type: "connected"; connection: string; namespace: string; oidc?: boolean }
   | { type: "fileAccess"; allowed: boolean; enabled: boolean }
   | { type: "kinds"; kinds: Kind[]; routeDiscoveryIncomplete?: boolean }
   | { type: "deploymentRestartAccess"; allowed: boolean }

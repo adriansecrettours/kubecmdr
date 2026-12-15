@@ -2056,3 +2056,30 @@ async fn forward_target_direct_pod_and_scope() {
         }
     }
 }
+
+#[tokio::test]
+async fn oidc_renew_get_retries_only_once_and_never_on_forbidden() {
+    for (status, expected, code) in [(401, 2, "unauthorized"), (403, 1, "forbidden")] {
+        let (cluster, trace) =
+            server(vec![(200, CORE), (403, ""), (status, ""), (status, "")]).await;
+        let pods = cluster
+            .kinds()
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|k| k.kind == "Pod")
+            .unwrap();
+        let mut feed = cluster
+            .watch(view(pods.id), CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(next(&mut feed).await.unwrap_err().code, code);
+        let trace = trace.lock().unwrap();
+        let trace = &trace[2..];
+        assert_eq!(trace.len(), expected);
+        assert_eq!(trace[0].bearer, "fake0");
+        if expected == 2 {
+            assert_eq!(trace[1].bearer, "fake1");
+        }
+    }
+}
