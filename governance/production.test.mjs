@@ -179,7 +179,10 @@ function fixture(number = 17) {
   };
   const api = async (path, method, payload) => {
     const p = path.split("?")[0];
-    if (p === "pulls/" + number) return pr;
+    if (p === "pulls/" + number) {
+      if (state.readError) throw state.readError;
+      return pr;
+    }
     if (p === "pulls") return [pr];
     if (p === "branches/main") return { commit: { sha: baseSha } };
     if (p === "git/commits/" + merge)
@@ -591,12 +594,36 @@ test("production refresh completes the next review after an evidence or provider
   }
 });
 
-test("invalidation failures prevent every review and evaluation failures retain both causes", async () => {
-  for (const phase of ["one write", "both writes", "both reviews"]) {
+test("refresh preserves the first rejection after both provider failures settle", async () => {
+  const first = fixture(16),
+    second = fixture();
+  const errors = [Error("first"), Error("second")];
+  const finished = [];
+  const client = productionClient(
+    pair(first, second),
+    { ...config, trustedBase: rev.baseSha },
+    async (r) => {
+      await new Promise(setImmediate);
+      finished.push(r.prNumber);
+      throw errors[r.prNumber - 16];
+    },
+  );
+  await assert.rejects(
+    refresh(config.repoId, client),
+    (error) => error === errors[0],
+  );
+  assert.deepEqual(finished, [16, 17]);
+  assert.deepEqual(first.writes, ["failure"]);
+  assert.deepEqual(second.writes, ["failure"]);
+});
+
+test("incomplete invalidation blocks all reviews until a later refresh succeeds", async () => {
+  for (const phase of ["read", "write", "both writes"]) {
     const first = fixture(16),
       second = fixture();
     const errors = [Error("first"), Error("second")];
-    if (phase !== "both reviews") first.writeError = errors[0];
+    if (phase === "read") first.readError = errors[0];
+    else first.writeError = errors[0];
     if (phase === "both writes") second.writeError = errors[1];
     const calls = [];
     const client = productionClient(
@@ -604,21 +631,29 @@ test("invalidation failures prevent every review and evaluation failures retain 
       { ...config, trustedBase: rev.baseSha },
       async (r) => {
         calls.push(r.prNumber);
-        throw errors[r.prNumber - 16];
+        return {
+          ...r,
+          verified: true,
+          conclusion: "success",
+          expiresAt: Date.now() + 300000,
+        };
       },
     );
     await assert.rejects(refresh(config.repoId, client), (error) => {
       assert.ok(error instanceof AggregateError);
-      assert.equal(
-        error.message,
-        phase === "both reviews" ? "Review errors" : "Incomplete invalidation",
-      );
-      assert.equal(error.errors.length, phase === "one write" ? 1 : 2);
+      assert.equal(error.message, "Incomplete invalidation");
+      assert.equal(error.errors.length, phase === "both writes" ? 2 : 1);
       error.errors.forEach((value, i) => assert.equal(value, errors[i]));
       return true;
     });
-    assert.deepEqual(calls, phase === "both reviews" ? [16, 17] : []);
-    assert.deepEqual(first.writes, ["failure"]);
+    assert.deepEqual(calls, []);
     assert.deepEqual(second.writes, ["failure"]);
+    delete first.readError;
+    delete first.writeError;
+    delete second.writeError;
+    await refresh(config.repoId, client);
+    assert.deepEqual(calls, [16, 17]);
+    assert.equal(first.check.conclusion, "success");
+    assert.equal(second.check.conclusion, "success");
   }
 });
