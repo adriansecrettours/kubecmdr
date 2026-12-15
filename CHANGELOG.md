@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- You can now [report vulnerabilities privately](SECURITY.md) through GitHub and receive a private reply from maintainers.
+
 - The [source-only publication procedure](docs/guides/publication.md) keeps release tags locked and defers production review keys until main protection is verified. Maintainers can [check release evidence](docs/releasing.md) before tagging. Versioned builds verify the signed tag before packaging.
 
 - Staged [OpenAI reviews in GitHub Actions](docs/guides/review-operations.md) require signed consent for each head. The sole maintainer can merge their own signed PR after the review App and three CI checks pass. External contributions remain blocked. Activation is pending.
