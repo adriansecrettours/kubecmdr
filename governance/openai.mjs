@@ -19,8 +19,7 @@ const schema = {
 
 const requestMs = 90_000;
 const digest = (text) => createHash("sha256").update(text).digest("hex");
-async function request(send, key, body, recheck) {
-  if (recheck) await recheck();
+async function request(send, key, body) {
   const response = await send("https://api.openai.com/v1/responses", {
     method: "POST",
     redirect: "error",
@@ -151,7 +150,10 @@ export function actionReview(api, config, env, send = fetch) {
         },
       };
     });
-    const external_id = digest(JSON.stringify(batched ? bodies : bodies[0]));
+    // Keep legacy single-request receipts byte compatible.
+    const external_id = batched
+      ? "b1:" + digest(JSON.stringify(bodies))
+      : digest(JSON.stringify(bodies[0]));
     const existing = async () => {
       const rows = (
         await all(
@@ -192,11 +194,13 @@ export function actionReview(api, config, env, send = fetch) {
       try {
         let passed = 0;
         for (const body of bodies) {
-          const result = await request(send, env.OPENAI_API_KEY, body, recheck);
+          if (recheck) await recheck();
+          const result = await request(send, env.OPENAI_API_KEY, body);
           if (result.verdict === "pass") {
             passed++;
             continue;
           }
+          if (recheck) await recheck();
           // Render as literal text, never executable workflow commands or active Markdown.
           summary = result.findings
             .replace(/[\x00-\x1f\x7f]/g, " ")

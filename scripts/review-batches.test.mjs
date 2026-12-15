@@ -258,10 +258,7 @@ test("every Responses request has the strict batch schema and ends with one comp
       },
     });
   }
-  assert.equal(
-    rows[0].external_id,
-    createHash("sha256").update(JSON.stringify(bodies)).digest("hex"),
-  );
+  assert.equal(rows[0].external_id, "b1:" + hash(JSON.stringify(bodies)));
   assert.equal(rows[0].conclusion, "success");
 });
 
@@ -298,7 +295,7 @@ test("a refresh during a batched review cannot replace its receipt or repeat a c
   assert.equal(rows.length, 1);
 });
 
-function productionFixture(stale) {
+function productionFixture(stale, fail = 0) {
   const records = Array.from({ length: 11 }, (_, i) => {
     const prefix = "x".repeat(i === 0 ? 47200 : 45000) + "\na\nb\nc\nd\n";
     return {
@@ -362,7 +359,7 @@ function productionFixture(stale) {
     }
     assert.fail(path);
   }
-  const { run, calls, bodies, rows } = fixture();
+  const { run, calls, bodies, rows } = fixture(fail);
   const client = productionClient(
     api,
     { ...config, trustedBase: rev.baseSha },
@@ -404,7 +401,7 @@ test("publish success only after every detail and final diff pass in order, and 
       );
     }
     const conclusion = fail ? "failure" : "success";
-    if (!fail) expected.push("recheck");
+    expected.push("recheck");
     assert.deepEqual(events, [...expected, conclusion]);
     assert.equal(result.conclusion, conclusion);
     assert.equal((await run(rev, diff, async () => {})).conclusion, conclusion);
@@ -480,4 +477,11 @@ test("content hunks and mode manifest preserve additions, deletions, renames and
   assert.match(hunks[2], /\n-move 🧪\n/);
   assert.match(hunks[3], /\n\+move 🧪\n/);
   assert.deepEqual(hunks.slice(4, 6), ["", ""]);
+});
+
+test("suppress stale findings after an intermediate failure", async () => {
+  const { client, rows } = productionFixture("head", 1);
+  await assert.rejects(client.review(rev));
+  assert.equal(rows[0].conclusion, "failure");
+  assert.doesNotMatch(rows[0].output.summary, /issue/);
 });

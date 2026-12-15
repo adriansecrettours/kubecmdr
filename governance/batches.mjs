@@ -150,9 +150,13 @@ export function planReview(rev, files) {
     f.after?.mode ?? null,
   ]);
   const shared = { ...rev, context };
-  const final = { ...shared, batch: 0, patch: completePatch(files) };
+  const final = {
+    ...shared,
+    batch: maxDetails + 1,
+    patch: completePatch(files),
+  };
   verify(size(final) <= inputLimit);
-  const budget = inputLimit - size({ ...shared, batch: 99, files: [] });
+  const budget = inputLimit - size({ ...shared, batch: maxDetails, files: [] });
   const groups = [];
   let used = 0;
   function add(records) {

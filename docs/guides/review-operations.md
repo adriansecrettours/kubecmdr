@@ -16,7 +16,7 @@ Small reviews use one request. A large review can incur 17 charges within the 35
 
 The App groups matching tests and implementations, splits large files near declarations with old and new line offsets, and checks exact reconstruction. It sends up to 16 sequential detail requests followed by one complete cross-file diff only if every detail passes. Each includes paths and modes to distinguish empty files, additions, deletions and permission changes. Renames appear as removal and addition.
 
-The planner replays content hunks against temporary copies and verifies the new bytes. Split the PR if a line, batch count or final diff exceeds the limits. Planning failures cost nothing. Responses must match the head, batch, review type and SHA-256 digests of the plan and input. The App checks PR and main revisions before each call and again before publishing success. Any stale revision, invalid response or blocking finding stops the review.
+The planner replays content hunks against temporary copies and verifies the new bytes. Split the PR if a line, batch count or final diff exceeds the limits. Planning failures cost nothing. Responses must match the head, batch, review type and SHA-256 digests of the plan and input. The App checks PR and main revisions before each call and again before publishing a verdict. Any stale revision, invalid response or blocking finding stops the review.
 
 ## Prepare the service
 
@@ -28,6 +28,6 @@ The planner replays content hunks against temporary copies and verifies the new 
 
 ## Trust boundaries and recovery
 
-The App records an attempt before sending. One receipt binds the repository, PR, base, head and all ordered requests, including model, instructions and file contents. A refresh reuses an exact completed result, including a failure on the final diff. Partial passes never count as a completed review. If the receipt is still in progress or its request digest differs, the refresh leaves it intact and blocks a second attempt on that head. Each request has a 90-second timeout and 3,000 output token limit. There is no automatic paid retry after a recorded failure or interruption. A new signed head can incur another charge.
+The App records an attempt before sending. One receipt binds all ordered requests to the PR and revisions. Batched digests have a `b1:` prefix. A refresh reuses an exact completed result, including a failure on the final diff. Partial passes never count as a completed review. If the receipt is still in progress or its request digest differs, the refresh leaves it intact and blocks a second attempt on that head. Each request has a 90-second timeout and 3,000 output token limit. There is no automatic paid retry after a recorded failure or interruption. A new signed head can incur another charge.
 
 On interruption, missing evidence, unexpected output or configuration drift, freeze merges. Disable new requests, inspect the App checks and Actions run privately and rotate exposed keys. Disabling the job does not revoke prior successes. Restore trusted settings and verify on a fresh signed head before resuming. Never bypass a failed check.
