@@ -55,10 +55,12 @@ test("bounded contextual inputs preserve both sides, paired tests and the whole 
 function fixture(fail = 0, wrongBatch = false) {
   const rows = [],
     calls = [],
-    bodies = [];
+    bodies = [],
+    events = [];
   async function api(path, method, payload) {
     if (!method)
       return { total_count: rows.length, check_runs: structuredClone(rows) };
+    events.push(method === "POST" ? payload.status : payload.conclusion);
     if (method === "POST")
       rows.push({ id: 42, app: { id: config.appId }, ...payload });
     else Object.assign(rows[0], payload);
@@ -78,6 +80,7 @@ function fixture(fail = 0, wrongBatch = false) {
       bodies.push(body);
       const input = JSON.parse(body.input);
       calls.push(input);
+      events.push((input.patch ? "diff " : "detail ") + input.batch);
       assert.equal(rows[0].status, "in_progress");
       const verdict = calls.length === fail ? "fail" : "pass";
       const value = {
@@ -88,22 +91,26 @@ function fixture(fail = 0, wrongBatch = false) {
       };
       return {
         ok: true,
-        json: async () => ({
-          id: "test",
-          status: "completed",
-          output: [
-            {
-              type: "message",
-              role: "assistant",
-              status: "completed",
-              content: [{ type: "output_text", text: JSON.stringify(value) }],
-            },
-          ],
-        }),
+        json: async () => {
+          await new Promise((resolve) => setImmediate(resolve));
+          events.push(verdict + " " + input.batch);
+          return {
+            id: "test",
+            status: "completed",
+            output: [
+              {
+                type: "message",
+                role: "assistant",
+                status: "completed",
+                content: [{ type: "output_text", text: JSON.stringify(value) }],
+              },
+            ],
+          };
+        },
       };
     },
   );
-  return { run, calls, rows, bodies };
+  return { run, calls, rows, bodies, events };
 }
 test("every part and cross-check must pass, exact receipt prevents duplicate charges", async () => {
   const total = planReview(rev, files).length;
@@ -362,4 +369,31 @@ test("production review verifies blobs and sends exactly one million serialized 
   assert.ok(
     bodies.some((body) => Buffer.byteLength(JSON.stringify(body)) > 96000),
   );
+});
+
+test("publish success only after every detail and final diff pass in order, and surface later failures", async () => {
+  const total = planReview(rev, files).length;
+  assert.ok(total >= 3);
+  for (const fail of [0, total - 1, total]) {
+    const { run, events, rows } = fixture(fail);
+    const result = await run(rev, diff, async () => {
+      events.push("recheck");
+    });
+    const expected = ["in_progress"];
+    for (let i = 1; i <= (fail || total); i++) {
+      expected.push(
+        "recheck",
+        (i === total ? "diff " : "detail ") + i,
+        (i === fail ? "fail " : "pass ") + i,
+      );
+    }
+    const conclusion = fail ? "failure" : "success";
+    assert.deepEqual(events, [...expected, conclusion]);
+    assert.equal(result.conclusion, conclusion);
+    assert.equal(rows[0].status, "completed");
+    assert.equal(
+      rows[0].output.summary.trim(),
+      fail ? "issue" : "No blocking findings.",
+    );
+  }
 });

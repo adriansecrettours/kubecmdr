@@ -76,8 +76,20 @@ export function actionReview(api, config, env, send = fetch) {
         env.OPENAI_MODEL,
     );
     const plan = planReview(rev, JSON.parse(diff.text));
+    const batched = plan.length > 1;
+    if (batched) {
+      // Only a complete plan ending in exactly one cross-file review may run.
+      verify(
+        plan.every(
+          (part, i) =>
+            part.batch === i + 1 &&
+            (i === plan.length - 1
+              ? Array.isArray(part.patch)
+              : Array.isArray(part.files)),
+        ),
+      );
+    }
     const bodies = plan.map((input) => {
-      const batched = !!input.batch;
       const task = input.patch
         ? "All detailed batches passed. Review the complete unified diff for cross-file defects and integration gaps."
         : "Review this batch in detail. Split file sides carry independent 1-based startLine values. Other batches and the complete diff are reviewed separately.";
@@ -150,16 +162,14 @@ export function actionReview(api, config, env, send = fetch) {
         summary =
           "Review unavailable. Inspect configuration before submitting a fresh signed head.";
       try {
-        let result;
+        let passed = 0;
         for (const body of bodies) {
-          if (bodies.length > 1) await recheck();
-          result = await request(send, env.OPENAI_API_KEY, body);
-          if (result.verdict !== "pass") break;
-        }
-        if (result.verdict === "pass") {
-          conclusion = "success";
-          summary = "No blocking findings.";
-        } else {
+          if (batched) await recheck();
+          const result = await request(send, env.OPENAI_API_KEY, body);
+          if (result.verdict === "pass") {
+            passed++;
+            continue;
+          }
           // Render as literal text, never executable workflow commands or active Markdown.
           summary = result.findings
             .replace(/[\x00-\x1f\x7f]/g, " ")
@@ -168,6 +178,12 @@ export function actionReview(api, config, env, send = fetch) {
             .replaceAll("<", "‹")
             .replaceAll(">", "›");
           summary = "    " + summary;
+          break;
+        }
+        // A single receipt covers all requests, including the final diff.
+        if (passed === plan.length) {
+          conclusion = "success";
+          summary = "No blocking findings.";
         }
       } finally {
         await api("check-runs/" + claim.id, "PATCH", {

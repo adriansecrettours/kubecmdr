@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- [Automated reviews](docs/guides/review-operations.md#large-reviews) can now cover larger changes in up to 16 batches and a final cross-file review. Each head still requires signed disclosure consent.
+- [Automated reviews](docs/guides/review-operations.md#large-reviews) can now cover larger changes in up to 16 sequential batches and a final cross-file review. All must pass within the 35-minute job timeout. Each head still requires signed disclosure consent.
 
 - The [security policy](SECURITY.md) explains how to report a vulnerability privately through GitHub and what to do if the form is unavailable.
 
