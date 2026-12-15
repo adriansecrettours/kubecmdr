@@ -60,18 +60,20 @@ async function sweep(repoId, numbers, client) {
       if (failures.length)
         throw new AggregateError(failures, "Incomplete invalidation");
     });
-    // No evaluation is queued until every revocation has been verified.
-    await serial(reviews, repoId, async () => {
-      const errors = [];
-      for (const item of batch) {
-        try {
-          await evaluate(item, client);
-        } catch (error) {
-          errors.push(error);
-        }
-      }
-      if (errors.length) throw errors[0];
-    });
+    // A rejection must not remove active siblings while their work is queued.
+    // Invalidation above remains a prerequisite for the entire batch.
+    const results = await Promise.allSettled(
+      batch.map((item) =>
+        serial(reviews, repoId, () => evaluate(item, client)),
+      ),
+    );
+    const failures = results.filter((r) => r.status === "rejected");
+    if (failures.length === 1) throw failures[0].reason;
+    if (failures.length > 1)
+      throw new AggregateError(
+        failures.map((r) => r.reason),
+        "Review errors",
+      );
   } finally {
     for (const item of batch) active.delete(item);
   }

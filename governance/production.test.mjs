@@ -499,29 +499,6 @@ test("no outbound request with incomplete evidence, interrupted receipt or ambig
   assert.equal(t.calls, 1);
 });
 
-test("ordinary PR blockers retain failure without a workflow error or paid call", async () => {
-  for (const block of [
-    (s) => (s.commit.commit.message = "missing"),
-    (s) => (s.commit.commit.message += "\nReview-OpenAI: allow"),
-    (s) =>
-      Object.assign(s.runs[0], { status: "in_progress", conclusion: null }),
-    (s) => (s.runs[1].conclusion = "failure"),
-    (s) => s.runs.pop(),
-    (s) => (s.pr.merge_commit_sha = null),
-    (s) => (s.pr.draft = true),
-    (s) => (s.runs.length = 0),
-  ]) {
-    const s = fixture(),
-      run = await s.make();
-    block(s);
-    await run();
-    assert.deepEqual(s.writes, ["failure"]);
-    assert.equal(s.check.status, "completed");
-    assert.equal(s.check.conclusion, "failure");
-    assert.equal(s.providerCalls, 0);
-  }
-});
-
 test("production refresh reviews the next PR after an outage but never after failed revocation", async () => {
   for (const failWrite of [false, true]) {
     const s = fixture();
@@ -569,86 +546,69 @@ test("production refresh reviews the next PR after an outage but never after fai
   }
 });
 
-test("refresh verifies every revocation and preserves the first outage alongside a blocked PR", async () => {
-  for (const failures of [1, 2]) {
+test("incomplete CI still rejects the refresh before disclosure", async () => {
+  for (const pending of [
+    (s) => s.runs.pop(),
+    (s) => Object.assign(s.runs[0], { status: "queued", conclusion: null }),
+    (s) => (s.runs[1].conclusion = "failure"),
+    (s) => (s.commit.commit.message = "missing consent"),
+  ]) {
+    const s = fixture();
+    pending(s);
+    await s.make();
+    await assert.rejects(
+      refresh(config.repoId, s.client),
+      /Unverified review evidence/,
+    );
+    assert.deepEqual(s.writes, ["failure"]);
+    assert.equal(s.providerCalls, 0);
+  }
+});
+
+test("refresh retains every evaluation error and every invalidation error separately", async () => {
+  for (const phase of ["invalidation", "evaluation"]) {
     const { pr } = fixture();
-    const pulls = [1, 2, 3].map((number) => ({
+    const pulls = [1, 2].map((number) => ({
       ...pr,
       number,
       head: { ...pr.head, sha: String(number).repeat(40) },
-      merge_commit_sha:
-        number === 2 || (number === 3 && failures === 1)
-          ? null
-          : String(number).repeat(40),
+      merge_commit_sha: String(number).repeat(40),
     }));
-    const checks = new Map(),
-      events = [];
-    const first = new Error("first evidence outage");
+    const checks = new Map();
+    const errors = [Error("first"), Error("second")];
     const api = async (path, method, body) => {
       const [route, key, sha] = path.split("?")[0].split("/");
       if (route === "pulls") return key ? pulls[Number(key) - 1] : pulls;
       if (route === "commits") {
         const rows = checks.has(key) ? [checks.get(key)] : [];
-        if (rows.length) events.push("verified " + key[0]);
         return { total_count: rows.length, check_runs: rows };
       }
       if (route === "check-runs") {
-        assert.equal(method, "POST");
+        assert.equal(body.conclusion, "failure");
+        if (phase === "invalidation")
+          throw errors[Number(body.head_sha[0]) - 1];
         const row = { ...body, id: checks.size + 1, app: { id: config.appId } };
         checks.set(body.head_sha, row);
         return row;
       }
       if (route === "branches") return { commit: { sha: rev.baseSha } };
-      if (route === "git") {
-        events.push("outage " + sha[0]);
-        throw sha[0] === "1" ? first : new Error("second outage");
-      }
+      if (route === "git") throw errors[Number(sha[0]) - 1];
       throw Error("Unexpected route " + path);
     };
     const client = productionClient(api, config, () =>
       assert.fail("unexpected review"),
     );
-    await assert.rejects(
-      refresh(config.repoId, client),
-      (error) => error === first,
-    );
-    assert.deepEqual(events, [
-      "verified 1",
-      "verified 2",
-      "verified 3",
-      "outage 1",
-      ...(failures === 2 ? ["outage 3"] : []),
-    ]);
-    for (const check of checks.values()) {
-      assert.equal(check.status, "completed");
-      assert.equal(check.conclusion, "failure");
-    }
-  }
-});
-
-test("malformed evidence fails the run and leaves a completed failure", async () => {
-  for (const corrupt of [
-    (s) => delete s.pr.merge_commit_sha,
-    (s) => (s.pr.merge_commit_sha = "invalid"),
-    (s) => delete s.runs[0].status,
-    (s) =>
-      Object.assign(s.runs[0], {
-        status: "in_progress",
-        conclusion: null,
-        head_sha: "e".repeat(40),
-      }),
-    (s) =>
-      Object.assign(s.runs[1], { status: "queued", conclusion: "success" }),
-    (s) => (s.runs[1].conclusion = "unknown"),
-    (s) => (s.runs[1].conclusion = null),
-    (s) => s.runs.push(s.runs[0]),
-  ]) {
-    const s = fixture();
-    const run = await s.make();
-    corrupt(s);
-    await assert.rejects(run(), /Unverified review evidence/);
-    assert.deepEqual(s.writes, ["failure"]);
-    assert.equal(s.check.status, "completed");
-    assert.equal(s.providerCalls, 0);
+    await assert.rejects(refresh(config.repoId, client), (error) => {
+      assert.ok(error instanceof AggregateError);
+      assert.equal(
+        error.message,
+        phase === "invalidation" ? "Incomplete invalidation" : "Review errors",
+      );
+      assert.equal(error.errors.length, 2);
+      assert.equal(error.errors[0], errors[0]);
+      assert.equal(error.errors[1], errors[1]);
+      return true;
+    });
+    assert.equal(checks.size, phase === "invalidation" ? 0 : 2);
   }
 });

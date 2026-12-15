@@ -96,6 +96,8 @@ async function workflow(api, rev, run, issuer, head, read) {
       run.head_sha === rev.headSha &&
       run.repository.id === rev.repoId &&
       run.head_repository.id === rev.sourceRepoId &&
+      run.status === "completed" &&
+      run.conclusion === "success" &&
       id(run.run_attempt) &&
       id(run.id),
   );
@@ -108,30 +110,6 @@ async function workflow(api, rev, run, issuer, head, read) {
       links[0].head.repo.id === rev.sourceRepoId &&
       links[0].base.repo.id === rev.repoId,
   );
-  // Only a run bound to this PR and revision may be treated as pending.
-  if (run.status !== "completed") {
-    verify(
-      ["requested", "waiting", "pending", "queued", "in_progress"].includes(
-        run.status,
-      ) && run.conclusion === null,
-    );
-    return null;
-  }
-  if (run.conclusion !== "success") {
-    verify(
-      [
-        "action_required",
-        "cancelled",
-        "failure",
-        "neutral",
-        "skipped",
-        "stale",
-        "timed_out",
-        "startup_failure",
-      ].includes(run.conclusion),
-    );
-    return null;
-  }
   const suite = await api("check-suites/" + run.check_suite_id);
   verify(
     suite.app.id === issuer &&
@@ -228,15 +206,13 @@ export function productionClient(api, config, review) {
     },
     async evidence(pr) {
       const rev = revision(pr);
-      const blocked = { state: { ...pr, complete: false }, fields: {} };
       if (
         !pr.ready ||
-        pr.merge === null ||
         pr.base !== "main" ||
         pr.authorId !== maintainerId ||
         pr.sourceRepoId !== repoId
       )
-        return blocked;
+        return { state: { ...pr, complete: false }, fields: {} };
       const rows = await pulls();
       verify(
         rows.some(
@@ -298,13 +274,7 @@ export function productionClient(api, config, review) {
       });
       const headCommit = compare.commits.at(-1);
       verify(headCommit.sha === rev.headSha);
-      let impact;
-      try {
-        impact = declaration(rev, maintainerId, headCommit.commit.message);
-      } catch (error) {
-        if (error instanceof SyntaxError) return blocked;
-        throw error;
-      }
+      const impact = declaration(rev, maintainerId, headCommit.commit.message);
       const threads = await api.threads(pr.prNumber);
       verify(
         threads.headRefOid === rev.headSha &&
@@ -337,14 +307,11 @@ export function productionClient(api, config, review) {
         const candidates = runs.filter(
           (r) => r.path === ".github/workflows/" + name + ".yml",
         );
-        if (!candidates.length) return null;
         verify(candidates.length === 1);
         return workflow(api, rev, candidates[0], issuer, head, blob);
       };
-      const quality = await check("quality");
-      if (!quality) return blocked;
-      const dependency = await check("dependencies");
-      if (!dependency) return blocked;
+      const quality = await check("quality"),
+        dependency = await check("dependencies");
       const fields = {
         merged,
         competing,

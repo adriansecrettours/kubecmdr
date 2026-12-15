@@ -1,8 +1,8 @@
 # Troubleshoot a shared policy refresh
 
-The App first posts a failing policy check on every open PR. If it cannot confirm all those writes, it stops before requesting reviews. A missing or ambiguous declaration, pending merge commit or incomplete CI keeps that PR blocked without a paid request. Check the current head’s **kubecmdr-policy** result even when the shared run succeeds.
+The App first posts a failing policy check on every open PR. If it cannot confirm all those writes, it stops before requesting reviews. A missing declaration, stale base or incomplete CI keeps that PR blocked without a paid request.
 
-A stale merge base, mismatched workflow revision or inconsistent run status is an evidence error. After all evaluations settle, the first unexpected evidence or provider error fails the shared run. Blocked PRs retain a completed failure until the next refresh verifies their evidence. Follow the [recovery procedure](review-operations.md#trust-boundaries-and-recovery). A green check on a different PR does not clear the incident.
+After successful invalidation the App queues each PR separately. If one evaluation throws, the remaining evaluations finish before the shared run reports failure. A single error is propagated unchanged. Multiple errors are retained together. The workflow logs only a generic failure to avoid exposing private details. Follow the [recovery procedure](review-operations.md#trust-boundaries-and-recovery). A green check on a different PR does not clear the incident.
 
 ## Check a blocked PR
 

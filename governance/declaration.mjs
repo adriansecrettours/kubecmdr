@@ -1,7 +1,5 @@
 import { revision } from "./github.mjs";
-function verify(ok) {
-  if (!ok) throw new SyntaxError("Invalid signed review declaration");
-}
+import { requireEvidence as verify } from "./installation.mjs";
 // The signature and maintainer identity of the exact head are checked first.
 export function declaration(rev, maintainerId, message) {
   const field = (name, optional = false) => {
