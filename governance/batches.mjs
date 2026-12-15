@@ -11,6 +11,8 @@ const size = (value) => Buffer.byteLength(JSON.stringify(value));
 
 // Diff verified blobs only. No PR filenames, shell, repository configuration,
 // attributes, credentials or executable content enter the Git invocation.
+// The manifest carries existence and modes. Tree comparisons represent moves
+// as remove/add pairs. Only content hunks are replayed, never file operations.
 function completePatch(files) {
   const cwd = mkdtempSync(join(tmpdir(), "review-"));
   try {

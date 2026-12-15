@@ -433,6 +433,11 @@ test("reject a final diff pass for another batch or input", async () => {
     await assert.rejects(run(rev, diff, async () => {}));
     assert.ok(calls.at(-1).patch);
     assert.equal(rows[0].conclusion, "failure");
+    const receipt = structuredClone(rows);
+    const count = calls.length;
+    assert.equal((await run(rev, diff, async () => {})).conclusion, "failure");
+    assert.deepEqual(rows, receipt);
+    assert.equal(calls.length, count);
   }
 });
 test("invalid text cannot enter a patch", () => {
@@ -440,4 +445,40 @@ test("invalid text cannot enter a patch", () => {
     assert.throws(() =>
       planReview(rev, [...files, { path: "bad", after: side(bad) }]),
     );
+});
+
+test("content hunks and mode manifest preserve additions, deletions, renames and mode-only changes", () => {
+  // changes() compares trees by path, so a rename is a deletion and an addition.
+  const moved = side("move 🧪");
+  const original = side("unchanged\n");
+  const shapes = [
+    { path: "added", before: null, after: side("created\n") },
+    { path: "deleted", before: side("removed\n"), after: null },
+    { path: "from", before: moved, after: null },
+    { path: "to", before: null, after: moved },
+    { path: "mode", before: original, after: { ...original, mode: "100755" } },
+    { path: "empty", before: null, after: side("") },
+  ];
+  const plan = planReview(rev, [...shapes, files[2]]);
+  const final = plan.pop();
+  for (const file of shapes) {
+    assert.deepEqual(
+      plan.flatMap((p) => p.files).filter((f) => f.path === file.path),
+      [file],
+    );
+  }
+  assert.deepEqual(final.context.slice(0, 6), [
+    ["added", null, "100644"],
+    ["deleted", "100644", null],
+    ["from", "100644", null],
+    ["to", null, "100644"],
+    ["mode", "100644", "100755"],
+    ["empty", null, "100644"],
+  ]);
+  const hunks = final.patch.map((f) => f.hunks);
+  assert.match(hunks[0], /\n\+created\n/);
+  assert.match(hunks[1], /\n-removed\n/);
+  assert.match(hunks[2], /\n-move 🧪\n/);
+  assert.match(hunks[3], /\n\+move 🧪\n/);
+  assert.deepEqual(hunks.slice(4, 6), ["", ""]);
 });
