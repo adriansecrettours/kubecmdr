@@ -189,7 +189,7 @@ function fixture() {
       };
     if (p.startsWith("compare/"))
       return {
-        merge_base_commit: { sha: state.mergeBase ?? baseSha },
+        merge_base_commit: { sha: baseSha },
         status: "ahead",
         total_commits: state.commits.length,
         commits: state.commits,
@@ -502,11 +502,11 @@ test("ordinary PR blockers retain failure without a workflow error or paid call"
   for (const block of [
     (s) => (s.commit.commit.message = "missing"),
     (s) => (s.commit.commit.message += "\nReview-OpenAI: allow"),
-    (s) => (s.runs[0].status = "in_progress"),
+    (s) =>
+      Object.assign(s.runs[0], { status: "in_progress", conclusion: null }),
     (s) => (s.runs[1].conclusion = "failure"),
     (s) => s.runs.pop(),
     (s) => (s.pr.merge_commit_sha = null),
-    (s) => (s.mergeBase = "f".repeat(40)),
     (s) => (s.pr.draft = true),
     (s) => (s.runs.length = 0),
   ]) {
@@ -610,5 +610,23 @@ test("refresh verifies every revocation and preserves the first outage alongside
       assert.equal(check.status, "completed");
       assert.equal(check.conclusion, "failure");
     }
+  }
+});
+
+test("malformed evidence fails the run and leaves a completed failure", async () => {
+  for (const corrupt of [
+    (s) => delete s.pr.merge_commit_sha,
+    (s) => (s.pr.merge_commit_sha = "invalid"),
+    (s) => delete s.runs[0].status,
+    (s) => (s.runs[1].conclusion = null),
+    (s) => s.runs.push(s.runs[0]),
+  ]) {
+    const s = fixture();
+    const run = await s.make();
+    corrupt(s);
+    await assert.rejects(run(), /Unverified review evidence/);
+    assert.deepEqual(s.writes, ["failure"]);
+    assert.equal(s.check.status, "completed");
+    assert.equal(s.providerCalls, 0);
   }
 });

@@ -60,16 +60,18 @@ async function sweep(repoId, numbers, client) {
       if (failures.length)
         throw new AggregateError(failures, "Incomplete invalidation");
     });
-    // Keep sibling evaluations active until every queued review has settled.
-    // Unexpected errors still fail the run after the other heads finish.
-    const results = await Promise.allSettled(
-      batch.map((item) =>
-        serial(reviews, repoId, () => evaluate(item, client)),
-      ),
-    );
-    // Evaluations run serially. Propagate the original first failure.
-    const failed = results.find((result) => result.status === "rejected");
-    if (failed) throw failed.reason;
+    // No evaluation is queued until every revocation has been verified.
+    await serial(reviews, repoId, async () => {
+      const errors = [];
+      for (const item of batch) {
+        try {
+          await evaluate(item, client);
+        } catch (error) {
+          errors.push(error);
+        }
+      }
+      if (errors.length) throw errors[0];
+    });
   } finally {
     for (const item of batch) active.delete(item);
   }

@@ -252,9 +252,9 @@ export function productionClient(api, config, review) {
           merge.parents[1].sha === rev.headSha,
       );
       const compare = await api("compare/" + rev.baseSha + "..." + rev.headSha);
-      if (compare.merge_base_commit.sha !== rev.baseSha) return blocked;
       verify(
-        compare.status === "ahead" &&
+        compare.merge_base_commit.sha === rev.baseSha &&
+          compare.status === "ahead" &&
           compare.total_commits === pr.count &&
           compare.commits.length === pr.count,
       );
@@ -318,6 +318,9 @@ export function productionClient(api, config, review) {
         if (!candidates.length) return null;
         verify(candidates.length === 1);
         const [run] = candidates;
+        verify(typeof run.status === "string" && run.status.length > 0);
+        if (run.status === "completed")
+          verify(typeof run.conclusion === "string");
         if (run.status !== "completed" || run.conclusion !== "success")
           return null;
         return workflow(api, rev, candidates[0], issuer, head, blob);
