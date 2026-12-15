@@ -12,7 +12,7 @@ When enabled, the [GitHub-hosted job](../../.github/workflows/openai-policy.yml)
 
 ## Large reviews
 
-Each signed head requires explicit disclosure consent. Each serialized review input can contain up to 96,000 bytes including revision details. Small reviews use one request. Larger reviews can incur up to 17 charges. Up to 16 detailed requests share a list of changed paths and modes. The planner keeps matching tests and implementations together when they fit and splits large files at line boundaries near declarations, with separate old and new line numbers. One final request reviews the complete diff across files, repeating changed lines and nearby context.
+Each signed head requires explicit disclosure consent. Each serialized review input can contain up to 96,000 bytes including revision details. This limit applies to the UTF-8 bytes of the Responses API `input` string. Instructions, the response schema and HTTP serialization add overhead outside that budget. Small reviews use one request. Larger reviews can incur up to 17 charges. Up to 16 detailed requests share a list of changed paths and modes. The planner keeps matching tests and implementations together when they fit and splits large files at line boundaries near declarations, with separate old and new line numbers. One final request reviews the complete diff across files, repeating changed lines and nearby context.
 
 Planning stops before any provider call if a line cannot be split safely, the batch count exceeds the limit or the complete diff cannot fit. Split the PR into smaller changes in those cases. The workflow rechecks the PR and main revision before each batch and stops on a stale revision, failed finding or invalid response. All batches and the final diff must pass for the same head.
 
@@ -26,6 +26,6 @@ Planning stops before any provider call if a line cannot be split safely, the ba
 
 ## Trust boundaries and recovery
 
-The App records an attempt before sending. One receipt binds the repository, PR, base, head and all ordered requests, including model, instructions and file contents. A refresh reuses an exact completed result. The job has a 35-minute timeout. Each request has a 90-second timeout and 3,000 output token limit. There is no automatic paid retry after a recorded failure or interruption. A new signed head can incur another charge.
+The App records an attempt before sending. One receipt binds the repository, PR, base, head and all ordered requests, including model, instructions and file contents. A refresh reuses an exact completed result. If the receipt is still in progress or its request digest differs, the refresh leaves it intact and blocks a second attempt on that head. The job has a 35-minute timeout. Each request has a 90-second timeout and 3,000 output token limit. There is no automatic paid retry after a recorded failure or interruption. A new signed head can incur another charge.
 
 On interruption, missing evidence, unexpected output or configuration drift, freeze merges. Disable new requests, inspect the App checks and Actions run privately and rotate exposed keys. Disabling the job does not revoke prior successes. Restore trusted settings and verify on a fresh signed head before resuming. Never bypass a failed check.
