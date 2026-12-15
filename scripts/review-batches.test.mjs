@@ -93,7 +93,7 @@ function fixture(fail = 0, wrongBatch = false, corruptFinal = false) {
         reviewKey:
           input.patch && corruptFinal === "hash"
             ? "wrong"
-            : body.text.format.schema.properties.reviewKey.enum[0],
+            : body.text.format.schema.properties.reviewKey?.enum[0],
         verdict,
         findings: verdict === "fail" ? "issue" : "",
       };
@@ -137,14 +137,19 @@ test("stale revision or oversized patch stops further disclosure", async () => {
   assert.equal(other.rows.length, 0);
 });
 
-test("reject a pass for another batch and never repeat an interrupted plan", async () => {
-  const { run, calls, rows } = fixture(0, true);
-  await assert.rejects(run(rev, diff, async () => {}));
-  assert.equal(rows[0].conclusion, "failure");
-  assert.equal((await run(rev, diff, async () => {})).conclusion, "failure");
-  assert.equal(calls.length, 1);
+test("single review accepts three fields and reuses the legacy receipt", async () => {
+  const { run, bodies, rows } = fixture();
+  const small = { ...diff, text: JSON.stringify([files[0]]) };
+  for (let i = 0; i < 2; i++)
+    assert.equal((await run(rev, small)).conclusion, "success");
+  assert.equal(bodies.length, 1);
+  assert.deepEqual(bodies[0].text.format.schema.required, [
+    "headSha",
+    "verdict",
+    "findings",
+  ]);
+  assert.equal(rows[0].external_id, hash(JSON.stringify(bodies[0])));
 });
-
 test("enforce total, file, batch and unsplittable line limits before dispatch", () => {
   const file = (path, text) => ({
     path,
@@ -423,11 +428,12 @@ test("production stops before the next request when head or main changes", async
     assert.equal(rows[0].conclusion, "failure");
   }
 });
-test("reject a final diff pass for another batch or input", async () => {
-  for (const field of ["batch", "hash"]) {
-    const { run, calls, rows } = fixture(0, false, field);
+test("reject mismatched batch or diff responses", async () => {
+  for (const field of ["early", "batch", "hash"]) {
+    const { run, calls, rows } = fixture(0, field === "early", field);
     await assert.rejects(run(rev, diff, async () => {}));
-    assert.ok(calls.at(-1).patch);
+    if (field === "early") assert.equal(calls.length, 1);
+    else assert.ok(calls.at(-1).patch);
     assert.equal(rows[0].conclusion, "failure");
     const receipt = structuredClone(rows);
     const count = calls.length;

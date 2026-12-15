@@ -50,13 +50,17 @@ async function request(send, key, body) {
   );
   const value = JSON.parse(message.content[0].text);
   const input = JSON.parse(body.input);
-  verify(
-    Object.keys(value).length === (input.batch ? 5 : 3) &&
-      value.batch === input.batch &&
-      (!input.batch ||
+  const fields = Object.keys(value).length;
+  if (input.batch === undefined) verify(fields === 3);
+  else
+    verify(
+      fields === 5 &&
+        value.batch === input.batch &&
         value.reviewKey ===
-          body.text.format.schema.properties.reviewKey.enum[0]) &&
-      value.headSha === input.headSha &&
+          body.text.format.schema.properties.reviewKey.enum[0],
+    );
+  verify(
+    value.headSha === input.headSha &&
       typeof value.findings === "string" &&
       value.findings.length <= 4000 &&
       ((value.verdict === "pass" && value.findings === "") ||
@@ -192,11 +196,13 @@ export function actionReview(api, config, env, send = fetch) {
         summary =
           "Review unavailable. Inspect configuration before submitting a fresh signed head.";
       try {
-        let passed = 0;
+        let passed = 0,
+          diffPassed = false;
         for (const body of bodies) {
           if (recheck) await recheck();
           const result = await request(send, env.OPENAI_API_KEY, body);
           if (result.verdict === "pass") {
+            if (plan[passed].patch) diffPassed = true;
             passed++;
             continue;
           }
@@ -212,7 +218,7 @@ export function actionReview(api, config, env, send = fetch) {
           break;
         }
         // A single receipt covers all requests, including the final diff.
-        if (passed === plan.length) {
+        if (passed === plan.length && (!batched || diffPassed)) {
           if (recheck) await recheck();
           conclusion = "success";
           summary = "No blocking findings.";
