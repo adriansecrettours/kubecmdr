@@ -1,4 +1,4 @@
-import { actionReview } from "./openai.mjs";
+import { actionReview, ReviewError } from "./openai.mjs";
 import { refresh } from "./app.mjs";
 import { productionClient } from "./evidence.mjs";
 import {
@@ -41,7 +41,8 @@ if (import.meta.main) {
       config.repoId,
       productionClient(api, config, actionReview(api, config, process.env)),
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof ReviewError) console.error(error.message);
     console.error(
       "Policy verification incomplete. Freeze merges and check the policy App and GitHub evidence.",
     );

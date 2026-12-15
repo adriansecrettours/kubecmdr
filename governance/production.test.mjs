@@ -1,3 +1,4 @@
+import { parse } from "yaml";
 import { actionReview } from "./openai.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -381,7 +382,7 @@ test("signed declarations must be unambiguous and explain documentation", () => 
     assert.throws(() => declaration(rev, 152498, m));
 });
 
-function actionFixture() {
+function actionFixture(limits = {}) {
   const state = {
     calls: 0,
     rows: [],
@@ -409,7 +410,9 @@ function actionFixture() {
     const body = JSON.parse(options.body);
     assert.equal(body.store, false);
     assert.equal(body.text.format.strict, true);
-    assert.equal(body.max_output_tokens, 3000);
+    state.body = body;
+    state.onSend?.();
+    if (state.respond) return state.respond(options.signal);
     assert.equal(JSON.parse(body.input).files[0].path, "fixture");
     if (state.outage) throw Error("offline");
     return {
@@ -438,7 +441,7 @@ function actionFixture() {
     actionReview(
       api,
       config,
-      { OPENAI_API_KEY: "fixture", OPENAI_MODEL: model },
+      { OPENAI_API_KEY: "fixture", OPENAI_MODEL: model, ...limits },
       send,
     )(rev, state.diff);
   return state;
@@ -495,4 +498,152 @@ test("no outbound request with incomplete evidence, interrupted receipt or ambig
   t.rows.push({ ...t.rows[0], id: 5 });
   await assert.rejects(t.run());
   assert.equal(t.calls, 1);
+});
+
+test("review defaults and bounded overrides reach the provider and bind the receipt", async (t) => {
+  const timeout = t.mock.method(AbortSignal, "timeout");
+  const defaults = actionFixture();
+  await defaults.run();
+  assert.equal(defaults.body.max_output_tokens, 12000);
+  assert.deepEqual(defaults.body.reasoning, { effort: "low" });
+  assert.equal(timeout.mock.calls[0].arguments[0], 180000);
+  const limits = {
+    OPENAI_MAX_OUTPUT_TOKENS: "25000",
+    OPENAI_TIMEOUT_SECONDS: "300",
+    OPENAI_REASONING_EFFORT: "medium",
+  };
+  const s = actionFixture(limits);
+  await s.run();
+  assert.equal(s.body.max_output_tokens, 25000);
+  assert.deepEqual(s.body.reasoning, { effort: "medium" });
+  assert.equal(timeout.mock.calls[1].arguments[0], 300000);
+  for (const key of Object.keys(limits)) {
+    const old = limits[key];
+    limits[key] = "";
+    await assert.rejects(s.run());
+    limits[key] = old;
+  }
+  assert.equal(s.calls, 1);
+});
+
+test("bad review settings fail before claiming a check or sending data", async () => {
+  for (const limits of [
+    { OPENAI_MAX_OUTPUT_TOKENS: "25001" },
+    { OPENAI_MAX_OUTPUT_TOKENS: "0" },
+    { OPENAI_TIMEOUT_SECONDS: "301" },
+    { OPENAI_TIMEOUT_SECONDS: "-1" },
+    { OPENAI_TIMEOUT_SECONDS: "1.2" },
+    { OPENAI_MAX_OUTPUT_TOKENS: "1e4" },
+    { OPENAI_REASONING_EFFORT: "auto SECRET" },
+  ]) {
+    const s = actionFixture(limits);
+    await assert.rejects(s.run(), /Invalid OPENAI_/);
+    assert.equal(s.calls, 0);
+    assert.equal(s.rows.length, 0);
+  }
+});
+
+test("review diagnostics report safe categories and usage without leaking provider text or retrying", async () => {
+  const secret = "SECRET @owner ::warning::";
+  const json = (result) => ({ ok: true, json: async () => result });
+  for (const [respond, pattern] of [
+    [
+      () =>
+        json({
+          status: "incomplete",
+          incomplete_details: { reason: "max_output_tokens" },
+          usage: {
+            input_tokens: 25357,
+            output_tokens: 3000,
+            output_tokens_details: { reasoning_tokens: 2900 },
+          },
+          error: secret,
+        }),
+      /output token limit.*25357.*3000.*2900/i,
+    ],
+    [
+      () =>
+        json({
+          status: "incomplete",
+          incomplete_details: { reason: secret },
+          usage: { input_tokens: secret },
+        }),
+      /incomplete/i,
+    ],
+    [
+      () => ({ ok: false, status: 429, statusText: secret }),
+      /rate limit.*429/i,
+    ],
+    [() => ({ ok: false, status: 403, statusText: secret }), /403/],
+    [
+      () => {
+        throw new DOMException(secret, "TimeoutError");
+      },
+      /timed out/i,
+    ],
+    [
+      () => {
+        throw new Error(secret);
+      },
+      /network/i,
+    ],
+    [
+      () => ({
+        ok: true,
+        json: async () => {
+          throw new SyntaxError(secret);
+        },
+      }),
+      /invalid/i,
+    ],
+    [() => json({ id: "r", status: "completed", output: [] }), /invalid/i],
+    [
+      () => json({ id: "r", status: "failed", error: { message: secret } }),
+      /provider/i,
+    ],
+  ]) {
+    const s = actionFixture();
+    s.respond = respond;
+    await assert.rejects(s.run(), (error) => !error.message.includes("SECRET"));
+    const { summary } = s.rows[0].output;
+    assert.match(summary, pattern);
+    assert.doesNotMatch(summary, /SECRET|@owner|::warning::/);
+    assert.equal((await s.run()).conclusion, "failure");
+    assert.equal(s.calls, 1);
+  }
+});
+
+test("a long provider call preserves the evidence verification window", async (t) => {
+  let now = 1000;
+  t.mock.method(Date, "now", () => now);
+  const s = actionFixture({ OPENAI_TIMEOUT_SECONDS: "300" });
+  s.onSend = () => {
+    now += 240000;
+  };
+  assert.equal((await s.run()).expiresAt, now + 180000);
+  assert.equal((await s.run()).expiresAt, now + 180000);
+  assert.equal(s.calls, 1);
+});
+
+test("only the trusted policy step receives the optional review variables", async () => {
+  const workflow = parse(
+    readFileSync(".github/workflows/openai-policy.yml", "utf8"),
+  );
+  const steps = workflow.jobs.verify.steps;
+  const defaults = {};
+  for (const key of [
+    "OPENAI_TIMEOUT_SECONDS",
+    "OPENAI_MAX_OUTPUT_TOKENS",
+    "OPENAI_REASONING_EFFORT",
+  ]) {
+    assert.deepEqual(
+      steps.filter((s) => s.env?.[key]).map((s) => [s.run, s.env[key]]),
+      [["node governance/native.mjs", "${{ vars." + key + " }}"]],
+    );
+    defaults[key] = "";
+  }
+  const s = actionFixture(defaults);
+  await s.run();
+  assert.equal(s.body.max_output_tokens, 12000);
+  assert.equal(s.body.reasoning.effort, "low");
 });

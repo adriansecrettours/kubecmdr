@@ -16,24 +16,97 @@ const schema = {
   },
 };
 
-async function request(send, key, body) {
-  const response = await send("https://api.openai.com/v1/responses", {
-    method: "POST",
-    redirect: "error",
-    signal: AbortSignal.timeout(90000),
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: "Bearer " + key,
-    },
-    body: JSON.stringify(body),
-  });
-  verify(response.ok);
-  const result = await response.json();
+// Only fixed descriptions and validated numbers may reach the check or job log.
+export class ReviewError extends Error {}
+
+function settings(env) {
+  function number(key, fallback, max) {
+    const raw = env[key];
+    if (raw === undefined || raw === "") return fallback;
+    if (typeof raw !== "string" || !/^[1-9]\d*$/.test(raw) || Number(raw) > max)
+      throw new ReviewError("Invalid " + key);
+    return Number(raw);
+  }
+  const effort = env.OPENAI_REASONING_EFFORT || "low";
+  if (!["none", "low", "medium", "high", "xhigh"].includes(effort))
+    throw new ReviewError("Invalid OPENAI_REASONING_EFFORT");
+  return {
+    effort,
+    tokens: number("OPENAI_MAX_OUTPUT_TOKENS", 12000, 25000),
+    seconds: number("OPENAI_TIMEOUT_SECONDS", 180, 300),
+  };
+}
+
+function usageNote(usage) {
+  const values = [
+    ["input", usage?.input_tokens],
+    ["output", usage?.output_tokens],
+    ["reasoning", usage?.output_tokens_details?.reasoning_tokens],
+  ].filter(([, n]) => Number.isSafeInteger(n) && n >= 0);
+  return values.length
+    ? " Tokens (" + values.map(([k, n]) => k + " " + n).join(", ") + ")."
+    : "";
+}
+
+async function request(send, key, body, seconds) {
+  const signal = AbortSignal.timeout(seconds * 1000);
+  let response, result;
+  try {
+    response = await send("https://api.openai.com/v1/responses", {
+      method: "POST",
+      redirect: "error",
+      signal,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + key,
+      },
+      body: JSON.stringify(body),
+    });
+    if (response.ok) result = await response.json();
+  } catch (error) {
+    if (signal.aborted || error?.name === "TimeoutError")
+      throw new ReviewError("Request timed out after " + seconds + " seconds.");
+    throw new ReviewError(
+      response ? "Invalid provider response." : "Network failure.",
+    );
+  }
+  if (!response.ok) {
+    const status = response.status;
+    const code =
+      Number.isInteger(status) && status >= 100 && status <= 599
+        ? " (HTTP " + status + ")"
+        : "";
+    throw new ReviewError(
+      (status === 429
+        ? "Rate limit or quota reached"
+        : "Provider request failed") +
+        code +
+        ".",
+    );
+  }
+  const usage = usageNote(result?.usage);
+  if (result?.status === "incomplete") {
+    const reason = result.incomplete_details?.reason;
+    const detail =
+      reason === "max_output_tokens"
+        ? "Output token limit reached."
+        : reason === "content_filter"
+          ? "Content filter stopped generation."
+          : "Incomplete response.";
+    throw new ReviewError(detail + usage);
+  }
+  if (result?.status === "failed" || result?.error)
+    throw new ReviewError("Provider failure." + usage);
+  try {
+    return verdict(result, body);
+  } catch {
+    throw new ReviewError("Invalid review response." + usage);
+  }
+}
+
+function verdict(result, body) {
   verify(
-    result.id &&
-      result.status === "completed" &&
-      !result.error &&
-      !result.incomplete_details,
+    result.id && result.status === "completed" && !result.incomplete_details,
   );
   const messages = result.output.filter((x) => x.type !== "reasoning");
   const [message] = messages;
@@ -72,10 +145,12 @@ export function actionReview(api, config, env, send = fetch) {
         env.OPENAI_API_KEY?.trim() &&
         env.OPENAI_MODEL,
     );
+    const { effort, tokens, seconds } = settings(env);
     const body = {
       model: env.OPENAI_MODEL,
       store: false,
-      max_output_tokens: 3000,
+      max_output_tokens: tokens,
+      reasoning: { effort },
       instructions,
       input: JSON.stringify({ ...rev, files: JSON.parse(diff.text) }),
       text: {
@@ -83,7 +158,7 @@ export function actionReview(api, config, env, send = fetch) {
       },
     };
     const external_id = createHash("sha256")
-      .update(JSON.stringify(body))
+      .update(JSON.stringify({ body, seconds }))
       .digest("hex");
     const existing = async () => {
       const rows = (
@@ -106,7 +181,8 @@ export function actionReview(api, config, env, send = fetch) {
         );
       return row;
     };
-    const expiresAt = Date.now() + 180000;
+
+    let expiresAt = Date.now() + 180000;
     let row = await existing();
     if (!row) {
       const started = await api("check-runs", "POST", {
@@ -123,7 +199,13 @@ export function actionReview(api, config, env, send = fetch) {
         summary =
           "Review unavailable. Inspect configuration before submitting a fresh signed head.";
       try {
-        const result = await request(send, env.OPENAI_API_KEY, body);
+        const startedAt = Date.now();
+        const result = await request(send, env.OPENAI_API_KEY, body, seconds);
+        // Only provider time is separate from the existing verification window.
+        expiresAt += Math.min(
+          seconds * 1000,
+          Math.max(0, Date.now() - startedAt),
+        );
         if (result.verdict === "pass") {
           conclusion = "success";
           summary = "No blocking findings.";
@@ -137,6 +219,10 @@ export function actionReview(api, config, env, send = fetch) {
             .replaceAll(">", "›");
           summary = "    " + summary;
         }
+      } catch (error) {
+        if (error instanceof ReviewError)
+          summary = "Review unavailable. " + error.message;
+        throw error;
       } finally {
         await api("check-runs/" + claim.id, "PATCH", {
           name,

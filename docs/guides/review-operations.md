@@ -1,6 +1,6 @@
 # Review operations
 
-**Staged and disabled.** The [GitHub-hosted job](../../.github/workflows/openai-policy.yml) calls the [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) directly. No webhook endpoint or separate worker is needed. The private review App authenticates GitHub reads and signs checks with a distinct issuer.
+When enabled, the [GitHub-hosted job](../../.github/workflows/openai-policy.yml) calls the [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) directly. No webhook endpoint or separate worker is needed. The private review App authenticates GitHub reads and signs checks with a distinct issuer.
 
 ## How approval works
 
@@ -18,8 +18,22 @@
 4. Rehearse on an authorized disposable repository with separate test credentials, synthetic files and reviewed test identity pins. Test rejection of unsigned, stale, competing, fork, missing-consent, human-only and wrong-issuer evidence. Confirm failed reviews block merging, a fresh signed head gets a fresh review and repeated refreshes reuse the receipt.
 5. Keep the retired OPENAI_POLICY_ENABLED variable absent from repository and organization scopes so historical runs cannot activate. Reject inherited activation settings. Review jobs accept first attempts only. Dispatch a fresh run from current protected main instead of rerunning old jobs. Only after approval set the repository variable OPENAI_REVIEW_ENABLED to true during the [controlled cutover](publication.md). Verify environment restrictions, issuer IDs, the positive path and all mandatory checks before allowing merges.
 
+## Review limits
+
+Set these optional GitHub Actions variables in the protected `openai-policy` environment. Missing or empty values use the defaults. Use decimal integers without signs, spaces or leading zeros. Invalid settings block review before the App claims a paid attempt. The job log names the invalid variable.
+
+| Variable | Default | Accepted values |
+| --- | --- | --- |
+| `OPENAI_REASONING_EFFORT` | `low` | `none`, `low`, `medium`, `high`, `xhigh` |
+| `OPENAI_MAX_OUTPUT_TOKENS` | 12000 | 1–25000 tokens per request |
+| `OPENAI_TIMEOUT_SECONDS` | 180 | 1–300 seconds per request |
+
+Choose an effort and budget supported by the approved model. The output cap includes reasoning and the visible verdict. A model can exhaust the cap before returning a verdict and still incur charges. Approve cost changes before increasing limits. The job timeout remains ten minutes. The App accounts for time spent waiting on the provider separately from its three-minute evidence verification window.
+
 ## Trust boundaries and recovery
 
-The App records an attempt before sending. The receipt binds repository, PR, base, head, model, prompt and file contents. A refresh reuses an exact completed result. Each request has a 90-second timeout and 3,000 output token limit. There is no automatic paid retry after a recorded failure. A new signed head can incur another charge.
+The App records an attempt before sending. Its receipt binds the repository, PR, base, head, model, prompt, file contents and effective review settings. Only an exact completed result can be reused. A changed setting, prior receipt format or interrupted attempt cannot authorize a second call on that head. A new signed head can incur another charge.
+
+For **Review unavailable**, inspect the OpenAI review check and job log. A token limit means the model ran out of output space. Check usage and the approved reasoning budget. For HTTP 429 inspect quota and rate limits. For a timeout or network failure check service health. For an invalid response verify the model supports the requested schema. Diagnostics use fixed categories, numeric HTTP status and available input, output and reasoning token counts. They omit raw errors and response bodies. Every unavailable review still blocks merging.
 
 On interruption, missing evidence, unexpected output or configuration drift, freeze merges. Disable new requests, inspect the App checks and Actions run privately and rotate exposed keys. Disabling the job does not revoke prior successes. Restore trusted settings and verify on a fresh signed head before resuming. Never bypass a failed check.
