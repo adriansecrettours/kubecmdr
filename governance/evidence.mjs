@@ -96,8 +96,6 @@ async function workflow(api, rev, run, issuer, head, read) {
       run.head_sha === rev.headSha &&
       run.repository.id === rev.repoId &&
       run.head_repository.id === rev.sourceRepoId &&
-      run.status === "completed" &&
-      run.conclusion === "success" &&
       id(run.run_attempt) &&
       id(run.id),
   );
@@ -110,6 +108,30 @@ async function workflow(api, rev, run, issuer, head, read) {
       links[0].head.repo.id === rev.sourceRepoId &&
       links[0].base.repo.id === rev.repoId,
   );
+  // Only a run bound to this PR and revision may be treated as pending.
+  if (run.status !== "completed") {
+    verify(
+      ["requested", "waiting", "pending", "queued", "in_progress"].includes(
+        run.status,
+      ) && run.conclusion === null,
+    );
+    return null;
+  }
+  if (run.conclusion !== "success") {
+    verify(
+      [
+        "action_required",
+        "cancelled",
+        "failure",
+        "neutral",
+        "skipped",
+        "stale",
+        "timed_out",
+        "startup_failure",
+      ].includes(run.conclusion),
+    );
+    return null;
+  }
   const suite = await api("check-suites/" + run.check_suite_id);
   verify(
     suite.app.id === issuer &&
@@ -317,12 +339,6 @@ export function productionClient(api, config, review) {
         );
         if (!candidates.length) return null;
         verify(candidates.length === 1);
-        const [run] = candidates;
-        verify(typeof run.status === "string" && run.status.length > 0);
-        if (run.status === "completed")
-          verify(typeof run.conclusion === "string");
-        if (run.status !== "completed" || run.conclusion !== "success")
-          return null;
         return workflow(api, rev, candidates[0], issuer, head, blob);
       };
       const quality = await check("quality");

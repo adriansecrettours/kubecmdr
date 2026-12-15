@@ -231,9 +231,10 @@ function fixture() {
     throw Error("Unexpected route " + path);
   };
   api.threads = async () => threads;
-  state.make = async () => {
+  state.api = api;
+  state.make = async (transport = api) => {
     const client = productionClient(
-      api,
+      transport,
       { ...config, trustedBase: rev.baseSha },
       async (r, diff) => {
         state.providerCalls++;
@@ -521,39 +522,51 @@ test("ordinary PR blockers retain failure without a workflow error or paid call"
   }
 });
 
-test("a PR outage fails the run only after independent reviews settle", async () => {
-  const s = fixture();
-  await s.make();
-  const c = s.client;
-  const { read, evidence, publish } = c;
-  const events = [];
-  c.page = async () => ({ items: [18, 17], next: null });
-  c.read = async (repo, n) =>
-    n === 18
-      ? { ...(await read(repo, 17)), prNumber: n, headSha: "e".repeat(40) }
-      : read(repo, n);
-  c.publish = async (check) => {
-    events.push([check.prNumber, check.conclusion]);
-    return check.prNumber === 18 ? check : publish(check);
-  };
-  c.evidence = async (pr) => {
-    if (pr.prNumber === 18) throw Error("evidence outage");
-    return evidence(pr);
-  };
-  await assert.rejects(refresh(config.repoId, c), /evidence outage/);
-  assert.equal(s.providerCalls, 1);
-  assert.deepEqual(events, [
-    [18, "failure"],
-    [17, "failure"],
-    [17, "success"],
-  ]);
-  c.publish = async (check) => {
-    if (check.prNumber === 18) throw Error("unavailable");
-    return publish(check);
-  };
-  await assert.rejects(refresh(config.repoId, c), /Incomplete invalidation/);
-  assert.equal(s.providerCalls, 1);
-  assert.equal(s.check.conclusion, "failure");
+test("production refresh reviews the next PR after an outage but never after failed revocation", async () => {
+  for (const failWrite of [false, true]) {
+    const s = fixture();
+    const first = {
+      ...s.pr,
+      number: 16,
+      head: { ...s.pr.head, sha: "e".repeat(40), ref: "codex/earlier" },
+      merge_commit_sha: "f".repeat(40),
+    };
+    const events = [];
+    let check;
+    const api = async (path, method, body) => {
+      const route = path.split("?")[0];
+      if (route === "pulls") return [first, s.pr];
+      if (route === "pulls/16") return first;
+      if (route === "commits/" + first.head.sha + "/check-runs")
+        return { total_count: check ? 1 : 0, check_runs: check ? [check] : [] };
+      if (route === "git/commits/" + first.merge_commit_sha) {
+        events.push("outage");
+        throw Error("evidence outage");
+      }
+      if (route.startsWith("check-runs")) {
+        events.push([JSON.parse(body.external_id).prNumber, body.conclusion]);
+        if (body.head_sha === first.head.sha) {
+          if (failWrite) throw Error("unavailable");
+          check = { ...body, id: 901, app: { id: config.appId } };
+          return check;
+        }
+      }
+      return s.api(path, method, body);
+    };
+    api.threads = s.api.threads;
+    await s.make(api);
+    await assert.rejects(
+      refresh(config.repoId, s.client),
+      failWrite ? /Incomplete invalidation/ : /evidence outage/,
+    );
+    assert.deepEqual(events, [
+      [16, "failure"],
+      [17, "failure"],
+      ...(failWrite ? [] : ["outage", [17, "success"]]),
+    ]);
+    assert.equal(s.providerCalls, failWrite ? 0 : 1);
+    assert.equal(s.check.conclusion, failWrite ? "failure" : "success");
+  }
 });
 
 test("refresh verifies every revocation and preserves the first outage alongside a blocked PR", async () => {
@@ -618,6 +631,15 @@ test("malformed evidence fails the run and leaves a completed failure", async ()
     (s) => delete s.pr.merge_commit_sha,
     (s) => (s.pr.merge_commit_sha = "invalid"),
     (s) => delete s.runs[0].status,
+    (s) =>
+      Object.assign(s.runs[0], {
+        status: "in_progress",
+        conclusion: null,
+        head_sha: "e".repeat(40),
+      }),
+    (s) =>
+      Object.assign(s.runs[1], { status: "queued", conclusion: "success" }),
+    (s) => (s.runs[1].conclusion = "unknown"),
     (s) => (s.runs[1].conclusion = null),
     (s) => s.runs.push(s.runs[0]),
   ]) {
