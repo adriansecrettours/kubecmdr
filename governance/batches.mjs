@@ -56,8 +56,9 @@ function completePatch(files) {
           result.status ===
             ((before?.text ?? "") === (after?.text ?? "") ? 0 : 1),
       );
-      const hunks = result.stdout.split("\n").slice(4).join("\n");
-      verify(result.status === 0 || hunks.startsWith("@@ "));
+      const start = result.stdout.indexOf("\n@@ ");
+      verify(start >= 0 === (result.status === 1));
+      const hunks = start < 0 ? "" : result.stdout.slice(start + 1);
       if (hunks) {
         // Replay exactly the transmitted hunks against the verified old bytes.
         const applied = spawnSync(
@@ -197,10 +198,19 @@ export function planReview(rev, files) {
   for (const file of files) {
     const parts = records.filter((f) => f.path === file.path);
     verify(parts.length);
-    for (const key of ["before", "after"])
-      verify(
-        parts.map((p) => p[key]?.text).join("") === (file[key]?.text ?? ""),
-      );
+    for (const key of ["before", "after"]) {
+      let line = 1,
+        text = "";
+      for (const part of parts) {
+        const side = part[key];
+        verify(side?.mode === file[key]?.mode);
+        if (!side) continue;
+        verify((side.startLine ?? 1) === line && side.text.isWellFormed());
+        text += side.text;
+        line += side.text.split("\n").length - 1;
+      }
+      verify(text === (file[key]?.text ?? ""));
+    }
   }
   final.batch = groups.length + 1;
   const plan = groups.map((files, i) => ({ ...shared, batch: i + 1, files }));

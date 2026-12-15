@@ -12,11 +12,11 @@ When enabled, the [GitHub-hosted job](../../.github/workflows/openai-policy.yml)
 
 ## Large reviews
 
-Small reviews use one request. A large review can incur 17 charges within the 35-minute job timeout. Each Responses API `input` string is limited to 96,000 UTF-8 bytes including revision details. Instructions, schema and HTTP encoding add overhead outside this budget.
+Small reviews use one request. Large reviews can incur 17 charges in the 35-minute job. Each `input` allows 96,000 UTF-8 bytes including revision details. Schema, instructions and HTTP encoding add overhead.
 
-The App groups matching tests and implementations, splits large files near declarations with old and new line offsets, and checks exact reconstruction. It sends up to 16 sequential detail requests followed by one complete cross-file diff only if every detail passes. Each includes paths and modes to distinguish empty files, additions, deletions and permission changes. Renames appear as removal and addition.
+The planner groups related tests and code, splits near declarations, verifies text, line offsets and modes, and replays patches on temporary files. Paths and modes distinguish empty files, additions, deletions and permission changes. Renames appear as removal and addition. Split PRs that exceed line, batch or diff limits.
 
-The planner replays content hunks against temporary copies and verifies the new bytes. Split the PR if a line, batch count or final diff exceeds the limits. Planning failures cost nothing. Responses must match the head, batch, review type and SHA-256 digests of the plan and input. The App checks PR and main revisions before each call and again before publishing a verdict. Any stale revision, invalid response or blocking finding stops the review.
+Up to 16 sequential detail requests must pass before one complete cross-file diff review. The App verifies head, batch, scope and SHA-256 digests of the plan and input. It checks PR and main revisions before each call and verdict. Stale revisions, blocking findings or invalid responses stop review.
 
 ## Prepare the service
 
