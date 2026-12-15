@@ -1,4 +1,4 @@
-import { declaration, InvalidDeclaration } from "./declaration.mjs";
+import { declaration } from "./declaration.mjs";
 import { createHash } from "node:crypto";
 import { releaseSnapshot } from "../scripts/release.mjs";
 import { id, matches, revision } from "./github.mjs";
@@ -280,7 +280,7 @@ export function productionClient(api, config, review) {
       try {
         impact = declaration(rev, maintainerId, headCommit.commit.message);
       } catch (error) {
-        if (error instanceof InvalidDeclaration) return blocked;
+        if (error instanceof SyntaxError) return blocked;
         throw error;
       }
       const threads = await api.threads(pr.prNumber);

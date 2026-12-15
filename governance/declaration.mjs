@@ -1,7 +1,6 @@
 import { revision } from "./github.mjs";
-export class InvalidDeclaration extends Error {}
 function verify(ok) {
-  if (!ok) throw new InvalidDeclaration("Unverified review evidence");
+  if (!ok) throw new SyntaxError("Invalid signed review declaration");
 }
 // The signature and maintainer identity of the exact head are checked first.
 export function declaration(rev, maintainerId, message) {
