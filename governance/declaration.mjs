@@ -1,5 +1,8 @@
 import { revision } from "./github.mjs";
-import { requireEvidence as verify } from "./installation.mjs";
+export class InvalidDeclaration extends Error {}
+function verify(ok) {
+  if (!ok) throw new InvalidDeclaration("Unverified review evidence");
+}
 // The signature and maintainer identity of the exact head are checked first.
 export function declaration(rev, maintainerId, message) {
   const field = (name, optional = false) => {

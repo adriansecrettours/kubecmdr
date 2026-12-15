@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { reconcile } from "./app.mjs";
+import { reconcile, refresh } from "./app.mjs";
 import { productionClient } from "./evidence.mjs";
 import { nativeConfig } from "./native.mjs";
 import { templates } from "./prepare.mjs";
@@ -246,6 +246,7 @@ function fixture() {
         };
       },
     );
+    state.client = client;
     return () => reconcile(config.repoId, 17, client);
   };
   return state;
@@ -495,4 +496,57 @@ test("no outbound request with incomplete evidence, interrupted receipt or ambig
   t.rows.push({ ...t.rows[0], id: 5 });
   await assert.rejects(t.run());
   assert.equal(t.calls, 1);
+});
+
+test("ordinary PR blockers retain failure without a workflow error or paid call", async () => {
+  for (const block of [
+    (s) => (s.commit.commit.message = "missing"),
+    (s) => (s.commit.commit.message += "\nReview-OpenAI: allow"),
+    (s) => (s.runs[0].status = "in_progress"),
+    (s) => (s.runs[1].conclusion = "failure"),
+    (s) => s.runs.pop(),
+    (s) => (s.pr.merge_commit_sha = null),
+  ]) {
+    const s = fixture(),
+      run = await s.make();
+    block(s);
+    await run();
+    assert.deepEqual(s.writes, ["failure"]);
+    assert.equal(s.providerCalls, 0);
+  }
+});
+
+test("a PR outage fails the run only after independent reviews settle", async () => {
+  const s = fixture();
+  await s.make();
+  const c = s.client;
+  const { read, evidence, publish } = c;
+  const events = [];
+  c.page = async () => ({ items: [18, 17], next: null });
+  c.read = async (repo, n) =>
+    n === 18
+      ? { ...(await read(repo, 17)), prNumber: n, headSha: "e".repeat(40) }
+      : read(repo, n);
+  c.publish = async (check) => {
+    events.push([check.prNumber, check.conclusion]);
+    return check.prNumber === 18 ? check : publish(check);
+  };
+  c.evidence = async (pr) => {
+    if (pr.prNumber === 18) throw Error("evidence outage");
+    return evidence(pr);
+  };
+  await assert.rejects(refresh(config.repoId, c), /evidence outage/);
+  assert.equal(s.providerCalls, 1);
+  assert.deepEqual(events, [
+    [18, "failure"],
+    [17, "failure"],
+    [17, "success"],
+  ]);
+  c.publish = async (check) => {
+    if (check.prNumber === 18) throw Error("unavailable");
+    return publish(check);
+  };
+  await assert.rejects(refresh(config.repoId, c), /Incomplete invalidation/);
+  assert.equal(s.providerCalls, 1);
+  assert.equal(s.check.conclusion, "failure");
 });

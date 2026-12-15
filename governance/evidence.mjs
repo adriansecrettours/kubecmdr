@@ -1,4 +1,4 @@
-import { declaration } from "./declaration.mjs";
+import { declaration, InvalidDeclaration } from "./declaration.mjs";
 import { createHash } from "node:crypto";
 import { releaseSnapshot } from "../scripts/release.mjs";
 import { id, matches, revision } from "./github.mjs";
@@ -206,13 +206,15 @@ export function productionClient(api, config, review) {
     },
     async evidence(pr) {
       const rev = revision(pr);
+      const blocked = { state: { ...pr, complete: false }, fields: {} };
       if (
         !pr.ready ||
+        pr.merge === null ||
         pr.base !== "main" ||
         pr.authorId !== maintainerId ||
         pr.sourceRepoId !== repoId
       )
-        return { state: { ...pr, complete: false }, fields: {} };
+        return blocked;
       const rows = await pulls();
       verify(
         rows.some(
@@ -250,9 +252,9 @@ export function productionClient(api, config, review) {
           merge.parents[1].sha === rev.headSha,
       );
       const compare = await api("compare/" + rev.baseSha + "..." + rev.headSha);
+      if (compare.merge_base_commit.sha !== rev.baseSha) return blocked;
       verify(
-        compare.merge_base_commit.sha === rev.baseSha &&
-          compare.status === "ahead" &&
+        compare.status === "ahead" &&
           compare.total_commits === pr.count &&
           compare.commits.length === pr.count,
       );
@@ -274,7 +276,13 @@ export function productionClient(api, config, review) {
       });
       const headCommit = compare.commits.at(-1);
       verify(headCommit.sha === rev.headSha);
-      const impact = declaration(rev, maintainerId, headCommit.commit.message);
+      let impact;
+      try {
+        impact = declaration(rev, maintainerId, headCommit.commit.message);
+      } catch (error) {
+        if (error instanceof InvalidDeclaration) return blocked;
+        throw error;
+      }
       const threads = await api.threads(pr.prNumber);
       verify(
         threads.headRefOid === rev.headSha &&
@@ -307,11 +315,17 @@ export function productionClient(api, config, review) {
         const candidates = runs.filter(
           (r) => r.path === ".github/workflows/" + name + ".yml",
         );
+        if (!candidates.length) return null;
         verify(candidates.length === 1);
+        const [run] = candidates;
+        if (run.status !== "completed" || run.conclusion !== "success")
+          return null;
         return workflow(api, rev, candidates[0], issuer, head, blob);
       };
-      const quality = await check("quality"),
-        dependency = await check("dependencies");
+      const quality = await check("quality");
+      if (!quality) return blocked;
+      const dependency = await check("dependencies");
+      if (!dependency) return blocked;
       const fields = {
         merged,
         competing,
