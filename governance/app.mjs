@@ -67,13 +67,9 @@ async function sweep(repoId, numbers, client) {
         serial(reviews, repoId, () => evaluate(item, client)),
       ),
     );
-    const failed = results.filter((r) => r.status === "rejected");
-    if (failed.length === 1) throw failed[0].reason;
-    if (failed.length)
-      throw new AggregateError(
-        failed.map((r) => r.reason),
-        "Review errors",
-      );
+    // Evaluations run serially. Propagate the original first failure.
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed) throw failed.reason;
   } finally {
     for (const item of batch) active.delete(item);
   }

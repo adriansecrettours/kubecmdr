@@ -189,7 +189,7 @@ function fixture() {
       };
     if (p.startsWith("compare/"))
       return {
-        merge_base_commit: { sha: baseSha },
+        merge_base_commit: { sha: state.mergeBase ?? baseSha },
         status: "ahead",
         total_commits: state.commits.length,
         commits: state.commits,
@@ -506,12 +506,17 @@ test("ordinary PR blockers retain failure without a workflow error or paid call"
     (s) => (s.runs[1].conclusion = "failure"),
     (s) => s.runs.pop(),
     (s) => (s.pr.merge_commit_sha = null),
+    (s) => (s.mergeBase = "f".repeat(40)),
+    (s) => (s.pr.draft = true),
+    (s) => (s.runs.length = 0),
   ]) {
     const s = fixture(),
       run = await s.make();
     block(s);
     await run();
     assert.deepEqual(s.writes, ["failure"]);
+    assert.equal(s.check.status, "completed");
+    assert.equal(s.check.conclusion, "failure");
     assert.equal(s.providerCalls, 0);
   }
 });
@@ -549,4 +554,61 @@ test("a PR outage fails the run only after independent reviews settle", async ()
   await assert.rejects(refresh(config.repoId, c), /Incomplete invalidation/);
   assert.equal(s.providerCalls, 1);
   assert.equal(s.check.conclusion, "failure");
+});
+
+test("refresh verifies every revocation and preserves the first outage alongside a blocked PR", async () => {
+  for (const failures of [1, 2]) {
+    const { pr } = fixture();
+    const pulls = [1, 2, 3].map((number) => ({
+      ...pr,
+      number,
+      head: { ...pr.head, sha: String(number).repeat(40) },
+      merge_commit_sha:
+        number === 2 || (number === 3 && failures === 1)
+          ? null
+          : String(number).repeat(40),
+    }));
+    const checks = new Map(),
+      events = [];
+    const first = new Error("first evidence outage");
+    const api = async (path, method, body) => {
+      const [route, key, sha] = path.split("?")[0].split("/");
+      if (route === "pulls") return key ? pulls[Number(key) - 1] : pulls;
+      if (route === "commits") {
+        const rows = checks.has(key) ? [checks.get(key)] : [];
+        if (rows.length) events.push("verified " + key[0]);
+        return { total_count: rows.length, check_runs: rows };
+      }
+      if (route === "check-runs") {
+        assert.equal(method, "POST");
+        const row = { ...body, id: checks.size + 1, app: { id: config.appId } };
+        checks.set(body.head_sha, row);
+        return row;
+      }
+      if (route === "branches") return { commit: { sha: rev.baseSha } };
+      if (route === "git") {
+        events.push("outage " + sha[0]);
+        throw sha[0] === "1" ? first : new Error("second outage");
+      }
+      throw Error("Unexpected route " + path);
+    };
+    const client = productionClient(api, config, () =>
+      assert.fail("unexpected review"),
+    );
+    await assert.rejects(
+      refresh(config.repoId, client),
+      (error) => error === first,
+    );
+    assert.deepEqual(events, [
+      "verified 1",
+      "verified 2",
+      "verified 3",
+      "outage 1",
+      ...(failures === 2 ? ["outage 3"] : []),
+    ]);
+    for (const check of checks.values()) {
+      assert.equal(check.status, "completed");
+      assert.equal(check.conclusion, "failure");
+    }
+  }
 });
