@@ -6,6 +6,7 @@ import { actionReview } from "../governance/openai.mjs";
 import { productionClient } from "../governance/evidence.mjs";
 import { templates } from "../governance/prepare.mjs";
 
+const hash = (text) => createHash("sha256").update(text).digest("hex");
 const config = { ...templates().config, installationId: 1 };
 const rev = {
   repoId: config.repoId,
@@ -89,9 +90,10 @@ function fixture(fail = 0, wrongBatch = false, corruptFinal = false) {
           wrongBatch || (input.patch && corruptFinal === "batch")
             ? input.batch + 1
             : input.batch,
-        inputHash: createHash("sha256")
-          .update(input.patch && corruptFinal === "hash" ? "wrong" : body.input)
-          .digest("hex"),
+        reviewKey:
+          input.patch && corruptFinal === "hash"
+            ? "wrong"
+            : body.text.format.schema.properties.reviewKey.enum[0],
         verdict,
         findings: verdict === "fail" ? "issue" : "",
       };
@@ -118,26 +120,6 @@ function fixture(fail = 0, wrongBatch = false, corruptFinal = false) {
   );
   return { run, calls, rows, bodies, events };
 }
-test("every part and cross-check must pass, exact receipt prevents duplicate charges", async () => {
-  const total = planReview(rev, files).length;
-  for (const fail of [0, 2, total]) {
-    const { run, calls } = fixture(fail);
-    for (let i = 0; i < 2; i++)
-      assert.equal(
-        (await run(rev, diff, async () => {})).conclusion,
-        fail ? "failure" : "success",
-      );
-    assert.equal(calls.length, fail || total);
-    await assert.rejects(
-      run(
-        rev,
-        { ...diff, text: diff.text.replace("obsolete", "updated") },
-        async () => {},
-      ),
-    );
-    assert.equal(calls.length, fail || total);
-  }
-});
 test("stale revision or oversized patch stops further disclosure", async () => {
   const { run, calls } = fixture();
   let checks = 0;
@@ -207,6 +189,10 @@ test("paired chunks align unchanged declarations and preserve Unicode line offse
     parts[1].after.text.split("\n")[0],
   );
   for (const k of ["before", "after"]) {
+    assert.equal(
+      parts.map((p) => p[k].text).join(""),
+      k === "before" ? original : updated,
+    );
     let line = 1;
     for (const part of parts) {
       assert.equal(part[k].startLine, line);
@@ -250,15 +236,21 @@ test("every Responses request has the strict batch schema and ends with one comp
           schema: {
             type: "object",
             additionalProperties: false,
-            required: ["headSha", "verdict", "findings", "batch", "inputHash"],
+            required: ["headSha", "verdict", "findings", "batch", "reviewKey"],
             properties: {
               headSha: { type: "string" },
               verdict: { type: "string", enum: ["pass", "fail"] },
               findings: { type: "string" },
               batch: { type: "integer", enum: [i + 1] },
-              inputHash: {
+              reviewKey: {
                 type: "string",
-                enum: [createHash("sha256").update(body.input).digest("hex")],
+                enum: [
+                  (calls[i].patch ? "diff" : "detail") +
+                    ":" +
+                    hash(JSON.stringify(plan)) +
+                    ":" +
+                    hash(body.input),
+                ],
               },
             },
           },
@@ -340,6 +332,9 @@ function productionFixture(stale) {
   const base = tree("before"),
     head = tree("after");
   const repo = { id: rev.repoId };
+  const drift = (key) =>
+    (stale === key && calls.length) ||
+    (stale === "final-" + key && calls.at(-1)?.patch);
   let checks = 0;
   async function api(path) {
     if (path === "git/trees/" + rev.baseSha + "?recursive=1") return base;
@@ -351,7 +346,7 @@ function productionFixture(stale) {
         base: { repo, sha: rev.baseSha, ref: "main" },
         head: {
           repo,
-          sha: stale === "head" && calls.length ? rev.baseSha : rev.headSha,
+          sha: drift("head") ? rev.baseSha : rev.headSha,
         },
         user: { id: config.maintainerId },
         state: "open",
@@ -361,7 +356,7 @@ function productionFixture(stale) {
       checks++;
       return {
         commit: {
-          sha: stale === "base" && calls.length ? rev.headSha : rev.baseSha,
+          sha: drift("base") ? rev.headSha : rev.baseSha,
         },
       };
     }
@@ -378,7 +373,7 @@ function productionFixture(stale) {
 test("production review verifies blobs and sends exactly one million serialized file bytes in bounded inputs", async () => {
   const { client, calls, bodies, rows, records, checks } = productionFixture();
   assert.equal((await client.review(rev)).conclusion, "success");
-  assert.equal(checks(), calls.length + 1);
+  assert.equal(checks(), calls.length + 2);
   assert.deepEqual(
     calls.slice(0, -1).flatMap((input) => input.files),
     records,
@@ -409,8 +404,11 @@ test("publish success only after every detail and final diff pass in order, and 
       );
     }
     const conclusion = fail ? "failure" : "success";
+    if (!fail) expected.push("recheck");
     assert.deepEqual(events, [...expected, conclusion]);
     assert.equal(result.conclusion, conclusion);
+    assert.equal((await run(rev, diff, async () => {})).conclusion, conclusion);
+    assert.deepEqual(events, [...expected, conclusion]);
     assert.equal(rows[0].status, "completed");
     assert.equal(
       rows[0].output.summary.trim(),
@@ -420,10 +418,11 @@ test("publish success only after every detail and final diff pass in order, and 
 });
 
 test("production stops before the next request when head or main changes", async () => {
-  for (const stale of ["head", "base"]) {
+  for (const stale of ["head", "base", "final-head", "final-base"]) {
     const { client, calls, rows } = productionFixture(stale);
     await assert.rejects(client.review(rev), /Unverified review evidence/);
-    assert.equal(calls.length, 1);
+    if (stale.startsWith("final")) assert.ok(calls.at(-1).patch);
+    else assert.equal(calls.length, 1);
     assert.equal(rows[0].conclusion, "failure");
   }
 });

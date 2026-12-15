@@ -132,6 +132,7 @@ export function planReview(rev, files) {
     Array.isArray(files) &&
       files.length > 0 &&
       files.length <= 100 &&
+      new Set(files.map((f) => f.path)).size === files.length &&
       size(files) <= totalLimit &&
       files.every((f) =>
         [f.before, f.after].every(
@@ -188,6 +189,15 @@ export function planReview(rev, files) {
     related.get(key).push(f);
   }
   for (const key of [...related.keys()].sort()) add(related.get(key));
+  const records = groups.flat();
+  for (const file of files) {
+    const parts = records.filter((f) => f.path === file.path);
+    verify(parts.length);
+    for (const key of ["before", "after"])
+      verify(
+        parts.map((p) => p[key]?.text).join("") === (file[key]?.text ?? ""),
+      );
+  }
   final.batch = groups.length + 1;
   const plan = groups.map((files, i) => ({ ...shared, batch: i + 1, files }));
   plan.push(final);

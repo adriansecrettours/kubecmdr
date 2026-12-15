@@ -54,7 +54,9 @@ async function request(send, key, body, recheck) {
   verify(
     Object.keys(value).length === (input.batch ? 5 : 3) &&
       value.batch === input.batch &&
-      (!input.batch || value.inputHash === digest(body.input)) &&
+      (!input.batch ||
+        value.reviewKey ===
+          body.text.format.schema.properties.reviewKey.enum[0]) &&
       value.headSha === input.headSha &&
       typeof value.findings === "string" &&
       value.findings.length <= 4000 &&
@@ -97,11 +99,12 @@ export function actionReview(api, config, env, send = fetch) {
             (part, i) =>
               part.batch === i + 1 &&
               (i === plan.length - 1
-                ? Array.isArray(part.patch)
-                : Array.isArray(part.files)),
+                ? !part.files && Array.isArray(part.patch)
+                : !part.patch && Array.isArray(part.files)),
           ),
       );
     }
+    const planHash = digest(JSON.stringify(plan));
     const bodies = plan.map((input) => {
       const text = JSON.stringify(input);
       const task = input.patch
@@ -110,11 +113,20 @@ export function actionReview(api, config, env, send = fetch) {
       const format = batched
         ? {
             ...schema,
-            required: [...schema.required, "batch", "inputHash"],
+            required: [...schema.required, "batch", "reviewKey"],
             properties: {
               ...schema.properties,
               batch: { type: "integer", enum: [input.batch] },
-              inputHash: { type: "string", enum: [digest(text)] },
+              reviewKey: {
+                type: "string",
+                enum: [
+                  (input.patch ? "diff" : "detail") +
+                    ":" +
+                    planHash +
+                    ":" +
+                    digest(text),
+                ],
+              },
             },
           }
         : schema;
@@ -126,7 +138,7 @@ export function actionReview(api, config, env, send = fetch) {
           ? instructions("the supplied material") +
             " " +
             task +
-            " Context lists paths with old and new modes. Return the input batch number and the inputHash specified by the response schema."
+            " Context lists paths with old and new modes. Return the input batch number and the reviewKey specified by the response schema."
           : instructions("every changed file"),
         input: text,
         text: {
@@ -139,9 +151,7 @@ export function actionReview(api, config, env, send = fetch) {
         },
       };
     });
-    const external_id = createHash("sha256")
-      .update(JSON.stringify(bodies.length === 1 ? bodies[0] : bodies))
-      .digest("hex");
+    const external_id = digest(JSON.stringify(batched ? bodies : bodies[0]));
     const existing = async () => {
       const rows = (
         await all(
@@ -199,6 +209,7 @@ export function actionReview(api, config, env, send = fetch) {
         }
         // A single receipt covers all requests, including the final diff.
         if (passed === plan.length) {
+          if (recheck) await recheck();
           conclusion = "success";
           summary = "No blocking findings.";
         }
