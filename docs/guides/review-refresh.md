@@ -2,7 +2,7 @@
 
 The App first posts a failing policy check on every open PR. If it cannot confirm all those writes, it stops before requesting reviews. A missing declaration, stale base or incomplete CI keeps that PR blocked without a paid request.
 
-After successful invalidation the App queues each PR separately. If one evaluation throws, the remaining evaluations finish before the shared run reports failure. A single error is propagated unchanged. Multiple errors are retained together. The workflow logs only a generic failure to avoid exposing private details. Follow the [recovery procedure](review-operations.md#trust-boundaries-and-recovery). A green check on a different PR does not clear the incident.
+After successful invalidation the App queues each PR separately. If one evaluation throws, the remaining evaluations finish before the shared run reports failure. The single-PR `reconcile` function and a `refresh` with one evaluation failure propagate the original error unchanged. When several evaluations fail, `refresh` throws an `AggregateError` with the message `Review errors`. Inspect its `errors` array privately in queue order. An `AggregateError` with `Incomplete invalidation` means verification stopped before evaluation. Treat either as a failed run and check every affected head. The workflow logs only a generic failure to avoid exposing private details. Follow the [recovery procedure](review-operations.md#trust-boundaries-and-recovery). A green check on a different PR does not clear the incident.
 
 ## Check a blocked PR
 

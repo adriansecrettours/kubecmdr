@@ -76,13 +76,14 @@ test("installation JWT is scoped to the expected App, account and repository", a
   await assert.rejects(installation(config, privateKey, send));
 });
 
-function fixture() {
-  const { headSha, baseSha } = rev,
-    merge = "c".repeat(40),
+function fixture(number = 17) {
+  const headSha = number === 17 ? rev.headSha : "e".repeat(40),
+    baseSha = rev.baseSha,
+    merge = (number === 17 ? "c" : "f").repeat(40),
     tree = "d".repeat(40);
   const pr = {
-    number: 17,
-    head: { sha: headSha, ref: "codex/fresh", repo },
+    number,
+    head: { sha: headSha, ref: "codex/fresh" + number, repo },
     base: { sha: baseSha, ref: "main", repo },
     user: { id: config.maintainerId },
     state: "open",
@@ -132,7 +133,7 @@ function fixture() {
     },
   };
   const runs = ["quality", "dependencies"].map((name, i) => ({
-    id: i + 1,
+    id: (number === 17 ? 0 : 10) + i + 1,
     run_attempt: 1,
     event: "pull_request",
     repository: repo,
@@ -140,7 +141,7 @@ function fixture() {
     head_sha: headSha,
     status: "completed",
     conclusion: "success",
-    check_suite_id: 100 + i,
+    check_suite_id: (number === 17 ? 100 : 110) + i,
     pull_requests: [pr],
     path: ".github/workflows/" + name + ".yml",
   }));
@@ -148,7 +149,7 @@ function fixture() {
     (name, i) => ({
       id: i + 11,
       name,
-      run_id: i === 2 ? 2 : 1,
+      run_id: (number === 17 ? 0 : 10) + (i === 2 ? 2 : 1),
       run_attempt: 1,
       head_sha: headSha,
       status: "completed",
@@ -178,7 +179,7 @@ function fixture() {
   };
   const api = async (path, method, payload) => {
     const p = path.split("?")[0];
-    if (p === "pulls/17") return pr;
+    if (p === "pulls/" + number) return pr;
     if (p === "pulls") return [pr];
     if (p === "branches/main") return { commit: { sha: baseSha } };
     if (p === "git/commits/" + merge)
@@ -194,7 +195,7 @@ function fixture() {
         total_commits: state.commits.length,
         commits: state.commits,
       };
-    if (p === "pulls/17/reviews") {
+    if (p === "pulls/" + number + "/reviews") {
       state.requests++;
       if (state.down) throw Error("Unavailable");
       return structuredClone(state.reviews);
@@ -224,7 +225,13 @@ function fixture() {
     if (p.startsWith("check-runs")) {
       assert.equal(method, state.check ? "PATCH" : "POST");
       writes.push(payload.conclusion);
-      state.check = { ...state.check, ...payload, id: 900, app: { id: 61 } };
+      if (state.writeError) throw state.writeError;
+      state.check = {
+        ...state.check,
+        ...payload,
+        id: 900 + number,
+        app: { id: 61 },
+      };
       if (payload.conclusion === "success") state.after?.();
       return state.check;
     }
@@ -232,12 +239,13 @@ function fixture() {
   };
   api.threads = async () => threads;
   state.api = api;
-  state.make = async (transport = api) => {
+  state.make = async () => {
     const client = productionClient(
-      transport,
+      api,
       { ...config, trustedBase: rev.baseSha },
       async (r, diff) => {
         state.providerCalls++;
+        if (state.outage) throw state.outage;
         assert.match(diff.text, /fixture.md/);
         return {
           ...r,
@@ -248,7 +256,7 @@ function fixture() {
       },
     );
     state.client = client;
-    return () => reconcile(config.repoId, 17, client);
+    return () => reconcile(config.repoId, number, client);
   };
   return state;
 }
@@ -499,53 +507,6 @@ test("no outbound request with incomplete evidence, interrupted receipt or ambig
   assert.equal(t.calls, 1);
 });
 
-test("production refresh reviews the next PR after an outage but never after failed revocation", async () => {
-  for (const failWrite of [false, true]) {
-    const s = fixture();
-    const first = {
-      ...s.pr,
-      number: 16,
-      head: { ...s.pr.head, sha: "e".repeat(40), ref: "codex/earlier" },
-      merge_commit_sha: "f".repeat(40),
-    };
-    const events = [];
-    let check;
-    const api = async (path, method, body) => {
-      const route = path.split("?")[0];
-      if (route === "pulls") return [first, s.pr];
-      if (route === "pulls/16") return first;
-      if (route === "commits/" + first.head.sha + "/check-runs")
-        return { total_count: check ? 1 : 0, check_runs: check ? [check] : [] };
-      if (route === "git/commits/" + first.merge_commit_sha) {
-        events.push("outage");
-        throw Error("evidence outage");
-      }
-      if (route.startsWith("check-runs")) {
-        events.push([JSON.parse(body.external_id).prNumber, body.conclusion]);
-        if (body.head_sha === first.head.sha) {
-          if (failWrite) throw Error("unavailable");
-          check = { ...body, id: 901, app: { id: config.appId } };
-          return check;
-        }
-      }
-      return s.api(path, method, body);
-    };
-    api.threads = s.api.threads;
-    await s.make(api);
-    await assert.rejects(
-      refresh(config.repoId, s.client),
-      failWrite ? /Incomplete invalidation/ : /evidence outage/,
-    );
-    assert.deepEqual(events, [
-      [16, "failure"],
-      [17, "failure"],
-      ...(failWrite ? [] : ["outage", [17, "success"]]),
-    ]);
-    assert.equal(s.providerCalls, failWrite ? 0 : 1);
-    assert.equal(s.check.conclusion, failWrite ? "failure" : "success");
-  }
-});
-
 test("incomplete CI still rejects the refresh before disclosure", async () => {
   for (const pending of [
     (s) => s.runs.pop(),
@@ -565,50 +526,99 @@ test("incomplete CI still rejects the refresh before disclosure", async () => {
   }
 });
 
-test("refresh retains every evaluation error and every invalidation error separately", async () => {
-  for (const phase of ["invalidation", "evaluation"]) {
-    const { pr } = fixture();
-    const pulls = [1, 2].map((number) => ({
-      ...pr,
-      number,
-      head: { ...pr.head, sha: String(number).repeat(40) },
-      merge_commit_sha: String(number).repeat(40),
-    }));
-    const checks = new Map();
+test("reconcile preserves a single provider rejection and leaves the head blocked", async () => {
+  const s = fixture();
+  s.outage = Error("provider unavailable");
+  const run = await s.make();
+  await assert.rejects(run(), (error) => error === s.outage);
+  assert.equal(s.providerCalls, 1);
+  assert.equal(s.check.conclusion, "failure");
+});
+
+function pair(first, second) {
+  const api = async (path, method, payload) => {
+    if (path.startsWith("pulls?")) return [first.pr, second.pr];
+    const earlier =
+      path.startsWith("pulls/" + first.pr.number) ||
+      path.includes(first.pr.head.sha) ||
+      path.includes(first.pr.merge_commit_sha) ||
+      payload?.head_sha === first.pr.head.sha ||
+      path === "check-runs/" + first.check?.id ||
+      first.runs.some(
+        (run) =>
+          path === "check-suites/" + run.check_suite_id ||
+          path.startsWith("actions/runs/" + run.id + "/"),
+      );
+    return (earlier ? first : second).api(path, method, payload);
+  };
+  api.threads = (n) => (n === first.pr.number ? first : second).api.threads(n);
+  return api;
+}
+
+test("production refresh completes the next review after an evidence or provider outage", async () => {
+  for (const phase of ["evidence", "provider"]) {
+    const first = fixture(16),
+      second = fixture();
+    const outage = Error(phase + " unavailable");
+    if (phase === "evidence") first.down = true;
+    const calls = [];
+    const client = productionClient(
+      pair(first, second),
+      { ...config, trustedBase: rev.baseSha },
+      async (r, diff) => {
+        calls.push(r.prNumber);
+        assert.equal(first.check.conclusion, "failure");
+        assert.equal(second.check.conclusion, "failure");
+        if (r.prNumber === 16) throw outage;
+        assert.equal(diff.headSha, second.pr.head.sha);
+        return {
+          ...r,
+          verified: true,
+          conclusion: "success",
+          expiresAt: Date.now() + 300000,
+        };
+      },
+    );
+    await assert.rejects(
+      refresh(config.repoId, client),
+      phase === "evidence" ? /Unavailable/ : (error) => error === outage,
+    );
+    assert.deepEqual(calls, phase === "evidence" ? [17] : [16, 17]);
+    assert.deepEqual(first.writes, ["failure"]);
+    assert.deepEqual(second.writes, ["failure", "success"]);
+    assert.equal(second.check.status, "completed");
+    assert.equal(second.check.head_sha, second.pr.head.sha);
+  }
+});
+
+test("invalidation failures prevent every review and evaluation failures retain both causes", async () => {
+  for (const phase of ["one write", "both writes", "both reviews"]) {
+    const first = fixture(16),
+      second = fixture();
     const errors = [Error("first"), Error("second")];
-    const api = async (path, method, body) => {
-      const [route, key, sha] = path.split("?")[0].split("/");
-      if (route === "pulls") return key ? pulls[Number(key) - 1] : pulls;
-      if (route === "commits") {
-        const rows = checks.has(key) ? [checks.get(key)] : [];
-        return { total_count: rows.length, check_runs: rows };
-      }
-      if (route === "check-runs") {
-        assert.equal(body.conclusion, "failure");
-        if (phase === "invalidation")
-          throw errors[Number(body.head_sha[0]) - 1];
-        const row = { ...body, id: checks.size + 1, app: { id: config.appId } };
-        checks.set(body.head_sha, row);
-        return row;
-      }
-      if (route === "branches") return { commit: { sha: rev.baseSha } };
-      if (route === "git") throw errors[Number(sha[0]) - 1];
-      throw Error("Unexpected route " + path);
-    };
-    const client = productionClient(api, config, () =>
-      assert.fail("unexpected review"),
+    if (phase !== "both reviews") first.writeError = errors[0];
+    if (phase === "both writes") second.writeError = errors[1];
+    const calls = [];
+    const client = productionClient(
+      pair(first, second),
+      { ...config, trustedBase: rev.baseSha },
+      async (r) => {
+        calls.push(r.prNumber);
+        throw errors[r.prNumber - 16];
+      },
     );
     await assert.rejects(refresh(config.repoId, client), (error) => {
       assert.ok(error instanceof AggregateError);
       assert.equal(
         error.message,
-        phase === "invalidation" ? "Incomplete invalidation" : "Review errors",
+        phase === "both reviews" ? "Review errors" : "Incomplete invalidation",
       );
-      assert.equal(error.errors.length, 2);
-      assert.equal(error.errors[0], errors[0]);
-      assert.equal(error.errors[1], errors[1]);
+      assert.equal(error.errors.length, phase === "one write" ? 1 : 2);
+      error.errors.forEach((value, i) => assert.equal(value, errors[i]));
       return true;
     });
-    assert.equal(checks.size, phase === "invalidation" ? 0 : 2);
+    assert.deepEqual(calls, phase === "both reviews" ? [16, 17] : []);
+    assert.deepEqual(first.writes, ["failure"]);
+    assert.deepEqual(second.writes, ["failure"]);
   }
 });
