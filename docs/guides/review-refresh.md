@@ -10,3 +10,5 @@ A stale merge base, mismatched workflow revision or inconsistent run status is a
 2. Check the [signed declaration](../../CONTRIBUTING.md#submit-and-review) on the latest commit. Only consent after checking all changed files for private information.
 3. Wait for the three required CI checks on that commit. Check the App issuer and the reviewed commit before relying on any result.
 4. If the shared run failed, inspect all affected PRs. Never bypass a failed check or retry a paid attempt to recover from an outage.
+
+If **OpenAI review** still shows **In progress** after the trusted job exits, check the exact head, App issuer and run timestamps. The receipt alone proves neither a verdict nor whether the provider charged for the attempt. Follow the recovery procedure before authorizing a fresh signed head. Leave the interrupted receipt intact.
