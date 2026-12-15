@@ -1,11 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { requireEvidence as verify } from "./installation.mjs";
 
 export const totalLimit = 1_000_000;
-const limit = 96_000;
+export const inputLimit = 96_000,
+  maxDetails = 16;
 const size = (value) => Buffer.byteLength(JSON.stringify(value));
 
 // Diff verified blobs only. No PR filenames, shell, repository configuration,
@@ -19,6 +20,19 @@ function completePatch(files) {
         ["new", after],
       ])
         writeFileSync(join(cwd, name), side?.text ?? "", { mode: 0o600 });
+      const options = {
+        cwd,
+        encoding: "utf8",
+        timeout: 5000,
+        maxBuffer: inputLimit,
+        env: {
+          PATH: process.env.PATH,
+          HOME: cwd,
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_CEILING_DIRECTORIES: cwd,
+          LC_ALL: "C",
+        },
+      };
       const result = spawnSync(
         "git",
         [
@@ -33,19 +47,7 @@ function completePatch(files) {
           "old",
           "new",
         ],
-        {
-          cwd,
-          encoding: "utf8",
-          timeout: 5000,
-          maxBuffer: limit,
-          env: {
-            PATH: process.env.PATH,
-            HOME: cwd,
-            GIT_CONFIG_NOSYSTEM: "1",
-            GIT_CEILING_DIRECTORIES: cwd,
-            LC_ALL: "C",
-          },
-        },
+        options,
       );
       verify(
         !result.error &&
@@ -54,6 +56,24 @@ function completePatch(files) {
       );
       const hunks = result.stdout.split("\n").slice(4).join("\n");
       verify(result.status === 0 || hunks.startsWith("@@ "));
+      if (hunks) {
+        // Replay exactly the transmitted hunks against the verified old bytes.
+        const applied = spawnSync(
+          "git",
+          ["apply", "--include=old", "--whitespace=nowarn"],
+          {
+            ...options,
+            input: "--- a/old\n+++ b/old\n" + hunks,
+          },
+        );
+        verify(
+          !applied.error &&
+            applied.status === 0 &&
+            readFileSync(join(cwd, "old")).equals(
+              Buffer.from(after?.text ?? ""),
+            ),
+        );
+      }
       return { path, hunks };
     });
   } finally {
@@ -110,10 +130,17 @@ export function planReview(rev, files) {
     Array.isArray(files) &&
       files.length > 0 &&
       files.length <= 100 &&
-      size(files) <= totalLimit,
+      size(files) <= totalLimit &&
+      files.every((f) =>
+        [f.before, f.after].every(
+          (side) =>
+            side == null ||
+            (side.text.isWellFormed() && !side.text.includes("\0")),
+        ),
+      ),
   );
   const single = { ...rev, files };
-  if (size(single) <= limit) return [single];
+  if (size(single) <= inputLimit) return [single];
   const context = files.map((f) => [
     f.path,
     f.before?.mode ?? null,
@@ -121,8 +148,8 @@ export function planReview(rev, files) {
   ]);
   const shared = { ...rev, context };
   const final = { ...shared, batch: 0, patch: completePatch(files) };
-  verify(size(final) <= limit);
-  const budget = limit - size({ ...shared, batch: 99, files: [] });
+  verify(size(final) <= inputLimit);
+  const budget = inputLimit - size({ ...shared, batch: 99, files: [] });
   const groups = [];
   let used = 0;
   function add(records) {
@@ -145,7 +172,7 @@ export function planReview(rev, files) {
       return;
     }
     if (!groups.length || used + cost > budget) {
-      verify(groups.length < 16);
+      verify(groups.length < maxDetails);
       groups.push([]);
       used = 0;
     }
@@ -162,6 +189,6 @@ export function planReview(rev, files) {
   final.batch = groups.length + 1;
   const plan = groups.map((files, i) => ({ ...shared, batch: i + 1, files }));
   plan.push(final);
-  verify(plan.every((input) => size(input) <= limit));
+  verify(plan.every((input) => size(input) <= inputLimit));
   return plan;
 }

@@ -14,7 +14,9 @@ When enabled, the [GitHub-hosted job](../../.github/workflows/openai-policy.yml)
 
 Each signed head requires explicit disclosure consent. Each serialized review input can contain up to 96,000 bytes including revision details. This limit applies to the UTF-8 bytes of the Responses API `input` string. Instructions, the response schema and HTTP serialization add overhead outside that budget. Small reviews use one request. The entire job has a 35-minute timeout. A large review can incur up to 17 charges. Up to 16 detailed requests share a list of changed paths and modes. The planner keeps matching tests and implementations together when they fit and splits large files at line boundaries near declarations, with separate old and new line numbers. The App sends one request at a time and keeps the check in progress. Only after every detailed request passes does it send one final request with the complete diff across files, repeating changed lines and nearby context. The same 96,000-byte input limit applies to that request.
 
-Planning stops before any provider call if a line cannot be split safely, the batch count exceeds the limit or the complete diff cannot fit. Split the PR into smaller changes in those cases. The workflow rechecks the PR and main revision before each batch and stops on a stale revision, blocking finding or invalid response. All batches and the final diff must pass for the same head.
+Before dispatch the planner applies each generated patch to a temporary copy of the old text and verifies the result against the new bytes. The App checks that every batched response matches the head, batch number and SHA-256 digest of its input.
+
+Planning stops before any provider call if a line cannot be split safely, the batch count exceeds the limit or the complete diff cannot fit. Split the PR into smaller changes in those cases. The workflow rechecks the PR and main revision immediately before every provider call and stops on a stale revision, blocking finding or invalid response. All batches and the final diff must pass for the same head.
 
 ## Prepare the service
 

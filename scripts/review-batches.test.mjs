@@ -52,7 +52,7 @@ test("bounded contextual inputs preserve both sides, paired tests and the whole 
   }
 });
 
-function fixture(fail = 0, wrongBatch = false) {
+function fixture(fail = 0, wrongBatch = false, corruptFinal = false) {
   const rows = [],
     calls = [],
     bodies = [],
@@ -85,7 +85,13 @@ function fixture(fail = 0, wrongBatch = false) {
       const verdict = calls.length === fail ? "fail" : "pass";
       const value = {
         headSha: rev.headSha,
-        batch: wrongBatch ? input.batch + 1 : input.batch,
+        batch:
+          wrongBatch || (input.patch && corruptFinal === "batch")
+            ? input.batch + 1
+            : input.batch,
+        inputHash: createHash("sha256")
+          .update(input.patch && corruptFinal === "hash" ? "wrong" : body.input)
+          .digest("hex"),
         verdict,
         findings: verdict === "fail" ? "issue" : "",
       };
@@ -244,12 +250,16 @@ test("every Responses request has the strict batch schema and ends with one comp
           schema: {
             type: "object",
             additionalProperties: false,
-            required: ["headSha", "verdict", "findings", "batch"],
+            required: ["headSha", "verdict", "findings", "batch", "inputHash"],
             properties: {
               headSha: { type: "string" },
               verdict: { type: "string", enum: ["pass", "fail"] },
               findings: { type: "string" },
-              batch: { type: "integer" },
+              batch: { type: "integer", enum: [i + 1] },
+              inputHash: {
+                type: "string",
+                enum: [createHash("sha256").update(body.input).digest("hex")],
+              },
             },
           },
         },
@@ -296,7 +306,7 @@ test("a refresh during a batched review cannot replace its receipt or repeat a c
   assert.equal(rows.length, 1);
 });
 
-test("production review verifies blobs and sends exactly one million serialized file bytes in bounded inputs", async () => {
+function productionFixture(stale) {
   const records = Array.from({ length: 11 }, (_, i) => {
     const prefix = "x".repeat(i === 0 ? 47200 : 45000) + "\na\nb\nc\nd\n";
     return {
@@ -339,14 +349,21 @@ test("production review verifies blobs and sends exactly one million serialized 
       return {
         number: rev.prNumber,
         base: { repo, sha: rev.baseSha, ref: "main" },
-        head: { repo, sha: rev.headSha },
+        head: {
+          repo,
+          sha: stale === "head" && calls.length ? rev.baseSha : rev.headSha,
+        },
         user: { id: config.maintainerId },
         state: "open",
         draft: false,
       };
     if (path === "branches/main") {
       checks++;
-      return { commit: { sha: rev.baseSha } };
+      return {
+        commit: {
+          sha: stale === "base" && calls.length ? rev.headSha : rev.baseSha,
+        },
+      };
     }
     assert.fail(path);
   }
@@ -356,8 +373,12 @@ test("production review verifies blobs and sends exactly one million serialized 
     { ...config, trustedBase: rev.baseSha },
     run,
   );
+  return { client, calls, bodies, rows, records, checks: () => checks };
+}
+test("production review verifies blobs and sends exactly one million serialized file bytes in bounded inputs", async () => {
+  const { client, calls, bodies, rows, records, checks } = productionFixture();
   assert.equal((await client.review(rev)).conclusion, "success");
-  assert.equal(checks, calls.length + 1);
+  assert.equal(checks(), calls.length + 1);
   assert.deepEqual(
     calls.slice(0, -1).flatMap((input) => input.files),
     records,
@@ -396,4 +417,27 @@ test("publish success only after every detail and final diff pass in order, and 
       fail ? "issue" : "No blocking findings.",
     );
   }
+});
+
+test("production stops before the next request when head or main changes", async () => {
+  for (const stale of ["head", "base"]) {
+    const { client, calls, rows } = productionFixture(stale);
+    await assert.rejects(client.review(rev), /Unverified review evidence/);
+    assert.equal(calls.length, 1);
+    assert.equal(rows[0].conclusion, "failure");
+  }
+});
+test("reject a final diff pass for another batch or input", async () => {
+  for (const field of ["batch", "hash"]) {
+    const { run, calls, rows } = fixture(0, false, field);
+    await assert.rejects(run(rev, diff, async () => {}));
+    assert.ok(calls.at(-1).patch);
+    assert.equal(rows[0].conclusion, "failure");
+  }
+});
+test("invalid text cannot enter a patch", () => {
+  for (const bad of ["\0", "\ud800"])
+    assert.throws(() =>
+      planReview(rev, [...files, { path: "bad", after: side(bad) }]),
+    );
 });

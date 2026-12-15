@@ -1,4 +1,4 @@
-import { planReview, totalLimit } from "./batches.mjs";
+import { planReview, totalLimit, inputLimit, maxDetails } from "./batches.mjs";
 import { createHash } from "node:crypto";
 import { id, revision, matches } from "./github.mjs";
 import { all, requireEvidence as verify } from "./installation.mjs";
@@ -17,11 +17,14 @@ const schema = {
   },
 };
 
-async function request(send, key, body) {
+const requestMs = 90_000;
+const digest = (text) => createHash("sha256").update(text).digest("hex");
+async function request(send, key, body, recheck) {
+  if (recheck) await recheck();
   const response = await send("https://api.openai.com/v1/responses", {
     method: "POST",
     redirect: "error",
-    signal: AbortSignal.timeout(90000),
+    signal: AbortSignal.timeout(requestMs),
     headers: {
       "Content-Type": "application/json",
       Authorization: "Bearer " + key,
@@ -49,8 +52,9 @@ async function request(send, key, body) {
   const value = JSON.parse(message.content[0].text);
   const input = JSON.parse(body.input);
   verify(
-    Object.keys(value).length === (input.batch ? 4 : 3) &&
+    Object.keys(value).length === (input.batch ? 5 : 3) &&
       value.batch === input.batch &&
+      (!input.batch || value.inputHash === digest(body.input)) &&
       value.headSha === input.headSha &&
       typeof value.findings === "string" &&
       value.findings.length <= 4000 &&
@@ -77,27 +81,41 @@ export function actionReview(api, config, env, send = fetch) {
     );
     const plan = planReview(rev, JSON.parse(diff.text));
     const batched = plan.length > 1;
+    verify(
+      plan.length > 0 &&
+        plan.length <= maxDetails + 1 &&
+        plan.length * requestMs <= 35 * 60_000 &&
+        plan.every(
+          (input) => Buffer.byteLength(JSON.stringify(input)) <= inputLimit,
+        ),
+    );
     if (batched) {
       // Only a complete plan ending in exactly one cross-file review may run.
       verify(
-        plan.every(
-          (part, i) =>
-            part.batch === i + 1 &&
-            (i === plan.length - 1
-              ? Array.isArray(part.patch)
-              : Array.isArray(part.files)),
-        ),
+        typeof recheck === "function" &&
+          plan.every(
+            (part, i) =>
+              part.batch === i + 1 &&
+              (i === plan.length - 1
+                ? Array.isArray(part.patch)
+                : Array.isArray(part.files)),
+          ),
       );
     }
     const bodies = plan.map((input) => {
+      const text = JSON.stringify(input);
       const task = input.patch
         ? "All detailed batches passed. Review the complete unified diff for cross-file defects and integration gaps."
         : "Review this batch in detail. Split file sides carry independent 1-based startLine values. Other batches and the complete diff are reviewed separately.";
       const format = batched
         ? {
             ...schema,
-            required: [...schema.required, "batch"],
-            properties: { ...schema.properties, batch: { type: "integer" } },
+            required: [...schema.required, "batch", "inputHash"],
+            properties: {
+              ...schema.properties,
+              batch: { type: "integer", enum: [input.batch] },
+              inputHash: { type: "string", enum: [digest(text)] },
+            },
           }
         : schema;
       return {
@@ -108,9 +126,9 @@ export function actionReview(api, config, env, send = fetch) {
           ? instructions("the supplied material") +
             " " +
             task +
-            " Context lists paths with old and new modes. Return the input batch number."
+            " Context lists paths with old and new modes. Return the input batch number and the inputHash specified by the response schema."
           : instructions("every changed file"),
-        input: JSON.stringify(input),
+        input: text,
         text: {
           format: {
             type: "json_schema",
@@ -164,8 +182,7 @@ export function actionReview(api, config, env, send = fetch) {
       try {
         let passed = 0;
         for (const body of bodies) {
-          if (batched) await recheck();
-          const result = await request(send, env.OPENAI_API_KEY, body);
+          const result = await request(send, env.OPENAI_API_KEY, body, recheck);
           if (result.verdict === "pass") {
             passed++;
             continue;
