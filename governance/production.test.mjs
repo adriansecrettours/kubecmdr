@@ -1,6 +1,7 @@
 import { parse } from "yaml";
 import { actionReview } from "./openai.mjs";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -587,15 +588,7 @@ test("review diagnostics report safe categories and usage without leaking provid
       },
       /network/i,
     ],
-    [
-      () => ({
-        ok: true,
-        json: async () => {
-          throw new SyntaxError(secret);
-        },
-      }),
-      /invalid/i,
-    ],
+    [() => new Response(secret), /invalid.*response/i],
     [() => json({ id: "r", status: "completed", output: [] }), /invalid/i],
     [
       () => json({ id: "r", status: "failed", error: { message: secret } }),
@@ -604,13 +597,33 @@ test("review diagnostics report safe categories and usage without leaking provid
   ]) {
     const s = actionFixture();
     s.respond = respond;
-    await assert.rejects(s.run(), (error) => !error.message.includes("SECRET"));
+    await assert.rejects(s.run(), (error) => {
+      assert.match(error.message, pattern);
+      assert.doesNotMatch(error.message, /SECRET|@owner|::warning::/);
+      return true;
+    });
+    assert.equal(s.rows[0].status, "completed");
+    assert.equal(s.rows[0].conclusion, "failure");
     const { summary } = s.rows[0].output;
     assert.match(summary, pattern);
     assert.doesNotMatch(summary, /SECRET|@owner|::warning::/);
     assert.equal((await s.run()).conclusion, "failure");
     assert.equal(s.calls, 1);
   }
+});
+
+test("the configured signal aborts a pending request and records the timeout once", async () => {
+  const s = actionFixture({ OPENAI_TIMEOUT_SECONDS: "1" });
+  // An aborted timer rejects with AbortError, even when the signal timed out.
+  // Bound the wait so a missing signal fails instead of hanging the suite.
+  s.respond = (signal) => delay(5000, undefined, { signal });
+  await assert.rejects(s.run(), /timed out.*1 second/i);
+  const [row] = s.rows;
+  assert.equal(row.status, "completed");
+  assert.equal(row.conclusion, "failure");
+  assert.match(row.output.summary, /timed out.*1 second/i);
+  assert.equal((await s.run()).conclusion, "failure");
+  assert.equal(s.calls, 1);
 });
 
 test("a long provider call preserves the evidence verification window", async (t) => {
@@ -643,7 +656,13 @@ test("only the trusted policy step receives the optional review variables", asyn
     defaults[key] = "";
   }
   const s = actionFixture(defaults);
-  await s.run();
+  assert.equal((await s.run()).conclusion, "success");
   assert.equal(s.body.max_output_tokens, 12000);
   assert.equal(s.body.reasoning.effort, "low");
+  // Empty Actions variables must bind the same receipt as explicit defaults.
+  defaults.OPENAI_TIMEOUT_SECONDS = "180";
+  defaults.OPENAI_MAX_OUTPUT_TOKENS = "12000";
+  defaults.OPENAI_REASONING_EFFORT = "low";
+  assert.equal((await s.run()).conclusion, "success");
+  assert.equal(s.calls, 1);
 });
