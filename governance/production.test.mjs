@@ -1,5 +1,5 @@
 import { parse } from "yaml";
-import { actionReview } from "./openai.mjs";
+import { actionReview, ReviewError } from "./openai.mjs";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
@@ -390,11 +390,12 @@ function actionFixture(limits = {}) {
     verdict: { headSha: rev.headSha, verdict: "pass", findings: "" },
   };
   const api = async (path, method, payload) => {
-    if (!method)
-      return {
-        total_count: state.rows.length,
-        check_runs: structuredClone(state.rows),
-      };
+    state.onApi?.(method);
+    if (!method) {
+      const rows = structuredClone(state.rows);
+      state.onRead?.(rows);
+      return { total_count: rows.length, check_runs: rows };
+    }
     if (method === "POST")
       state.rows.push({ id: 3, app: { id: config.appId }, ...payload });
     else {
@@ -447,6 +448,72 @@ function actionFixture(limits = {}) {
     )(rev, state.diff);
   return state;
 }
+test("claim readback tolerates a failed GET and delayed visibility", async () => {
+  const s = actionFixture();
+  let reads = 0;
+  s.onRead = (rows) => {
+    if (++reads === 2) throw Error("offline");
+    if (reads === 3) rows.pop();
+  };
+  assert.equal((await s.run()).conclusion, "success");
+  assert.equal(s.rows.length, 1);
+  assert.equal(s.calls, 1);
+});
+
+test("missing and conflicting claims stop before disclosure", async () => {
+  for (const conflict of [false, true]) {
+    const s = actionFixture();
+    let reads = 0;
+    s.onRead = (rows) => {
+      if (++reads === 1) return;
+      if (conflict) rows[0].id++;
+      else rows.pop();
+    };
+    await assert.rejects(s.run(), /claim readback.*no request/i);
+    assert.equal(reads, conflict ? 2 : 4);
+    s.onRead = null;
+    await assert.rejects(s.run(), /billing unknown/i);
+    assert.equal(s.calls, 0);
+    assert.equal(s.rows.length, 1);
+  }
+});
+
+test("receipt stage errors are safe and never retry writes", async () => {
+  for (const [method, pattern] of [
+    [undefined, /lookup.*no request/i],
+    ["POST", /creation.*no request/i],
+    ["PATCH", /update.*billing unknown/i],
+  ]) {
+    const s = actionFixture();
+    let failures = 0;
+    s.onApi = (m) => {
+      if (m === method) {
+        failures++;
+        throw Error("SECRET");
+      }
+    };
+    await assert.rejects(s.run(), (e) => {
+      assert.ok(e instanceof ReviewError);
+      assert.match(e.message, pattern);
+      assert.doesNotMatch(e.message, /SECRET/);
+      return true;
+    });
+    assert.equal(failures, 1);
+    assert.equal(s.calls, method === "PATCH" ? 1 : 0);
+  }
+});
+
+test("a failed completion readback blocks until the exact result reappears", async () => {
+  const s = actionFixture();
+  s.onRead = (rows) => {
+    if (rows[0]?.status === "completed") rows.pop();
+  };
+  await assert.rejects(s.run(), /completion readback.*billing unknown/i);
+  s.onRead = null;
+  assert.equal((await s.run()).conclusion, "success");
+  assert.equal(s.calls, 1);
+});
+
 test("a completed review is reused only for the exact App, payload and model", async () => {
   const s = actionFixture();
   assert.equal((await s.run()).conclusion, "success");
@@ -495,7 +562,7 @@ test("no outbound request with incomplete evidence, interrupted receipt or ambig
   const t = actionFixture();
   await t.run();
   t.rows[0].status = "in_progress";
-  await assert.rejects(t.run());
+  await assert.rejects(t.run("another"), /prior billing unknown/i);
   t.rows.push({ ...t.rows[0], id: 5 });
   await assert.rejects(t.run());
   assert.equal(t.calls, 1);
@@ -606,6 +673,7 @@ test("review diagnostics report safe categories and usage without leaking provid
     assert.equal(s.rows[0].conclusion, "failure");
     const { summary } = s.rows[0].output;
     assert.match(summary, pattern);
+    assert.match(summary, /billing unknown/i);
     assert.doesNotMatch(summary, /SECRET|@owner|::warning::/);
     assert.equal((await s.run()).conclusion, "failure");
     assert.equal(s.calls, 1);

@@ -20,7 +20,7 @@ When enabled, the [GitHub-hosted job](../../.github/workflows/openai-policy.yml)
 
 ## Review limits
 
-Set these optional GitHub Actions variables in the protected `openai-policy` environment. Missing or empty values use the defaults. Use decimal integers without signs, spaces or leading zeros. Invalid settings block review before the App claims a paid attempt. The job log names the invalid variable.
+Set optional variables in the protected `openai-policy` environment. Empty or missing values use defaults. Use unsigned decimal integers without spaces or leading zeros. The job names invalid variables and stops before claiming a review.
 
 | Variable | Default | Accepted values |
 | --- | --- | --- |
@@ -28,12 +28,16 @@ Set these optional GitHub Actions variables in the protected `openai-policy` env
 | `OPENAI_MAX_OUTPUT_TOKENS` | 12000 | 1–25000 tokens per request |
 | `OPENAI_TIMEOUT_SECONDS` | 180 | 1–300 seconds per request |
 
-Choose an effort and budget supported by the approved model. The output cap includes reasoning and the visible verdict. A model can exhaust the cap before returning a verdict and still incur charges. Approve cost changes before increasing limits. The job timeout remains ten minutes. The App accounts for time spent waiting on the provider separately from its three-minute evidence verification window.
+Choose model-supported settings and approve cost increases first. Reasoning can exhaust the output cap and incur charges before a verdict. The ten-minute job excludes provider wait time from its three-minute evidence window.
 
 ## Trust boundaries and recovery
 
-The App records an attempt before sending. Its receipt binds the repository, PR, base, head, model, prompt, file contents and effective review settings. Only an exact completed result can be reused. A changed setting, prior receipt format or interrupted attempt cannot authorize a second call on that head. A new signed head can incur another charge.
+Before sending, the App records the repository, PR, base, head, model, prompt, files and settings in a receipt digest. Only an exact completed result can be reused. Changed settings and interrupted attempts block another call on that head. A new signed head can incur another charge.
 
-For **Review unavailable**, inspect the OpenAI review check and job log. A token limit means the model ran out of output space. Check usage and the approved reasoning budget. For HTTP 429 inspect quota and rate limits. For a timeout or network failure check service health. For an invalid response verify the model supports the requested schema. Diagnostics use fixed categories, numeric HTTP status and available input, output and reasoning token counts. They omit raw errors and response bodies. Every unavailable review still blocks merging.
+After creating a check, the App reads it back immediately. A failed GitHub read or missing check allows two more reads after 250 ms and 750 ms. Conflicting evidence blocks immediately. The App never retries writes or OpenAI requests.
+
+The job log identifies configuration, App authentication or policy refresh failures. For review errors, check the PR number and stage. A lookup, creation or claim readback failure stops this run before sending. An interrupted receipt from another run or a failure during the provider call, update or completion readback leaves billing uncertain. Check project usage and spend. Keep the receipt intact.
+
+Diagnostics omit raw errors and response bodies. Check token usage against the output cap, HTTP 429 against quota and rate limits, timeouts against provider health and invalid responses against schema support.
 
 On interruption, missing evidence, unexpected output or configuration drift, freeze merges. Disable new requests, inspect the App checks and Actions run privately and rotate exposed keys. Disabling the job does not revoke prior successes. Restore trusted settings and verify on a fresh signed head before resuming. Never bypass a failed check.

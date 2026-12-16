@@ -34,15 +34,20 @@ export function nativeConfig(env) {
   return config;
 }
 if (import.meta.main) {
+  let stage = "Configuration";
   try {
     const config = nativeConfig(process.env);
+    stage = "App authentication";
     const api = await installation(config, process.env.POLICY_PRIVATE_KEY);
+    stage = "Policy refresh";
     await refresh(
       config.repoId,
       productionClient(api, config, actionReview(api, config, process.env)),
     );
   } catch (error) {
-    if (error instanceof ReviewError) console.error(error.message);
+    console.error(
+      error instanceof ReviewError ? error.message : stage + " failed.",
+    );
     console.error(
       "Policy verification incomplete. Freeze merges and check the policy App and GitHub evidence.",
     );

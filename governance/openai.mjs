@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { createHash } from "node:crypto";
 import { id, revision, matches } from "./github.mjs";
 import { all, requireEvidence as verify } from "./installation.mjs";
@@ -130,6 +131,27 @@ function verdict(result, body) {
   return value;
 }
 
+// Only failed GETs or an absent new claim can retry. Evidence errors propagate.
+async function readClaim(api, existing) {
+  const unavailable = new Error();
+  const read = async (path) => {
+    try {
+      return await api(path);
+    } catch {
+      throw unavailable;
+    }
+  };
+  for (const wait of [0, 250, 750]) {
+    if (wait) await delay(wait);
+    try {
+      const row = await existing(read);
+      if (row) return row;
+    } catch (error) {
+      if (error !== unavailable) throw error;
+    }
+  }
+}
+
 // A separate App-owned check records the attempt before sending. Refreshes reuse
 // only an exact match. An interrupted or ambiguous attempt blocks another charge.
 export function actionReview(api, config, env, send = fetch) {
@@ -160,70 +182,82 @@ export function actionReview(api, config, env, send = fetch) {
     const external_id = createHash("sha256")
       .update(JSON.stringify({ body, seconds }))
       .digest("hex");
-    const existing = async () => {
+    const existing = async (read = api) => {
       const rows = (
         await all(
-          api,
-          "commits/" +
-            rev.headSha +
-            "/check-runs?filter=all&app_id=" +
-            config.appId,
+          read,
+          `commits/${rev.headSha}/check-runs?filter=all&app_id=${config.appId}`,
           "check_runs",
         )
       ).filter((x) => x.name === name && x.app.id === config.appId);
       verify(rows.length <= 1);
       const [row] = rows;
-      if (row)
-        verify(
-          id(row.id) &&
-            row.head_sha === rev.headSha &&
-            row.external_id === external_id,
-        );
+      if (row) verify(id(row.id) && row.head_sha === rev.headSha);
       return row;
     };
 
     let expiresAt = Date.now() + 180000;
-    let row = await existing();
-    if (!row) {
-      const started = await api("check-runs", "POST", {
-        name,
-        external_id,
-        head_sha: rev.headSha,
-        status: "in_progress",
-      });
-      const claim = await existing();
-      verify(
-        claim && claim.id === started.id && claim.status === "in_progress",
+    let stage = "receipt lookup";
+    let attempted = false;
+    const failure = (detail = "") =>
+      new ReviewError(
+        `PR #${rev.prNumber} ${stage} failed. ` +
+          (attempted ? "Billing unknown." : "No request sent by this run.") +
+          detail,
       );
-      let conclusion = "failure",
-        summary =
-          "Review unavailable. Inspect configuration before submitting a fresh signed head.";
-      try {
-        const startedAt = Date.now();
-        const result = await request(send, env.OPENAI_API_KEY, body, seconds);
-        // Only provider time is separate from the existing verification window.
-        expiresAt += Math.min(
-          seconds * 1000,
-          Math.max(0, Date.now() - startedAt),
+    try {
+      let row = await existing();
+      if (!row) {
+        stage = "receipt creation";
+        const started = await api("check-runs", "POST", {
+          name,
+          external_id,
+          head_sha: rev.headSha,
+          status: "in_progress",
+        });
+        verify(id(started.id));
+        stage = "claim readback";
+        const claim = await readClaim(api, existing);
+        verify(
+          claim?.id === started.id &&
+            claim.external_id === external_id &&
+            claim.status === "in_progress" &&
+            claim.conclusion == null &&
+            Date.now() < expiresAt,
         );
-        if (result.verdict === "pass") {
-          conclusion = "success";
-          summary = "No blocking findings.";
-        } else {
-          // Render as literal text, never executable workflow commands or active Markdown.
-          summary = result.findings
-            .replace(/[\x00-\x1f\x7f]/g, " ")
-            .replaceAll("@", "＠")
-            .replaceAll("\x60", "'")
-            .replaceAll("<", "‹")
-            .replaceAll(">", "›");
-          summary = "    " + summary;
+        let conclusion = "failure",
+          summary,
+          unavailableReview;
+        attempted = true;
+        stage = "provider request";
+        try {
+          const startedAt = Date.now();
+          const result = await request(send, env.OPENAI_API_KEY, body, seconds);
+          // Only provider time is separate from the existing verification window.
+          expiresAt += Math.min(
+            seconds * 1000,
+            Math.max(0, Date.now() - startedAt),
+          );
+          if (result.verdict === "pass") {
+            conclusion = "success";
+            summary = "No blocking findings.";
+          } else {
+            // Render as literal text, never executable workflow commands or active Markdown.
+            summary = result.findings
+              .replace(/[\x00-\x1f\x7f]/g, " ")
+              .replaceAll("@", "＠")
+              .replaceAll("\x60", "'")
+              .replaceAll("<", "‹")
+              .replaceAll(">", "›");
+            summary = "    " + summary;
+          }
+        } catch (error) {
+          unavailableReview = failure(
+            error instanceof ReviewError ? " " + error.message : "",
+          );
+          summary = "Review unavailable. " + unavailableReview.message;
         }
-      } catch (error) {
-        if (error instanceof ReviewError)
-          summary = "Review unavailable. " + error.message;
-        throw error;
-      } finally {
+        stage = "receipt update";
         await api("check-runs/" + claim.id, "PATCH", {
           name,
           status: "completed",
@@ -231,15 +265,23 @@ export function actionReview(api, config, env, send = fetch) {
           external_id,
           output: { title: "OpenAI review " + conclusion, summary },
         });
+        if (unavailableReview) throw unavailableReview;
+        stage = "completion readback";
+        row = await existing();
+        verify(row?.id === claim.id && row.conclusion === conclusion);
+      } else if (row.status === "in_progress") {
+        throw failure(" Interrupted receipt. Prior billing unknown.");
       }
-      row = await existing();
-      verify(row?.id === claim.id && row.conclusion === conclusion);
+      verify(
+        row.external_id === external_id &&
+          row.status === "completed" &&
+          ["success", "failure"].includes(row.conclusion) &&
+          Date.now() < expiresAt,
+      );
+      return { ...rev, verified: true, conclusion: row.conclusion, expiresAt };
+    } catch (error) {
+      if (error instanceof ReviewError) throw error;
+      throw failure();
     }
-    verify(
-      row.status === "completed" &&
-        ["success", "failure"].includes(row.conclusion) &&
-        Date.now() < expiresAt,
-    );
-    return { ...rev, verified: true, conclusion: row.conclusion, expiresAt };
   };
 }
