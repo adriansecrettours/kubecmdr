@@ -211,12 +211,17 @@ export function productionClient(api, config, review) {
         pr.authorId !== maintainerId || pr.sourceRepoId !== repoId;
       const blocked = { state: { ...pr, complete: false }, fields: {} };
       if (pr.base !== "main") return blocked;
-      const base = await tree(api, rev.baseSha),
-        blob = reader(api);
-      // The selected base and candidate must never route back to legacy CI
-      // once the workflow switch is on main.
-      const head = await tree(api, rev.headSha);
-      const local = await laptopRoute(base, head, blob);
+      const blob = reader(api);
+      let base, head, local;
+      // The sweep already revoked this PR's policy check. Stale drafts and
+      // mixed workflow pairs must stay blocked without stopping other PRs.
+      try {
+        base = await tree(api, rev.baseSha);
+        head = await tree(api, rev.headSha);
+        local = await laptopRoute(base, head, blob);
+      } catch {
+        return blocked;
+      }
       let laptop;
       if (local) {
         try {

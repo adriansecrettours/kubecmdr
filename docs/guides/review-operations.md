@@ -68,8 +68,53 @@ schedule. Do not retry an old dispatch. Start a fresh private job.
 The Mac launcher verifies every incoming maintainer commit with GitHub
 and the pinned local signing key before native execution. External work
 runs inside a disposable Linux VM without host shares or credentials.
-Guest results cannot qualify for a maintainer merge. Public builds remain
-hosted for external contributions, which are still on hold.
+Guest results cannot qualify for a maintainer merge. During laptop-only
+operation, disable the external Quality workflow after the replacement
+checks are active. External web builds run inside the guest. Native Mac
+builds for external changes wait until hosted builds resume. Never run
+external code as the Mac user. External contributions remain on hold.
+To resume external builds, enable Quality without changing the workflow
+pins or required checks.
+
+### Verify replacement coverage
+
+The verifier landed in [#79](https://github.com/dadasco/kubecmdr/pull/79).
+On [the switch PR](https://github.com/dadasco/kubecmdr/pull/80), the
+[initial check](https://github.com/dadasco/kubecmdr/actions/runs/49912489662)
+reported all three laptop contexts as failed while the job was incomplete.
+The [next check](https://github.com/dadasco/kubecmdr/actions/runs/49912895710)
+verified all three on the same signed revision. The draft still failed policy.
+
+On 16 December 2026 the maintainer verified that the [main ruleset](https://github.com/dadasco/kubecmdr/rules/29527607)
+required all three App results alongside all four prior requirements,
+with no bypass. Recheck live settings before retiring hosted requirements.
+
+The private job runs the documentation and release checks, builds the
+web assets, type checks, runs Vitest and the Rust library tests, and checks
+the dependency diff with the protected base scanner. A separate local
+daily scan checks the whole protected main branch even without a PR.
+The private login agent checks for a successful scan on the current UTC
+day every two minutes while the Mac is awake, including after sleep.
+It runs the daily scanner first. The scanner records a success marker
+only after the image checks. The agent then runs the read-only
+[coverage check](../../.github/laptop-ci.mjs) before opening the PR queue.
+Only a zero exit permits dispatch to the private signed or guest workflow.
+
+Run `node .github/laptop-ci.mjs <daily-report-directory>` with GitHub CLI
+authenticated for ruleset read access. The command checks the live App
+requirements, dated marker, both target inventories and error list. It
+prints the scanned commit on success. It needs no private controller code
+and cannot launch a job. Install a reviewed, hash-pinned copy outside PR
+checkouts for unattended use. Never execute a candidate copy with credentials.
+
+The first successful scan of the day
+covers the protected revision at scan time. The operator verified
+a separate full scan at `0d15f4e` with 806 components and zero blockers.
+Verify the UTC date, commit and report before cutover. After downtime
+ensure a successful full scan for the current UTC day before resuming.
+If either the daily scan or PR controller is unavailable, stop merges
+and restore coverage. A passing PR comparison alone cannot establish
+that the daily scan ran.
 
 For cutover, inspect the three App-issued results on the staged switch PR
 and verify the negative cases. Add the App contexts `laptop/docs-release`,

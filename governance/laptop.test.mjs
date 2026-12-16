@@ -209,55 +209,16 @@ test("the private reader exchanges a separate read-only token scoped to one repo
 test("the approved pair activates together and cannot roll back to hosted checks", async () => {
   const { laptopRoute } = await import("./laptop.mjs");
   const { readFileSync } = await import("node:fs");
-  const old = new Map(
-    ["quality", "dependencies"].map((n) => [
-      ".github/workflows/" + n + ".yml",
-      readFileSync(".github/workflows/" + n + ".yml"),
-    ]),
-  );
-  const next = new Map(old);
   const q = ".github/workflows/quality.yml";
   const d = ".github/workflows/dependencies.yml";
-  next.set(
-    q,
-    Buffer.from(
-      `name: Quality
-
-on:
-  pull_request:
-
-concurrency:
-  group: \${{ github.workflow }}-\${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: \${{ github.event_name == 'pull_request' }}
-
-permissions:
-  contents: read
-
-jobs:
-  external-build:
-    if: github.event.pull_request.head.repo.id != github.repository_id || github.event.pull_request.user.id != 152498
-` +
-        old
-          .get(q)
-          .toString()
-          .split("  unit-tests:\n")[1]
-          .split("      - run: npm run typecheck")[0]
-          .replace(/^      # The server library.*\n/m, "") +
-        "      - run: cargo build --locked --tests -p kubecmdr-desktop\n",
-    ),
-  );
-  next.set(
-    d,
-    Buffer.from(
-      old
-        .get(d)
-        .toString()
-        .replace(
-          '  pull_request:\n  workflow_call:\n  schedule:\n    - cron: "18 4 * * *"',
-          "  workflow_call:",
-        ),
-    ),
-  );
+  const old = new Map([
+    [q, readFileSync("governance/fixtures/hosted/quality.yml")],
+    [d, readFileSync("governance/fixtures/hosted/dependencies.yml")],
+  ]);
+  const next = new Map([
+    [q, readFileSync(q)],
+    [d, readFileSync(d)],
+  ]);
   const read = (x) => x;
   assert.equal(await laptopRoute(old, old, read), false);
   assert.equal(await laptopRoute(old, next, read), true);
@@ -270,4 +231,103 @@ jobs:
     laptopRoute(old, new Map(old).set(q, next.get(q)), read),
     /Unverified review evidence/,
   );
+});
+
+test("a draft with pre-switch workflows stays blocked without aborting shared refresh", async () => {
+  const { productionClient } = await import("./evidence.mjs");
+  const { readFileSync } = await import("node:fs");
+  const blobs = new Map();
+  function tree(folder) {
+    return {
+      truncated: false,
+      tree: ["quality", "dependencies"].map((n) => {
+        const file = n + ".yml";
+        const bytes = readFileSync(folder + file);
+        const hash = createHash("sha1")
+          .update("blob " + bytes.length + "\0")
+          .update(bytes)
+          .digest("hex");
+        blobs.set(hash, {
+          encoding: "base64",
+          sha: hash,
+          content: bytes.toString("base64"),
+        });
+        return {
+          path: ".github/workflows/" + file,
+          type: "blob",
+          mode: "100644",
+          size: bytes.length,
+          sha: hash,
+        };
+      }),
+    };
+  }
+  const base = tree(".github/workflows/");
+  const head = tree("governance/fixtures/hosted/");
+  const seen = new Set();
+  const api = async (path) => {
+    seen.add(path);
+    if (path === "git/trees/" + rev.baseSha + "?recursive=1") return base;
+    if (path === "git/trees/" + rev.headSha + "?recursive=1") return head;
+    return blobs.get(path.split("/").pop());
+  };
+  const client = productionClient(api, {
+    repoId: rev.repoId,
+    organizationId: 206176390,
+    maintainerId: 152498,
+    issuer: 15368,
+    appId: 61,
+    releaseId: 63,
+    installationId: 62,
+  });
+  const result = await client.evidence({
+    ...rev,
+    base: "main",
+    authorId: 152498,
+    ready: false,
+  });
+  assert.equal(result.state.complete, false);
+  assert.equal(seen.size, 6);
+});
+
+test("the replacement job publishes exactly the three required App contexts and revokes each on failure", async () => {
+  const { publisher } = await import("./installation.mjs");
+  const { desiredRules } = await import("./rules.mjs");
+  const appId = 61;
+  const rows = [];
+  const api = async (path, method, data) => {
+    if (path.startsWith("commits/"))
+      return { total_count: rows.length, check_runs: rows };
+    if (method === "POST") {
+      assert.equal(path, "check-runs");
+      const row = { ...data, id: rows.length + 1, app: { id: appId } };
+      rows.push(row);
+      return row;
+    }
+    assert.equal(method, "PATCH");
+    return Object.assign(
+      rows.find((r) => path === "check-runs/" + r.id),
+      data,
+    );
+  };
+  const publish = publisher(api, { repoId: rev.repoId, appId });
+  const required = desiredRules(appId, 63).main.rules.find(
+    (r) => r.type === "required_status_checks",
+  ).parameters;
+  assert.equal(required.strict_required_status_checks_policy, true);
+  const jobs = await fixture().check();
+  for (const conclusion of ["success", "failure"]) {
+    for (const job of jobs)
+      await publish({ ...job, appId, name: "laptop/" + job.name, conclusion });
+    assert.deepEqual(required.required_status_checks, [
+      { context: "kubecmdr-policy", integration_id: appId },
+      ...rows.map((r) => ({ context: r.name, integration_id: r.app.id })),
+    ]);
+    assert.equal(rows.length, 3);
+    for (const row of rows) {
+      assert.equal(row.conclusion, conclusion);
+      assert.equal(row.head_sha, rev.headSha);
+      assert.deepEqual(JSON.parse(row.external_id), rev);
+    }
+  }
 });

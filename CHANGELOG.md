@@ -4,7 +4,7 @@
 
 - [Direct reviews](docs/guides/review-operations.md#large-reviews) identify the failed request and reason without displaying provider error text.
 
-- The policy App can verify [private laptop checks](docs/guides/review-operations.md#laptop-check-migration) for an exact PR revision. Activation requires a separate workflow switch.
+- The policy App verifies [private laptop checks](docs/guides/review-operations.md#laptop-check-migration) for each PR revision. Quality and Dependencies run on the Mac, with external code isolated in a disposable VM and external builds on GitHub.
 
 - [YAML search](docs/guides/yaml-editing.md) now protects the draft’s undo history even when you type as soon as the editor opens.
 
