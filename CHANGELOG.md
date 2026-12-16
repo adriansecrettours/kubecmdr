@@ -4,6 +4,8 @@
 
 - [Direct reviews](docs/guides/review-operations.md#large-reviews) identify the failed request and reason without displaying provider error text.
 
+- The policy App can verify [private laptop checks](docs/guides/review-operations.md#laptop-check-migration) for an exact PR revision. Activation requires a separate workflow switch.
+
 - [YAML search](docs/guides/yaml-editing.md) now protects the draft’s undo history even when you type as soon as the editor opens.
 
 - [FluxCD graphs](docs/guides/fluxcd.md) group sibling Pods and scaled-down ReplicaSets. Expand a HelmRelease inside its Kustomization or open its graph from the FluxCD tree.
