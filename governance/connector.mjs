@@ -11,7 +11,10 @@ const bot = (actor) =>
 
 // A receipt is an issue comment, not a commit review. Bind its node ID to
 // the full head in GitHub's PR history, rejecting any ambiguous abbreviation.
-function verifyHistory(pr, receiptId, head) {
+function verifyHistory(pr, clean, report, head) {
+  const cutoff = Date.parse(clean.created_at);
+  const predates = (value) =>
+    typeof value === "string" && Date.parse(value) < cutoff;
   const events = pr.history?.nodes;
   verify(Array.isArray(events) && pr.history.pageInfo?.hasNextPage === false);
   const commits = [];
@@ -21,11 +24,19 @@ function verifyHistory(pr, receiptId, head) {
       const oid = event.commit?.oid;
       verify(typeof oid === "string" && /^[a-f0-9]{40}$/.test(oid));
       commits.push(oid);
+    } else if (event?.__typename === "CommentDeletedEvent") {
+      // Deleted bodies are unavailable. A missing command cannot be ruled
+      // out unless both timeline order and timestamp predate the receipt.
+      verify(atReceipt === null && predates(event.createdAt));
     } else {
       verify(event?.__typename === "IssueComment" && event.id);
-      if (event.id === receiptId) {
+      if (event.id === clean.node_id) {
+        verify(event.lastEditedAt === null);
         verify(atReceipt === null && commits.length > 0);
         atReceipt = commits.at(-1);
+      } else if (event.id !== report.node_id) {
+        // An edit can remove the request from the current REST body.
+        verify(event.lastEditedAt === null || predates(event.lastEditedAt));
       }
     }
   }
@@ -134,7 +145,7 @@ export async function connectorEvidence(api, target) {
       comments[1].editor === null &&
       comments[1].lastEditedAt === null,
   );
-  verifyHistory(pr, clean.node_id, rev.headSha);
+  verifyHistory(pr, clean, report, rev.headSha);
   return {
     ...rev,
     digest: createHash("sha256")

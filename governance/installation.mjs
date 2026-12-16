@@ -38,8 +38,8 @@ const connectorQuery = `query($number:Int!,$ids:[ID!]!){
    pullRequest(number:$number){
      headRefOid baseRefOid baseRefName
      commits(first:1){totalCount}
-     history:timelineItems(first:100,itemTypes:[PULL_REQUEST_COMMIT,ISSUE_COMMENT]){
-       nodes{__typename ... on PullRequestCommit{commit{oid}} ... on IssueComment{id}}
+     history:timelineItems(first:100,itemTypes:[PULL_REQUEST_COMMIT,ISSUE_COMMENT,COMMENT_DELETED_EVENT]){
+       nodes{__typename ... on PullRequestCommit{commit{oid}} ... on IssueComment{id lastEditedAt} ... on CommentDeletedEvent{createdAt}}
        pageInfo{hasNextPage}
      }
      timelineItems(first:1,itemTypes:[BASE_REF_CHANGED_EVENT,HEAD_REF_FORCE_PUSHED_EVENT,HEAD_REF_DELETED_EVENT,HEAD_REF_RESTORED_EVENT]){

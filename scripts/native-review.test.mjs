@@ -24,9 +24,11 @@ test("the production GitHub query bounds the count separately from the commit ti
       assert.ok(text.includes("commits(first:1){totalCount}"));
       assert.ok(
         text.includes(
-          "history:timelineItems(first:100,itemTypes:[PULL_REQUEST_COMMIT,ISSUE_COMMENT])",
+          "history:timelineItems(first:100,itemTypes:[PULL_REQUEST_COMMIT,ISSUE_COMMENT,COMMENT_DELETED_EVENT])",
         ),
       );
+      assert.ok(text.includes("...onCommentDeletedEvent{createdAt}"));
+      assert.ok(text.includes("...onIssueComment{idlastEditedAt}"));
       assert.ok(text.includes("pageInfo{hasNextPage}"));
       return {
         data: {
@@ -232,4 +234,40 @@ test("bind a short receipt to a unique full PR head preceding it", async () => {
     change(s.meta.history, s.meta);
     await assert.rejects(s.run(), rejected, String(change));
   }
+});
+
+test("a request deleted or edited away after the receipt still blocks native approval", async () => {
+  for (const time of [
+    "2026-12-16T12:01:00Z",
+    "2026-12-16T12:00:00Z",
+    "invalid",
+    undefined,
+  ]) {
+    const s = fixture();
+    // REST has no remaining command. Only the deletion event survives.
+    s.meta.history.nodes.push({
+      __typename: "CommentDeletedEvent",
+      createdAt: time,
+    });
+    await assert.rejects(s.run(), rejected);
+    const edited = fixture();
+    edited.meta.history.nodes.push({
+      __typename: "IssueComment",
+      id: "edited",
+      lastEditedAt: time,
+    });
+    await assert.rejects(edited.run(), rejected);
+  }
+  const clean = fixture();
+  clean.meta.history.nodes.unshift({
+    __typename: "CommentDeletedEvent",
+    createdAt: "2026-12-16T11:59:59Z",
+  });
+  assert.equal((await clean.run()).headSha, rev.headSha);
+  const late = fixture();
+  late.meta.history.nodes.push({
+    __typename: "CommentDeletedEvent",
+    createdAt: "2026-12-16T11:59:59Z",
+  });
+  await assert.rejects(late.run(), rejected);
 });

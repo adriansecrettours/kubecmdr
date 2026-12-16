@@ -43,8 +43,12 @@ export function connectorFixture(requested = rev.prNumber) {
     history: {
       nodes: [
         { __typename: "PullRequestCommit", commit: { oid: rev.headSha } },
-        { __typename: "IssueComment", id: summary.node_id },
-        { __typename: "IssueComment", id: receipt.node_id },
+        {
+          __typename: "IssueComment",
+          id: summary.node_id,
+          lastEditedAt: summary.updated_at,
+        },
+        { __typename: "IssueComment", id: receipt.node_id, lastEditedAt: null },
       ],
       pageInfo: { hasNextPage: false },
     },
