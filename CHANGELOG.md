@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Native Codex reviews](docs/guides/review-operations.md#native-github-reviews) provide feedback when a PR opens. The existing App and CI checks still control merging.
+
 - [YAML search](docs/guides/yaml-editing.md) now protects the draft’s undo history even when you type as soon as the editor opens.
 
 - [FluxCD graphs](docs/guides/fluxcd.md) group sibling Pods and scaled-down ReplicaSets. Expand a HelmRelease inside its Kustomization or open its graph from the FluxCD tree.

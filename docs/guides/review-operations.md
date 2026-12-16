@@ -2,6 +2,12 @@
 
 The [GitHub workflow](../../.github/workflows/openai-policy.yml) supports direct [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) and opt-in [Codex reviews](#codex-review). The private review App authenticates GitHub reads and signs checks with a distinct issuer.
 
+## Native GitHub reviews
+
+[Codex code review](https://developers.openai.com/codex/integrations/github/) runs when a PR opens. For an existing PR or a new revision, comment `@codex review` on the PR. Confirm the commit in the connector summary matches the current head. Follow the [repository review rules](../../AGENTS.md#code-review-rules) when assessing findings. Keep credentials and cluster data out of public comments.
+
+Native feedback is advisory. A reaction, summary or resolved thread cannot satisfy `kubecmdr-policy`. Keep the App and three CI checks required. The signed reviewer selection below applies to the custom GitHub Actions workflow. A native request grants no consent for that workflow.
+
 ## How approval works
 
 1. Keep the PR in draft while preparing it. After activation and disclosure approval, include the [signed declaration](../../CONTRIBUTING.md#submit-and-review) on every new head. Only ready, same-repository maintainer PRs qualify. External work stays blocked.
