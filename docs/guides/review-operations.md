@@ -68,8 +68,13 @@ schedule. Do not retry an old dispatch. Start a fresh private job.
 The Mac launcher verifies every incoming maintainer commit with GitHub
 and the pinned local signing key before native execution. External work
 runs inside a disposable Linux VM without host shares or credentials.
-Guest results cannot qualify for a maintainer merge. Public builds remain
-hosted for external contributions, which are still on hold.
+Guest results cannot qualify for a maintainer merge. During laptop-only
+operation, disable the external Quality workflow after the replacement
+checks are active. External web builds run inside the guest. Native Mac
+builds for external changes wait until hosted builds resume. Never run
+external code as the Mac user. External contributions remain on hold.
+To resume external builds, enable Quality without changing the workflow
+pins or required checks.
 
 For cutover, inspect the three App-issued results on the staged switch PR
 and verify the negative cases. Add the App contexts `laptop/docs-release`,

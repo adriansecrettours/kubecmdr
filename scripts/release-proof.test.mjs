@@ -18,12 +18,12 @@ function fixture() {
   const checks = [
     "OpenAI review",
     "kubecmdr-policy",
-    "unit-tests",
-    "dependencies",
-    "docs-release",
-  ].map((name, i) => ({
+    "laptop/unit-tests",
+    "laptop/dependencies",
+    "laptop/docs-release",
+  ].map((name) => ({
     name,
-    app: { id: i < 2 ? c.appId : c.issuer },
+    app: { id: c.appId },
     head_sha: head,
     external_id: JSON.stringify({
       repoId: c.repoId,
@@ -80,6 +80,8 @@ test("candidate requires a protected signed merge of the reviewed tree", () => {
     (x) => (x.pr.head.repo = { id: 1 }),
     (x) => (x.pr.merged = false),
     (x) => (x.pr.base.sha = head),
+    (x) => (x.checks[2].external_id = "{}"),
+    (x) => (x.checks[3].app.id = c.issuer),
     (x) => (x.checks[1].external_id = "{}"),
     (x) => (x.read("commits/" + main).commit.verification.verified = false),
     (x) => (x.read("commits/" + head).commit.tree.sha = base),

@@ -209,55 +209,16 @@ test("the private reader exchanges a separate read-only token scoped to one repo
 test("the approved pair activates together and cannot roll back to hosted checks", async () => {
   const { laptopRoute } = await import("./laptop.mjs");
   const { readFileSync } = await import("node:fs");
-  const old = new Map(
-    ["quality", "dependencies"].map((n) => [
-      ".github/workflows/" + n + ".yml",
-      readFileSync(".github/workflows/" + n + ".yml"),
-    ]),
-  );
-  const next = new Map(old);
   const q = ".github/workflows/quality.yml";
   const d = ".github/workflows/dependencies.yml";
-  next.set(
-    q,
-    Buffer.from(
-      `name: Quality
-
-on:
-  pull_request:
-
-concurrency:
-  group: \${{ github.workflow }}-\${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: \${{ github.event_name == 'pull_request' }}
-
-permissions:
-  contents: read
-
-jobs:
-  external-build:
-    if: github.event.pull_request.head.repo.id != github.repository_id || github.event.pull_request.user.id != 152498
-` +
-        old
-          .get(q)
-          .toString()
-          .split("  unit-tests:\n")[1]
-          .split("      - run: npm run typecheck")[0]
-          .replace(/^      # The server library.*\n/m, "") +
-        "      - run: cargo build --locked --tests -p kubecmdr-desktop\n",
-    ),
-  );
-  next.set(
-    d,
-    Buffer.from(
-      old
-        .get(d)
-        .toString()
-        .replace(
-          '  pull_request:\n  workflow_call:\n  schedule:\n    - cron: "18 4 * * *"',
-          "  workflow_call:",
-        ),
-    ),
-  );
+  const old = new Map([
+    [q, readFileSync("governance/fixtures/hosted/quality.yml")],
+    [d, readFileSync("governance/fixtures/hosted/dependencies.yml")],
+  ]);
+  const next = new Map([
+    [q, readFileSync(q)],
+    [d, readFileSync(d)],
+  ]);
   const read = (x) => x;
   assert.equal(await laptopRoute(old, old, read), false);
   assert.equal(await laptopRoute(old, next, read), true);
@@ -270,4 +231,61 @@ jobs:
     laptopRoute(old, new Map(old).set(q, next.get(q)), read),
     /Unverified review evidence/,
   );
+});
+
+test("a draft with pre-switch workflows stays blocked without aborting shared refresh", async () => {
+  const { productionClient } = await import("./evidence.mjs");
+  const { readFileSync } = await import("node:fs");
+  const blobs = new Map();
+  function tree(folder) {
+    return {
+      truncated: false,
+      tree: ["quality", "dependencies"].map((n) => {
+        const file = n + ".yml";
+        const bytes = readFileSync(folder + file);
+        const hash = createHash("sha1")
+          .update("blob " + bytes.length + "\0")
+          .update(bytes)
+          .digest("hex");
+        blobs.set(hash, {
+          encoding: "base64",
+          sha: hash,
+          content: bytes.toString("base64"),
+        });
+        return {
+          path: ".github/workflows/" + file,
+          type: "blob",
+          mode: "100644",
+          size: bytes.length,
+          sha: hash,
+        };
+      }),
+    };
+  }
+  const base = tree(".github/workflows/");
+  const head = tree("governance/fixtures/hosted/");
+  const seen = new Set();
+  const api = async (path) => {
+    seen.add(path);
+    if (path === "git/trees/" + rev.baseSha + "?recursive=1") return base;
+    if (path === "git/trees/" + rev.headSha + "?recursive=1") return head;
+    return blobs.get(path.split("/").pop());
+  };
+  const client = productionClient(api, {
+    repoId: rev.repoId,
+    organizationId: 206176390,
+    maintainerId: 152498,
+    issuer: 15368,
+    appId: 61,
+    releaseId: 63,
+    installationId: 62,
+  });
+  const result = await client.evidence({
+    ...rev,
+    base: "main",
+    authorId: 152498,
+    ready: false,
+  });
+  assert.equal(result.state.complete, false);
+  assert.equal(seen.size, 6);
 });

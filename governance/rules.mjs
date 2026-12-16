@@ -48,9 +48,9 @@ export function desiredRules(appId, releaseActorId) {
           strict_required_status_checks_policy: true,
           required_status_checks: [
             { context: "kubecmdr-policy", integration_id: appId },
-            { context: "docs-release", integration_id: 15368 },
-            { context: "unit-tests", integration_id: 15368 },
-            { context: "dependencies", integration_id: 15368 },
+            { context: "laptop/docs-release", integration_id: appId },
+            { context: "laptop/unit-tests", integration_id: appId },
+            { context: "laptop/dependencies", integration_id: appId },
           ],
         },
       },
