@@ -72,10 +72,16 @@ export async function connectorEvidence(api, target) {
       Date.parse(report.created_at) <= Date.parse(clean.created_at) &&
       Date.parse(clean.created_at) <= Date.parse(report.updated_at),
   );
-  // A new request can precede the connector's update of the existing summary.
-  for (const row of rows)
-    if (row.user?.id === 152498 && /@codex\s+review\b/i.test(row.body))
-      verify(Date.parse(row.created_at) < Date.parse(clean.created_at));
+  // Only the two authenticated comments may quote commands in their footer.
+  // A request or edit can arrive before the connector refreshes the summary.
+  for (const row of rows) {
+    if (pair.includes(row)) continue;
+    if (/@codex\s+(?:security\s+)?review\b/i.test(row.body))
+      verify(
+        Date.parse(row.created_at) < Date.parse(clean.created_at) &&
+          Date.parse(row.updated_at) < Date.parse(clean.created_at),
+      );
+  }
   const { pr, comments } = await api.nativeInfo(
     rev.prNumber,
     pair.map((r) => r.node_id),

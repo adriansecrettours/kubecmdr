@@ -134,3 +134,29 @@ test("security evidence must be unused or clean for this exact head", async () =
     }
   }
 });
+
+test("later requests from any commenter invalidate the receipt, including edits", async () => {
+  const prior = "2026-12-16T11:59:00Z";
+  const later = "2026-12-16T12:01:00Z";
+  const s = fixture();
+  s.receipt.body += '\n- Comment "@codex review".';
+  const request = {
+    id: 8,
+    user: { id: 42 },
+    body: "@codex review",
+    created_at: prior,
+    updated_at: prior,
+  };
+  s.rows.push(request);
+  assert.equal((await s.run()).headSha, rev.headSha);
+  for (const body of ["@codex review", "@CODEX  security review"]) {
+    for (const created_at of [later, prior, s.receipt.created_at]) {
+      Object.assign(request, {
+        body,
+        created_at,
+        updated_at: created_at === prior ? later : created_at,
+      });
+      await assert.rejects(s.run());
+    }
+  }
+});

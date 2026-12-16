@@ -28,6 +28,12 @@ for (const [filename, workflow] of workflows) {
         checked.jobs.notify.if,
         /github.event.comment.user.id == 199175422/,
       );
+      for (const field of ["comment.body", "changes.body.from"])
+        assert.ok(
+          checked.jobs.notify.if.includes(
+            "contains(github.event." + field + ", '@codex')",
+          ),
+        );
       assert.deepEqual(checked.jobs.notify.steps, [
         {
           run: 'echo "Review changed. The default branch policy reads GitHub directly."',
