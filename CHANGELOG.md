@@ -4,6 +4,8 @@
 
 - The policy App can [verify native Codex reviews](docs/guides/review-operations.md#native-review-verification) for explicitly selected commits. Activation requires a separate rollout.
 
+- [Direct reviews](docs/guides/review-operations.md#large-reviews) identify the failed request and reason without displaying provider error text.
+
 - [YAML search](docs/guides/yaml-editing.md) now protects the draft’s undo history even when you type as soon as the editor opens.
 
 - [FluxCD graphs](docs/guides/fluxcd.md) group sibling Pods and scaled-down ReplicaSets. Expand a HelmRelease inside its Kustomization or open its graph from the FluxCD tree.

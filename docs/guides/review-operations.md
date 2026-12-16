@@ -22,6 +22,10 @@ The pilot is off by default. Keep the existing App-issued `kubecmdr-policy` and 
 
 ## Large reviews
 
+Batched reviews constrain the returned head to the exact commit. GPT-5.5 batches use low reasoning effort to leave room for the verdict within the existing 3,000 output tokens. This limit covers both reasoning and the final reply. An incomplete response still blocks merging.
+
+The App reports the failing request number and a fixed category. Check provider usage for quota or output limits, GitHub evidence for revision failures, and the response contract for invalid verdicts. Never publish raw errors or retry a recorded attempt on the same head.
+
 Only the direct Responses API uses batching. Small reviews use one request. Large reviews can incur 17 charges in the 35-minute job. Each `input` allows 96,000 UTF-8 bytes including revision details. Schema, instructions and HTTP encoding add overhead.
 
 The planner groups related tests and code, splits near declarations, verifies text, line offsets and modes, and replays patches on temporary files. Paths and modes distinguish empty files, additions, deletions and permission changes. Renames appear as removal and addition. Split PRs that exceed line, batch or diff limits.
