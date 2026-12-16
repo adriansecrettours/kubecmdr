@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [YAML search](docs/guides/yaml-editing.md) now protects the draft’s undo history even when you type as soon as the editor opens.
+
+- [FluxCD graphs](docs/guides/fluxcd.md) group sibling Pods and scaled-down ReplicaSets. Expand a HelmRelease inside its Kustomization or open its graph from the FluxCD tree.
+
 - [Direct API reviews](docs/guides/review-operations.md#large-reviews) can now cover larger changes in up to 16 sequential batches and a final cross-file review. All must pass within the 35-minute job timeout. Each head still requires signed disclosure consent.
 
 - Maintainers can opt into a [Codex review](docs/guides/review-operations.md#codex-review) for a signed PR head. The policy App verifies the result alongside the three required CI checks.

@@ -183,7 +183,8 @@ function ConnectedTree({ host, connection, kinds, gke, children }: Props) {
                   <StatusBadge label={status} />
                   {reason && reason !== status && <span>{reason}</span>}
                 </div>
-                {resource?.kind === "Kustomization" &&
+                {(resource?.kind === "Kustomization" ||
+                  resource?.kind === "HelmRelease") &&
                   supportsFlux(resource) && (
                     <button
                       className="flux-graph-button"

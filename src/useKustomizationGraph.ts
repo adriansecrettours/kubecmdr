@@ -35,7 +35,7 @@ async function read(host: Host, object: ObjectRef, signal: AbortSignal) {
   throw new Interrupted();
 }
 
-function session(host: Host, root: ObjectRef) {
+export function graphSession(host: Host, root: ObjectRef) {
   let current: GraphState = {
     generation: 0,
     loading: true,
@@ -108,7 +108,7 @@ function session(host: Host, root: ObjectRef) {
 
 export function useKustomizationGraph(host: Host, root: ObjectRef): GraphState {
   const store = useMemo(
-    () => session(host, root),
+    () => graphSession(host, root),
     [host, root.view.connection, root.uid],
   );
   return useSyncExternalStore(store.subscribe, store.get);
