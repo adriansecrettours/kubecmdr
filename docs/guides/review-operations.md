@@ -12,7 +12,7 @@ The [GitHub workflow](../../.github/workflows/openai-policy.yml) supports direct
 
 ## Large reviews
 
-Batched reviews constrain the returned head to the exact commit. GPT-5.5 batches use low reasoning effort to leave room for the verdict within the existing 3,000 output tokens. An incomplete response still blocks merging.
+Batched reviews constrain the returned head to the exact commit. GPT-5.5 batches use low reasoning effort to leave room for the verdict within the existing 3,000 output tokens. This limit covers both reasoning and the final reply. An incomplete response still blocks merging.
 
 The App reports the failing request number and a fixed category. Check provider usage for quota or output limits, GitHub evidence for revision failures, and the response contract for invalid verdicts. Never publish raw errors or retry a recorded attempt on the same head.
 
