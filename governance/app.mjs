@@ -29,7 +29,8 @@ async function invalidate(client, rev) {
 }
 
 export async function reconcile(repoId, prNumber, client) {
-  return sweep(repoId, [prNumber], client);
+  const [outcome] = await sweep(repoId, [prNumber], client);
+  return outcome;
 }
 
 async function sweep(repoId, numbers, client) {
@@ -60,7 +61,7 @@ async function sweep(repoId, numbers, client) {
       if (failures.length)
         throw new AggregateError(failures, "Incomplete invalidation");
     });
-    await Promise.all(
+    return await Promise.all(
       batch.map((item) =>
         serial(reviews, repoId, () => evaluate(item, client)),
       ),
@@ -76,22 +77,28 @@ async function evaluate(item, client) {
   const before = await snapshot(client, pr);
   if (!active.has(item) || preflight({ ...before, now: client.now() }).length)
     return;
-  const automated = await client.review({ ...rev });
+  const automated = await client.review({ ...rev }, before.impact.engine);
   if (!active.has(item)) return;
   const current = await read();
   if (matches(rev, current)) {
     const after = await snapshot(client, current);
     if (!isDeepStrictEqual(before, after)) return;
   }
-  await serial(writes, rev.repoId, async () => {
+  return serial(writes, rev.repoId, async () => {
     if (!active.has(item)) return;
     const last = await read();
     if (!matches(rev, last)) await invalidate(client, revision(last));
-    else if (
-      matches(rev, current) &&
-      isDeepStrictEqual(current, last) &&
-      !decide({ ...before, automated, now: client.now() }).length
-    ) {
+    else if (matches(rev, current) && isDeepStrictEqual(current, last)) {
+      if (
+        before.impact.engine === "codex" &&
+        automated?.prompt &&
+        automated.verified === true &&
+        automated.conclusion === "failure" &&
+        matches(rev, automated) &&
+        automated.expiresAt > client.now()
+      )
+        return { prompt: automated.prompt };
+      if (decide({ ...before, automated, now: client.now() }).length) return;
       if (!client.evidence) return publish(client, rev, "success");
       try {
         await publish(client, rev, "success");
@@ -101,7 +108,7 @@ async function evaluate(item, client) {
           isDeepStrictEqual(before, await snapshot(client, observed)) &&
           automated.expiresAt > client.now()
         )
-          return;
+          return true;
       } catch {
         await invalidate(client, rev);
         throw Error("Policy publication could not be verified");

@@ -9,6 +9,13 @@ on:
   schedule:
     - cron: "11,26,41,56 * * * *"
   workflow_dispatch:
+    inputs:
+      codex_pr:
+        description: Optional PR number for a signed Codex review
+        type: string
+      codex_head:
+        description: Exact signed head SHA, required with codex_pr
+        type: string
 
 permissions:
   contents: read
@@ -20,6 +27,69 @@ concurrency:
 jobs:
   verify:
     if: github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && vars.OPENAI_REVIEW_ENABLED == 'true'
+    environment: openai-policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    outputs:
+      payload: ${{ steps.policy.outputs.payload }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --include=dev --ignore-scripts --no-audit --no-fund
+      - run: node governance/native.mjs
+        id: policy
+        env:
+          CODEX_PR: ${{ inputs.codex_pr }}
+          CODEX_HEAD: ${{ inputs.codex_head }}
+          CODEX_ENABLED: ${{ vars.CODEX_REVIEW_ENABLED }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          POLICY_ENABLED: ${{ vars.OPENAI_REVIEW_ENABLED }}
+          POLICY_INSTALLATION_ID: ${{ vars.POLICY_INSTALLATION_ID }}
+          POLICY_PRIVATE_KEY: ${{ secrets.POLICY_PRIVATE_KEY }}
+
+  codex:
+    needs: verify
+    if: github.run_attempt == '1' && needs.verify.outputs.payload != '' && vars.CODEX_REVIEW_ENABLED == 'true'
+    environment: codex-review
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      verdict: ${{ steps.review.outputs.final-message }}
+    steps:
+      - name: Prepare only the approved review data
+        env:
+          PAYLOAD: ${{ needs.verify.outputs.payload }}
+        run: |
+          git init -q
+          printf '%s' "$PAYLOAD" | base64 --decode > review.txt
+      - uses: openai/codex-action@7c536bb5d85a1862fb9196883f1e73ac7f857114 # v1.15
+        id: review
+        with:
+          openai-api-key: ${{ secrets.CODEX_API_KEY }}
+          codex-version: "0.178.0"
+          codex-args: '["--ephemeral"]'
+          safety-strategy: drop-sudo
+          sandbox: read-only
+          model: gpt-5.4
+          effort: medium
+          prompt-file: review.txt
+          output-schema: >-
+            {"type":"object","additionalProperties":false,
+            "required":["headSha","verdict","findings"],"properties":{
+            "headSha":{"type":"string"},"verdict":{"type":"string","enum":["pass","fail"]},
+            "findings":{"type":"string"}}}
+
+  publish:
+    needs: codex
+    if: "!cancelled() && needs.codex.result != 'skipped' && github.run_attempt == '1' && vars.OPENAI_REVIEW_ENABLED == 'true' && vars.CODEX_REVIEW_ENABLED == 'true'"
     environment: openai-policy
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -34,9 +104,12 @@ jobs:
           package-manager-cache: false
       - run: npm ci --include=dev --ignore-scripts --no-audit --no-fund
       - run: node governance/native.mjs
+        id: policy
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          CODEX_PR: ${{ inputs.codex_pr }}
+          CODEX_HEAD: ${{ inputs.codex_head }}
+          CODEX_ENABLED: ${{ vars.CODEX_REVIEW_ENABLED }}
+          CODEX_RESULT: ${{ needs.codex.result == 'success' && needs.codex.outputs.verdict || '' }}
           POLICY_ENABLED: ${{ vars.OPENAI_REVIEW_ENABLED }}
           POLICY_INSTALLATION_ID: ${{ vars.POLICY_INSTALLATION_ID }}
           POLICY_PRIVATE_KEY: ${{ secrets.POLICY_PRIVATE_KEY }}
