@@ -525,7 +525,7 @@ function nativeFixture(env = {}) {
     { GITHUB_JOB: "verify", NATIVE_REVIEW_ENABLED: "true", ...env },
     () => assert.fail("Unexpected direct review"),
   );
-  return { s, native, run: () => reconcile(config.repoId, 17, client) };
+  return { s, native, client, run: () => reconcile(config.repoId, 17, client) };
 }
 
 test("an automatic clean summary and thumbs-up cannot replace a current receipt", async () => {
@@ -603,4 +603,21 @@ test("native success is never written when main or the PR moves during final evi
     assert.ok(moved);
     assert.deepEqual(s.writes, ["failure"]);
   }
+});
+
+test("a queued success requires live branch evidence even when revocation is still possible", async () => {
+  const { s, client } = nativeFixture();
+  const check = { ...rev, appId: config.appId, name: "kubecmdr-policy" };
+  const api = s.api;
+  s.api = async (path, ...args) => {
+    if (path === "branches/main") throw Error("Branch unavailable");
+    return api(path, ...args);
+  };
+  await assert.rejects(
+    client.publish({ ...check, conclusion: "success" }),
+    /Branch unavailable/,
+  );
+  assert.deepEqual(s.writes, []);
+  await client.publish({ ...check, conclusion: "failure" });
+  assert.deepEqual(s.writes, ["failure"]);
 });
