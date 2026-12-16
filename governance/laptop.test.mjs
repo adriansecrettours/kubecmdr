@@ -289,3 +289,45 @@ test("a draft with pre-switch workflows stays blocked without aborting shared re
   assert.equal(result.state.complete, false);
   assert.equal(seen.size, 6);
 });
+
+test("the replacement job publishes exactly the three required App contexts and revokes each on failure", async () => {
+  const { publisher } = await import("./installation.mjs");
+  const { desiredRules } = await import("./rules.mjs");
+  const appId = 61;
+  const rows = [];
+  const api = async (path, method, data) => {
+    if (path.startsWith("commits/"))
+      return { total_count: rows.length, check_runs: rows };
+    if (method === "POST") {
+      assert.equal(path, "check-runs");
+      const row = { ...data, id: rows.length + 1, app: { id: appId } };
+      rows.push(row);
+      return row;
+    }
+    assert.equal(method, "PATCH");
+    return Object.assign(
+      rows.find((r) => path === "check-runs/" + r.id),
+      data,
+    );
+  };
+  const publish = publisher(api, { repoId: rev.repoId, appId });
+  const required = desiredRules(appId, 63).main.rules.find(
+    (r) => r.type === "required_status_checks",
+  ).parameters;
+  assert.equal(required.strict_required_status_checks_policy, true);
+  const jobs = await fixture().check();
+  for (const conclusion of ["success", "failure"]) {
+    for (const job of jobs)
+      await publish({ ...job, appId, name: "laptop/" + job.name, conclusion });
+    assert.deepEqual(required.required_status_checks, [
+      { context: "kubecmdr-policy", integration_id: appId },
+      ...rows.map((r) => ({ context: r.name, integration_id: r.app.id })),
+    ]);
+    assert.equal(rows.length, 3);
+    for (const row of rows) {
+      assert.equal(row.conclusion, conclusion);
+      assert.equal(row.head_sha, rev.headSha);
+      assert.deepEqual(JSON.parse(row.external_id), rev);
+    }
+  }
+});
