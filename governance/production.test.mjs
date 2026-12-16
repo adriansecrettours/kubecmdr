@@ -521,6 +521,15 @@ function nativeFixture(env = {}) {
   return { s, native, run: () => reconcile(config.repoId, 17, client) };
 }
 
+test("an automatic clean summary and thumbs-up cannot replace a current receipt", async () => {
+  const { s, run, native } = nativeFixture();
+  native.summary.reactions = { "+1": 1 };
+  native.rows.splice(0, native.rows.length, native.summary);
+  await assert.rejects(run(), /Unverified review evidence/);
+  assert.deepEqual(s.writes, ["failure"]);
+  assert.equal(s.check.conclusion, "failure");
+});
+
 test("a native receipt can clear the App check only with verified CI and the signed selector", async () => {
   const { s, run, native } = nativeFixture();
   assert.equal(await run(), true);
