@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { parse } from "yaml";
+import { checkPolicy } from "./policy-workflow.mjs";
 
 const directory = ".github/workflows/";
 const workflows = readdirSync(directory)
@@ -16,59 +17,7 @@ for (const [filename, workflow] of workflows) {
     assert.deepEqual(workflow.permissions, { contents: "read" });
     assert.equal(Object.hasOwn(workflow.on, "pull_request_target"), false);
     const checked = structuredClone(workflow);
-    if (filename === "openai-policy.yml") {
-      const job = checked.jobs.verify;
-      assert.deepEqual(Object.keys(checked.jobs), ["verify"]);
-      assert.equal(job.environment, "openai-policy");
-      assert.equal(
-        job.if,
-        "github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && vars.OPENAI_REVIEW_ENABLED == 'true'",
-      );
-      assert.deepEqual(Object.keys(checked.on).sort(), [
-        "push",
-        "schedule",
-        "workflow_dispatch",
-        "workflow_run",
-      ]);
-      assert.deepEqual(checked.on.workflow_run, {
-        workflows: ["Quality", "Dependencies", "OpenAI review event"],
-        types: ["completed"],
-      });
-      assert.deepEqual(checked.on.push.branches, ["main"]);
-      assert.deepEqual(checked.concurrency, {
-        group: "kubecmdr-policy",
-        "cancel-in-progress": false,
-      });
-      assert.equal(job.steps.length, 4);
-      assert.match(job.steps[0].uses, /^actions\/checkout@/);
-      assert.equal(job.steps[0].with.ref, "${{ github.sha }}");
-      assert.match(job.steps[1].uses, /^actions\/setup-node@/);
-      assert.equal(job.steps[1].with["package-manager-cache"], false);
-      assert.equal(
-        job.steps[2].run,
-        "npm ci --include=dev --ignore-scripts --no-audit --no-fund",
-      );
-      assert.equal(job.steps[3].run, "node governance/native.mjs");
-      assert.equal(
-        job.steps[3].env.POLICY_ENABLED,
-        "${{ vars.OPENAI_REVIEW_ENABLED }}",
-      );
-      assert.equal(
-        job.steps[3].env.POLICY_PRIVATE_KEY,
-        "${{ secrets.POLICY_PRIVATE_KEY }}",
-      );
-      assert.equal(
-        job.steps[3].env.OPENAI_API_KEY,
-        "${{ secrets.OPENAI_API_KEY }}",
-      );
-      assert.equal(job.steps[3].env.OPENAI_MODEL, "${{ vars.OPENAI_MODEL }}");
-      delete job.steps[3].env.OPENAI_API_KEY;
-      delete job.steps[3].env.POLICY_PRIVATE_KEY;
-      assert.doesNotMatch(
-        JSON.stringify(checked),
-        /github.event|artifacts|head_sha|github.token/,
-      );
-    }
+    if (filename === "openai-policy.yml") checkPolicy(checked);
     if (filename === "openai-signal.yml") {
       assert.deepEqual(checked.jobs.notify.steps, [
         {
