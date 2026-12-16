@@ -30,6 +30,36 @@ export async function request(url, token, method, body, send = fetch) {
   if (!response.ok) throw Error("Review API failed: " + response.status);
   return response.json();
 }
+// Resolve the editor separately. REST retains the original author even after edits.
+const connectorQuery = `query($number:Int!,$ids:[ID!]!){
+ repository(owner:"dadasco",name:"kubecmdr"){
+   databaseId
+   pullRequest(number:$number){
+     headRefOid baseRefOid baseRefName
+     timelineItems(first:1,itemTypes:[BASE_REF_CHANGED_EVENT]){nodes{__typename} pageInfo{hasNextPage}}
+   }
+ }
+ nodes(ids:$ids){... on IssueComment{
+   id body isMinimized lastEditedAt
+   author{__typename ... on Bot{id}}
+   editor{__typename ... on Bot{id}}
+ }}
+}`;
+
+export async function nativeInfo(call, number, ids) {
+  const result = await call("/graphql", "POST", {
+    query: connectorQuery,
+    variables: { number, ids },
+  });
+  requireEvidence(
+    !result.errors && result.data.repository.databaseId === 1493706001,
+  );
+  return {
+    pr: result.data.repository.pullRequest,
+    comments: result.data.nodes,
+  };
+}
+
 export async function installation(config, key, send = fetch) {
   validate(config);
   const encode = (value) =>
@@ -88,6 +118,7 @@ export async function installation(config, key, send = fetch) {
       access.repositories[0].owner.id === config.organizationId,
   );
   const api = (path, ...args) => call("/repos/" + repo + "/" + path, ...args);
+  api.nativeInfo = (number, ids) => nativeInfo(call, number, ids);
   api.threads = async (number) => {
     const result = await call("/graphql", "POST", {
       query:

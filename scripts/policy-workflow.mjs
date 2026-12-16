@@ -27,6 +27,11 @@ export function checkPolicy(checked) {
     finish.env.CODEX_RESULT,
     "${{ needs.codex.result == 'success' && needs.codex.outputs.verdict || '' }}",
   );
+  assert.equal(
+    job.steps[3].env.NATIVE_REVIEW_ENABLED,
+    "${{ vars.NATIVE_REVIEW_ENABLED }}",
+  );
+  assert.equal(finish.env.NATIVE_REVIEW_ENABLED, undefined);
   assert.equal(job.steps[3].env.CODEX_RESULT, undefined);
   assert.equal(job.steps[3].env.CODEX_HEAD, "${{ inputs.codex_head }}");
   assert.match(codex.if, /needs.verify.outputs.payload != ''/);

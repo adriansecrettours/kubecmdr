@@ -19,6 +19,15 @@ for (const [filename, workflow] of workflows) {
     const checked = structuredClone(workflow);
     if (filename === "openai-policy.yml") checkPolicy(checked);
     if (filename === "openai-signal.yml") {
+      assert.deepEqual(checked.on.issue_comment.types, [
+        "created",
+        "edited",
+        "deleted",
+      ]);
+      assert.match(
+        checked.jobs.notify.if,
+        /github.event.comment.user.id == 199175422/,
+      );
       assert.deepEqual(checked.jobs.notify.steps, [
         {
           run: 'echo "Review changed. The default branch policy reads GitHub directly."',

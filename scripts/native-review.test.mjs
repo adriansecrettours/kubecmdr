@@ -1,0 +1,111 @@
+import { connectorEvidence } from "../governance/connector.mjs";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { connectorFixture as fixture } from "./native-fixture.mjs";
+
+const rev = {
+  repoId: 1493706001,
+  sourceRepoId: 1493706001,
+  prNumber: 17,
+  headSha: "a".repeat(40),
+  baseSha: "b".repeat(40),
+};
+test("native evidence requires a full head match and a clean independent receipt across pages", async () => {
+  const s = fixture();
+  s.rows.unshift(
+    ...Array.from({ length: 100 }, (_, i) => ({
+      id: i + 100,
+      user: { id: 12 },
+      body: "hello",
+    })),
+  );
+  assert.equal((await s.run()).headSha, rev.headSha);
+});
+test("missing, stale, malformed, conflicting or unauthenticated evidence never passes", async () => {
+  for (const change of [
+    (s) => s.rows.pop(),
+    (s) => s.rows.shift(),
+    (s) => s.rows.push(s.summary),
+    (s) => s.rows.push({ ...s.receipt }),
+    (s) => (s.verdict.status = "running"),
+    (s) => (s.verdict.status = "failed"),
+    (s) => (s.verdict.has_any_findings = true),
+    (s) => (s.verdict.has_unresolved_findings = true),
+    (s) => delete s.verdict.has_any_findings,
+    (s) => (s.verdict.commit_sha = "a".repeat(39) + "b"),
+    (s) => (s.verdict.unknown = true),
+    (s) => (s.summary.user.id = 1),
+    (s) => (s.summary.user.type = "User"),
+    (s) => (s.receipt.performed_via_github_app.id = 3),
+    (s) => (s.receipt.issue_url += "3"),
+    (s) =>
+      (s.receipt.body = s.receipt.body.replace("aaaaaaaaaa", "bbbbbbbbbb")),
+    (s) => (s.meta.headRefOid = rev.baseSha),
+    (s) => (s.meta.baseRefOid = rev.headSha),
+    (s) => s.meta.timelineItems.nodes.push({}),
+    (s) => (s.receipt.updated_at = "2026-12-16T12:01:00Z"),
+    (s) =>
+      s.rows.push({
+        id: 9,
+        user: { id: 152498 },
+        body: "@codex review",
+        created_at: "2026-12-16T12:02:00Z",
+      }),
+  ]) {
+    const s = fixture();
+    change(s);
+    await assert.rejects(s.run(), undefined, String(change));
+  }
+});
+test("GitHub readback rejects edits, minimization, inconsistent bodies and outages", async () => {
+  for (const invalidate of [
+    (a) => (a[0].editor = { id: "other" }),
+    (a) => (a[1].editor = bot),
+    (a) => (a[1].isMinimized = true),
+    (a) => (a[0].body += "x"),
+    (a) => a.pop(),
+    () => {
+      throw Error("offline");
+    },
+  ]) {
+    const s = fixture(),
+      read = s.api.nativeInfo;
+    s.api.nativeInfo = async () => {
+      const result = await read();
+      invalidate(result.comments);
+      return result;
+    };
+    await assert.rejects(s.run());
+  }
+});
+
+test("reject ambiguous metadata, a fork, and a copied bot comment", async () => {
+  const s = fixture();
+  for (const target of [
+    { ...rev, repoId: 7 },
+    { ...rev, sourceRepoId: 7 },
+    { ...rev, prNumber: 18 },
+  ]) {
+    await assert.rejects(connectorEvidence(s.api, target));
+  }
+  const body = s.summary.body;
+  for (const invalid of [
+    body.replace("state:v1", "state:v2"),
+    body.replace(
+      '"status":"completed"',
+      '"status":"failed","status":"completed"',
+    ),
+    body + "<!-- codex-review-state:v1 {} -->",
+    body.replace('"code_review"', '"copy"'),
+  ]) {
+    s.summary.body = invalid;
+    await assert.rejects(connectorEvidence(s.api, rev));
+  }
+  s.summary.body = body;
+  s.receipt.user = {
+    type: "User",
+    id: 152498,
+    login: "chatgpt-codex-connector[bot]",
+  };
+  await assert.rejects(connectorEvidence(s.api, rev));
+});

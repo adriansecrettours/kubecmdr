@@ -1,3 +1,4 @@
+import { connectorEvidence } from "./connector.mjs";
 import { actionReview } from "./openai.mjs";
 import { appendFileSync } from "node:fs";
 import { codexReview } from "./codex.mjs";
@@ -45,9 +46,40 @@ export function reviewClient(
   direct = actionReview(api, config, env),
 ) {
   const client = productionClient(api, config, codexReview(api, config, env));
+  const nativeEnabled =
+    env.NATIVE_REVIEW_ENABLED === "true" &&
+    env.GITHUB_JOB === "verify" &&
+    !env.CODEX_PR &&
+    !env.CODEX_HEAD;
+  const readNative = async (rev) => {
+    verify(
+      nativeEnabled &&
+        rev.repoId === config.repoId &&
+        rev.sourceRepoId === config.repoId &&
+        rev.baseSha === config.trustedBase,
+    );
+    return connectorEvidence(api, rev);
+  };
   return {
     ...client,
+    async evidence(pr) {
+      const evidence = await client.evidence(pr);
+      // The App compares the snapshot before and after review and after publication.
+      if (evidence.state.impact?.engine === "native") {
+        evidence.state.connector = await readNative(pr);
+      }
+      return evidence;
+    },
     async review(rev, engine) {
+      if (engine === "native") {
+        const proof = await readNative(rev);
+        return {
+          ...proof,
+          verified: true,
+          conclusion: "success",
+          expiresAt: client.now() + 180000,
+        };
+      }
       // Codex keeps the existing single-session size and disclosure checks.
       if (engine === "codex") return client.review(rev, engine);
       verify(

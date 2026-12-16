@@ -5,7 +5,8 @@ import { createHash, generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { reconcile } from "./app.mjs";
 import { productionClient } from "./evidence.mjs";
-import { nativeConfig } from "./native.mjs";
+import { connectorFixture } from "../scripts/native-fixture.mjs";
+import { nativeConfig, reviewClient } from "./native.mjs";
 import { templates } from "./prepare.mjs";
 import { declaration } from "./declaration.mjs";
 import { installation, validate } from "./installation.mjs";
@@ -231,6 +232,7 @@ function fixture() {
     throw Error("Unexpected route " + path);
   };
   api.threads = async () => threads;
+  state.api = api;
   state.make = async () => {
     const client = productionClient(
       api,
@@ -495,4 +497,69 @@ test("no outbound request with incomplete evidence, interrupted receipt or ambig
   t.rows.push({ ...t.rows[0], id: 5 });
   await assert.rejects(t.run());
   assert.equal(t.calls, 1);
+});
+
+function nativeFixture(env = {}) {
+  const s = fixture();
+  const native = connectorFixture();
+  s.commit.commit.message = s.commit.commit.message.replace(
+    "Review-OpenAI: allow",
+    "Review-OpenAI: native",
+  );
+  const api = async (path, ...args) =>
+    path.startsWith("issues/")
+      ? native.api(path, ...args)
+      : s.api(path, ...args);
+  api.threads = s.api.threads;
+  api.nativeInfo = (...args) => native.api.nativeInfo(...args);
+  const client = reviewClient(
+    api,
+    { ...config, trustedBase: rev.baseSha },
+    { GITHUB_JOB: "verify", NATIVE_REVIEW_ENABLED: "true", ...env },
+    () => assert.fail("Unexpected direct review"),
+  );
+  return { s, native, run: () => reconcile(config.repoId, 17, client) };
+}
+
+test("a native receipt can clear the App check only with verified CI and the signed selector", async () => {
+  const { s, run, native } = nativeFixture();
+  assert.equal(await run(), true);
+  assert.deepEqual(s.writes, ["failure", "success"]);
+  native.rows.pop();
+  await assert.rejects(run());
+  assert.equal(s.check.conclusion, "failure");
+  for (const env of [
+    { NATIVE_REVIEW_ENABLED: "false" },
+    { GITHUB_JOB: "publish" },
+    { CODEX_PR: "17" },
+    { CODEX_HEAD: rev.headSha },
+  ]) {
+    const t = nativeFixture(env);
+    await assert.rejects(t.run(), /Unverified review evidence/);
+    assert.deepEqual(t.s.writes, ["failure"]);
+  }
+});
+test("native verification preserves mandatory evidence and revokes drift after publication", async () => {
+  for (const change of [
+    (s) => (s.jobs[0].conclusion = "failure"),
+    (s) => (s.commit.commit.verification.verified = false),
+    (s) =>
+      (s.threads.reviewThreads = {
+        totalCount: 1,
+        nodes: [{ isResolved: false }],
+      }),
+    (s) => (s.commit.commit.message += "\nReview-OpenAI: allow"),
+  ]) {
+    const { s, run } = nativeFixture();
+    change(s);
+    await assert.rejects(run());
+    assert.deepEqual(s.writes, ["failure"]);
+  }
+  const { s, native, run } = nativeFixture();
+  s.after = () => {
+    native.verdict.status = "running";
+    native.render();
+  };
+  await assert.rejects(run(), /publication could not be verified/);
+  assert.deepEqual(s.writes, ["failure", "success", "failure"]);
 });

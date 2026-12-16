@@ -48,6 +48,7 @@ jobs:
           CODEX_PR: ${{ inputs.codex_pr }}
           CODEX_HEAD: ${{ inputs.codex_head }}
           CODEX_ENABLED: ${{ vars.CODEX_REVIEW_ENABLED }}
+          NATIVE_REVIEW_ENABLED: ${{ vars.NATIVE_REVIEW_ENABLED }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
           POLICY_ENABLED: ${{ vars.OPENAI_REVIEW_ENABLED }}
