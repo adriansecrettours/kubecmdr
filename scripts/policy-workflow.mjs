@@ -2,7 +2,45 @@ import assert from "node:assert/strict";
 
 export function checkPolicy(checked) {
   const job = checked.jobs.verify;
-  assert.deepEqual(Object.keys(checked.jobs), ["verify"]);
+  assert.deepEqual(Object.keys(checked.jobs), ["verify", "codex", "publish"]);
+  const { codex, publish } = checked.jobs;
+  assert.equal(codex.needs, "verify");
+  assert.deepEqual(codex.permissions, {});
+  assert.equal(codex.environment, "codex-review");
+  assert.equal(codex.steps.length, 2);
+  const review = codex.steps[1];
+  assert.match(review.uses, /^openai\/codex-action@/);
+  assert.equal(review.with["openai-api-key"], "${{ secrets.CODEX_API_KEY }}");
+  assert.equal(review.with.sandbox, "read-only");
+  assert.equal(review.with["safety-strategy"], "drop-sudo");
+  assert.equal(publish.needs, "codex");
+  assert.equal(publish.environment, job.environment);
+  assert.deepEqual(publish.steps.slice(0, 3), job.steps.slice(0, 3));
+  const finish = publish.steps[3];
+  assert.equal(finish.run, job.steps[3].run);
+  assert.equal(
+    finish.env.POLICY_PRIVATE_KEY,
+    job.steps[3].env.POLICY_PRIVATE_KEY,
+  );
+  assert.equal(finish.env.OPENAI_API_KEY, undefined);
+  assert.equal(
+    finish.env.CODEX_RESULT,
+    "${{ needs.codex.result == 'success' && needs.codex.outputs.verdict || '' }}",
+  );
+  assert.equal(job.steps[3].env.CODEX_RESULT, undefined);
+  assert.equal(job.steps[3].env.CODEX_HEAD, "${{ inputs.codex_head }}");
+  assert.match(codex.if, /needs.verify.outputs.payload != ''/);
+  assert.match(codex.if, /vars.CODEX_REVIEW_ENABLED == 'true'/);
+  assert.equal(codex.steps[0].uses, undefined);
+  assert.equal(
+    JSON.parse(review.with["output-schema"]).additionalProperties,
+    false,
+  );
+  delete finish.env.POLICY_PRIVATE_KEY;
+  for (const step of [codex, publish])
+    assert.match(step.if, /github.run_attempt == '1'/);
+  delete codex.permissions;
+  delete review.with["openai-api-key"];
   assert.equal(job.environment, "openai-policy");
   assert.equal(
     job.if,
