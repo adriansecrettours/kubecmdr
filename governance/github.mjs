@@ -107,13 +107,17 @@ export async function snapshot(client, pr) {
     state.complete === true &&
     state.maintainerId === maintainerId &&
     issuer !== client.config.appId;
-  state.checks = verifiedJobs(
-    rev,
-    state.run,
-    state.dependencyRun,
-    state.jobs,
-    issuer,
-  );
+  state.checks = evidence?.laptop
+    ? evidence.laptop.filter(
+        (j) =>
+          j.external === false &&
+          matches(rev, j) &&
+          id(j.runId) &&
+          id(j.jobId) &&
+          j.verified === true &&
+          j.conclusion === "success",
+      )
+    : verifiedJobs(rev, state.run, state.dependencyRun, state.jobs, issuer);
   state.cla = {
     enabled: !!claRevision,
     revision: claRevision,
