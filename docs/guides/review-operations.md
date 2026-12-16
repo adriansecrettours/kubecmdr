@@ -93,7 +93,14 @@ The private job runs the documentation and release checks, builds the
 web assets, type checks, runs Vitest and the Rust library tests, and checks
 the dependency diff with the protected base scanner. A separate local
 daily scan checks the whole protected main branch even without a PR.
-A user login agent polls every two minutes while the Mac is awake.
+A user login agent invokes the [local CI entry point](../../.github/laptop-ci.mjs)
+every two minutes while the Mac is awake. Install only a reviewed,
+hash-pinned copy beside the private controller adapter. Never run this
+entry point from a candidate checkout. The adapter's daily mode performs
+the full scan and records a success marker only after the image checks.
+Queue mode dispatches signed or guest jobs through the private workflow.
+The public entry point checks the live App requirements, the dated marker,
+both target inventories and the error list before allowing dispatch.
 It checks for a successful scan on the current UTC day before starting
 new jobs, including after sleep. The first successful scan of the day
 covers the protected revision at scan time. The operator verified
