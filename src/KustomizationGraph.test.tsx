@@ -18,7 +18,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 const button = (name: RegExp | string) => screen.getByRole("button", { name });
-function setup() {
+function setup(helm = false) {
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -42,13 +42,24 @@ function setup() {
   const host = fixtureHost();
   const original = host.subscribe.getMockImplementation()!;
   const graph = structuredClone(graphSnapshot);
+  const release = { ...fluxNode("store", true), resource: "HelmRelease" };
+  if (helm) {
+    graph.nodes = [graph.nodes[0], { node: release, scope: "applied" }];
+    graph.edges = [];
+  }
+  const releaseGraph = { ...structuredClone(graphSnapshot), root: release };
   let fail = false;
   const roots = ["a", "b"];
-  const kinds = ["Kustomization", "Pod", "git"].map((kind) => ({
+  const kinds = ["Kustomization", "Pod", "git", "HelmRelease"].map((kind) => ({
     id: kind,
     kind,
     plural: kind.toLowerCase() + "s",
-    group: kind === "Kustomization" ? "kustomize.toolkit.fluxcd.io" : "",
+    group:
+      kind === "HelmRelease"
+        ? "helm.toolkit.fluxcd.io"
+        : kind === "Kustomization"
+          ? "kustomize.toolkit.fluxcd.io"
+          : "",
     namespaced: true,
     version: "v1",
     watchable: true,
@@ -72,7 +83,13 @@ function setup() {
       yield {
         ...base,
         sequence: 1,
-        payload: { type: "fluxGraph", snapshot: structuredClone(graph) },
+        payload: {
+          type: "fluxGraph",
+          snapshot:
+            req.object.uid === release.row.uid
+              ? structuredClone(releaseGraph)
+              : structuredClone(graph),
+        },
       };
     } else {
       yield {
@@ -83,7 +100,11 @@ function setup() {
           snapshot: req.parent
             ? { nodes: [], edges: [], issues: [] }
             : {
-                nodes: [...roots.map((id) => fluxNode(id)), graphSnapshot.root],
+                nodes: [
+                  ...roots.map((id) => fluxNode(id)),
+                  graphSnapshot.root,
+                  ...(helm ? [release] : []),
+                ],
                 edges: roots.map((from) => ({
                   from,
                   to: "checkout",
@@ -113,6 +134,7 @@ function setup() {
   }
   return {
     graph,
+    releaseGraph,
     host,
     user,
     open,
@@ -136,6 +158,7 @@ test("graph_round_trip keeps the crashing Pod logs and restores the second tree 
   expect(screen.getAllByRole("button", { name: /Graph/ })).toHaveLength(2);
   const trigger = await open();
   expect(tree).not.toBeVisible();
+  await user.click(await screen.findByRole("button", { name: /Expand Pods/ }));
   const pod = await screen.findByRole("button", { name: /CrashLoopBackOff/ });
   pod.focus();
   await user.keyboard("{Enter}");
@@ -173,7 +196,7 @@ test("graph_round_trip reports partial origins, truncation and stale results", a
   await user.click(button(/Retry/));
   expect(await screen.findByText(/Stale/)).toBeVisible();
   expect(
-    await screen.findByRole("button", { name: /CrashLoopBackOff/ }),
+    await screen.findByRole("button", { name: /Expand Pods/ }),
   ).toBeVisible();
 });
 
@@ -200,6 +223,7 @@ test("graph_round_trip distinguishes remote, unavailable and empty inventory and
 test("graph_round_trip closes a replaced selection and resets on connection change", async () => {
   const { graph, open, user, switchConnection } = setup();
   await open();
+  await user.click(await screen.findByRole("button", { name: /Expand Pods/ }));
   (await screen.findByRole("button", { name: /CrashLoopBackOff/ })).focus();
   await user.keyboard("{Enter}");
   expect(button("Logs")).toBeVisible();
@@ -223,6 +247,7 @@ test("graph_round_trip closes a replaced selection and resets on connection chan
 test("graph_round_trip returns focus to the selected Pod after an unrelated link changes during Logs", async () => {
   const { graph, open, user } = setup();
   await open();
+  await user.click(await screen.findByRole("button", { name: /Expand Pods/ }));
   const original = await screen.findByRole("button", {
     name: /CrashLoopBackOff/,
   });
@@ -274,4 +299,129 @@ test("graph_round_trip verifies an omitted UID and ignores late or inconclusive 
   host.call.mockRejectedValueOnce({ code: "notFound" });
   await user.click(button("Refresh graph"));
   expect(screen.queryByRole("complementary")).toBeNull();
+});
+
+test("keeps a selected singleton visible when refresh adds a sibling and Details closes", async () => {
+  const { graph, open, user } = setup();
+  const [sibling] = graph.nodes.splice(4, 1);
+  graph.edges = graph.edges.filter((e) => e.to !== sibling.node.row.uid);
+  await open();
+  await user.click(
+    await screen.findByRole("button", { name: /CrashLoopBackOff/ }),
+  );
+  await screen.findByRole("button", { name: "Close details" });
+  graph.nodes.push(sibling);
+  graph.edges = structuredClone(graphSnapshot.edges);
+  await user.click(button("Refresh graph"));
+  await screen.findByRole("button", { name: /checkout-api-76bf-ready/ });
+  await user.click(button("Close details"));
+  expect(button(/checkout-api-76bf-crash/)).toHaveFocus();
+});
+
+test("opens a HelmRelease graph from the tree and from a Kustomization card", async () => {
+  const { user, host } = setup(true);
+  const trigger = await screen.findByRole("button", {
+    name: "Graph for default/store",
+  });
+  await user.click(trigger);
+  await screen.findByRole("region", { name: "HelmRelease graph" });
+  await screen.findByRole("button", { name: /Expand Pods/ });
+  expect(host.subscribe).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: "fluxGraph",
+      object: expect.objectContaining({
+        uid: "store",
+        view: expect.objectContaining({ resource: "HelmRelease" }),
+      }),
+    }),
+    expect.anything(),
+  );
+  await user.click(button("Back"));
+  expect(trigger).toHaveFocus();
+  await user.click(
+    screen.getAllByRole("button", { name: "Graph for default/checkout" })[0],
+  );
+  const expand = await screen.findByRole("button", {
+    name: "Expand HelmRelease default/store",
+  });
+  expect(screen.queryByText("checkout-service")).toBeNull();
+  await user.click(expand);
+  await screen.findByText("checkout-service");
+  expect(screen.getAllByText("checkout-ingress")).toHaveLength(1);
+  expect(
+    screen.getByRole("region", { name: "Kustomization graph" }),
+  ).toBeVisible();
+  expect(button(/Collapse HelmRelease/)).toHaveFocus();
+  await user.click(button(/Expand Pods/));
+  await screen.findByRole("button", { name: /CrashLoopBackOff/ });
+  expect(document.querySelectorAll(".graph-expanded")).toHaveLength(2);
+  await user.click(button(/Collapse HelmRelease/));
+  expect(
+    await screen.findByRole("button", { name: /Expand HelmRelease/ }),
+  ).toHaveFocus();
+  expect(screen.queryByText("checkout-service")).toBeNull();
+  expect(screen.getByText("checkout-ingress")).toBeVisible();
+});
+
+test("inline release reports missing inventory and refreshes without leaving the parent", async () => {
+  const { releaseGraph, user } = setup(true);
+  const original = releaseGraph.nodes;
+  releaseGraph.nodes = [];
+  releaseGraph.edges = [];
+  releaseGraph.issues = [
+    { parent: "store", label: "Inventory", reason: "unavailable" },
+  ];
+  await user.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Graph for default/checkout",
+      })
+    )[0],
+  );
+  await user.click(
+    await screen.findByRole("button", { name: /Expand HelmRelease/ }),
+  );
+  await screen.findByText(/no reported inventory/);
+  releaseGraph.nodes = original;
+  releaseGraph.issues = [];
+  await user.click(button("Refresh graph"));
+  await screen.findByText("checkout-service");
+  expect(screen.queryByText(/no reported inventory/)).toBeNull();
+});
+
+test("cancels a slow inline inventory read and ignores its late result", async () => {
+  const { host, user } = setup(true);
+  const original = host.subscribe.getMockImplementation()!;
+  let done!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    done = resolve;
+  });
+  let pending: AbortSignal | undefined;
+  host.subscribe.mockImplementation(async function* (
+    req: Subscription,
+    signal: AbortSignal,
+  ) {
+    if (req.type === "fluxGraph" && req.object.uid === "store") {
+      pending = signal;
+      await wait;
+    }
+    yield* original(req, signal);
+  });
+  await user.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Graph for default/checkout",
+      })
+    )[0],
+  );
+  await user.click(
+    await screen.findByRole("button", { name: /Expand HelmRelease/ }),
+  );
+  await user.click(
+    await screen.findByRole("button", { name: /Cancel loading HelmRelease/ }),
+  );
+  expect(pending?.aborted).toBe(true);
+  done();
+  await screen.findByRole("button", { name: /Expand HelmRelease/ });
+  expect(screen.queryByText("checkout-service")).toBeNull();
 });

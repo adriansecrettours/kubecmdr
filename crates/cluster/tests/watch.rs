@@ -1213,6 +1213,7 @@ async fn branch_server() -> (Cluster, Trace) {
             {"name":"kustomize.toolkit.fluxcd.io","preferredVersion":{"version":"v1"}},
             {"name":"helm.toolkit.fluxcd.io","preferredVersion":{"version":"v2"}}]}"#),
         "/apis/networking.k8s.io/v1" => (200,r#"{"resources":[{"name":"ingresses","kind":"Ingress","namespaced":true,"verbs":["list"]}]}"#),
+        "/apis/helm.toolkit.fluxcd.io/v2/namespaces/app/helmreleases/expand" |
         "/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/app/kustomizations/expand" => (200,r#"{
             "metadata":{"namespace":"app","uid":"current","name":"expand"},
             "status":{"inventory":{"entries":[
@@ -1389,7 +1390,7 @@ async fn flux_graph_inventory_checks_identity_and_distinguishes_empty_from_unava
         assert!(snapshot.nodes.is_empty());
         assert_eq!(snapshot.issues.first().map(|i| i.reason.as_str()), reason);
     }
-    let wrong = branch_object(&cluster, "HelmRelease", "root", "current").await;
+    let wrong = branch_object(&cluster, "Deployment", "root", "current").await;
     assert!(cluster.flux_graph_snapshot(&wrong).await.is_err());
     let replaced = branch_object(&cluster, "Kustomization", "root", "old").await;
     assert_eq!(
@@ -1405,6 +1406,28 @@ async fn flux_graph_inventory_checks_identity_and_distinguishes_empty_from_unava
         .unwrap()
         .iter()
         .any(|r| r.path.contains("/services/")));
+}
+
+#[tokio::test]
+async fn flux_graph_helmrelease_resolves_inventory_and_pod_descendants() {
+    let (cluster, _) = branch_server().await;
+    let root = branch_object(&cluster, "HelmRelease", "expand", "current").await;
+    let graph = cluster.flux_graph_snapshot(&root).await.unwrap();
+    assert_eq!(graph.root.resource, root.view.resource);
+    assert!(graph
+        .nodes
+        .iter()
+        .any(|n| n.node.row.uid == "bad" && n.scope == GraphScope::Descendant));
+    assert!(graph
+        .edges
+        .iter()
+        .any(|e| e.from == "old" && e.to == "bad" && e.relation == GraphRelation::Owner));
+    for (name, reason) in [("absent", "unavailable"), ("remote", "remote")] {
+        let root = branch_object(&cluster, "HelmRelease", name, "current").await;
+        let graph = cluster.flux_graph_snapshot(&root).await.unwrap();
+        assert!(graph.nodes.is_empty());
+        assert_eq!(graph.issues[0].reason, reason);
+    }
 }
 
 #[tokio::test]

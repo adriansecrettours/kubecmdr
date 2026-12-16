@@ -838,6 +838,8 @@ pub struct FluxGraphSnapshot {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GraphNode {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub scaled_down: bool,
     pub node: FluxNode,
     pub scope: GraphScope,
 }

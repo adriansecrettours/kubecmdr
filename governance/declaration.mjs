@@ -11,12 +11,14 @@ export function declaration(rev, maintainerId, message) {
     verify(values.length === 1 && values[0]);
     return values[0];
   };
-  verify(field("Review-OpenAI") === "allow");
+  const engine = field("Review-OpenAI");
+  verify(["allow", "codex"].includes(engine));
   const impact = field("Review-Impact");
   verify(["visible", "internal"].includes(impact));
   return {
     ...revision(rev),
     maintainerId,
+    engine,
     visible: impact === "visible",
     documentation: field("Review-Docs"),
     correction: field("Review-Correction", true),

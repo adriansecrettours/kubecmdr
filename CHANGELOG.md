@@ -4,6 +4,20 @@
 
 - On macOS, the desktop app and local web server now open [OIDC kubeconfigs](docs/guides/oidc.md) and refresh ID tokens automatically. Refreshed credentials stay in Keychain by default. You can opt in to sharing them with kubectl for eligible files under `~/.kube/`.
 
+- [Direct reviews](docs/guides/review-operations.md#large-reviews) identify the failed request and reason without displaying provider error text.
+
+- [YAML search](docs/guides/yaml-editing.md) now protects the draft’s undo history even when you type as soon as the editor opens.
+
+- [FluxCD graphs](docs/guides/fluxcd.md) group sibling Pods and scaled-down ReplicaSets. Expand a HelmRelease inside its Kustomization or open its graph from the FluxCD tree.
+
+- [Direct API reviews](docs/guides/review-operations.md#large-reviews) can now cover larger changes in up to 16 sequential batches and a final cross-file review. All must pass within the 35-minute job timeout. Each head still requires signed disclosure consent.
+
+- Maintainers can opt into a [Codex review](docs/guides/review-operations.md#codex-review) for a signed PR head. The policy App verifies the result alongside the three required CI checks.
+
+- [Contributors](CONTRIBUTING.md#submit-and-review) can check what each signed review authorization covers. Workflow tests verify the review job separately from the other Actions checks.
+
+- The [security policy](SECURITY.md) explains how to report a vulnerability privately through GitHub and what to do if the form is unavailable.
+
 - The [source-only publication procedure](docs/guides/publication.md) keeps release tags locked and defers production review keys until main protection is verified. Maintainers can [check release evidence](docs/releasing.md) before tagging. Versioned builds verify the signed tag before packaging.
 
 - Staged [OpenAI reviews in GitHub Actions](docs/guides/review-operations.md) require signed consent for each head. The sole maintainer can merge their own signed PR after the review App and three CI checks pass. External contributions remain blocked. Activation is pending.

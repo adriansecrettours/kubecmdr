@@ -7,7 +7,15 @@ use resolve::Resolution;
 
 const EDGE_LIMIT: usize = 128_000;
 
+fn scaled_down(group: &str, kind: &str, object: &Value) -> bool {
+    group == "apps"
+        && kind == "ReplicaSet"
+        && object["spec"]["replicas"].as_u64() == Some(0)
+        && object["status"]["replicas"].as_u64() == Some(0)
+}
+
 struct GraphObject {
+    scaled_down: bool,
     node: FluxNode,
     facts: Facts,
     target: Target,
@@ -16,6 +24,7 @@ struct GraphObject {
 
 fn graph_object(kind: &Kind, object: &Value) -> GraphObject {
     GraphObject {
+        scaled_down: scaled_down(&kind.group, &kind.kind, object),
         node: branch_node(kind, object),
         facts: facts(kind, object),
         child: branch::child_kind(kind),
@@ -46,7 +55,7 @@ impl Cluster {
     pub async fn flux_graph_snapshot(&self, object: &ObjectRef) -> KResult<FluxGraphSnapshot> {
         let deadline = Instant::now() + SNAPSHOT_TIMEOUT;
         let kind = self.selected(object)?;
-        if !kind.namespaced || kind.group != KUSTOMIZE || kind.kind != "Kustomization" {
+        if !supported(&kind) || !matches!(kind.group.as_str(), KUSTOMIZE | HELM) {
             return Err(denied());
         }
         let value = typed(
@@ -65,5 +74,20 @@ impl Cluster {
         resolution.seed(applied, issues);
         resolution.expand(self, deadline).await;
         Ok(resolution.finish())
+    }
+}
+
+#[test]
+fn scaled_down_requires_confirmed_zero_replicas() {
+    use serde_json::json;
+    let zero = json!({"spec":{"replicas":0},"status":{"replicas":0}});
+    assert!(scaled_down("apps", "ReplicaSet", &zero));
+    assert!(!scaled_down("apps", "StatefulSet", &zero));
+    for field in ["spec", "status"] {
+        let mut object = zero.clone();
+        object[field]["replicas"] = json!(1);
+        assert!(!scaled_down("apps", "ReplicaSet", &object));
+        object[field] = json!({});
+        assert!(!scaled_down("apps", "ReplicaSet", &object));
     }
 }
