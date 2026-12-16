@@ -1,6 +1,6 @@
-// Login agent entry point. Install a reviewed copy outside all PR checkouts.
-// Only the local operator supplies the two fixed controller commands.
-// Neither candidate workflows nor PR metadata supply executable arguments.
+// Read-only preflight for the private login agent. The controller performs
+// the daily scan and dispatches PRs only after this check exits successfully.
+import { pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -66,36 +66,18 @@ export function verifyDaily(root, now) {
   return sha;
 }
 
-// The daily controller skips only a completed UTC day. The PR controller
-// dispatches one signed or guest job per base/head pair. Its trusted scanner
-// reads the comparison step of dependencies.yml directly from protected main.
-// The hosted external-build job cannot satisfy any required laptop context.
-export function tick({ rules, daily, report, dispatch }) {
-  verifyRules(rules());
-  daily();
-  report();
-  dispatch();
-}
-
-if (import.meta.main) {
-  const [reports] = process.argv.slice(2);
-  const run = (mode) =>
-    execFileSync(
-      "/opt/homebrew/bin/python3",
-      ["-I", "-B", join(import.meta.dirname, "tick.py"), mode],
-      { stdio: "inherit" },
-    );
-  tick({
-    rules: () =>
-      JSON.parse(
-        execFileSync(
-          "gh",
-          ["api", "repos/dadasco/kubecmdr/rulesets/29527607"],
-          { encoding: "utf8" },
-        ),
-      ),
-    daily: () => run("daily"),
-    report: () => verifyDaily(reports, new Date()),
-    dispatch: () => run("queue"),
-  });
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  requireCoverage(process.argv.length === 3 && process.argv[2].length > 0);
+  verifyRules(
+    JSON.parse(
+      execFileSync("gh", ["api", "repos/dadasco/kubecmdr/rulesets/29527607"], {
+        encoding: "utf8",
+        timeout: 45000,
+      }),
+    ),
+  );
+  console.log(verifyDaily(process.argv[2], new Date()));
 }
