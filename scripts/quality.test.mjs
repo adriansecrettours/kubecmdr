@@ -19,6 +19,16 @@ for (const [filename, workflow] of workflows) {
     const checked = structuredClone(workflow);
     if (filename === "openai-policy.yml") checkPolicy(checked);
     if (filename === "openai-signal.yml") {
+      assert.deepEqual(checked.on.issue_comment.types, [
+        "created",
+        "edited",
+        "deleted",
+      ]);
+      // Any comment edit or deletion can conceal an earlier command.
+      assert.equal(
+        checked.jobs.notify.if,
+        "(github.event_name != 'issue_comment' || (github.event.issue.pull_request && vars.NATIVE_REVIEW_ENABLED == 'true')) && github.repository_id == '1493706001' && github.run_attempt == '1' && vars.OPENAI_REVIEW_ENABLED == 'true'",
+      );
       assert.deepEqual(checked.jobs.notify.steps, [
         {
           run: 'echo "Review changed. The default branch policy reads GitHub directly."',
