@@ -1,4 +1,3 @@
-import { totalLimit } from "./batches.mjs";
 import { declaration } from "./declaration.mjs";
 import { createHash } from "node:crypto";
 import { releaseSnapshot } from "../scripts/release.mjs";
@@ -182,21 +181,18 @@ export function productionClient(api, config, review) {
     config: { ...config, claRevision: null },
     now: Date.now,
     read,
-    async review(rev) {
+    async review(rev, engine) {
       verify(rev.baseSha === config.trustedBase);
-      const diff = await changes(api, rev, totalLimit);
-      async function recheck() {
-        const current = await read(rev.repoId, rev.prNumber);
-        verify(
-          current.ready &&
-            matches(rev, current) &&
-            current.authorId === maintainerId &&
-            current.base === "main" &&
-            (await api("branches/main")).commit.sha === rev.baseSha,
-        );
-      }
-      await recheck();
-      return review(rev, diff, recheck);
+      const diff = await changes(api, rev, 96000);
+      const current = await read(rev.repoId, rev.prNumber);
+      verify(
+        current.ready &&
+          matches(rev, current) &&
+          current.authorId === maintainerId &&
+          current.base === "main" &&
+          (await api("branches/main")).commit.sha === rev.baseSha,
+      );
+      return review(rev, diff, engine);
     },
     publish: publisher(api, config),
     async page(repo, number, key) {
