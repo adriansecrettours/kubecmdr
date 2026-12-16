@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Direct API reviews](docs/guides/review-operations.md#large-reviews) can now cover larger changes in up to 16 sequential batches and a final cross-file review. All must pass within the 35-minute job timeout. Each head still requires signed disclosure consent.
+
 - Maintainers can opt into a [Codex review](docs/guides/review-operations.md#codex-review) for a signed PR head. The policy App verifies the result alongside the three required CI checks.
 
 - [Contributors](CONTRIBUTING.md#submit-and-review) can check what each signed review authorization covers. Workflow tests verify the review job separately from the other Actions checks.

@@ -2,7 +2,9 @@ import { actionReview } from "./openai.mjs";
 import { appendFileSync } from "node:fs";
 import { codexReview } from "./codex.mjs";
 import { reconcile, refresh } from "./app.mjs";
-import { productionClient } from "./evidence.mjs";
+import { totalLimit } from "./batches.mjs";
+import { matches } from "./github.mjs";
+import { changes, productionClient } from "./evidence.mjs";
 import {
   installation,
   requireEvidence as verify,
@@ -36,19 +38,51 @@ export function nativeConfig(env) {
   );
   return config;
 }
+export function reviewClient(
+  api,
+  config,
+  env,
+  direct = actionReview(api, config, env),
+) {
+  const client = productionClient(api, config, codexReview(api, config, env));
+  return {
+    ...client,
+    async review(rev, engine) {
+      // Codex keeps the existing single-session size and disclosure checks.
+      if (engine === "codex") return client.review(rev, engine);
+      verify(
+        engine === "allow" &&
+          !env.CODEX_PR &&
+          !env.CODEX_HEAD &&
+          rev.baseSha === config.trustedBase &&
+          rev.repoId === config.repoId &&
+          rev.sourceRepoId === config.repoId,
+      );
+      const diff = await changes(api, rev, totalLimit);
+      // The PR or main may advance between the detail and final requests.
+      async function recheck() {
+        const current = await client.read(rev.repoId, rev.prNumber);
+        verify(
+          current.ready &&
+            matches(rev, current) &&
+            current.authorId === config.maintainerId &&
+            current.base === "main" &&
+            (await api("branches/main")).commit.sha === rev.baseSha,
+        );
+      }
+      await recheck();
+      return direct(rev, diff, recheck);
+    },
+  };
+}
+
 if (import.meta.main) {
   try {
     const config = nativeConfig(process.env);
     const api = await installation(config, process.env.POLICY_PRIVATE_KEY);
     const env = process.env;
     const manual = env.CODEX_PR || env.CODEX_HEAD;
-    const codex = codexReview(api, config, env);
-    const direct = actionReview(api, config, env);
-    const client = productionClient(api, config, async (rev, diff, engine) => {
-      if (engine === "codex") return codex(rev, diff);
-      verify(!manual && engine === "allow");
-      return direct(rev, diff);
-    });
+    const client = reviewClient(api, config, env);
     if (!manual) {
       verify(env.GITHUB_JOB === "verify");
       await refresh(config.repoId, client);

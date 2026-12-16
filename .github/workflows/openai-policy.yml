@@ -29,7 +29,7 @@ jobs:
     if: github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && vars.OPENAI_REVIEW_ENABLED == 'true'
     environment: openai-policy
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 35
     outputs:
       payload: ${{ steps.policy.outputs.payload }}
     steps:

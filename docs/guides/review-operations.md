@@ -7,8 +7,16 @@ The [GitHub workflow](../../.github/workflows/openai-policy.yml) supports direct
 1. Keep the PR in draft while preparing it. After activation and disclosure approval, include the [signed declaration](../../CONTRIBUTING.md#submit-and-review) on every new head. Only ready, same-repository maintainer PRs qualify. External work stays blocked.
 2. Completion of quality, dependency or [review notifications](../../.github/workflows/openai-signal.yml) triggers a refresh. Pushes to main, manual runs on main and a 15-minute schedule also refresh open PRs. Use a manual run after marking a draft ready if CI already finished.
 3. The job checks out its trusted main revision. It ignores PR artifacts and never runs PR code. It posts a failing policy check before inspecting current GitHub evidence, including signatures, author, branch freshness, competing heads, objections, threads, pinned workflows and all three CI jobs.
-4. The job sends paths, modes, complete old and new text of changed files and revision identifiers. It rejects incomplete trees, binary or unsupported content, over 100 files or over 96,000 serialized bytes. Inspect both versions for private data before consenting. Direct requests disable response storage and tools. Provider retention policies still apply. Treat model findings as untrusted and potentially visible to everyone with repository access.
+4. The job sends paths, modes, complete old and new text of changed files and revision identifiers. It rejects incomplete trees, binary or unsupported content, or over 100 files. The combined old and new records may contain up to 96,000 serialized bytes for Codex or 1,000,000 bytes for a direct API review. Inspect both versions for private data before consenting. Direct requests disable response storage and tools. Provider retention policies still apply. Treat model findings as untrusted and potentially visible to everyone with repository access.
 5. Inspect **OpenAI review** under Checks for blocking findings. Only a complete structured pass for this head can satisfy the review step. The App rechecks PR evidence before and after publishing **kubecmdr-policy**. The [branch rules](branch-protection.md) require the App-issued result and three Actions checks. No human approval is required for the sole maintainer. Existing change requests and unresolved threads still block merging. The App checks the pinned maintainer ID against the PR author and every incoming commit’s author and committer before disclosure. Any co-author trailer or fork blocks review.
+
+## Large reviews
+
+Only the direct Responses API uses batching. Small reviews use one request. Large reviews can incur 17 charges in the 35-minute job. Each `input` allows 96,000 UTF-8 bytes including revision details. Schema, instructions and HTTP encoding add overhead.
+
+The planner groups related tests and code, splits near declarations, verifies text, line offsets and modes, and replays patches on temporary files. Paths and modes distinguish empty files, additions, deletions and permission changes. Renames appear as removal and addition. Split PRs that exceed line, batch or diff limits.
+
+Up to 16 sequential detail requests must pass before one complete cross-file diff review. The App verifies head, batch, scope and SHA-256 digests of the plan and input. It checks PR and main revisions before each call and verdict. Stale revisions, blocking findings or invalid responses stop review.
 
 ## Codex review
 
@@ -31,6 +39,6 @@ The workflow pins [Codex Action v1.15](https://github.com/openai/codex-action/tr
 
 ## Trust boundaries and recovery
 
-The App records an attempt before sending. The receipt binds repository, PR, base, head, model, prompt and file contents. A refresh reuses an exact completed result. Each direct request has a 90-second timeout and 3,000 output token limit. There is no automatic paid retry after a recorded failure. A new signed head can incur another charge.
+The App records an attempt before sending. One receipt binds all ordered requests to the PR and revisions. Batched digests have a `b1:` prefix. A refresh reuses an exact completed result, including a failure on the final diff. Partial passes never count as a completed review. If the receipt is still in progress or its request digest differs, the refresh leaves it intact and blocks a second attempt on that head. Each direct request has a 90-second timeout and 3,000 output token limit. There is no automatic paid retry after a recorded failure or interruption. A new signed head can incur another charge.
 
 On interruption, missing evidence, unexpected output or configuration drift, freeze merges. Disable new requests, inspect the App checks and Actions run privately and rotate exposed keys. Disabling the job does not revoke prior successes. Restore trusted settings and verify on a fresh signed head before resuming. Never bypass a failed check.
