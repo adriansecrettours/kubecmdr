@@ -15,6 +15,12 @@ export function connectorFixture() {
     has_unresolved_findings: false,
     status: "completed",
   };
+  const security = {
+    commit_sha: null,
+    has_any_findings: null,
+    has_unresolved_findings: null,
+    status: null,
+  };
   const row = (id, body) => ({
     id,
     node_id: "node" + id,
@@ -55,13 +61,14 @@ export function connectorFixture() {
   const render = () => {
     summary.body =
       "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 " +
-      JSON.stringify({ code_review: verdict, security_review: {} }) +
+      JSON.stringify({ code_review: verdict, security_review: security }) +
       " -->\n\n<details>";
   };
   render();
   return {
     render,
     verdict,
+    security,
     summary,
     receipt,
     rows,

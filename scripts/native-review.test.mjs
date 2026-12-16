@@ -97,6 +97,9 @@ test("reject ambiguous metadata, a fork, and a copied bot comment", async () => 
     ),
     body + "<!-- codex-review-state:v1 {} -->",
     body.replace('"code_review"', '"copy"'),
+    body.replace('"security_review"', '"copy"'),
+    body.replace(/"security_review":\{[^}]*\}/, '"security_review":{}'),
+    body.replace(/"security_review":\{[^}]*\}/, '"security_review":null'),
   ]) {
     s.summary.body = invalid;
     await assert.rejects(connectorEvidence(s.api, rev));
@@ -108,4 +111,26 @@ test("reject ambiguous metadata, a fork, and a copied bot comment", async () => 
     login: "chatgpt-codex-connector[bot]",
   };
   await assert.rejects(connectorEvidence(s.api, rev));
+});
+
+test("security evidence must be unused or clean for this exact head", async () => {
+  const clean = fixture();
+  Object.assign(clean.security, clean.verdict);
+  assert.equal((await clean.run()).headSha, rev.headSha);
+  for (const patch of [
+    { has_any_findings: true },
+    { has_unresolved_findings: true },
+    { commit_sha: rev.baseSha },
+    { status: "running" },
+    { status: "failed" },
+    { status: undefined },
+    { unknown: null },
+  ]) {
+    for (const active of [true, false]) {
+      const s = fixture();
+      if (active) Object.assign(s.security, s.verdict);
+      Object.assign(s.security, patch);
+      await assert.rejects(s.run(), undefined, JSON.stringify(patch));
+    }
+  }
 });

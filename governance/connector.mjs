@@ -49,16 +49,19 @@ export async function connectorEvidence(api, target) {
   );
   const raw = line.slice(prefix.length, -4);
   const state = JSON.parse(raw);
-  const code = state.code_review;
+  const matchesReview = (review, unused = false) =>
+    review != null &&
+    Object.keys(review).length === 4 &&
+    review.commit_sha === (unused ? null : rev.headSha) &&
+    review.status === (unused ? null : "completed") &&
+    review.has_any_findings === (unused ? null : false) &&
+    review.has_unresolved_findings === (unused ? null : false);
   verify(
     JSON.stringify(state) === raw &&
       Object.keys(state).length === 2 &&
-      Object.hasOwn(state, "security_review") &&
-      Object.keys(code).length === 4 &&
-      code.commit_sha === rev.headSha &&
-      code.status === "completed" &&
-      code.has_any_findings === false &&
-      code.has_unresolved_findings === false,
+      matchesReview(state.code_review) &&
+      (matchesReview(state.security_review) ||
+        matchesReview(state.security_review, true)),
   );
   const lines = clean.body.split("\n");
   verify(
