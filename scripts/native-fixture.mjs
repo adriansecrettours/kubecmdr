@@ -8,7 +8,7 @@ const rev = {
   baseSha: "b".repeat(40),
 };
 const bot = { id: "BOT_kgDOC98s_g", __typename: "Bot" };
-export function connectorFixture() {
+export function connectorFixture(requested = rev.prNumber) {
   const verdict = {
     commit_sha: rev.headSha,
     has_any_findings: false,
@@ -44,7 +44,7 @@ export function connectorFixture() {
     baseRefOid: rev.baseSha,
   };
   const api = async (path) => {
-    assert.match(path, /^issues\/17\/comments\?/);
+    assert.ok(path.startsWith("issues/" + requested + "/comments?"));
     return path.endsWith("page=1") ? rows.slice(0, 100) : rows.slice(100);
   };
   api.nativeInfo = async () => ({

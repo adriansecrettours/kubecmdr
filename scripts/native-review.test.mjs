@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { connectorFixture as fixture } from "./native-fixture.mjs";
 
+const rejected = { message: "Unverified review evidence" };
 const rev = {
   repoId: 1493706001,
   sourceRepoId: 1493706001,
@@ -54,19 +55,16 @@ test("missing, stale, malformed, conflicting or unauthenticated evidence never p
   ]) {
     const s = fixture();
     change(s);
-    await assert.rejects(s.run(), undefined, String(change));
+    await assert.rejects(s.run(), rejected, String(change));
   }
 });
-test("GitHub readback rejects edits, minimization, inconsistent bodies and outages", async () => {
+test("GitHub readback rejects edits, minimization, inconsistent bodies and missing comments", async () => {
   for (const invalidate of [
     (a) => (a[0].editor = { id: "other" }),
-    (a) => (a[1].editor = bot),
+    (a) => (a[1].editor = a[1].author),
     (a) => (a[1].isMinimized = true),
     (a) => (a[0].body += "x"),
     (a) => a.pop(),
-    () => {
-      throw Error("offline");
-    },
   ]) {
     const s = fixture(),
       read = s.api.nativeInfo;
@@ -75,8 +73,17 @@ test("GitHub readback rejects edits, minimization, inconsistent bodies and outag
       invalidate(result.comments);
       return result;
     };
-    await assert.rejects(s.run());
+    await assert.rejects(s.run(), rejected);
   }
+});
+
+test("GitHub readback fails closed on an outage", async () => {
+  const s = fixture();
+  const outage = new Error("offline");
+  s.api.nativeInfo = async () => {
+    throw outage;
+  };
+  await assert.rejects(s.run(), (error) => error === outage);
 });
 
 test("reject ambiguous metadata, a fork, and a copied bot comment", async () => {
@@ -84,10 +91,15 @@ test("reject ambiguous metadata, a fork, and a copied bot comment", async () => 
   for (const target of [
     { ...rev, repoId: 7 },
     { ...rev, sourceRepoId: 7 },
-    { ...rev, prNumber: 18 },
   ]) {
-    await assert.rejects(connectorEvidence(s.api, target));
+    await assert.rejects(connectorEvidence(s.api, target), rejected);
   }
+  // Return PR 17's bot comments when the client requests PR 18.
+  const copied = fixture(18);
+  await assert.rejects(
+    connectorEvidence(copied.api, { ...rev, prNumber: 18 }),
+    rejected,
+  );
   const body = s.summary.body;
   for (const invalid of [
     body.replace("state:v1", "state:v2"),
@@ -102,7 +114,7 @@ test("reject ambiguous metadata, a fork, and a copied bot comment", async () => 
     body.replace(/"security_review":\{[^}]*\}/, '"security_review":null'),
   ]) {
     s.summary.body = invalid;
-    await assert.rejects(connectorEvidence(s.api, rev));
+    await assert.rejects(connectorEvidence(s.api, rev), rejected);
   }
   s.summary.body = body;
   s.receipt.user = {
@@ -110,7 +122,7 @@ test("reject ambiguous metadata, a fork, and a copied bot comment", async () => 
     id: 152498,
     login: "chatgpt-codex-connector[bot]",
   };
-  await assert.rejects(connectorEvidence(s.api, rev));
+  await assert.rejects(connectorEvidence(s.api, rev), rejected);
 });
 
 test("security evidence must be unused or clean for this exact head", async () => {
@@ -130,7 +142,7 @@ test("security evidence must be unused or clean for this exact head", async () =
       const s = fixture();
       if (active) Object.assign(s.security, s.verdict);
       Object.assign(s.security, patch);
-      await assert.rejects(s.run(), undefined, JSON.stringify(patch));
+      await assert.rejects(s.run(), rejected, JSON.stringify(patch));
     }
   }
 });
@@ -156,7 +168,7 @@ test("later requests from any commenter invalidate the receipt, including edits"
         created_at,
         updated_at: created_at === prior ? later : created_at,
       });
-      await assert.rejects(s.run());
+      await assert.rejects(s.run(), rejected);
     }
   }
 });
