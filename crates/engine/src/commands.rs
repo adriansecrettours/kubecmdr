@@ -10,13 +10,49 @@ impl Engine {
         tokio::select! {
             biased;
             _ = owner.life.cancelled() => Err(expired()),
-            result = self.dispatch(id, &owner, cmd) => result,
+            result = self.dispatch(id, &owner, cmd) => {
+                if owner.life.is_cancelled() { Err(expired()) } else { result }
+            },
         }
     }
     async fn dispatch(&self, id: SessionId, owner: &Owner, cmd: Command) -> KResult<Reply> {
         let r = &owner.registry;
+        let local = || r.provider(ProviderKind::Kubeconfig);
         let google = || r.provider(ProviderKind::Google);
-        Ok(match cmd {
+        let mut scope = None;
+        let mut cluster_for = |connection| {
+            let (cluster, signal) = self.cluster(id, owner, connection)?;
+            scope = Some(signal);
+            Ok::<_, AppError>(cluster)
+        };
+        let reply = match cmd {
+            Command::OidcInfo { source, context } => local()?.oidc_info(source, &context).await?,
+            Command::OidcSet {
+                source,
+                expected,
+                share,
+            } => {
+                local()?.oidc_set(source, expected, share).await?;
+                Reply::OidcDone
+            }
+            Command::OidcBegin {
+                source,
+                context,
+                snapshot,
+            } => Reply::OidcStarted {
+                attempt: local()?.oidc_begin(source, &context, &snapshot).await?,
+            },
+            Command::OidcStatus { attempt } => Reply::OidcProgress {
+                complete: local()?.oidc_status(attempt).await?,
+            },
+            Command::OidcCancel { attempt } => {
+                local()?.oidc_cancel(attempt).await?;
+                Reply::OidcDone
+            }
+            Command::OidcRetrySave { source, context } => {
+                local()?.oidc_retry_save(source, &context).await?;
+                Reply::OidcDone
+            }
             Command::InspectVolume { object } => {
                 return self.inspect_volume(id, owner, object, false, None).await
             }
@@ -79,7 +115,12 @@ impl Engine {
                 Reply::LocalChoices { adc, saved }
             }
             Command::SaveConnection { selection, label } => {
-                if owner.state.lock().unwrap().connected.as_ref() != Some(&selection) {
+                let connected = owner.state.lock().unwrap().connected.clone();
+                let Some((current, connection)) = connected else {
+                    return Err(obsolete());
+                };
+                self.sessions.get(id, connection)?;
+                if current != selection {
                     return Err(obsolete());
                 }
                 r.provider(ProviderKind::Adc)?
@@ -165,13 +206,18 @@ impl Engine {
                 return self.shell_control(id, cmd);
             }
             Command::Disconnect { connection } => {
-                let mut state = owner.state.lock().unwrap();
-                self.sessions.get(id, connection)?;
-                self.clear(id, &mut state);
+                {
+                    let mut state = owner.state.lock().unwrap();
+                    self.sessions.close(id, connection)?;
+                    self.clear(id, &mut state);
+                }
+                if let Ok(local) = local() {
+                    local.oidc_reset().await;
+                }
                 Reply::Disconnected
             }
             Command::Kinds { connection } => {
-                let (cluster, _) = self.cluster(id, owner, connection)?;
+                let cluster = cluster_for(connection)?;
                 let mut kinds = cluster.kinds().await?;
                 for kind in &mut kinds {
                     kind.section = r.view(&kind.group, &kind.kind).into();
@@ -182,17 +228,17 @@ impl Engine {
                 }
             }
             Command::CheckDeploymentScale { object } => {
-                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let cluster = cluster_for(object.view.connection)?;
                 let allowed = cluster.deployment(&object)?.check_scale().await?;
                 Reply::DeploymentScaleAccess { allowed }
             }
             Command::CheckDeploymentDelete { object } => {
-                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let cluster = cluster_for(object.view.connection)?;
                 let allowed = cluster.deployment(&object)?.check_delete().await?;
                 Reply::DeploymentDeleteAccess { allowed }
             }
             Command::ReadDeploymentScale { object } => {
-                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let cluster = cluster_for(object.view.connection)?;
                 let (replicas, resource_version) =
                     cluster.deployment(&object)?.read_scale().await?;
                 Reply::DeploymentScale {
@@ -205,7 +251,7 @@ impl Engine {
                 replicas,
                 resource_version,
             } => {
-                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let cluster = cluster_for(object.view.connection)?;
                 cluster
                     .deployment(&object)?
                     .scale(replicas, &resource_version)
@@ -213,32 +259,32 @@ impl Engine {
                 Reply::DeploymentScaled
             }
             Command::DeleteDeployment { object } => {
-                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let cluster = cluster_for(object.view.connection)?;
                 cluster.deployment(&object)?.delete().await?;
                 Reply::DeploymentDeleted
             }
             Command::CheckDeploymentRestart { object } => {
-                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let cluster = cluster_for(object.view.connection)?;
                 let allowed = cluster.deployment(&object)?.check_restart().await?;
                 Reply::DeploymentRestartAccess { allowed }
             }
             Command::RestartDeployment { object } => {
-                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let cluster = cluster_for(object.view.connection)?;
                 cluster.deployment(&object)?.restart().await?;
                 Reply::DeploymentRestarted
             }
             Command::CheckStatefulSetScale { object } => {
-                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let cluster = cluster_for(object.view.connection)?;
                 let allowed = cluster.stateful_set(&object)?.check_scale().await?;
                 Reply::StatefulSetScaleAccess { allowed }
             }
             Command::CheckStatefulSetDelete { object } => {
-                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let cluster = cluster_for(object.view.connection)?;
                 let allowed = cluster.stateful_set(&object)?.check_delete().await?;
                 Reply::StatefulSetDeleteAccess { allowed }
             }
             Command::ReadStatefulSetScale { object } => {
-                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let cluster = cluster_for(object.view.connection)?;
                 let (replicas, resource_version) =
                     cluster.stateful_set(&object)?.read_scale().await?;
                 Reply::StatefulSetScale {
@@ -251,7 +297,7 @@ impl Engine {
                 replicas,
                 resource_version,
             } => {
-                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let cluster = cluster_for(object.view.connection)?;
                 cluster
                     .stateful_set(&object)?
                     .scale(replicas, &resource_version)
@@ -259,17 +305,17 @@ impl Engine {
                 Reply::StatefulSetScaled
             }
             Command::DeleteStatefulSet { object } => {
-                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let cluster = cluster_for(object.view.connection)?;
                 cluster.stateful_set(&object)?.delete().await?;
                 Reply::StatefulSetDeleted
             }
             Command::CheckStatefulSetRestart { object } => {
-                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let cluster = cluster_for(object.view.connection)?;
                 let allowed = cluster.stateful_set(&object)?.check_restart().await?;
                 Reply::StatefulSetRestartAccess { allowed }
             }
             Command::RestartStatefulSet { object } => {
-                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let cluster = cluster_for(object.view.connection)?;
                 cluster.stateful_set(&object)?.restart().await?;
                 Reply::StatefulSetRestarted
             }
@@ -278,7 +324,7 @@ impl Engine {
                 resource_version,
                 key,
             } => {
-                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let cluster = cluster_for(object.view.connection)?;
                 let (value, encoding) = cluster
                     .reveal_secret(&object, &resource_version, &key)
                     .await?;
@@ -288,12 +334,12 @@ impl Engine {
                 }
             }
             Command::Details { object } => {
-                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let cluster = cluster_for(object.view.connection)?;
                 let (yaml, object) = cluster.details(&object).await?;
                 Reply::Details { yaml, object }
             }
             Command::Events { object } => {
-                let (cluster, _) = self.cluster(id, owner, object.view.connection)?;
+                let cluster = cluster_for(object.view.connection)?;
                 Reply::Events {
                     events: cluster.events(&object).await?,
                 }
@@ -305,7 +351,13 @@ impl Engine {
             | Command::CancelYaml { .. }
             | Command::ApplyYaml { .. } => return self.yaml(id, owner, cmd).await,
             Command::Logout => unreachable!(),
-        })
+        };
+        // A body may have finished downloading before revocation, with the
+        // reply still being assembled from cached data.
+        if scope.is_some_and(|signal| signal.is_cancelled()) {
+            return Err(obsolete());
+        }
+        Ok(reply)
     }
 
     async fn connect(&self, id: SessionId, owner: &Owner, selection: Selection) -> KResult<Reply> {
@@ -329,13 +381,19 @@ impl Engine {
         let target = tokio::select! {
             biased;
             _ = current.cancelled() => return Err(obsolete()),
-            result = owner.registry.resolve(&selection) => result?,
+            result = async {
+                if let Ok(local) = owner.registry.provider(ProviderKind::Kubeconfig) {
+                    local.oidc_reset().await;
+                }
+                owner.registry.resolve(&selection).await
+            } => result?,
         };
         let mut state = owner.state.lock().unwrap();
         if current.is_cancelled() {
             return Err(obsolete());
         }
         let namespace = target.namespace.clone();
+        let oidc = matches!(selection, Selection::Local { .. }).then_some(target.oidc);
         let connection = self.sessions.open(id, target);
         match Cluster::new(self.sessions.get(id, connection)?) {
             Ok(cluster) => state.active = Some(cluster),
@@ -344,10 +402,11 @@ impl Engine {
                 return Err(e);
             }
         }
-        state.connected = Some(selection);
+        state.connected = Some((selection, connection));
         Ok(Reply::Connected {
             connection,
             namespace,
+            oidc,
         })
     }
 }

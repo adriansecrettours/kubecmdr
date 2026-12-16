@@ -203,3 +203,40 @@ fn forwarding_has_no_bind_address_or_url() {
         assert!(serde_json::from_value::<Command>(bad).is_err());
     }
 }
+
+#[tokio::test]
+async fn oidc_owner_generation_revokes_handles_and_queued_frames() {
+    let sessions = Sessions::default();
+    let owner = SessionId::new();
+    let mut first = target();
+    let generation = tokio_util::sync::CancellationToken::new();
+    first.bind_generation(&generation);
+    let id = sessions.open(owner, first);
+    let signal = sessions.get(owner, id).unwrap().child_token();
+    let (tx, mut feed) = Feed::channel(signal.clone());
+    tx.send(Err(AppError::new("late", "test", "late", false)))
+        .await
+        .unwrap();
+    generation.cancel();
+    assert!(signal.is_cancelled());
+    assert!(sessions.get(owner, id).is_err());
+    assert!(feed.recv().await.is_none());
+}
+
+#[test]
+fn oidc_owner_commands_deny_arbitrary_input() {
+    let source = SourceId::new();
+    let mut value = serde_json::to_value(Command::OidcBegin {
+        snapshot: "displayed".into(),
+        source,
+        context: "one".into(),
+    })
+    .unwrap();
+    assert_eq!(value["type"], "oidcBegin");
+    value["issuer"] = "https://other.invalid".into();
+    assert!(serde_json::from_value::<Command>(value).is_err());
+    assert_eq!(
+        serde_json::to_value(OidcState::NoRefresh).unwrap(),
+        "noRefresh"
+    );
+}

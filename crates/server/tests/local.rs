@@ -616,3 +616,116 @@ async fn shell_authenticated_post() {
         assert_eq!(post(&app, &auth, close).await.0, 403);
     }
 }
+
+#[path = "../../local/tests/support/oidc.rs"]
+mod oidc;
+
+#[tokio::test]
+async fn oidc_hosts_two_tabs() {
+    let f = oidc::Fixture::new().await;
+    let local = std::sync::Arc::new(Local::from_host(
+        ORIGIN,
+        f.host(Profile::LocalServer),
+        Default::default(),
+        kubecmdr_local::LocalLayout::load(f.home.path()),
+    ));
+    let app = local.router();
+    let launch = || post(&app, &Value::Null, json!({"link":local.issue().unwrap()}));
+    let a = launch().await.1;
+    let b = launch().await.1;
+    let call = async |other: bool, cmd| {
+        let (status, reply) = post(&app, if other { &b } else { &a }, cmd).await;
+        assert_eq!(
+            status,
+            if reply.get("code").is_some() {
+                403
+            } else {
+                200
+            }
+        );
+        reply
+    };
+    f.exercise(Profile::LocalServer, call, true).await;
+    local.shutdown();
+}
+
+#[tokio::test]
+async fn oidc_hosts_revocation_closes_live_and_verifying_shells() {
+    use futures_util::StreamExt;
+    use tokio::time::timeout;
+
+    let mut api = shell_tty::start(vec![
+        shell_tty::Tty::Echo,
+        shell_tty::Tty::BlockVerification,
+    ])
+    .await;
+    let f = oidc::Fixture::new().await;
+    let file = f.home.path().join(".kube/config");
+    fs::write(f.home.path().join(".kube/cluster.crt"), api.cert).unwrap();
+    let source_file = fs::read_to_string(&file).unwrap();
+    let original = source_file
+        .split_once("server: ")
+        .unwrap()
+        .1
+        .split_once(',')
+        .unwrap()
+        .0;
+    let config = source_file.replace(original, &api.endpoint);
+    fs::write(&file, &config).unwrap();
+    let local = std::sync::Arc::new(Local::from_host(
+        ORIGIN,
+        f.host(Profile::LocalServer),
+        Default::default(),
+        kubecmdr_local::LocalLayout::load(f.home.path()),
+    ));
+    let app = local.router();
+    let auth = post(&app, &Value::Null, json!({"link":local.issue().unwrap()}))
+        .await
+        .1;
+    let call = |cmd| post(&app, &auth, cmd);
+    let list = call(json!({"type":"sources"})).await.1;
+    let source = &list["sources"][0]["id"];
+    let (_, connected) = call(
+        json!({"type":"connect","selection":{"type":"local","source":source,"context":"team"}}),
+    )
+    .await;
+    let connection = &connected["connection"];
+    let kinds = call(json!({"type":"kinds","connection":connection}))
+        .await
+        .1;
+    let object = json!({"view":{"connection":connection,"resource":kinds["kinds"][0]["id"],"namespace":"prod","generation":1},"namespace":"prod","name":"api","uid":"old"});
+    let shell = || {
+        send(
+            &app,
+            "/api/v1/subscribe",
+            &auth,
+            json!({"type":"podShell","container":"worker","object":object}),
+        )
+    };
+    let limit = Duration::from_secs(3);
+    let mut live = shell().await.into_body().into_data_stream();
+    let frame = timeout(limit, live.next()).await.unwrap().unwrap().unwrap();
+    let ready: Frame = serde_json::from_slice(&frame).unwrap();
+    assert!(matches!(ready.payload, Payload::ShellReady));
+    let verifying = shell().await;
+    assert_eq!(verifying.status(), 200);
+    timeout(limit, api.verifying.notified()).await.unwrap();
+
+    // Keep both HTTP bodies open. Only the identity change should stop the sockets.
+    fs::write(&file, config.replace("expired-marker", "external-marker")).unwrap();
+    let status = call(json!({"type":"oidcInfo","source":source,"context":"team"}))
+        .await
+        .1;
+    assert_eq!(status["state"], "reconnect");
+    let mut closed = vec![];
+    for _ in 0..2 {
+        closed.push(timeout(limit, api.closed.recv()).await.unwrap().unwrap());
+    }
+    closed.sort();
+    assert_eq!(closed, vec![0, 1]);
+    let input = json!({"type":"shellInput","connection":connection,"shell":ready.subscription,"data":"eA=="});
+    assert_eq!(call(input).await.0, 403);
+    assert!(api.received.try_recv().is_err());
+    assert_eq!(f.grants(), 1);
+    local.shutdown();
+}

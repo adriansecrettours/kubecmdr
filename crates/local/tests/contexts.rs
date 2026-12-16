@@ -186,3 +186,40 @@ fn isolated_profiles_only_persist_references() {
         .unwrap()
         .contains("synthetic-private-value"));
 }
+
+#[tokio::test]
+async fn oidc_binding_listing_never_contacts_issuer() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    fs::write(
+        &path,
+        format!(
+            "contexts: [{{name: team, context: {{cluster: c, user: u}}}}]
+clusters: [{{name: c, cluster: {{server: https://cluster.invalid}}}}]
+users:
+- name: u
+  user:
+    auth-provider:
+      name: oidc
+      config:
+        idp-issuer-url: https://{}
+        client-id: test
+        client-secret: synthetic-private",
+            listener.local_addr().unwrap()
+        ),
+    )
+    .unwrap();
+    let local = LocalSources::default();
+    local.add(path);
+    let list = local.sources().await.unwrap();
+    assert_eq!(list[0].contexts[0].name, "team");
+    assert!(!serde_json::to_string(&list)
+        .unwrap()
+        .contains("synthetic-private"));
+    assert_eq!(
+        listener.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}

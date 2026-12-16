@@ -164,9 +164,12 @@ impl Cluster {
                         return ForwardChannel::new(worker, target.pod_port, cancel.clone())
                     }
                     Err(error) => {
-                        if !retried && error.code == "unauthorized" {
+                        if (!retried || self.target.oidc) && error.code == "unauthorized" {
                             if let Some((credential, token)) = auth {
                                 credential.invalidate(&token).await;
+                                if self.target.oidc {
+                                    return Err(error);
+                                }
                                 retried = true;
                                 continue;
                             }

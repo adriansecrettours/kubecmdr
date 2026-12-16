@@ -377,6 +377,29 @@ main.connections {
 .connections select {
   font-weight: 400;
 }
+.connections .oidc-storage {
+  margin: 10px 0;
+  font-size: 13px;
+}
+.connections .oidc-storage label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.connections .oidc-storage input {
+  min-height: 0;
+  height: 15px;
+  width: 15px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.connections .oidc-storage small {
+  display: block;
+}
+.connections .oidc-storage label + div {
+  padding-left: 21px;
+}
 .connections form + .group {
   margin-top: 10px;
 }

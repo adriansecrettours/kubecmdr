@@ -133,6 +133,9 @@ pub struct References {
     pub oauth_client: Option<PathBuf>,
     pub adc: Option<PathBuf>,
     pub saved: Vec<ConnectionReference>,
+    pub oidc_accounts: std::collections::BTreeMap<String, AccountId>,
+    pub oidc_consent: std::collections::BTreeMap<String, (bool, u64)>,
+    pub oidc_directories: std::collections::BTreeMap<String, String>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
