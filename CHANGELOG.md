@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Contributors](CONTRIBUTING.md#submit-and-review) can check what each signed review authorization covers. Workflow tests verify the review job separately from the other Actions checks.
+
 - The [security policy](SECURITY.md) explains how to report a vulnerability privately through GitHub and what to do if the form is unavailable.
 
 - The [source-only publication procedure](docs/guides/publication.md) keeps release tags locked and defers production review keys until main protection is verified. Maintainers can [check release evidence](docs/releasing.md) before tagging. Versioned builds verify the signed tag before packaging.
