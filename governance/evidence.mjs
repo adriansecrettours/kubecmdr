@@ -1,3 +1,4 @@
+import { laptopEvidence, laptopRoute, names } from "./laptop.mjs";
 import { declaration } from "./declaration.mjs";
 import { createHash } from "node:crypto";
 import { releaseSnapshot } from "../scripts/release.mjs";
@@ -206,13 +207,45 @@ export function productionClient(api, config, review) {
     },
     async evidence(pr) {
       const rev = revision(pr);
-      if (
-        !pr.ready ||
-        pr.base !== "main" ||
-        pr.authorId !== maintainerId ||
-        pr.sourceRepoId !== repoId
-      )
-        return { state: { ...pr, complete: false }, fields: {} };
+      const external =
+        pr.authorId !== maintainerId || pr.sourceRepoId !== repoId;
+      const blocked = { state: { ...pr, complete: false }, fields: {} };
+      if (pr.base !== "main") return blocked;
+      const blob = reader(api);
+      let base, head, local;
+      // The sweep already revoked this PR's policy check. Stale drafts and
+      // mixed workflow pairs must stay blocked without stopping other PRs.
+      try {
+        base = await tree(api, rev.baseSha);
+        head = await tree(api, rev.headSha);
+        local = await laptopRoute(base, head, blob);
+      } catch {
+        return blocked;
+      }
+      let laptop;
+      if (local) {
+        try {
+          verify(
+            rev.baseSha === config.trustedBase &&
+              (await api("branches/main")).commit.sha === rev.baseSha,
+          );
+          laptop = await laptopEvidence(api.laptop, rev, external);
+        } catch {
+          laptop = [];
+        }
+        for (const name of names)
+          await publisher(
+            api,
+            config,
+          )({
+            ...rev,
+            appId: config.appId,
+            name: "laptop/" + name,
+            conclusion: laptop.length === names.length ? "success" : "failure",
+          });
+        if (!laptop.length) return blocked;
+      }
+      if (!pr.ready || external) return blocked;
       const rows = await pulls();
       verify(
         rows.some(
@@ -294,15 +327,14 @@ export function productionClient(api, config, review) {
           dismissed: r.state === "DISMISSED",
         }),
       );
-      const base = await tree(api, rev.baseSha),
-        head = await tree(api, rev.headSha),
-        blob = reader(api);
       verify(merge.tree.sha === compare.commits.at(-1).commit.tree.sha);
-      const runs = await all(
-        api,
-        "actions/runs?event=pull_request&head_sha=" + rev.headSha,
-        "workflow_runs",
-      );
+      const runs = local
+        ? []
+        : await all(
+            api,
+            "actions/runs?event=pull_request&head_sha=" + rev.headSha,
+            "workflow_runs",
+          );
       const check = async (name) => {
         const candidates = runs.filter(
           (r) => r.path === ".github/workflows/" + name + ".yml",
@@ -310,8 +342,8 @@ export function productionClient(api, config, review) {
         verify(candidates.length === 1);
         return workflow(api, rev, candidates[0], issuer, head, blob);
       };
-      const quality = await check("quality"),
-        dependency = await check("dependencies");
+      const quality = local ? null : await check("quality"),
+        dependency = local ? null : await check("dependencies");
       const fields = {
         merged,
         competing,
@@ -320,18 +352,19 @@ export function productionClient(api, config, review) {
         externalCoauthors: [],
         objections: [],
         reviews,
-        jobs: [...quality.jobs, ...dependency.jobs],
+        jobs: laptop ?? [...quality.jobs, ...dependency.jobs],
       };
       return {
         fields,
+        laptop,
         state: {
           ...pr,
           maintainerId,
           complete: true,
           current: true,
           approvedBots: [],
-          run: quality.run,
-          dependencyRun: dependency.run,
+          run: quality?.run,
+          dependencyRun: dependency?.run,
           impact: { ...impact, verified: true },
           release: {
             base: await release(base, blob),

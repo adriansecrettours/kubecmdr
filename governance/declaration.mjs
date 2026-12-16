@@ -12,7 +12,7 @@ export function declaration(rev, maintainerId, message) {
     return values[0];
   };
   const engine = field("Review-OpenAI");
-  verify(["allow", "codex"].includes(engine));
+  verify(["allow", "codex", "native"].includes(engine));
   const impact = field("Review-Impact");
   verify(["visible", "internal"].includes(impact));
   return {

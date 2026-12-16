@@ -18,7 +18,9 @@ test("release the prompt only after unchanged evidence, and keep the App check b
         ...state.automated,
         path,
         runId,
-        digest: createHash("sha256").update(readFileSync(path)).digest("hex"),
+        digest: createHash("sha256")
+          .update(readFileSync("governance/fixtures/hosted/" + file + ".yml"))
+          .digest("hex"),
         event: "pull_request",
         isolated: true,
         attempt: 1,
