@@ -61,6 +61,7 @@ test("missing, stale, malformed, conflicting or unauthenticated evidence never p
 test("GitHub readback rejects edits, minimization, inconsistent bodies and missing comments", async () => {
   for (const invalidate of [
     (a) => (a[0].editor = { id: "other" }),
+    (a) => (a[0].lastEditedAt = "2026-12-16T11:59:59Z"),
     (a) => (a[1].editor = a[1].author),
     (a) => (a[1].isMinimized = true),
     (a) => (a[0].body += "x"),
@@ -170,5 +171,35 @@ test("later requests from any commenter invalidate the receipt, including edits"
       });
       await assert.rejects(s.run(), rejected);
     }
+  }
+});
+
+test("bind a short receipt to a unique full PR head preceding it", async () => {
+  const prior = {
+    __typename: "PullRequestCommit",
+    commit: { oid: rev.baseSha },
+  };
+  const clean = fixture();
+  clean.meta.history.nodes.unshift(prior);
+  clean.meta.commits.totalCount++;
+  assert.equal((await clean.run()).headSha, rev.headSha);
+  for (const change of [
+    (h) => h.nodes.reverse(),
+    (h) => h.nodes.pop(),
+    (h) => h.nodes.push(h.nodes[2]),
+    (h) => (h.pageInfo.hasNextPage = true),
+    (h) => (h.nodes[0].commit.oid = "a".repeat(39) + "b"),
+    (h, m) => m.commits.totalCount++,
+    (h, m) => {
+      h.nodes.unshift({
+        __typename: "PullRequestCommit",
+        commit: { oid: "a".repeat(10) + "b".repeat(30) },
+      });
+      m.commits.totalCount++;
+    },
+  ]) {
+    const s = fixture();
+    change(s.meta.history, s.meta);
+    await assert.rejects(s.run(), rejected, String(change));
   }
 });

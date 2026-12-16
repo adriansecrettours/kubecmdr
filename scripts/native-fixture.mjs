@@ -39,6 +39,15 @@ export function connectorFixture(requested = rev.prNumber) {
   const rows = [summary, receipt];
   const meta = {
     baseRefName: "main",
+    commits: { totalCount: 1 },
+    history: {
+      nodes: [
+        { __typename: "PullRequestCommit", commit: { oid: rev.headSha } },
+        { __typename: "IssueComment", id: summary.node_id },
+        { __typename: "IssueComment", id: receipt.node_id },
+      ],
+      pageInfo: { hasNextPage: false },
+    },
     timelineItems: { nodes: [], pageInfo: { hasNextPage: false } },
     headRefOid: rev.headSha,
     baseRefOid: rev.baseSha,

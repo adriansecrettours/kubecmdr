@@ -4,7 +4,7 @@
 
 - [Direct reviews](docs/guides/review-operations.md#large-reviews) identify the failed request and reason without displaying provider error text.
 
-- The policy App can [verify native Codex reviews](docs/guides/review-operations.md#native-review-verification) for explicitly selected commits. A separate security review with findings or incomplete results blocks approval. A later review request invalidates earlier evidence. Activation requires a separate rollout.
+- The policy App can [verify native Codex reviews](docs/guides/review-operations.md#native-review-verification) for explicitly selected commits. A separate security review with findings or incomplete results blocks approval. The App checks the full commit ID against the PR timeline and rejects stale or ambiguous receipts. Activation requires a separate rollout.
 
 - [YAML search](docs/guides/yaml-editing.md) now protects the draft’s undo history even when you type as soon as the editor opens.
 

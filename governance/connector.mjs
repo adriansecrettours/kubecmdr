@@ -9,6 +9,35 @@ const receipt = "<!-- codex-review-receipt:v1 -->";
 const bot = (actor) =>
   actor?.__typename === "Bot" && actor.id === "BOT_kgDOC98s_g";
 
+// A receipt is an issue comment, not a commit review. Bind its node ID to
+// the full head in GitHub's PR history, rejecting any ambiguous abbreviation.
+function verifyHistory(pr, receiptId, head) {
+  const events = pr.history?.nodes;
+  verify(Array.isArray(events) && pr.history.pageInfo?.hasNextPage === false);
+  const commits = [];
+  let atReceipt = null;
+  for (const event of events) {
+    if (event?.__typename === "PullRequestCommit") {
+      const oid = event.commit?.oid;
+      verify(typeof oid === "string" && /^[a-f0-9]{40}$/.test(oid));
+      commits.push(oid);
+    } else {
+      verify(event?.__typename === "IssueComment" && event.id);
+      if (event.id === receiptId) {
+        verify(atReceipt === null && commits.length > 0);
+        atReceipt = commits.at(-1);
+      }
+    }
+  }
+  verify(
+    commits.length === pr.commits?.totalCount &&
+      new Set(commits).size === commits.length &&
+      commits.filter((oid) => oid.startsWith(head.slice(0, 10))).length === 1 &&
+      atReceipt === head &&
+      commits.at(-1) === head,
+  );
+}
+
 export async function connectorEvidence(api, target) {
   const rev = revision(target);
   verify(rev.repoId === 1493706001 && rev.sourceRepoId === rev.repoId);
@@ -105,6 +134,7 @@ export async function connectorEvidence(api, target) {
       comments[1].editor === null &&
       comments[1].lastEditedAt === null,
   );
+  verifyHistory(pr, clean.node_id, rev.headSha);
   return {
     ...rev,
     digest: createHash("sha256")
