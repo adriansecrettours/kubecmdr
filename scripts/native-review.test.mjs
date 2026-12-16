@@ -1,3 +1,4 @@
+import { nativeInfo } from "../governance/installation.mjs";
 import { connectorEvidence } from "../governance/connector.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,6 +12,35 @@ const rev = {
   headSha: "a".repeat(40),
   baseSha: "b".repeat(40),
 };
+test("the production GitHub query bounds the count separately from the commit timeline", async () => {
+  const ids = ["summary", "receipt"];
+  const pullRequest = { commits: { totalCount: 10 } };
+  const result = await nativeInfo(
+    async (path, method, { query, variables }) => {
+      assert.equal(path, "/graphql");
+      assert.equal(method, "POST");
+      assert.deepEqual(variables, { number: rev.prNumber, ids });
+      const text = query.replace(/\s+/g, "");
+      assert.ok(text.includes("commits(first:1){totalCount}"));
+      assert.ok(
+        text.includes(
+          "history:timelineItems(first:100,itemTypes:[PULL_REQUEST_COMMIT,ISSUE_COMMENT])",
+        ),
+      );
+      assert.ok(text.includes("pageInfo{hasNextPage}"));
+      return {
+        data: {
+          repository: { databaseId: rev.repoId, pullRequest },
+          nodes: [],
+        },
+      };
+    },
+    rev.prNumber,
+    ids,
+  );
+  assert.equal(result.pr.commits.totalCount, 10);
+});
+
 test("native evidence requires a full head match and a clean independent receipt across pages", async () => {
   const s = fixture();
   s.rows.unshift(

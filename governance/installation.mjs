@@ -37,7 +37,7 @@ const connectorQuery = `query($number:Int!,$ids:[ID!]!){
    databaseId
    pullRequest(number:$number){
      headRefOid baseRefOid baseRefName
-     commits{totalCount}
+     commits(first:1){totalCount}
      history:timelineItems(first:100,itemTypes:[PULL_REQUEST_COMMIT,ISSUE_COMMENT]){
        nodes{__typename ... on PullRequestCommit{commit{oid}} ... on IssueComment{id}}
        pageInfo{hasNextPage}
