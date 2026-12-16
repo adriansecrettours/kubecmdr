@@ -579,3 +579,28 @@ test("native verification preserves mandatory evidence and revokes drift after p
   await assert.rejects(run(), /publication could not be verified/);
   assert.deepEqual(s.writes, ["failure", "success", "failure"]);
 });
+
+test("native success is never written when main or the PR moves during final evidence collection", async () => {
+  for (const move of ["main", "head"]) {
+    const { s, native, run } = nativeFixture();
+    const read = native.api.nativeInfo,
+      api = s.api;
+    let reads = 0,
+      moved = false;
+    s.api = async (path, ...args) =>
+      moved && move === "main" && path === "branches/main"
+        ? { commit: { sha: "e".repeat(40) } }
+        : api(path, ...args);
+    native.api.nativeInfo = async (...args) => {
+      const result = await read(...args);
+      if (++reads === 3) {
+        moved = true;
+        if (move === "head") s.pr.head.sha = "e".repeat(40);
+      }
+      return result;
+    };
+    await assert.rejects(run(), /Unverified review evidence/);
+    assert.ok(moved);
+    assert.deepEqual(s.writes, ["failure"]);
+  }
+});
