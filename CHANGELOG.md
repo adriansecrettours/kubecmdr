@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Maintainers can opt into a [Codex review](docs/guides/review-operations.md#codex-review) for a signed PR head. The policy App verifies the result alongside the three required CI checks.
+
 - [Contributors](CONTRIBUTING.md#submit-and-review) can check what each signed review authorization covers. Workflow tests verify the review job separately from the other Actions checks.
 
 - The [security policy](SECURITY.md) explains how to report a vulnerability privately through GitHub and what to do if the form is unavailable.

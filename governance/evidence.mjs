@@ -181,7 +181,7 @@ export function productionClient(api, config, review) {
     config: { ...config, claRevision: null },
     now: Date.now,
     read,
-    async review(rev) {
+    async review(rev, engine) {
       verify(rev.baseSha === config.trustedBase);
       const diff = await changes(api, rev, 96000);
       const current = await read(rev.repoId, rev.prNumber);
@@ -192,7 +192,7 @@ export function productionClient(api, config, review) {
           current.base === "main" &&
           (await api("branches/main")).commit.sha === rev.baseSha,
       );
-      return review(rev, diff);
+      return review(rev, diff, engine);
     },
     publish: publisher(api, config),
     async page(repo, number, key) {
