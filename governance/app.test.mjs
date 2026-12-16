@@ -10,7 +10,7 @@ function digest(name) {
   return createHash("sha256")
     .update(
       readFileSync(
-        new URL("../.github/workflows/" + name + ".yml", import.meta.url),
+        new URL("./fixtures/hosted/" + name + ".yml", import.meta.url),
       ),
     )
     .digest("hex");
@@ -80,7 +80,7 @@ function fixture(source = solo) {
   };
 }
 
-test("both on-disk workflow digests must match the pins for a bound success after invalidation", async () => {
+test("both pre-migration workflow digests must match the pins for a bound success after invalidation", async () => {
   const c = fixture();
   await reconcile(1, 12, c);
   assert.deepEqual(

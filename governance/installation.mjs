@@ -1,3 +1,4 @@
+import { privateId, names } from "./laptop.mjs";
 import { sign } from "node:crypto";
 import { id, revision } from "./github.mjs";
 
@@ -126,6 +127,18 @@ export async function installation(config, key, send = fetch) {
   );
   const api = (path, ...args) => call("/repos/" + repo + "/" + path, ...args);
   api.nativeInfo = (number, ids) => nativeInfo(call, number, ids);
+  // Use a separate single-repository grant. Never send the public checks
+  // token to the private runner repository or expose either to a PR.
+  let privateReader;
+  api.laptop = async (path) => {
+    requireEvidence(
+      /^actions\/(workflows\/checks\.yml\/runs|runs\/[1-9]\d*\/attempts\/1\/jobs)\?/.test(
+        path,
+      ),
+    );
+    privateReader ??= laptopReader(root, app.id, jwt, send);
+    return (await privateReader)(path);
+  };
   api.threads = async (number) => {
     const result = await call("/graphql", "POST", {
       query:
@@ -138,6 +151,39 @@ export async function installation(config, key, send = fetch) {
     return result.data.repository.pullRequest;
   };
   return api;
+}
+
+async function laptopReader(root, installationId, jwt, send) {
+  const grant = await request(
+    root + "/app/installations/" + installationId + "/access_tokens",
+    jwt,
+    "POST",
+    {
+      repository_ids: [privateId],
+      permissions: { actions: "read", metadata: "read" },
+    },
+    send,
+  );
+  requireEvidence(
+    grant.token &&
+      grant.permissions.actions === "read" &&
+      Object.entries(grant.permissions).every(
+        ([k, v]) => ["metadata", "actions"].includes(k) && v === "read",
+      ),
+  );
+  const get = (path) =>
+    request(root + path, grant.token, "GET", undefined, send);
+  const scope = await get("/installation/repositories");
+  const target = scope.repositories[0];
+  requireEvidence(
+    scope.total_count === 1 &&
+      scope.repositories.length === 1 &&
+      target.id === privateId &&
+      target.owner.id === 206176390 &&
+      target.private === true &&
+      /^dadasco\/[a-zA-Z0-9_-]+$/.test(target.full_name),
+  );
+  return (path) => get("/repos/" + target.full_name + "/" + path);
 }
 
 export async function all(api, path, field) {
@@ -163,7 +209,8 @@ export function publisher(api, config) {
     requireEvidence(
       rev.repoId === config.repoId &&
         check.appId === config.appId &&
-        check.name === "kubecmdr-policy" &&
+        (check.name === "kubecmdr-policy" ||
+          names.some((n) => check.name === "laptop/" + n)) &&
         ["success", "failure"].includes(check.conclusion),
     );
     const path =
@@ -183,6 +230,13 @@ export function publisher(api, config) {
       conclusion: check.conclusion,
       external_id: JSON.stringify(rev),
     };
+    if (
+      check.name.startsWith("laptop/") &&
+      rows.length === 1 &&
+      rows[0].head_sha === rev.headSha &&
+      Object.entries(payload).every(([k, v]) => rows[0][k] === v)
+    )
+      return check;
     const item = rows.length
       ? await api("check-runs/" + rows[0].id, "PATCH", payload)
       : await api("check-runs", "POST", { ...payload, head_sha: rev.headSha });

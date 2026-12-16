@@ -115,7 +115,14 @@ function fixture() {
     "CHANGELOG.md",
     ".github/workflows/quality.yml",
     ".github/workflows/dependencies.yml",
-  ].map((path) => blob(path, readFileSync(path)));
+  ].map((path) =>
+    blob(
+      path,
+      readFileSync(
+        path.replace(".github/workflows/", "governance/fixtures/hosted/"),
+      ),
+    ),
+  );
   const parent = { truncated: false, tree: common },
     tip = {
       truncated: false,

@@ -88,9 +88,9 @@ export function verifyCandidate(read, candidate) {
   for (const [name, issuer] of [
     ["OpenAI review", config.appId],
     ["kubecmdr-policy", config.appId],
-    ["dependencies", config.issuer],
-    ["docs-release", config.issuer],
-    ["unit-tests", config.issuer],
+    ["laptop/dependencies", config.appId],
+    ["laptop/docs-release", config.appId],
+    ["laptop/unit-tests", config.appId],
   ]) {
     const matches = checks.check_runs.filter((x) => x.name === name);
     const [row] = matches;
@@ -98,7 +98,7 @@ export function verifyCandidate(read, candidate) {
       matches.length === 1 &&
         row.app?.id === issuer &&
         row.head_sha === head &&
-        (name !== "kubecmdr-policy" ||
+        (name === "OpenAI review" ||
           row.external_id === JSON.stringify(receipt)) &&
         row.status === "completed" &&
         row.conclusion === "success" &&

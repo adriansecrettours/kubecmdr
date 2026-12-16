@@ -1,0 +1,182 @@
+name: Dependencies
+
+on:
+  pull_request:
+  workflow_call:
+  schedule:
+    - cron: "18 4 * * *"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      TRUSTED_SHA: ${{ github.event_name != 'pull_request' && github.sha || github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: candidate
+          fetch-depth: 2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ env.TRUSTED_SHA }}
+          path: trusted
+      - name: Verify the trusted revision and inputs before building
+        working-directory: trusted
+        run: |
+          test "$(git rev-parse HEAD)" = "$TRUSTED_SHA"
+          test -s scripts/supply.mjs
+          test -s scripts/check-image.mjs
+          test -s policy/dependencies.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Explain mandatory scan
+        if: github.event_name != 'pull_request'
+        run: |
+          reason="Versioned build"
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then reason="Daily schedule"; fi
+          echo "### $reason requires a full dependency scan of $GITHUB_SHA regardless of file changes." | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Compare dependency inputs with the PR base
+        id: inputs
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        if: github.event_name == 'pull_request'
+        working-directory: trusted
+        run: |
+          node --input-type=module <<'JS'
+          import { execFileSync } from "node:child_process";
+          import { createHash } from "node:crypto";
+          import { appendFileSync, readFileSync } from "node:fs";
+
+          const { vendored } = JSON.parse(readFileSync("policy/dependencies.json"));
+          const patterns = [
+            "**/Cargo.toml", "**/Cargo.lock", "**/.cargo/**", "**/rust-toolchain*", "**/build.rs",
+            "**/package.json", "**/package-lock.json", "**/npm-shrinkwrap.json", "**/.npmrc",
+            "**/Dockerfile*", "**/.dockerignore", "**/vite.config.*", "src-tauri/tauri*.conf.json",
+            ".gitmodules", ".gitattributes", "**/vendor/**", "**/third_party/**", "patches/**",
+            "policy/**", ".github/workflows/**", "scripts/ci-tool.mjs", "scripts/build-wasm.mjs",
+            "scripts/supply.mjs", "scripts/restrictions.mjs", "scripts/compiler.mjs",
+            "scripts/debian.mjs", "scripts/verification.mjs", "scripts/verify_runtime.py",
+            "scripts/hosted-delivery.mjs", "scripts/check-image.mjs",
+          ];
+          const { TRUSTED_SHA, GITHUB_SERVER_URL, GITHUB_REPOSITORY, PR_NUMBER } = process.env;
+          const files = GITHUB_SERVER_URL + "/" + GITHUB_REPOSITORY + "/pull/" + PR_NUMBER + "/files";
+          const git = (...args) => execFileSync("git", ["-C", "../candidate", ...args],
+            { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+          const head = git("rev-parse", "HEAD").trim();
+          const diff = (format, ...paths) => git("diff", "--no-renames", "--ignore-submodules=none",
+            "--no-ext-diff", "--no-textconv", "--no-color", format, "-z", TRUSTED_SHA, head, "--", ...paths);
+          // Keep the decision independent of display limits, previews and filename escaping.
+          const inputs = new Set(diff("--name-only",
+            ...patterns.map(p => ":(glob,icase)" + p),
+            ...vendored.map(v => ":(literal)" + v.path),
+          ).split("\0").filter(Boolean));
+          const changes = diff("--numstat").split("\0").filter(Boolean).map(row => {
+            const [added, removed, ...name] = row.split("\t");
+            const path = name.join("\t");
+            return { path, input: inputs.has(path), stats: added === "-" ? "binary" : "+" + added + " / -" + removed };
+          }).sort((a, b) => b.input - a.input);
+
+          function reason(path) {
+            if (vendored.some(v => v.path === path)) return "Vendored file";
+            if (/^\.github\/workflows\//i.test(path)) return "CI workflow";
+            if (/^policy\//i.test(path)) return "Supply policy";
+            if (/(^|\/)(Dockerfile[^/]*|\.dockerignore)$/i.test(path)) return "Container build";
+            if (/(^|\/)(Cargo\.(lock|toml)|build\.rs|rust-toolchain[^/]*)$|(^|\/)\.cargo\//i.test(path)) return "Rust build";
+            if (/(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|\.npmrc)$/i.test(path)) return "npm";
+            return "Build or inventory";
+          }
+
+          // Preview only recognized declarations.
+          // Registry credentials, arbitrary code and URLs stay in the linked PR diff.
+          function preview(path) {
+            let rule;
+            if (/(^|\/)(package(-lock)?|npm-shrinkwrap)\.json$/i.test(path))
+              rule = /^"[@\w./-]+":\s*"[~^<>=\d. *]+"[,]?$/;
+            else if (/(^|\/)Cargo\.(lock|toml)$/i.test(path))
+              rule = /^[\w-]+\s*=\s*"[~^<>=\d. *]+"$/;
+            else if (/^\.github\/workflows\//i.test(path))
+              rule = /^(?:- )?(?:uses: [\w./-]+(?:@[\w.-]+)?|node-version: \d+)$/;
+            else if (/(^|\/)Dockerfile/i.test(path))
+              rule = /^FROM [\w./:-]+(?:@sha256:[a-f0-9]{64})?(?: AS [\w-]+)?$/i;
+            else if (/(^|\/)\.dockerignore$/i.test(path))
+              rule = /^!?[\w./*-]+$/;
+            else if (/^src-tauri\/build\.rs$/i.test(path))
+              rule = /^"[a-z_]+",$/;
+            if (!rule) return "";
+            const lines = diff("--unified=0", ":(literal)" + path).split("\n")
+              .filter(line => /^[+-]/.test(line) && line.length <= 160 && rule.test(line.slice(1).trim()))
+              .map(line => line[0] + " " + line.slice(1).trim().replace(/^- /, ""));
+            return lines.slice(0, 8).join("<br>") + (lines.length > 8 ? "<br>…" : "");
+          }
+
+          const report = [
+            "## " + (inputs.size ? "Run" : "Skip") + " hosted build and scan",
+            inputs.size + " of " + changes.length + " changed files matched dependency input paths. Any change to a matched file triggers the scan.",
+            "Base " + TRUSTED_SHA + " → proposed merge " + head + ". [All changes](" + files + ")",
+            "", "| Dependency input | File diff | Lines | Selected changes (− old, + new) |", "| --- | --- | --- | --- |",
+          ];
+          for (const [i, { path, input, stats }] of changes.slice(0, 500).entries()) {
+            const hash = createHash("sha256").update(path).digest("hex");
+            const name = encodeURIComponent(path).replaceAll("%2F", "/").replaceAll("(", "%28").replaceAll(")", "%29").slice(0, 300);
+            const link = "[" + name + "](" + files + "#diff-" + hash + ")";
+            const details = input && i < 30 ? preview(path) : "";
+            report.push("| " + (input ? "**" + reason(path) + "**" : "No") + " | " + link + " | " + stats + " | " + (details || "See diff") + " |");
+          }
+          if (changes.length > 500) report.push("", "Showing 500 files, inputs first. See All changes for the rest.");
+          const summary = report.join("\n") + "\n";
+          console.log(summary);
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+          if (!inputs.size) appendFileSync(process.env.GITHUB_OUTPUT, "unchanged=true\n");
+          JS
+      - run: npm ci --ignore-scripts --no-audit
+        if: steps.inputs.outputs.unchanged != 'true'
+        working-directory: trusted
+      - name: Build hosted payload in Docker
+        if: steps.inputs.outputs.unchanged != 'true'
+        working-directory: candidate
+        run: |
+          docker build -t kubecmdr:test .
+          docker build --target evidence -t kubecmdr:evidence .
+          id=$(docker create kubecmdr:evidence /bin/false)
+          trap 'docker rm "$id"' EXIT
+          mkdir "$RUNNER_TEMP/compiler"
+          for name in server wasm; do
+            docker cp "$id:/$name.json" "$RUNNER_TEMP/compiler/$name.json"
+          done
+      - name: Fetch locked packages for inventory
+        if: steps.inputs.outputs.unchanged != 'true'
+        # Keep candidate Cargo configuration and npm hooks off the runner.
+        run: |
+          cargo fetch --locked --manifest-path candidate/Cargo.toml
+          mkdir inventory
+          cp candidate/package{,-lock}.json inventory/
+          npm ci --prefix inventory --ignore-scripts --no-audit
+          mv -T inventory/node_modules candidate/node_modules
+      - name: Apply base policy and scanner
+        if: steps.inputs.outputs.unchanged != 'true'
+        working-directory: candidate
+        run: node ../trusted/scripts/supply.mjs --policy ../trusted/policy/dependencies.json --out "$RUNNER_TEMP/supply" --hosted kubecmdr:test --evidence "$RUNNER_TEMP/compiler"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && steps.inputs.outputs.unchanged != 'true'
+        with:
+          name: dependency-review
+          path: ${{ runner.temp }}/supply
+          if-no-files-found: error
+      # Run the base probe only after recording the scan. The candidate runs
+      # inside a disposable container with no external network or host mounts.
+      - name: Check HTTPS and authentication on the scanned image
+        if: steps.inputs.outputs.unchanged != 'true'
+        working-directory: trusted
+        run: node scripts/check-image.mjs --image-only kubecmdr:test

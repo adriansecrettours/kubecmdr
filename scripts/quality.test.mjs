@@ -173,14 +173,20 @@ for (const [filename, workflow] of workflows) {
       }
     }
   });
-  if (Object.hasOwn(workflow.on, "pull_request")) {
+  if (filename === "dependencies.yml") {
+    assert.deepEqual(workflow.on, { workflow_call: null });
+    jobs.set("dependencies", workflow.jobs.dependencies);
+  } else if (Object.hasOwn(workflow.on, "pull_request")) {
     for (const [id, job] of Object.entries(workflow.jobs)) {
       jobs.set(job.name ?? id, job);
     }
-    test(workflow.name + " runs on every PR", () => {
+    test(workflow.name + " only builds external PRs", () => {
       assert.equal(workflow.on.pull_request, null);
       for (const job of Object.values(workflow.jobs)) {
-        assert.equal(job.if, undefined);
+        assert.equal(
+          job.if,
+          "github.event.pull_request.head.repo.id != github.repository_id || github.event.pull_request.user.id != 152498",
+        );
         assert.equal(job.needs, undefined);
         assert.ok(!job["continue-on-error"]);
       }
@@ -302,25 +308,23 @@ test("DMG validates case-sensitive refs before checkout", () => {
   }
 });
 
-test("PR Quality runs unit tests and no distribution jobs", () => {
-  assert.deepEqual([...jobs.keys()].sort(), [
-    "dependencies",
-    "docs-release",
-    "unit-tests",
-  ]);
-  const unit = jobs.get("unit-tests");
-  assert.equal(unit["runs-on"], "macos-15");
-  const commands = unit.steps.map((s) => s.run);
-  for (const cmd of [
-    "npm run typecheck",
-    "npm test -- --run",
-    "cargo test --workspace --lib --locked",
-  ])
-    assert.ok(commands.includes(cmd), cmd);
-  const quality = workflows.find(([n]) => n === "quality.yml")[1];
+test("the public PR build has no private runner or quality job", () => {
+  assert.deepEqual([...jobs.keys()].sort(), ["dependencies", "external-build"]);
+  const job = jobs.get("external-build");
+  assert.equal(job["runs-on"], "macos-15");
+  assert.deepEqual(
+    job.steps.filter((step) => step.run).map((step) => step.run),
+    [
+      "npm ci",
+      "rustup target add wasm32-unknown-unknown",
+      "node scripts/ci-tool.mjs wasm-bindgen",
+      "npm run build:web",
+      "cargo build --locked --tests -p kubecmdr-desktop",
+    ],
+  );
   assert.doesNotMatch(
-    JSON.stringify(quality),
-    /tauri build|build:desktop|docker build|check-image|supply\.mjs|windows-2022|--bundles/,
+    JSON.stringify(job),
+    /self-hosted|secrets\.|environment|docker build/,
   );
 });
 
@@ -484,22 +488,10 @@ test("only the isolated dependency job authorizes the hosted inventory", () => {
       ),
   );
 });
-test("docs CI checks structure and leaves historical authorization to the App", () => {
-  assert.ok(
-    jobs
-      .get("docs-release")
-      .steps.some((s) =>
-        s.run?.includes(
-          'node scripts/release.mjs --base "$BASE" --structure-only',
-        ),
-      ),
-  );
-});
-
 test("PR work is cancelled per workflow and PR without cancelling releases", () => {
   for (const [, workflow] of workflows) {
     if (!Object.hasOwn(workflow.on, "pull_request")) {
-      if (workflow.name !== "Verify OpenAI policy")
+      if (!["Verify OpenAI policy", "Dependencies"].includes(workflow.name))
         assert.equal(workflow.concurrency, undefined);
       continue;
     }

@@ -6,6 +6,8 @@
 
 - The policy App can [verify native Codex reviews](docs/guides/review-operations.md#native-review-verification) for explicitly selected commits. A separate security review with findings or incomplete results blocks approval. The App checks the full commit ID against the PR timeline and rejects stale or ambiguous receipts. Activation requires a separate rollout.
 
+- The policy App verifies [private laptop checks](docs/guides/review-operations.md#laptop-check-migration) for each PR revision. Quality and Dependencies run on the Mac, with external code isolated in a disposable VM and external builds on GitHub.
+
 - [YAML search](docs/guides/yaml-editing.md) now protects the draft’s undo history even when you type as soon as the editor opens.
 
 - [FluxCD graphs](docs/guides/fluxcd.md) group sibling Pods and scaled-down ReplicaSets. Expand a HelmRelease inside its Kustomization or open its graph from the FluxCD tree.

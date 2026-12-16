@@ -46,7 +46,7 @@ npm test -- --run
 
 The PR checks build web assets once for the Rust server library and the WASM tests. Use `npm run tauri dev` for native iteration. For a documentation change pass additional changed Markdown paths to `node scripts/docs.mjs`. Inspect accuracy, navigation and examples manually.
 
-Quality runs script tests, formatting, documentation and release checks in `docs-release`. It runs type checking, Vitest and Rust library unit tests in the parallel `unit-tests` job. The separate `dependencies` check compares the proposed merge with its base and skips the hosted build and scan when [dependency inputs](docs/open-source-policy.md#run-and-interpret-the-checks) are unchanged. Both workflows cancel superseded PR runs.
+The [private laptop checks](docs/guides/review-operations.md#laptop-check-migration) run script tests, formatting, docs, release structure, type checking, Vitest and Rust library tests. The workflow also runs the [dependency comparison](docs/open-source-policy.md#run-and-interpret-the-checks). Signed maintainer work runs natively. External PRs build web assets and compile desktop tests on hosted macOS. Their other checks run in a disposable Linux VM on the laptop, excluding the unsupported desktop crate. Only the signed maintainer path can qualify for merging. If the laptop is asleep, wait for the results.
 
 The [versioned build](.github/workflows/versioned.yml) runs the full workspace and Windows suites, authenticated hosted stream tests, Docker checks and dependency scan before packaging. Use the [combined local verification](README.md#verify-the-three-builds) to reproduce these checks during release preparation. CI verifies downloaded build tools against the [pinned checksums](scripts/ci-tool.mjs).
 

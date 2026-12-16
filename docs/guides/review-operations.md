@@ -45,7 +45,7 @@ The workflow pins [Codex Action v1.15](https://github.com/openai/codex-action/tr
 
 ## Prepare the service
 
-1. Run npm run test:scripts and node governance/prepare.mjs from trusted main. Verify both private Apps separately. Leave webhooks off. Limit the review installation to this repository with checks write and read-only metadata, contents, pull requests and Actions.
+1. Run npm run test:scripts and node governance/prepare.mjs from trusted main. Verify both private Apps separately. Leave webhooks off. Limit the review installation to this repository and the designated private build repository with checks write and read-only metadata, contents, pull requests and Actions. Issue separate scoped tokens. Only the public token may request checks write.
 2. Rehearse with separate test credentials before production provisioning. For a [controlled cutover](publication.md#controlled-source-only-cutover), finish private verification first. Require effective permanent main protection and separate activation approval before creating either production key. Keep the release App uninstalled throughout source-only operation. Approve disclosure, model, costs and output visibility. Use a dedicated project with exactly one key restricted to creating responses. At creation, set the approved monthly [hard spend limit](https://developers.openai.com/api/docs/guides/spend-limits) on that key. Verify its saved limit, permissions and the absence of other active keys before activation. A key cap applies only to that key and enforcement can lag. Set usage alerts below the limit. Stop reviews on drift or a quota failure. Revoke the old key before rotation and account for spend already incurred that month. Do not rotate to bypass a cap.
 3. Protect the **openai-policy** GitHub environment with a custom branch rule for main only. Exclude tags and disable administrator bypass. If this restriction is unavailable, stop. Set environment secrets OPENAI_API_KEY and POLICY_PRIVATE_KEY and environment variables OPENAI_MODEL and POLICY_INSTALLATION_ID. Never expose the keys through repository or organization secrets. Use an approved Structured Outputs model. Keep the release credential separate.
 4. Rehearse on an authorized disposable repository with separate test credentials, synthetic files and reviewed test identity pins. Test rejection of unsigned, stale, competing, fork, missing-consent, human-only and wrong-issuer evidence. Confirm failed reviews block merging, a fresh signed head gets a fresh review and repeated refreshes reuse the receipt.
@@ -56,3 +56,79 @@ The workflow pins [Codex Action v1.15](https://github.com/openai/codex-action/tr
 The App records an attempt before sending. One receipt binds all ordered requests to the PR and revisions. Batched digests have a `b1:` prefix. A refresh reuses an exact completed result, including a failure on the final diff. Partial passes never count as a completed review. If the receipt is still in progress or its request digest differs, the refresh leaves it intact and blocks a second attempt on that head. Each direct request has a 90-second timeout and 3,000 output token limit. There is no automatic paid retry after a recorded failure or interruption. A new signed head can incur another charge.
 
 On interruption, missing evidence, unexpected output or configuration drift, freeze merges. Disable new requests, inspect the App checks and Actions run privately and rotate exposed keys. Disabling the job does not revoke prior successes. Restore trusted settings and verify on a fresh signed head before resuming. Never bypass a failed check.
+
+## Laptop check migration
+
+Deploy the verifier before changing the public workflows. The original
+workflow pair retains its existing digest, issuer and hosted-runner checks.
+Only the reviewed replacement pair selects private evidence. Once the new
+pair is on main, reverting to hosted evidence or replacing just one file
+blocks approval. Update the verifier first when rotating either pin.
+
+The App uses a separate installation token scoped to the private build
+repository with Actions and metadata read access. It checks the latest
+matching dispatch, immutable controller revision, exact public PR number,
+base and head, actor, first attempt, runner slot and successful job steps.
+One job runs all three checks sequentially, so a failed step blocks all
+three results. The public checks expose no private logs. A missing laptop,
+incomplete API response or unavailable runner cannot clear the gate.
+Refresh on protected main after a job finishes or wait for the next policy
+schedule. Do not retry an old dispatch. Start a fresh private job.
+
+The Mac launcher verifies every incoming maintainer commit with GitHub
+and the pinned local signing key before native execution. External work
+runs inside a disposable Linux VM without host shares or credentials.
+Guest results cannot qualify for a maintainer merge. During laptop-only
+operation, disable the external Quality workflow after the replacement
+checks are active. External web builds run inside the guest. Native Mac
+builds for external changes wait until hosted builds resume. Never run
+external code as the Mac user. External contributions remain on hold.
+To resume external builds, enable Quality without changing the workflow
+pins or required checks.
+
+### Verify replacement coverage
+
+The verifier landed in [#79](https://github.com/dadasco/kubecmdr/pull/79).
+On [the switch PR](https://github.com/dadasco/kubecmdr/pull/80), the
+[initial check](https://github.com/dadasco/kubecmdr/actions/runs/49912489662)
+reported all three laptop contexts as failed while the job was incomplete.
+The [next check](https://github.com/dadasco/kubecmdr/actions/runs/49912895710)
+verified all three on the same signed revision. The draft still failed policy.
+
+On 16 December 2026 the maintainer verified that the [main ruleset](https://github.com/dadasco/kubecmdr/rules/29527607)
+required all three App results alongside all four prior requirements,
+with no bypass. Recheck live settings before retiring hosted requirements.
+
+The private job runs the documentation and release checks, builds the
+web assets, type checks, runs Vitest and the Rust library tests, and checks
+the dependency diff with the protected base scanner. A separate local
+daily scan checks the whole protected main branch even without a PR.
+The private login agent checks for a successful scan on the current UTC
+day every two minutes while the Mac is awake, including after sleep.
+It runs the daily scanner first. The scanner records a success marker
+only after the image checks. The agent then runs the read-only
+[coverage check](../../.github/laptop-ci.mjs) before opening the PR queue.
+Only a zero exit permits dispatch to the private signed or guest workflow.
+
+Run `node .github/laptop-ci.mjs <daily-report-directory>` with GitHub CLI
+authenticated for ruleset read access. The command checks the live App
+requirements, dated marker, both target inventories and error list. It
+prints the scanned commit on success. It needs no private controller code
+and cannot launch a job. Install a reviewed, hash-pinned copy outside PR
+checkouts for unattended use. Never execute a candidate copy with credentials.
+
+The first successful scan of the day
+covers the protected revision at scan time. The operator verified
+a separate full scan at `0d15f4e` with 806 components and zero blockers.
+Verify the UTC date, commit and report before cutover. After downtime
+ensure a successful full scan for the current UTC day before resuming.
+If either the daily scan or PR controller is unavailable, stop merges
+and restore coverage. A passing PR comparison alone cannot establish
+that the daily scan ran.
+
+For cutover, inspect the three App-issued results on the staged switch PR
+and verify the negative cases. Add the App contexts `laptop/docs-release`,
+`laptop/unit-tests` and `laptop/dependencies` before retiring the corresponding
+GitHub Actions contexts. Keep `kubecmdr-policy`, strict current-base checks,
+signature requirements, resolved threads and the PR requirement. Require
+no bypass. Stop on any drift. The AI reviewer remains a separate gate.

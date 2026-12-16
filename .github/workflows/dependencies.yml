@@ -1,10 +1,7 @@
 name: Dependencies
 
 on:
-  pull_request:
   workflow_call:
-  schedule:
-    - cron: "18 4 * * *"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}

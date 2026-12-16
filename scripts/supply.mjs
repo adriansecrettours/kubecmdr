@@ -633,6 +633,8 @@ const pins = {
     {
       darwin_arm64:
         "8d6e3f677e923965c782582760b43b9691bc2e1ce9d55459ba304402b056d600",
+      linux_arm64:
+        "069197640efe80f2e6e473df39f7c0e2e290a688f097f5fe2b079f114bfb1b24",
       linux_amd64:
         "2cb820b6c81f88fd6aff3fb4ca5a7161e9ab70af0f27fc5e99cd16deb987cd5f",
       windows_amd64:
@@ -644,6 +646,8 @@ const pins = {
     {
       darwin_arm64:
         "e2a02cf6786e420d8fa7d7907dac86f59ecc011c014b08ef521e8ed4f4ed2cda",
+      linux_arm64:
+        "5e28d8e86592a0f269c3bab153de2901714382366ed783b26774a5146361e33a",
       linux_amd64:
         "bc664debb00db1b9b4b9dae4ba1a29d99621e33b641b94b78b9048374b812a3d",
       windows_amd64:
