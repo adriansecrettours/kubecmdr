@@ -6,7 +6,7 @@ Copyright © 2026 Dadasco sp. z o.o. · [Business Source License 1.1](LICENSE)
 
 kubecmdr is a Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and metrics in the Mac or Windows app, a browser on your Mac or a privately hosted browser session. Review and apply YAML edits to an existing resource using your Kubernetes permissions. [Pod Files](#pod-files) uses Kubernetes exec. [Browse Files](#browse-persistent-volumes) mounts persistent storage read-only in a temporary Job. The Rust host calls Kubernetes and Google APIs directly. You can connect without installing `kubectl` or `gcloud`.
 
-**Windows x64.** Check [Releases](https://github.com/dadasco/kubecmdr/releases) for signed v0.3.0 downloads. [Verify the publisher and checksum](docs/guides/windows.md#verify-a-signed-release) before running the installer or portable app. macOS downloads remain on hold. The [v0.1.0](https://github.com/dadasco/kubecmdr/releases/tag/v0.1.0) and [v0.2.0](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0) release pages retain third-party notices and source materials for earlier recipients.
+**Windows x64.** Check [Releases](https://github.com/dadasco/kubecmdr/releases) for signed downloads. The v0.3.0 build stopped before signing and has no Windows downloads. [Verify the publisher and checksum](docs/guides/windows.md#verify-a-signed-release) before running the installer or portable app. macOS downloads remain on hold. The [v0.1.0](https://github.com/dadasco/kubecmdr/releases/tag/v0.1.0) and [v0.2.0](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0) release pages retain third-party notices and source materials for earlier recipients.
 
 | Mode | Where credentials stay | Start here |
 | --- | --- | --- |

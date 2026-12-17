@@ -40,25 +40,29 @@ if ($RequireSignature) {
     Assert-ReleaseSignature $setup $TestThumbprint
     $comparisonArgs = @('--signed')
 }
-$temp = [IO.Directory]::CreateTempSubdirectory('kubecmdr-').FullName
-try {
-    $copy = Join-Path $temp 'kubecmdr.exe'
-    Copy-Item $portable $copy
-    $app = Start-Process $copy -WorkingDirectory $temp -PassThru
+function Test-AppLaunch([string]$Path) {
+    $app = Start-Process -FilePath $Path -WorkingDirectory (Split-Path $Path) -PassThru
     try {
         $deadline = (Get-Date).AddSeconds(45)
         do {
             Start-Sleep -Milliseconds 500
             $app.Refresh()
-            if ($app.HasExited) { throw 'Portable app exited during startup' }
+            if ($app.HasExited) { throw "App exited during startup: $Path" }
         } until ($app.MainWindowHandle -ne 0 -or (Get-Date) -ge $deadline)
-        if ($app.MainWindowHandle -eq 0) { throw 'Portable app did not open a window' }
+        if ($app.MainWindowHandle -eq 0) { throw "App did not open a window: $Path" }
     } finally {
         if (!$app.HasExited) {
             $null = $app.CloseMainWindow()
             if (!$app.WaitForExit(5000)) { $app.Kill($true); $app.WaitForExit() }
         }
     }
+}
+
+$temp = [IO.Directory]::CreateTempSubdirectory('kubecmdr-').FullName
+try {
+    $copy = Join-Path $temp 'kubecmdr.exe'
+    Copy-Item $portable $copy
+    Test-AppLaunch $copy
 
     # NSIS requires /D to be the final argument, without quotes.
     $install = Join-Path $temp 'installed'
@@ -73,6 +77,7 @@ try {
         if ($RequireSignature) { Assert-ReleaseSignature $installed $TestThumbprint }
         node "$PSScriptRoot/check-windows-binary.mjs" $portable $installed @comparisonArgs
         if ($LASTEXITCODE -ne 0) { throw 'Installed binary verification failed' }
+        Test-AppLaunch $installed
     } finally {
         $result = Start-Process "$install/uninstall.exe" -ArgumentList '/S' -Wait -PassThru
         if ($result.ExitCode -ne 0 -or (Test-Path $installed)) { throw 'Uninstall failed' }
