@@ -18,7 +18,14 @@ Native verification is active. On [PR #69](https://github.com/dadasco/kubecmdr/p
 
 1. Keep both `NATIVE_REVIEW_ENABLED=true` and `OPENAI_REVIEW_ENABLED=true`. The latter also runs the policy App.
 2. On the signed head, use one `Review-OpenAI: native` declaration with the usual impact and documentation lines. The App verifies GitHub evidence without falling back to the direct API. The connector has separate usage limits.
-3. Wait for automatic review to finish. A clean summary and thumbs-up alone leave the PR blocked. If the receipt is missing and no review is pending, obtain authorization for the additional usage and post `@codex review` once as a top-level PR comment. Wait for the receipt and refreshed App checks before merging.
+3. Automatic review on ready is off for this repository. Open a draft to get the PR number. With explicit authorization, add `Review-Request: 123` to the same signed commit as the native declaration, substituting the actual PR number. Mark it ready and leave the branch and comments unchanged. The Mac agent posts one public `@codex review` as the maintainer after the private checks pass. GitHub comments target a PR, so a push during delivery could send a different revision. Never run a parallel manual request.
+4. Wait for a separate receipt and all four checks. A summary or reaction alone leaves the PR blocked. Without the request line the agent stays idle. For manual operation pause the agent first and confirm no request was attempted or pending before using separately authorized capacity.
+
+### Operate the Mac requester
+
+Use one awake Mac with the maintainer’s GitHub CLI login. Pin the requester and its local imports to a verified protected main commit outside PR checkouts. Run Node 26 with `governance/native-request.mjs --send /absolute/private/attempts KEYID` every two minutes under the user login agent `com.dadasco.kubecmdr.native-review`. Supply the 16 uppercase hex digits of the approved signing key ID. Preserve the same owner-only attempts directory across upgrades. Stop with `launchctl bootout gui/$(id -u)/com.dadasco.kubecmdr.native-review` and resume with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.dadasco.kubecmdr.native-review.plist`.
+
+The agent reads GitHub metadata without running PR code. It skips forks, drafts, mismatched signatures, changed main, ambiguous history, comments after the head and timelines over 97 selected events. Check the rules, flags, login, build and signed message if no attempt appears. A directory named for the head reserves the attempt before sending. If delivery is uncertain, inspect the PR and local log. Never clear a reservation or retry that head. Obtain new consent for a fresh signed revision.
 
 ### How to verify a receipt
 
