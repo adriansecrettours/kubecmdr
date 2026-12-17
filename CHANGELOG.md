@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a read-only [recovery check](docs/guides/cla-review.md) for interrupted CLA record removals.
+
 - Added a protected [CLA credential check](docs/guides/cla-review.md#verify-credential-separation) and offline verification of individual and company grants. Collection and external merges remain closed.
 
 ## [0.3.2] - 2026-12-17
