@@ -205,33 +205,7 @@ export function vendorTree(root, revision) {
   return sha([revision, ...files.sort()].join("\n"));
 }
 
-// Remove this source transition in #100 when installing the Windows pin.
-export function reviewGraph(
-  target,
-  pin,
-  digest,
-  builds = [],
-  hashFile = (path) => sha(readFileSync(resolve(path))),
-) {
-  if (
-    target === "x86_64-pc-windows-msvc" &&
-    pin ===
-      "f371aa6e2455b7359848b6af9542e29f6ee5d0f675b1ab5aeb2d042d38f8fa85" &&
-    digest ===
-      "5e32cc5b6a06338ed299f89c26ca213806f4e48b7eb3b6ee07ecf4cab6897508" &&
-    !builds.some((build) => build.target === target) &&
-    hashFile("Cargo.lock") ===
-      "131325280118bc846a93cf5842371a11d74f7b8cdf9456e14af1c1060b3a9157" &&
-    hashFile("Cargo.toml") ===
-      "95f2fa2c7b1f58ed931cb722036aa405277111a8937cc1adfbc8a2e8c4995b52" &&
-    hashFile("crates/local/Cargo.toml") ===
-      "600ddeb07c8f6ee13ee97b83e279429bbb4114d477e05989f9f5b83a08f0afa3" &&
-    hashFile("crates/server/Cargo.toml") ===
-      "56a2e7d72fd5e64353bec45df76d6344ce1eb02c344f1f0a949a740a972dd4ec" &&
-    hashFile("policy/runtime-graphs.json") ===
-      "7911b05871cdf4bf402009f0d92c56f26ab0e1086e6b022a9daac472d560d95b"
-  )
-    return;
+export function reviewGraph(target, pin, digest) {
   if (
     !targets.has(target) ||
     typeof pin !== "string" ||
@@ -256,7 +230,7 @@ export function verifyRestrictions(
     cargoTree(dir, target, "normal,build");
     const units = runtimeUnits(dir, target);
     const digest = graphHash(units);
-    reviewGraph(target, pins[target], digest, builds);
+    reviewGraph(target, pins[target], digest);
     for (const build of builds.filter((b) => b.target === target))
       matchUnits(units, build);
     graphs[target] = digest;

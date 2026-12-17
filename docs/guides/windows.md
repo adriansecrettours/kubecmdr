@@ -6,7 +6,7 @@
 
 Use a trusted [OIDC kubeconfig](oidc.md) with the desktop app or [local web server](local-web.md). Credential Manager protects the keys for encrypted private records. For optional sharing, use a user-owned file under `%USERPROFILE%\.kube` with restricted access. Leave sharing off for EFS-encrypted files and paths through junctions.
 
-Run the [native acceptance checks](acceptance.md#native-oidc) on Windows x64. The [runtime graph](oidc-runtime-review.md#proposed-windows-graph) still requires approval before distribution.
+Run the [native acceptance checks](acceptance.md#native-oidc) on Windows x64. The [Windows runtime graph](oidc-runtime-review.md#windows-oidc-source-review) is pinned for source builds. Distribution still requires separate artifact checks.
 
 ## Verify v0.2.0
 

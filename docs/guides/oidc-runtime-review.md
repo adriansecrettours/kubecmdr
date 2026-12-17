@@ -4,19 +4,13 @@ The macOS OIDC change in [PR #69](https://github.com/dadasco/kubecmdr/pull/69) a
 
 The approved Mac graph is now on main. The [trusted scanner](../../scripts/restrictions.mjs) compares the computed runtime graph for each target with the [approved SHA-256 digest](../../policy/runtime-graphs.json). The temporary source exception has been removed. Any future graph change requires separate review. The [macOS distribution hold](../open-source-policy.md#cargo-inventory-restrictions) remains in force.
 
-## Proposed Windows graph
-
-The Windows x64 desktop candidate adds 62 runtime units for OIDC and public-key validation. Every addition matches the version and features of a unit in the Mac graph. Ten existing units gain features, including `Win32_Security_Authorization` in windows-sys 0.61.2 for Windows file protection. The 72 affected checksums in Cargo.lock match the dependency inventory. No package versions changed. The Mac, Linux and browser graphs retain their approved hashes.
-
-The proposed `x86_64-pc-windows-msvc` SHA-256 digest is `5e32cc5b6a06338ed299f89c26ca213806f4e48b7eb3b6ee07ecf4cab6897508`. The current pin still blocks this graph. Reproduce the comparison with the [runtime graph procedure](../open-source-policy.md#cargo-inventory-restrictions) and review the Windows compiler records, payload, notices and advisory exposure before distribution. The proposal grants no approval.
-
 ## RSA review on 17 December 2026
 
 The [RSA advisory](https://github.com/advisories/GHSA-c38w-74pg-36hr) concerns private-key operations. The reviewed application paths validate public keys and verify tokens. This limits the observed exposure but does not remove the affected package or authorize distribution.
 
 | Target | Locked runtime path to rsa 0.9.10 |
 | --- | --- |
-| Apple Silicon desktop and proposed Windows x64 desktop and local server | [Local OIDC](../../crates/local/src/oidc/client.rs) validates public keys with rsa 0.10.0. Token verification still pulls in rsa 0.9.10 through openidconnect 4.1.0. |
+| Apple Silicon desktop and Windows x64 desktop and local server | [Local OIDC](../../crates/local/src/oidc/client.rs) validates public keys with rsa 0.10.0. Token verification still pulls in rsa 0.9.10 through openidconnect 4.1.0. |
 | Linux ARM64 and x86-64 servers | [Hosted Google sign-in](../../crates/server/src/oauth.rs) uses openidconnect 4.1.0 for token verification. |
 | Browser WASM | The runtime graph excludes this RSA version. |
 
@@ -45,11 +39,9 @@ The Mac graph added rsa 0.10.0 and crypto-primes 0.7.2, both already locked and 
 | typenum 1.20.1 | const-generics |
 | windows-sys 0.61.2 | Win32_Security_Authorization for private file permissions |
 
-The maintainer decision covers the Windows source graph only. Review the [RSA advisory](https://rustsec.org/advisories/RUSTSEC-2023-0071.html) before extending the temporary development decision above to Windows. Windows would use the same rsa 0.10.0 public key validation and transitive rsa 0.9.10 token verification as macOS. Keep the 29 December 2026 reassessment date.
+[PR #105](https://github.com/dadasco/kubecmdr/pull/105) reviewed the Windows source graph. The [permanent pin](../../policy/runtime-graphs.json) for `x86_64-pc-windows-msvc` is `5e32cc5b6a06338ed299f89c26ca213806f4e48b7eb3b6ee07ecf4cab6897508`. The temporary scanner rule and its test have been removed. All five targets require an exact match.
 
-1. The trusted base scanner accepts the transition from `f371aa6e2455b7359848b6af9542e29f6ee5d0f675b1ab5aeb2d042d38f8fa85` to `5e32cc5b6a06338ed299f89c26ca213806f4e48b7eb3b6ee07ecf4cab6897508` only with the exact lockfile, workspace, local and server manifests and proposed pin file. It rejects Windows artifacts during the transition.
-2. After this prerequisite merges, PR #100 must replace only the Windows digest in the [pins](../../policy/runtime-graphs.json) and remove the temporary scanner rule and its test together. Recheck all targets. The original PR revision still has the old pin and must fail the transition.
-3. Before distribution, verify the release compiler records, portable executable, installer, notices and advisories separately. No package approvals, distribution holds or release permissions change here.
+Windows uses the same rsa 0.10.0 public key validation and transitive rsa 0.9.10 token verification as macOS. Keep the [RSA advisory](https://rustsec.org/advisories/RUSTSEC-2023-0071.html) open for reassessment on 29 December 2026. Before distribution, verify the release compiler records, portable executable, installer, notices and advisories separately. No package approvals, distribution holds or release permissions change here.
 
 ## Conditions for closing the review
 
