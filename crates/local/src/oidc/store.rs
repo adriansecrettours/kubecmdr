@@ -302,6 +302,25 @@ pub(crate) struct SavePlan {
 }
 
 impl Store {
+    #[cfg(windows)]
+    fn open_lock(&self, path: &Path) -> KResult<std::fs::File> {
+        use super::windows::{check_private, lock_key, no_follow, protected_dir};
+        let dir = self.home.join("AppData/Local/kubecmdr/oidc-locks");
+        let _pins = protected_dir(&self.home, &dir)?;
+        let mut options = std::fs::File::options();
+        no_follow(&mut options);
+        let file = options
+            .read(true)
+            .write(true)
+            .truncate(false)
+            .create(true)
+            .open(dir.join(lock_key(path)?))
+            .map_err(|_| failure())?;
+        check_private(&file, false)?;
+        Ok(file)
+    }
+
+    #[cfg(target_os = "macos")]
     fn open_lock(&self, path: &Path) -> KResult<std::fs::File> {
         use std::os::unix::fs::OpenOptionsExt;
         let dir = self

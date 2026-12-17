@@ -203,3 +203,146 @@ pub(super) fn protected_dir(home: &Path, dir: &Path) -> KResult<Vec<File>> {
     }
     Ok(pins)
 }
+
+pub(super) fn identity(info: &BY_HANDLE_FILE_INFORMATION) -> (u32, u64) {
+    (
+        info.dwVolumeSerialNumber,
+        (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
+    )
+}
+
+// GetFinalPathNameByHandleW (via canonicalize) supplies the filesystem's
+// spelling, including for short names and non-ASCII case aliases. Keep
+// exact UTF-16 for distinct names on case-sensitive directories.
+pub(super) fn lock_key(path: &Path) -> KResult<String> {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+    use ring::digest::{digest, SHA256};
+    let resolved = path.canonicalize().map_err(|_| failure())?;
+    let mut options = File::options();
+    no_follow(&mut options);
+    let parent = options
+        .read(true)
+        .open(resolved.parent().ok_or_else(failure)?)
+        .map_err(|_| failure())?;
+    let id = identity(&inspect(&parent, true)?);
+    let mut bytes = id.0.to_le_bytes().to_vec();
+    bytes.extend(id.1.to_le_bytes());
+    bytes.extend(
+        resolved
+            .file_name()
+            .ok_or_else(failure)?
+            .encode_wide()
+            .flat_map(u16::to_le_bytes),
+    );
+    Ok(URL_SAFE_NO_PAD.encode(digest(&SHA256, &bytes)))
+}
+
+#[derive(PartialEq, Eq, serde::Serialize)]
+pub(in crate::oidc) struct Permissions {
+    protected: bool,
+    acl: Vec<u8>,
+}
+
+// Accept ordinary profile inheritance. Fail closed on missing DACLs,
+// conditional or object-specific grants and any other allowed principal.
+pub(super) fn permissions(file: &File) -> KResult<Permissions> {
+    let user = user_sid()?;
+    let (mut owner, mut acl, mut descriptor) = (null_mut(), null_mut(), null_mut());
+    // SAFETY: all pointers borrowed from the kernel-supplied security
+    // descriptor remain valid until Local drops after the ACL copy.
+    unsafe {
+        if GetSecurityInfo(
+            file.as_raw_handle(),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+            &mut owner,
+            null_mut(),
+            &mut acl,
+            null_mut(),
+            &mut descriptor,
+        ) != 0
+        {
+            return Err(failure());
+        }
+        let _descriptor = Local(descriptor);
+        let (mut control, mut revision) = (0, 0);
+        let sid = (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid;
+        if owner.is_null()
+            || EqualSid(owner, sid) == 0
+            || acl.is_null()
+            || IsValidAcl(acl) == 0
+            || GetSecurityDescriptorControl(descriptor, &mut control, &mut revision) == 0
+        {
+            return Err(failure());
+        }
+        let mut length = std::mem::size_of::<ACL>();
+        for i in 0..(*acl).AceCount {
+            let mut entry = null_mut();
+            if GetAce(acl, i.into(), &mut entry) == 0 {
+                return Err(failure());
+            }
+            let header = &*entry.cast::<ACE_HEADER>();
+            length += usize::from(header.AceSize);
+            if u32::from(header.AceType)
+                == windows_sys::Win32::System::SystemServices::ACCESS_DENIED_ACE_TYPE
+            {
+                continue;
+            }
+            if u32::from(header.AceType) != ACCESS_ALLOWED_ACE_TYPE {
+                return Err(failure());
+            }
+            let trustee =
+                std::ptr::addr_of_mut!((*entry.cast::<ACCESS_ALLOWED_ACE>()).SidStart).cast();
+            if EqualSid(trustee, sid) == 0
+                && IsWellKnownSid(trustee, WinLocalSystemSid) == 0
+                && IsWellKnownSid(trustee, WinBuiltinAdministratorsSid) == 0
+            {
+                return Err(failure());
+            }
+        }
+        // Exclude unused capacity and header padding from comparisons.
+        let bytes = std::slice::from_raw_parts(acl.cast::<u8>(), length);
+        Ok(Permissions {
+            protected: control & SE_DACL_PROTECTED != 0,
+            acl: bytes[std::mem::size_of::<ACL>()..].to_vec(),
+        })
+    }
+}
+
+impl Permissions {
+    pub(super) fn apply(&self, file: &File) -> KResult<()> {
+        // Rebuild an aligned ACL from the validated ACEs.
+        let size = std::mem::size_of::<ACL>() + self.acl.len();
+        let mut buffer = vec![0u32; size.div_ceil(4)];
+        let acl = buffer.as_mut_ptr().cast::<ACL>();
+        let flags = if self.protected {
+            PROTECTED_DACL_SECURITY_INFORMATION
+        } else {
+            UNPROTECTED_DACL_SECURITY_INFORMATION
+        };
+        // SAFETY: the ACL buffer is aligned and lives through SetSecurityInfo.
+        unsafe {
+            if InitializeAcl(acl, size as u32, ACL_REVISION) == 0
+                || AddAce(
+                    acl,
+                    ACL_REVISION,
+                    u32::MAX,
+                    self.acl.as_ptr().cast(),
+                    self.acl.len() as u32,
+                ) == 0
+                || SetSecurityInfo(
+                    file.as_raw_handle(),
+                    SE_FILE_OBJECT,
+                    DACL_SECURITY_INFORMATION | flags,
+                    null_mut(),
+                    null_mut(),
+                    acl,
+                    null_mut(),
+                ) != 0
+            {
+                return Err(failure());
+            }
+        }
+        Ok(())
+    }
+}
