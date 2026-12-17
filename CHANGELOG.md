@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Restricted the [direct RSA upgrade](docs/guides/oidc-runtime-review.md#direct-rsa-transition) to the reviewed Mac dependency graph and source inputs. Mac distribution remains on hold.
+- Updated [Mac OIDC public key validation](docs/guides/oidc-runtime-review.md#direct-rsa-transition) to rsa 0.10.0 and removed the temporary graph exception. Mac and Linux token verification still depend on rsa 0.9.10 through openidconnect. Mac distribution remains on hold.
 
 ## [0.3.1] - 2026-12-17
 

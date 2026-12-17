@@ -24,7 +24,7 @@ security-framework = "3"
 ed25519-dalek = "3"
 p256 = "0.14"
 p384 = "0.14"
-rsa = "0.9"
+rsa = { version = "0.10", default-features = false }
 openidconnect = { version = "4", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
