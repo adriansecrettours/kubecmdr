@@ -10,6 +10,8 @@ The next signed release after v0.3.1 will include a Google client in both the in
 
 Use a trusted [OIDC kubeconfig](oidc.md) with the desktop app or [local web server](local-web.md). Credential Manager protects the keys for encrypted private records. For optional sharing, use a user-owned file under `%USERPROFILE%\.kube` with restricted access. Leave sharing off for EFS-encrypted files and paths through junctions.
 
+If the app asks for a static token or client certificate, [check the running build and selected user](oidc.md#troubleshoot-a-credential-message).
+
 Run the [native acceptance checks](acceptance.md#native-oidc) on Windows x64. The [Windows runtime graph](oidc-runtime-review.md#windows-oidc-source-review) is pinned for source builds. Distribution still requires separate artifact checks.
 
 ## Verify v0.2.0

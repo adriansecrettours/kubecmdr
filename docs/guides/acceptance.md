@@ -11,6 +11,10 @@ npm test -- --run src/Connections.test.tsx src/OidcRecovery.test.tsx
 
 The fixtures use synthetic TLS services, a simulated browser and a simulated credential store. They exercise renewal across tabs, explicit file sharing, external replacement, identity revocation, cancellation and hosted denial. Confirm that each host suite actually runs tests. A zero-test result leaves that host unverified.
 
+### Automated results for PR #100
+
+On 17 December 2026, [Windows x64](https://github.com/dadasco/kubecmdr/actions/runs/50144232920/job/154624441888) and [macOS](https://github.com/dadasco/kubecmdr/actions/runs/50144232920/job/154624441487) passed both UI builds, 490 frontend tests and all five OIDC host tests on `2b4b1c1`. Each runner also passed the separate 16 KiB credential round trip using its native store. Windows passed the junction and access control tests. The optional encrypted-file test still needs a disposable Windows profile with EFS enabled and an existing certificate.
+
 ### Native smoke checks
 
 Interactive checks remain pending on both operating systems. Use a disposable OS account with an unlocked credential store, a synthetic HTTPS issuer and a test cluster. Repeat the flow separately for desktop and local web. Keep credentials, launch URLs and callback parameters out of reports.
