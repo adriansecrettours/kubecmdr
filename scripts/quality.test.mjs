@@ -54,6 +54,41 @@ for (const [filename, workflow] of workflows) {
       });
       delete job.steps[2].env;
     }
+    if (filename === "cla-credentials.yml") {
+      assert.deepEqual(checked.on, { workflow_dispatch: null });
+      assert.deepEqual(Object.keys(checked.jobs), ["intake", "reader"]);
+      assert.deepEqual(checked.jobs.intake.outputs, {
+        comparison: "${{ steps.probe.outputs.comparison }}",
+      });
+      assert.equal(checked.jobs.reader.needs, "intake");
+      for (const [role, job] of Object.entries(checked.jobs)) {
+        assert.equal(job.environment, "cla-" + role);
+        assert.equal(
+          job.if,
+          "github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'",
+        );
+        assert.equal(job.steps.length, 4);
+        assert.equal(job.steps[0].with.ref, "${{ github.sha }}");
+        assert.deepEqual(job.steps[2], {
+          run: 'test "$(gh api repos/dadasco/kubecmdr/commits/main --jq .sha)" = "$GITHUB_SHA"',
+          env: { GH_TOKEN: "${{ github.token }}" },
+        });
+        assert.deepEqual(job.steps[3], {
+          id: "probe",
+          run: "node governance/cla-credentials.mjs",
+          env: {
+            ROLE: role,
+            ...(role === "reader"
+              ? { EXPECTED: "${{ needs.intake.outputs.comparison }}" }
+              : {}),
+            R2_ACCOUNT_ID: "${{ secrets.CLA_R2_ACCOUNT_ID }}",
+            R2_ACCESS_KEY_ID: "${{ secrets.CLA_R2_ACCESS_KEY_ID }}",
+            R2_SECRET_ACCESS_KEY: "${{ secrets.CLA_R2_SECRET_ACCESS_KEY }}",
+          },
+        });
+        delete job.steps[3].env;
+      }
+    }
     if (filename === "cla-rehearsal.yml") {
       assert.deepEqual(checked.on, { workflow_dispatch: null });
       assert.deepEqual(Object.keys(checked.jobs), ["storage"]);
@@ -299,7 +334,9 @@ for (const [filename, workflow] of workflows) {
         /git push|gh pr merge|gh release|git\/tags|updateRef|mergePullRequest|approvePullRequest/,
       );
     });
-  } else if (["cla.yml", "cla-rehearsal.yml"].includes(filename)) {
+  } else if (
+    ["cla.yml", "cla-rehearsal.yml", "cla-credentials.yml"].includes(filename)
+  ) {
     test(workflow.name + " does not upload artifacts", () => {
       assert.doesNotMatch(JSON.stringify(workflow), /upload-artifact/);
     });
