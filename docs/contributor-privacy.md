@@ -1,10 +1,10 @@
 # Contributor privacy notice for kubecmdr
 
-**Draft for review. No effective date.** Dadasco has not started collecting CLA confirmations. Do not post a confirmation or send documents. This notice describes the proposed contributor agreement process. Normal GitHub activity is already subject to [GitHub’s privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+**Effective 17 December 2026 at 20:50:13 UTC. Collection is closed.** Dadasco has not started collecting CLA confirmations. Do not post a confirmation or send documents. This notice describes the contributor agreement process once collection opens. Normal GitHub activity is already subject to [GitHub’s privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
-## Who would use your information
+## Who will use your information
 
-Dadasco sp. z o.o. would be the controller for its [contributor agreement](../CLA.md) records. For questions about this draft or a private rights request, email [info@dadasco.com](mailto:info@dadasco.com). Ask for a secure channel before supplying evidence. Do not send signatures, identity papers or employer documents. Before activation Dadasco must publish its registered contact details and any applicable data protection officer contact.
+Dadasco sp. z o.o., Chopina 11/1, 67-200 Głogów, Poland, is the controller for its [contributor agreement](../CLA.md) records. For privacy questions, rights requests or to reach the data protection officer, email [info@dadasco.com](mailto:info@dadasco.com). Ask for a secure channel before supplying evidence. Do not send signatures, identity papers or employer documents.
 
 ## What would be public
 
@@ -18,21 +18,21 @@ Your confirmation on a public pull request would show your GitHub profile, the a
 
 A contributor may decline to confirm. Without sufficient evidence Dadasco would not merge the contribution. The automated check could block a merge. It would not decide ownership, settle a dispute or approve a merge on its own. You could ask a maintainer for human review through the private contact.
 
-## Proposed legal bases and recipients
+## Legal bases and recipients
 
-Subject to review, Dadasco proposes to rely on performance of the agreement or steps you request before entering it for necessary individual participation. For authority checks, fraud prevention and protecting licensing rights, Dadasco proposes legitimate interests after assessing necessity and your rights. Accepting the CLA would not serve as blanket consent to processing. See [GDPR Articles 5, 6, 13 and 14](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/).
+Dadasco will rely on performance of the agreement or steps you request before entering it for necessary individual participation. For authority checks, fraud prevention and protecting licensing rights, Dadasco will rely on legitimate interests after assessing necessity and your rights. Accepting the CLA would not serve as blanket consent to processing. See [GDPR Articles 5, 6, 13 and 14](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/).
 
-Dadasco proposes to store confirmation records in a private Cloudflare R2 bucket restricted to the European Union. Each record would contain the GitHub account, sender, repository, PR and comment identifiers, time, agreement digest and initial status. The storage adapter omits comment text and employer documents. Edits and deletions of PR comments could produce a separate blocking marker even if the original comment was unrelated to the CLA. The marker uses a hash of the repository and comment identifiers. It can still be linked to public activity. A marker prevents reuse of a confirmation and does not erase the original record.
+Dadasco will store confirmation records in a private Cloudflare R2 bucket restricted to the European Union. Each record would contain the GitHub account, sender, repository, PR and comment identifiers, time, agreement digest and initial status. The storage adapter omits comment text and employer documents. Edits and deletions of PR comments could produce a separate blocking marker even if the original comment was unrelated to the CLA. The marker uses a hash of the repository and comment identifiers. It can still be linked to public activity. A marker prevents reuse of a confirmation and does not erase the original record.
 
-Only authorized Dadasco personnel and approved providers supporting verification, hosting or legal review would receive private records as needed. Employer documents would stay outside PRs, public checks, build logs and AI review prompts. Before activation, identify actual providers, their roles and locations, any transfers outside the EEA, the safeguards relied on and how to obtain a copy.
+Only authorized Dadasco personnel and approved providers supporting verification, hosting or legal review would receive private records as needed. Employer documents would stay outside PRs, public checks, build logs and AI review prompts. GitHub hosts the public conversation and processes verification events through GitHub Actions. Cloudflare hosts private records in the [R2 EU jurisdiction](https://developers.cloudflare.com/r2/reference/data-location/). GitHub may process data in the United States and other countries and describes its use of European Commission standard contractual clauses for international transfers. See [GitHub’s privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) and [Cloudflare’s data processing addendum](https://www.cloudflare.com/cloudflare-customer-dpa/) for their transfer provisions. Contact Dadasco for details and copies of applicable safeguards. Dadasco will identify the applicable transfer arrangements here before collection opens.
 
 ## Retention and rights
 
-### Proposed retention schedule
+### Retention schedule
 
-These are proposed limits for Dadasco’s copies. They require written approval and a tested deletion process before collection begins. GitHub controls its own public history, notifications and platform records.
+These limits apply to Dadasco’s copies. Dadasco must test deletion before collection begins. GitHub controls its own public history, notifications and platform records.
 
-| Record | Proposed handling |
+| Record | Handling |
 | --- | --- |
 | Confirmation and minimum rights evidence for accepted work | Keep while Dadasco relies on the grant. Review annually. After reliance ends, delete within 30 days unless a documented claims period or legal hold applies. |
 | Unused confirmation or declined submission | Delete within 30 days of the last covered PR closing without merge, provided no other submission relies on the record. A future submission may need a new confirmation. |
