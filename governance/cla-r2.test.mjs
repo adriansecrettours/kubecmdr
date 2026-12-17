@@ -1,8 +1,6 @@
-import { participationFixture } from "./fixtures.mjs";
+import { syntheticRoundTrip } from "./cla-synthetic.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { githubAcceptance } from "./cla-github.mjs";
 import { r2Store } from "./cla-r2.mjs";
 
 const accountId = "a".repeat(32);
@@ -107,81 +105,7 @@ test("do not treat outages or corrupt evidence as missing records", async () => 
   });
 });
 
-test("GitHub creation and deletion flow through the R2 callbacks", async () => {
+test("GitHub confirmation, signed coverage and withdrawal flow through R2", async () => {
   const { store } = fixture();
-  const terms = Buffer.from("synthetic");
-  const revision = createHash("sha256").update(terms).digest("hex");
-  const env = {
-    GITHUB_EVENT_NAME: "issue_comment",
-    GITHUB_REPOSITORY: "dadasco/kubecmdr",
-    GITHUB_REPOSITORY_ID: String(record.repoId),
-    GITHUB_REF: "refs/heads/main",
-    GITHUB_RUN_ATTEMPT: "1",
-    GITHUB_WORKFLOW_REF:
-      "dadasco/kubecmdr/.github/workflows/cla.yml@refs/heads/main",
-  };
-  const root = "https://api.github.com/repos/dadasco/kubecmdr";
-  const date = new Date(record.createdAt).toISOString().replace(".000", "");
-  const user = { type: "User", id: 42 };
-  const comment = {
-    id: 101,
-    user,
-    node_id: "IC_test",
-    created_at: date,
-    updated_at: date,
-    issue_url: root + "/issues/8",
-    performed_via_github_app: null,
-    body: "I agree to the kubecmdr CLA (SHA-256 " + revision + ").",
-  };
-  const event = {
-    action: "created",
-    repository: { id: record.repoId, full_name: env.GITHUB_REPOSITORY },
-    issue: {
-      number: 8,
-      state: "open",
-      pull_request: { url: root + "/pulls/8" },
-    },
-    sender: user,
-    comment,
-  };
-  const adapter = githubAcceptance({
-    ...store,
-    terms,
-    revision,
-    effectiveAt: record.createdAt,
-    now: () => record.createdAt,
-    call: async (path, method, payload) =>
-      payload?.variables?.number === 8
-        ? {
-            data: {
-              repository: {
-                databaseId: record.repoId,
-                pullRequest: participationFixture(date),
-              },
-            },
-          }
-        : path === "/graphql"
-          ? {
-              data: {
-                node: {
-                  id: comment.node_id,
-                  body: comment.body,
-                  isMinimized: false,
-                  lastEditedAt: null,
-                  editor: null,
-                  author: { __typename: "User", databaseId: 42 },
-                  pullRequest: {
-                    number: 8,
-                    repository: { databaseId: record.repoId },
-                  },
-                },
-              },
-            }
-          : comment,
-  });
-  await adapter.handle(env, event);
-  assert.deepEqual(await store.lookup(key), { ...record, revision });
-  await adapter.readComment(42, revision, 101, 8);
-  await adapter.handle(env, { ...event, action: "deleted" });
-  await assert.rejects(adapter.readComment(42, revision, 101, 8));
+  await syntheticRoundTrip(store);
 });
