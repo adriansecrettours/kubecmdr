@@ -40,7 +40,16 @@ function fixture() {
     "rulesets/1": rules.main,
     "rulesets/2": rules.creation,
     "rulesets/3": rules.immutable,
+    [env + "/secrets"]: [],
     [env]: {
+      can_admins_bypass: false,
+      protection_rules: [
+        {
+          type: "required_reviewers",
+          prevent_self_review: false,
+          reviewers: [{ type: "User", reviewer: { id: 152498 } }],
+        },
+      ],
       deployment_branch_policy: {
         protected_branches: false,
         custom_branch_policies: true,
@@ -86,6 +95,28 @@ test("readback compares full rulesets and the expected App IDs", () => {
   delete data["rulesets/3"].bypass_actors;
   assert.match(inspectSetup(read, 10, 20).join(), /bypass_actors/);
 });
+test("Windows signing requires just the maintainer, manual approval even for own runs and no secrets", () => {
+  for (const mutate of [
+    (e) => (e.can_admins_bypass = true),
+    (e) => delete e.can_admins_bypass,
+    (e) => (e.protection_rules = []),
+    (e, r) => e.protection_rules.push(r),
+    (e, r) => (r.prevent_self_review = true),
+    (e, r) => delete r.prevent_self_review,
+    (e, r) => r.reviewers.push(r.reviewers[0]),
+    (e, r) => (r.reviewers[0].type = "Team"),
+    (e, r) => r.reviewers[0].reviewer.id++,
+    (e, r, data) => data[env + "/secrets"].push({ name: "PRIVATE" }),
+    (e, r, data) => delete data[env + "/secrets"],
+  ]) {
+    const { data, read } = fixture();
+    mutate(data[env], data[env].protection_rules[0], data);
+    const issues = inspectSetup(read, 10, 20).join();
+    assert.match(issues, /windows-signing/i);
+    assert.doesNotMatch(issues, /PRIVATE/);
+  }
+});
+
 test("reports independent blockers without app IDs or sensitive responses", () => {
   const { data, read } = fixture();
   data[""].delete_branch_on_merge = false;
@@ -173,6 +204,11 @@ test("source publication checks protection and packaging without reading signing
   assert.match(source(10, 20).join(), /Release tag creation.*bypass_actors/);
   data["rulesets/2"].bypass_actors = [];
   assert.deepEqual(source(10, 20), []);
+  const rehearsal = () =>
+    inspectPublication(read, 10, 20, {
+      laptopOnly: true,
+      checkWindowsSigning: true,
+    });
   const laptop = () => source(10, 20, { laptopOnly: true });
   const workflows = data["actions/workflows"];
   const quality = workflows.find(
@@ -183,6 +219,16 @@ test("source publication checks protection and packaging without reading signing
   quality.state = "disabled_manually";
   assert.match(source(10, 20).join(), /Require active workflow .*quality.yml/);
   assert.deepEqual(laptop(), []);
+  assert.match(rehearsal().join(), /OIDC.*windows-signing/);
+  const signing = fixture().data;
+  data[env] = signing[env];
+  data[sub] = oidc;
+  assert.deepEqual(rehearsal(), []);
+  data["rulesets/2"].bypass_actors = signing["rulesets/2"].bypass_actors;
+  assert.match(rehearsal().join(), /Release tag creation.*bypass_actors/);
+  data["rulesets/2"].bypass_actors = [];
+  delete data[sub];
+  delete data[env];
   assert.match(
     source(undefined, undefined, { laptopOnly: true }).join(),
     /App IDs/,

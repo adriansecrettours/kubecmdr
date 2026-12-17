@@ -98,7 +98,7 @@ For an interactive check, open a trusted kubeconfig, confirm contexts load, then
 Complete this setup before creating the next version tag. The workflow uses [Microsoft Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/how-to-signing-integrations) with SHA-256 Authenticode and an RFC 3161 timestamp. The signing key stays in Azure.
 
 1. With an approved Azure subscription, register `Microsoft.CodeSigning`, create an [Artifact Signing account](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) and complete organization identity validation in the Azure portal. Create a **Public Trust** certificate profile. Record the regional endpoint and exact certificate subject as Windows displays it.
-2. Complete [branch and tag protection](branch-protection.md). Create the `windows-signing` environment and restrict deployments to **tags** matching `v*`. Require release approval where available. Review the tagged code before approval. The environment restriction matters because the OIDC subject identifies the environment without naming the tag.
+2. Complete [branch and tag protection](branch-protection.md). Create the `windows-signing` environment and restrict deployments to **tags** matching `v*`. Disable administrator bypass and require the sole maintainer as the only reviewer. Leave **Prevent self-review** off so the maintainer must also approve deployments they initiated. Keep the environment free of stored secrets. Review the tagged code before approval. The environment restriction matters because the OIDC subject identifies the environment without naming the tag.
 3. Create a dedicated Microsoft Entra application. From a trusted checkout, run `node governance/release-setup.mjs --federation` to print the proposed [federated credential](https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect). Check issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange` and [immutable subject](https://docs.github.com/en/actions/reference/security/oidc) `repo:dadasco@206176390/kubecmdr@1493706001:environment:windows-signing`. If GitHub reports a different or custom subject, stop and review the change. After verifying tag restrictions, configure the credential and grant its service principal **Artifact Signing Certificate Profile Signer** scoped to that profile. Never federate `windows-preview`.
 4. Under **Settings → Environments → windows-signing**, add the following environment variables. No client secret or certificate file is needed.
 
@@ -112,6 +112,20 @@ Complete this setup before creating the next version tag. The workflow uses [Mic
 | `SIGNING_PROFILE` | Public Trust certificate profile name |
 | `WINDOWS_SIGNER_SUBJECT` | Exact full Windows certificate subject, including attribute order and spacing |
 
+### Check signing while releases are locked
+
+From a trusted checkout, run the following read-only check during laptop-only operation. Omit `--laptop-only` once hosted external builds resume.
+
+```sh
+node governance/release-setup.mjs --source-only --laptop-only --check-windows-signing "$POLICY_APP_ID" "$RELEASE_APP_ID"
+```
+
+This checks the GitHub OIDC subject, environment variables, absence of environment secrets, approval rules and tag filter while requiring all source-only restrictions. It neither requests a token nor signs a file. Standard source-only checks omit the optional signing inspection.
+
+Independently compare the account endpoint, subscription, tenant, client and profile with Azure. Require an active Public Trust profile and match its active certificate subjects to WINDOWS_SIGNER_SUBJECT. Check the dedicated app has no passwords or certificate credentials, exactly the intended federation and only a profile-scoped signer grant. Stop on any mismatch.
+
+### Production verification
+
 Before production signing, run `node governance/release-setup.mjs "$POLICY_APP_ID" "$RELEASE_APP_ID"` from the trusted checkout. This full check requires read access to environment settings, variables and Actions OIDC configuration. Verify the GitHub subject, deployment restrictions and required variables. Independently confirm the Microsoft Entra trust and signer permissions. The source-only check cannot clear this step.
 
-Run **Versioned build** on a matching version tag containing these changes. Confirm both signed artifacts pass verification and include the expected publisher subject in the release notes. The workflow uploads private artifacts only. Existing release assets remain unchanged.
+Run **Versioned build** on a matching version tag containing these changes. Confirm both signed artifacts pass verification and include the expected publisher subject in the release notes. Treat uploads as public distribution. [Anyone signed into GitHub with repository read access can download workflow artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts). Obtain distribution clearance before dispatch, even if the GitHub release stays in draft. Existing release assets remain unchanged.
