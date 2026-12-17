@@ -41,7 +41,7 @@ function guidance(code?: string) {
     case "oidcBrowser":
       return "Browser sign-in could not finish. Try again or renew credentials externally.";
     case "oidcStorage":
-      return "Check Keychain and kubeconfig access, then try again.";
+      return "Check secure storage and kubeconfig access, then try again.";
     default:
       return "Check your kubeconfig and reload it to try again.";
   }
@@ -153,7 +153,7 @@ function Attempt({ host, selection, info: initial, failure, reconnect, cancel }:
       {unsaved ? (
         <p role="alert">
           New credentials are only in memory. If you quit before saving, you may need to sign in
-          again. Check Keychain and file access, then retry the save.
+          again. Check secure storage and file access, then retry the save.
         </p>
       ) : (
         <p>You can also renew credentials with your usual tool, then reload.</p>

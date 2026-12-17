@@ -35,7 +35,7 @@ pub(super) fn failure() -> AppError {
     AppError::new(
         "oidcStorage",
         "credentials",
-        "Could not read or save OIDC credentials.",
+        "Could not read or save OIDC credentials. Check secure storage and file access.",
         false,
     )
 }

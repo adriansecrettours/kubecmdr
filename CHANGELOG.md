@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Windows x64 source builds now support [OIDC kubeconfigs](docs/guides/oidc.md) in the desktop app and local web server. Use browser sign-in and automatic renewal with private storage or opt into sharing future refreshes with other tools. [Windows dependency review](docs/guides/oidc-runtime-review.md#proposed-windows-graph) remains open.
+
 ## [0.3.1] - 2026-12-17
 
 - Fixed extraction of Windows build tools under Git Bash. Windows packaging now verifies that both the portable and installed apps open a window before distribution. The v0.3.0 build stopped before signing.

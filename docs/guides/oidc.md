@@ -1,4 +1,4 @@
-# Open an OIDC kubeconfig on macOS
+# Open an OIDC kubeconfig on macOS or Windows
 
 In **Connections**, choose **Kubeconfig** and select a context from `~/.kube/config`. For another trusted file, use the desktop picker or start [local web](local-web.md#choose-a-connection) with `--kubeconfig FILE`. You can reopen a saved connection the same way as other clusters. Hosted mode has no access to these sources or sign-in controls.
 
@@ -19,7 +19,7 @@ users:
 
 If your file already has this structure, open it as is. Leave **Save refreshed OIDC tokens to kubeconfig** unchecked to keep the file unchanged. An existing `id-token` under `config` can get you connected. Automatic renewal also needs a usable `refresh-token`. If access expires without one, [sign in or reload the file](#renew-or-recover-access).
 
-If you see **Use a static token or client certificate**, check that you’re running a macOS build with native OIDC support. In local web mode, check the server build. A JWT in `user.token` is a static credential. kubecmdr cannot refresh it. If the selected user relies on `exec`, ask your administrator for an OIDC kubeconfig that uses the structure above.
+If you see **Use a static token or client certificate**, check that you’re running a current macOS or Windows x64 source build with native OIDC support. In local web mode, check the server build. A JWT in `user.token` is a static credential. kubecmdr cannot refresh it. If the selected user relies on `exec`, ask your administrator for an OIDC kubeconfig that uses the structure above.
 
 ## Check the registration
 
@@ -46,7 +46,7 @@ Renewal happens on demand, usually within 60 seconds of expiry. For a newly issu
 - **Sign in with browser** opens your system browser only when selected. Complete the prompt and return to kubecmdr. The attempt expires after five minutes. **Cancel** or changing contexts ends it. If the provider issued no refresh token, expect to sign in again when access expires.
 - **Reload kubeconfig** rereads the selected file. Use it after renewing with your usual tool, including when browser redirects are unavailable. Changed credentials take precedence over a private rotation.
 - **Retry** after a temporary network problem. For issuer errors, check the exact issuer, client registration and CA with the administrator.
-- **Retry save** after restoring Keychain or file access. Keep the app or local server running until the save succeeds. Quitting may lose a rotated credential held only in memory.
+- **Retry save** after restoring secure storage or file access. Keep the app or local server running until the save succeeds. Quitting may lose a rotated credential held only in memory.
 
 A sign-in or save notice leaves active watches and shells open. Choose the disconnect action in the notice when you are ready to recover. After a rejected refresh grant, automatic exchanges pause for those credentials in this host until you sign in or replace them externally.
 
@@ -54,8 +54,10 @@ An account or trust change can invalidate other connections. Reconnect those ses
 
 ## Decide whether to share tokens
 
-By default, refreshed credentials stay in the macOS Keychain for this profile, file and user. The desktop and local server have separate profiles. If a provider invalidates a refresh token on use, kubectl or another profile may need a new sign-in.
+By default, refreshed credentials stay private to the profile, file and user. macOS uses Keychain. Windows keeps a separate key for each record in Credential Manager and the encrypted record in the profile’s `oidc` folder under `%USERPROFILE%\AppData\Local\kubecmdr`. Both parts are required. If a save fails, restore access before retrying. Avoid moving or deleting either part.
 
-To share future renewals, enable **Save refreshed OIDC tokens to kubeconfig** above the context list or in **Manage clusters**. The choice applies immediately to all OIDC users in that file for the current profile, including active connections on their next save. Other tools and profiles with file access can read the saved tokens. Keychain access is still needed for private state. Enabling sharing does not copy an existing private rotation. Disabling it stops future writes. Existing tokens remain in the file. Removing a saved shortcut retains credentials.
+The desktop and local server have separate profiles. If a provider invalidates a refresh token on use, kubectl or another profile may need a new sign-in.
 
-Sharing requires an eligible user-owned file under `~/.kube/`. If sharing becomes unavailable after you enabled it, uncheck the same control to resume private renewal. Linked files, unsafe permissions and YAML that cannot be edited safely can prevent sharing. Protect the file and its backups. Independent tools can race during renewal. If a preference changes elsewhere, check the refreshed setting. If a file changes during a save, check the latest file before retrying or reloading. Avoid simultaneous writers because external tools may ignore the file lock.
+To share future renewals, enable **Save refreshed OIDC tokens to kubeconfig** above the context list or in **Manage clusters**. The choice applies immediately to all OIDC users in that file for the current profile, including active connections on their next save. Other tools and profiles with file access can read the saved tokens. Secure storage access is still needed for private state. Enabling sharing does not copy an existing private rotation. Disabling it stops future writes. Existing tokens remain in the file. Removing a saved shortcut retains credentials.
+
+Sharing requires an eligible user-owned file under `~/.kube/`. If sharing becomes unavailable after you enabled it, uncheck the same control to resume private renewal. On Windows this folder is `%USERPROFILE%\.kube`. Junctions, other reparse points and files encrypted with Encrypting File System (EFS) prevent sharing. Linked files, unsafe permissions and YAML that cannot be edited safely can prevent sharing. Protect the file and its backups. Independent tools can race during renewal. If a preference changes elsewhere, check the refreshed setting. If a file changes during a save, check the latest file before retrying or reloading. Avoid simultaneous writers because external tools may ignore the file lock.
