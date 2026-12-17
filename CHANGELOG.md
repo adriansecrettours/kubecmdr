@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added [GitHub CLA verification](docs/guides/cla-review.md#github-integration) for synthetic comment events, including checks for edited or deleted confirmations. Added a manual synthetic test for private Cloudflare R2 storage. Live acceptance remains disabled.
+
 - The Mac About window now opens at 800 × 700. The license keeps its monospace font and indentation at every width on Mac and in the browser.
 
 - Expanded the inactive [Dadasco CLA draft](CLA.md) with proposed patent, attribution, support and warranty terms. The offline verifier now rejects company grants made before the agreement takes effect.

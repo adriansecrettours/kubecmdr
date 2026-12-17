@@ -1,0 +1,227 @@
+// Disabled in production. Only a trusted default-branch issue_comment job
+// may supply the original creation event. Never use PR files or artifacts.
+import { createHash } from "node:crypto";
+import { id } from "./github.mjs";
+import { checkComment } from "./cla-comment.mjs";
+
+const repoId = 1493706001;
+const repo = "dadasco/kubecmdr";
+const root = "/repos/" + repo;
+const url = "https://api.github.com" + root;
+const query = `query($id:ID!){
+  node(id:$id){... on IssueComment{
+    id body isMinimized lastEditedAt editor{__typename}
+    author{__typename ... on User{databaseId}}
+    pullRequest{number repository{databaseId}}
+  }}
+}`;
+function unavailable() {
+  return Error("GitHub CLA evidence unavailable");
+}
+function requireMatch(ok) {
+  if (!ok) throw unavailable();
+}
+
+export function githubAcceptance({
+  terms,
+  revision,
+  effectiveAt,
+  now,
+  call,
+  eligible,
+  insert,
+  lookup,
+  invalidate,
+}) {
+  requireMatch(
+    Buffer.isBuffer(terms) &&
+      terms.length > 0 &&
+      id(effectiveAt) &&
+      createHash("sha256").update(terms).digest("hex") === revision,
+  );
+  const sentence = `I agree to the kubecmdr CLA (SHA-256 ${revision}).`;
+  function key(commentId) {
+    requireMatch(id(commentId));
+    return repoId + "/" + commentId;
+  }
+  function normalize(comment, prNumber) {
+    requireMatch(
+      id(prNumber) &&
+        id(comment.id) &&
+        id(comment.user.id) &&
+        comment.user.type === "User" &&
+        comment.performed_via_github_app === null &&
+        comment.issue_url === url + "/issues/" + prNumber &&
+        comment.body === sentence &&
+        comment.created_at === comment.updated_at &&
+        typeof comment.node_id === "string" &&
+        comment.node_id.length > 0,
+    );
+    requireMatch(
+      typeof comment.created_at === "string" &&
+        /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(comment.created_at),
+    );
+    const createdAt = Date.parse(comment.created_at);
+    const time = now();
+    requireMatch(
+      id(time) &&
+        id(createdAt) &&
+        createdAt >= effectiveAt &&
+        createdAt <= time,
+    );
+    return {
+      repoId,
+      prNumber,
+      commentId: comment.id,
+      authorId: comment.user.id,
+      authorType: "User",
+      isPullRequest: true,
+      viaApp: false,
+      createdAt,
+      lastEditedAt: null,
+      body: sentence,
+    };
+  }
+  async function verify(record, authorId, digest, commentId, prNumber) {
+    requireMatch(
+      id(authorId) &&
+        id(prNumber) &&
+        id(commentId) &&
+        record.active === true &&
+        record.repoId === repoId &&
+        record.revision === revision &&
+        digest === revision &&
+        record.authorId === authorId &&
+        record.commentId === commentId &&
+        record.prNumber === prNumber &&
+        record.senderId === authorId,
+    );
+    const live = await call(root + "/issues/comments/" + commentId);
+    const current = normalize(live, prNumber);
+    requireMatch(live.node_id === record.nodeId);
+    const result = await call("/graphql", "POST", {
+      query,
+      variables: { id: live.node_id },
+    });
+    const node = result.data.node;
+    requireMatch(
+      !result.errors &&
+        node.id === record.nodeId &&
+        node.pullRequest.repository.databaseId === repoId &&
+        node.pullRequest.number === prNumber &&
+        node.author.__typename === "User" &&
+        node.author.databaseId === authorId &&
+        node.body === sentence &&
+        node.isMinimized === false &&
+        node.lastEditedAt === null &&
+        node.editor === null,
+    );
+    // The private store only accepts validated creation events. Recover the
+    // exact sentence from the approved digest without storing arbitrary text.
+    const original = {
+      ...record,
+      action: "created",
+      isPullRequest: true,
+      authorType: "User",
+      viaApp: false,
+      lastEditedAt: null,
+      body: sentence,
+    };
+    const pair = { original, current };
+    checkComment(
+      pair,
+      {
+        repoId,
+        revision,
+        id: authorId,
+        commentId,
+        acceptancePR: prNumber,
+        acceptedAt: record.createdAt,
+      },
+      effectiveAt,
+    );
+    return pair;
+  }
+  return {
+    sentence,
+    async handle(env, event) {
+      try {
+        requireMatch(
+          env.GITHUB_EVENT_NAME === "issue_comment" &&
+            env.GITHUB_REPOSITORY === repo &&
+            env.GITHUB_REPOSITORY_ID === String(repoId) &&
+            env.GITHUB_REF === "refs/heads/main" &&
+            env.GITHUB_RUN_ATTEMPT === "1" &&
+            env.GITHUB_WORKFLOW_REF ===
+              repo + "/.github/workflows/cla.yml@refs/heads/main",
+        );
+        const { action, repository, issue, sender, comment } = event;
+        requireMatch(repository.id === repoId && repository.full_name === repo);
+        if (!issue.pull_request) return;
+        if (action === "edited" || action === "deleted") {
+          // Even a moderator can delete a confirmation. Do not rely on the
+          // sender, the replacement body or the PR still being open.
+          await invalidate(key(comment.id));
+          return;
+        }
+        requireMatch(action === "created");
+        if (comment.body !== sentence) return;
+        requireMatch(
+          issue.state === "open" &&
+            issue.pull_request.url === url + "/pulls/" + issue.number &&
+            sender.type === "User" &&
+            sender.id === comment.user.id,
+        );
+        const { authorId, commentId, prNumber, createdAt } = normalize(
+          comment,
+          issue.number,
+        );
+        requireMatch(
+          (await eligible({
+            repoId,
+            prNumber,
+            authorId,
+            revision,
+            createdAt,
+          })) === true,
+        );
+        const record = {
+          repoId,
+          revision,
+          authorId,
+          commentId,
+          prNumber,
+          createdAt,
+          active: true,
+          senderId: sender.id,
+          nodeId: comment.node_id,
+        };
+        await verify(record, authorId, revision, commentId, prNumber);
+        requireMatch((await insert(key(commentId), record)) === true);
+      } catch {
+        throw unavailable();
+      }
+    },
+    async readComment(authorId, digest, commentId, prNumber) {
+      try {
+        const original = await lookup(key(commentId));
+        const pair = await verify(
+          original,
+          authorId,
+          digest,
+          commentId,
+          prNumber,
+        );
+        // Catch withdrawals racing the two GitHub requests.
+        const fresh = await lookup(key(commentId));
+        requireMatch(
+          fresh?.active === true &&
+            Object.keys(original).every((k) => fresh[k] === original[k]),
+        );
+        return pair;
+      } catch {
+        throw unavailable();
+      }
+    },
+  };
+}

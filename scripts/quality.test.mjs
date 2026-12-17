@@ -17,6 +17,28 @@ for (const [filename, workflow] of workflows) {
     assert.deepEqual(workflow.permissions, { contents: "read" });
     assert.equal(Object.hasOwn(workflow.on, "pull_request_target"), false);
     const checked = structuredClone(workflow);
+    if (filename === "cla-rehearsal.yml") {
+      assert.deepEqual(checked.on, { workflow_dispatch: null });
+      assert.deepEqual(Object.keys(checked.jobs), ["storage"]);
+      const job = checked.jobs.storage;
+      assert.equal(
+        job.if,
+        "github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'",
+      );
+      assert.equal(job.environment, "cla-rehearsal");
+      assert.equal(job["runs-on"], "ubuntu-24.04");
+      assert.equal(job.steps.length, 4);
+      assert.equal(job.steps[0].with.ref, "${{ github.sha }}");
+      assert.deepEqual(job.steps[3], {
+        run: "node governance/cla-rehearsal.mjs",
+        env: {
+          R2_ACCOUNT_ID: "${{ secrets.CLA_TEST_ACCOUNT_ID }}",
+          R2_ACCESS_KEY_ID: "${{ secrets.CLA_TEST_ACCESS_KEY_ID }}",
+          R2_SECRET_ACCESS_KEY: "${{ secrets.CLA_TEST_SECRET_ACCESS_KEY }}",
+        },
+      });
+      delete job.steps[3].env;
+    }
     if (filename === "openai-policy.yml") checkPolicy(checked);
     if (filename === "openai-signal.yml") {
       assert.deepEqual(checked.on.issue_comment.types, [
@@ -239,6 +261,10 @@ for (const [filename, workflow] of workflows) {
         JSON.stringify(workflow),
         /git push|gh pr merge|gh release|git\/tags|updateRef|mergePullRequest|approvePullRequest/,
       );
+    });
+  } else if (filename === "cla-rehearsal.yml") {
+    test("storage rehearsal does not upload artifacts", () => {
+      assert.doesNotMatch(JSON.stringify(workflow), /upload-artifact/);
     });
   } else if (filename !== "versioned.yml" && !filename.startsWith("openai-")) {
     test(
