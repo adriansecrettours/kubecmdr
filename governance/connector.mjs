@@ -49,7 +49,7 @@ function verifyHistory(pr, clean, report, head) {
   );
 }
 
-export async function connectorEvidence(api, target) {
+export async function connectorEvidence(api, target, mergedAt) {
   const rev = revision(target);
   verify(rev.repoId === 1493706001 && rev.sourceRepoId === rev.repoId);
   const path = "issues/" + rev.prNumber;
@@ -126,11 +126,25 @@ export async function connectorEvidence(api, target) {
     rev.prNumber,
     pair.map((r) => r.node_id),
   );
+  // Live review forbids all branch rewrites. A merged candidate may have
+  // one deletion strictly after the independently verified merge time.
+  const events = pr.timelineItems.nodes;
+  if (mergedAt !== undefined) {
+    verify(
+      typeof mergedAt === "string" &&
+        pr.mergedAt === mergedAt &&
+        Date.parse(report.updated_at) < Date.parse(mergedAt),
+    );
+  }
   verify(
     pr.headRefOid === rev.headSha &&
       pr.baseRefOid === rev.baseSha &&
       pr.baseRefName === "main" &&
-      pr.timelineItems.nodes.length === 0 &&
+      (events.length === 0 ||
+        (mergedAt !== undefined &&
+          events.length === 1 &&
+          events[0].__typename === "HeadRefDeletedEvent" &&
+          Date.parse(events[0].createdAt) > Date.parse(mergedAt))) &&
       pr.timelineItems.pageInfo.hasNextPage === false &&
       comments.length === 2 &&
       comments.every(

@@ -22,6 +22,8 @@ test("the production GitHub query bounds the count separately from the commit ti
       assert.deepEqual(variables, { number: rev.prNumber, ids });
       const text = query.replace(/\s+/g, "");
       assert.ok(text.includes("commits(first:1){totalCount}"));
+      assert.ok(text.includes("mergedAt"));
+      assert.ok(text.includes("...onHeadRefDeletedEvent{createdAt}"));
       assert.ok(
         text.includes(
           "history:timelineItems(first:100,itemTypes:[PULL_REQUEST_COMMIT,ISSUE_COMMENT,COMMENT_DELETED_EVENT])",
