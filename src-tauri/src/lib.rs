@@ -83,7 +83,7 @@ fn show_about(app: &tauri::AppHandle) -> tauri::Result<()> {
 
     tauri::WebviewWindowBuilder::new(app, "about", tauri::WebviewUrl::default())
         .title("About kubecmdr")
-        .inner_size(490., 490.)
+        .inner_size(800., 700.)
         .min_inner_size(340., 300.)
         .center()
         .build()?;

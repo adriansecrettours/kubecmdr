@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Documented the [Windows OIDC dependency review](docs/guides/oidc-runtime-review.md#windows-oidc-source-review) and limited the source transition to the reviewed inputs. Windows release checks remain in force.
+- The Mac About window now opens at 800 × 700. The license keeps its monospace font and indentation at every width on Mac and in the browser.
 
 - Expanded the inactive [Dadasco CLA draft](CLA.md) with proposed patent, attribution, support and warranty terms. The offline verifier now rejects company grants made before the agreement takes effect.
 
@@ -11,6 +11,8 @@
 - Added [offline CLA verification tests](docs/guides/cla-review.md#offline-verification-rehearsal) for individual and company contributions and rechecked expiring approvals after publishing a policy result. External merges remain blocked.
 
 - The next signed Windows installer and portable app include the same Google sign-in client as macOS. Choose **Sign in with Google** without importing a client file.
+
+- Documented the [Windows OIDC dependency review](docs/guides/oidc-runtime-review.md#windows-oidc-source-review) and limited the source transition to the reviewed inputs. Windows release checks remain in force.
 
 - Updated [Mac OIDC public key validation](docs/guides/oidc-runtime-review.md#direct-rsa-transition) to rsa 0.10.0 and removed the temporary graph exception. Mac and Linux token verification still depend on rsa 0.9.10 through openidconnect. Mac distribution remains on hold.
 
