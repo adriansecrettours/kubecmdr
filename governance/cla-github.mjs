@@ -22,13 +22,87 @@ function requireMatch(ok) {
   if (!ok) throw unavailable();
 }
 
+// Fail closed if GitHub cannot return the complete contributor set.
+// Participation establishes eligibility to confirm, never rights ownership.
+const participationQuery = `query($number:Int!){
+ repository(owner:"dadasco",name:"kubecmdr"){
+   databaseId
+   pullRequest(number:$number){
+     number createdAt state baseRefName headRefOid
+     author{__typename ... on User{databaseId}}
+     commits(first:100){totalCount pageInfo{hasNextPage} nodes{commit{
+       oid message author{user{databaseId}}
+       authors(first:100){totalCount pageInfo{hasNextPage} nodes{user{databaseId}}}
+       signature{isValid state signer{databaseId}}
+     }}}
+   }
+ }
+}`;
+function complete(connection) {
+  requireMatch(
+    connection.pageInfo.hasNextPage === false &&
+      Array.isArray(connection.nodes) &&
+      connection.nodes.length > 0 &&
+      connection.nodes.length === connection.totalCount,
+  );
+  return connection.nodes;
+}
+async function participates(call, { prNumber, authorId, createdAt }) {
+  const result = await call("/graphql", "POST", {
+    query: participationQuery,
+    variables: { number: prNumber },
+  });
+  const repository = result.data.repository;
+  const pr = repository.pullRequest;
+  requireMatch(
+    !result.errors &&
+      repository.databaseId === repoId &&
+      pr.number === prNumber &&
+      pr.state === "OPEN" &&
+      pr.baseRefName === "main" &&
+      Date.parse(pr.createdAt) <= createdAt &&
+      pr.author.__typename === "User" &&
+      id(pr.author.databaseId),
+  );
+  const contributors = new Set([pr.author.databaseId]);
+  const commits = new Set();
+  for (const { commit } of complete(pr.commits)) {
+    const primary = commit.author.user.databaseId;
+    requireMatch(
+      typeof commit.oid === "string" &&
+        /^[a-f0-9]{40}$/.test(commit.oid) &&
+        !commits.has(commit.oid) &&
+        id(primary) &&
+        commit.signature.isValid === true &&
+        commit.signature.state === "VALID" &&
+        commit.signature.signer.databaseId === primary,
+    );
+    commits.add(commit.oid);
+    const authors = complete(commit.authors).map((a) => a.user.databaseId);
+    const trailers = commit.message.match(/co-authored-by\s*:/gi) ?? [];
+    requireMatch(
+      authors.every(id) &&
+        authors[0] === primary &&
+        new Set(authors).size === authors.length &&
+        authors.length === 1 + trailers.length,
+    );
+    for (const account of authors) contributors.add(account);
+  }
+  return commits.has(pr.headRefOid) && contributors.has(authorId);
+}
+function fresh(now, createdAt) {
+  const time = now();
+  requireMatch(
+    id(time) && time >= createdAt && time - createdAt <= 15 * 60 * 1000,
+  );
+}
+
 export function githubAcceptance({
   terms,
   revision,
   effectiveAt,
   now,
   call,
-  eligible,
   insert,
   lookup,
   invalidate,
@@ -176,14 +250,9 @@ export function githubAcceptance({
           comment,
           issue.number,
         );
+        fresh(now, createdAt);
         requireMatch(
-          (await eligible({
-            repoId,
-            prNumber,
-            authorId,
-            revision,
-            createdAt,
-          })) === true,
+          await participates(call, { prNumber, authorId, createdAt }),
         );
         const record = {
           repoId,
@@ -197,6 +266,7 @@ export function githubAcceptance({
           nodeId: comment.node_id,
         };
         await verify(record, authorId, revision, commentId, prNumber);
+        fresh(now, createdAt);
         requireMatch((await insert(key(commentId), record)) === true);
       } catch {
         throw unavailable();

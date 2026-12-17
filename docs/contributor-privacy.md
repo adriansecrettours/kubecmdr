@@ -4,7 +4,7 @@
 
 ## Who would use your information
 
-Dadasco sp. z o.o. would be the controller for its [contributor agreement](../CLA.md) records. Before activation Dadasco must publish its registered contact details, a tested private contact for questions and rights requests, and data protection officer details if applicable. Until then, ask an existing trusted Dadasco contact for a secure channel. Keep details out of GitHub issues, comments and logs.
+Dadasco sp. z o.o. would be the controller for its [contributor agreement](../CLA.md) records. For questions about this draft or a private rights request, email [info@dadasco.com](mailto:info@dadasco.com). Ask for a secure channel before supplying evidence. Do not send signatures, identity papers or employer documents. Before activation Dadasco must publish its registered contact details and any applicable data protection officer contact.
 
 ## What would be public
 
@@ -28,6 +28,22 @@ Only authorized Dadasco personnel and approved providers supporting verification
 
 ## Retention and rights
 
-The proposed approach is to keep minimal evidence of grants while relying on the licensed contributions and for an approved claims period. Remove supporting documents once verification is complete unless continued storage is justified. Set separate limits for rejected submissions, operational logs, dispute records and backups. Dadasco must specify those periods or objective deletion criteria before collection. Document any necessary legal hold and review it regularly.
+### Proposed retention schedule
+
+These are proposed limits for Dadasco’s copies. They require written approval and a tested deletion process before collection begins. GitHub controls its own public history, notifications and platform records.
+
+| Record | Proposed handling |
+| --- | --- |
+| Confirmation and minimum rights evidence for accepted work | Keep while Dadasco relies on the grant. Review annually. After reliance ends, delete within 30 days unless a documented claims period or legal hold applies. |
+| Unused confirmation or declined submission | Delete within 30 days of the last covered PR closing without merge, provided no other submission relies on the record. A future submission may need a new confirmation. |
+| Employer authority documents | Keep only the decision, scope and minimum supporting evidence needed for the grant. Delete surplus documents within 30 days of the decision. |
+| Blocking markers | Keep while the original could be used or restored. Review unrelated markers after 24 hours and remove them when replay is impossible. Check for delayed deliveries and backups first. |
+| Operational logs controlled by Dadasco | Exclude comment contents, credentials and employer documents. Delete within 30 days of creation. |
+| Corrections, disputes and support correspondence | Delete within 90 days of resolution, except for minimal evidence required to enforce the decision or a documented hold. |
+| Backup copies | Expire within 30 days of deletion from active storage. Reapply withdrawals and deletions before a restored copy can be used. |
+
+Dadasco would record the reason, reviewer and end condition of any exception privately, review it every 90 days and delete the affected copies within 30 days after the exception ends. No blanket bucket expiration would remove a blocking marker ahead of a record it protects.
+
+### Your rights
 
 You may request access, correction, erasure, restriction or portability where applicable, object to processing based on legitimate interests and ask for human review. Contact Dadasco privately to exercise these rights or dispute coverage. You may also complain to a competent supervisory authority, including [Poland’s Personal Data Protection Office](https://uodo.gov.pl/en). Requests about GitHub’s own processing should go to GitHub. Removing a public comment may interrupt verification and does not by itself settle the effect of an earlier grant.

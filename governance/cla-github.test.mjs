@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readCoverage } from "./cla-coverage.mjs";
-import { externalApproved } from "./fixtures.mjs";
+import { externalApproved, participationFixture } from "./fixtures.mjs";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { githubAcceptance } from "./cla-github.mjs";
 import { checkComment } from "./cla-comment.mjs";
@@ -66,16 +66,17 @@ function fixture() {
         return current;
       assert.equal(path, "/graphql");
       assert.equal(method, "POST");
+      if (payload.variables.number === 8)
+        return {
+          data: {
+            repository: {
+              databaseId: repoId,
+              pullRequest: participationFixture(date),
+            },
+          },
+        };
       assert.equal(payload.variables.id, comment.node_id);
       return { data: { node } };
-    },
-    async eligible(scope) {
-      return (
-        scope.repoId === repoId &&
-        scope.authorId === 42 &&
-        scope.prNumber === 8 &&
-        scope.revision === revision
-      );
     },
     async insert(key, value) {
       if (records.has(key)) return false;
@@ -113,7 +114,6 @@ test("capture once, minimize evidence and recheck the original PR on later reads
 });
 
 for (const [name, alter] of Object.entries({
-  unrelated: (f) => (f.options.eligible = async () => false),
   bytes: (f) => (f.options.terms = Buffer.from("other")),
   preAdoption: (f) => f.options.effectiveAt++,
   future: (f) => (f.options.now = () => acceptedAt - 1),
@@ -242,4 +242,82 @@ test("deletion arriving before creation prevents late acceptance", async () => {
   const a = githubAcceptance(options);
   await a.handle(env, { ...event, action: "deleted" });
   await assert.rejects(a.handle(env, event));
+});
+
+function participants() {
+  const f = fixture();
+  const pr = participationFixture(date);
+  const commit = pr.commits.nodes[0].commit;
+  const call = f.options.call;
+  f.options.call = async (path, method, data) => {
+    if (data?.variables?.number === 8) {
+      assert.equal(path, "/graphql");
+      assert.equal(method, "POST");
+      return { data: { repository: { databaseId: repoId, pullRequest: pr } } };
+    }
+    return call(path, method, data);
+  };
+  return { ...f, pr, commit };
+}
+
+for (const role of ["submitter", "author", "coauthor"])
+  test("resolve " + role + " from a complete signed PR", async () => {
+    const { options, pr, commit, event, records } = participants();
+    if (role !== "coauthor") commit.authors.nodes[1].user.databaseId = 43;
+    if (role === "submitter") pr.author.databaseId = 42;
+    if (role === "author")
+      commit.author.user.databaseId =
+        commit.authors.nodes[0].user.databaseId =
+        commit.signature.signer.databaseId =
+          42;
+    await githubAcceptance(options).handle(env, event);
+    assert.equal(records.size, 1);
+  });
+for (const [reason, alter] of Object.entries({
+  unrelated: (f) => (f.commit.authors.nodes[1].user.databaseId = 43),
+  closed: (f) => (f.pr.state = "CLOSED"),
+  wrongBase: (f) => (f.pr.baseRefName = "other"),
+  missingHead: (f) => (f.pr.headRefOid = "c".repeat(40)),
+  partial: (f) => (f.pr.commits.pageInfo.hasNextPage = true),
+  incomplete: (f) => f.commit.authors.totalCount++,
+  unlinked: (f) => (f.commit.authors.nodes[1].user = null),
+  missingTrailerAuthor: (f) =>
+    (f.commit.message += "\nCo-authored-by: Unknown"),
+  wrongSigner: (f) => f.commit.signature.signer.databaseId++,
+  unverified: (f) => (f.commit.signature.isValid = false),
+  stale: (f) => (f.options.now = () => acceptedAt + 900001),
+})) {
+  test("decline confirmation for " + reason, async () => {
+    const f = participants();
+    alter(f);
+    await assert.rejects(githubAcceptance(f.options).handle(env, f.event), {
+      message: "GitHub CLA evidence unavailable",
+    });
+    assert.equal(f.records.size, 0);
+  });
+}
+test("creation deadline only limits intake and never prevents later withdrawal", async () => {
+  const { options, event } = fixture();
+  let time = acceptedAt;
+  options.now = () => time;
+  const a = githubAcceptance(options);
+  await a.handle(env, event);
+  time += 86400000;
+  await a.readComment(42, revision, 101, 8);
+  await a.handle(env, { ...event, action: "deleted" });
+  await assert.rejects(a.readComment(42, revision, 101, 8));
+});
+
+test("do not persist a confirmation that went stale during a GitHub read", async () => {
+  const { options, records, event } = participants();
+  let time = acceptedAt;
+  options.now = () => time;
+  const read = options.call;
+  options.call = async (...args) => {
+    const response = await read(...args);
+    if (response.data?.node) time += 900001;
+    return response;
+  };
+  await assert.rejects(githubAcceptance(options).handle(env, event));
+  assert.equal(records.size, 0);
 });
