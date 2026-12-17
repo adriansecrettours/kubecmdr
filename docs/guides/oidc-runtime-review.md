@@ -28,6 +28,29 @@ The shared local client uses rsa 0.10.0 without default features for the public 
 
 The Mac graph added rsa 0.10.0 and crypto-primes 0.7.2, both already locked and approved. Features changed on block-buffer, crypto-bigint, digest, hmac and sha2. Both Linux graphs, Windows and WASM were unchanged. Wait for an official crates.io release of openidconnect that supports patched RSA before upgrading both clients.
 
+## Windows OIDC source review
+
+[PR #100 at 679a29d](https://github.com/dadasco/kubecmdr/tree/679a29d741049ebfcccfb04721139213f8823798) was compared with main at 2a14e8f using the [offline graph procedure](../open-source-policy.md#cargo-inventory-restrictions). Windows x64 MSVC grows from 228 to 290 runtime units. Each of the 62 additions already has the same version and features on macOS. No units were removed. Both Linux targets, macOS and browser WASM are unchanged. The lockfile is unchanged. All 72 affected crate archives match their lockfile and dependency inventory checksums.
+
+| Existing crate | Additional features |
+| --- | --- |
+| chrono 0.4.46 | clock, iana-time-zone, js-sys, wasm-bindgen, wasmbind, winapi, windows-link |
+| digest 0.10.7 | const-oid, mac, oid, subtle |
+| either 1.19.0 | use_std |
+| getrandom 0.2.17 | std |
+| getrandom 0.4.4 | sys_rng, wasm_js |
+| num-traits 0.2.19 | i128, libm |
+| serde_with 3.25.0 | alloc, default, std |
+| subtle 2.6.1 | const-generics, default, i128, std |
+| typenum 1.20.1 | const-generics |
+| windows-sys 0.61.2 | Win32_Security_Authorization for private file permissions |
+
+The maintainer decision covers the Windows source graph only. Review the [RSA advisory](https://rustsec.org/advisories/RUSTSEC-2023-0071.html) before extending the temporary development decision above to Windows. Windows would use the same rsa 0.10.0 public key validation and transitive rsa 0.9.10 token verification as macOS. Keep the 29 December 2026 reassessment date.
+
+1. The trusted base scanner accepts the transition from `f371aa6e2455b7359848b6af9542e29f6ee5d0f675b1ab5aeb2d042d38f8fa85` to `5e32cc5b6a06338ed299f89c26ca213806f4e48b7eb3b6ee07ecf4cab6897508` only with the exact lockfile, workspace, local and server manifests and proposed pin file. It rejects Windows artifacts during the transition.
+2. After this prerequisite merges, PR #100 must replace only the Windows digest in the [pins](../../policy/runtime-graphs.json) and remove the temporary scanner rule and its test together. Recheck all targets. The original PR revision still has the old pin and must fail the transition.
+3. Before distribution, verify the release compiler records, portable executable, installer, notices and advisories separately. No package approvals, distribution holds or release permissions change here.
+
 ## Conditions for closing the review
 
 The temporary development decision ends on **29 December 2026**. Reassess before that date. Keep the alerts open until the dependency is removed or updated and the result is verified.

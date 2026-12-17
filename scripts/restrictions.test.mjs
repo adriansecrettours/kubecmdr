@@ -201,3 +201,42 @@ test("every runtime graph needs an exact trusted pin", () => {
     }
   }
 });
+
+test("Windows OIDC source transition requires exact inputs and excludes Windows artifacts", () => {
+  const windows = "x86_64-pc-windows-msvc";
+  const before =
+    "f371aa6e2455b7359848b6af9542e29f6ee5d0f675b1ab5aeb2d042d38f8fa85";
+  const after =
+    "5e32cc5b6a06338ed299f89c26ca213806f4e48b7eb3b6ee07ecf4cab6897508";
+  const hashes = {
+    "Cargo.lock":
+      "131325280118bc846a93cf5842371a11d74f7b8cdf9456e14af1c1060b3a9157",
+    "Cargo.toml":
+      "95f2fa2c7b1f58ed931cb722036aa405277111a8937cc1adfbc8a2e8c4995b52",
+    "crates/local/Cargo.toml":
+      "600ddeb07c8f6ee13ee97b83e279429bbb4114d477e05989f9f5b83a08f0afa3",
+    "crates/server/Cargo.toml":
+      "56a2e7d72fd5e64353bec45df76d6344ce1eb02c344f1f0a949a740a972dd4ec",
+    "policy/runtime-graphs.json":
+      "7911b05871cdf4bf402009f0d92c56f26ab0e1086e6b022a9daac472d560d95b",
+  };
+  const read = (path) => hashes[path];
+  reviewGraph(windows, before, after, [], read);
+  for (const path of Object.keys(hashes)) {
+    assert.throws(
+      () =>
+        reviewGraph(windows, before, after, [], (file) =>
+          file === path ? "changed" : read(file),
+        ),
+      /unreviewed/,
+    );
+  }
+  for (const args of [
+    [windows, after, before, []],
+    [windows, before, after, [{ target: windows }]],
+    [windows, "0".repeat(64), after, []],
+    [windows, before, "0".repeat(64), []],
+    ["aarch64-apple-darwin", before, after, []],
+  ])
+    assert.throws(() => reviewGraph(...args, read), /unreviewed/);
+});
