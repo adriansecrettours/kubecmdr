@@ -16,6 +16,12 @@ The [RSA advisory](https://github.com/advisories/GHSA-c38w-74pg-36hr) concerns p
 
 The [server test fixture](../../crates/server/tests/support/identity.rs) uses rsa 0.10.0 for signing. The [published openidconnect 4.1.0 manifest](https://docs.rs/crate/openidconnect/4.1.0/source/Cargo.toml) requires rsa 0.9.2-compatible versions. Updating only the local manifest would leave the transitive dependency on both Mac and Linux. [Upstream merged the RSA upgrade](https://github.com/ramosbugs/openidconnect-rs/pull/259). Verify the published package manifest before selecting a release.
 
+## Direct RSA transition
+
+The direct Mac RSA upgrade needs a one-time transition because the scanner runs from the trusted base. It accepts only the reviewed Mac graph when the candidate Cargo.lock, local manifest and graph pins match their exact SHA-256 values. The exception excludes Mac artifacts. The upgrade must remove the exception as it installs the new pin. No packages or distribution rights are approved by this transition.
+
+The candidate adds rsa 0.10.0 without default features and crypto-primes 0.7.2, both already locked and approved. It changes features on block-buffer, crypto-bigint, digest, hmac and sha2. Both Linux graphs, Windows and WASM are unchanged. The transitive rsa 0.9.10 remains until a compatible official openidconnect release is available.
+
 ## Conditions for closing the review
 
 The temporary development decision ends on **29 December 2026**. Reassess before that date. Keep the alerts open until the dependency is removed or updated and the result is verified.
