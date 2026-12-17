@@ -1,10 +1,10 @@
 # Branch and release protection
 
-**Planned only.** Preview the [settings](../../governance/rules.mjs) offline with `node governance/rules.mjs --source-only 10 20` for source publication. Omit `--source-only` only for a separately authorized release configuration. Both numbers are examples. Use verified GitHub App IDs for the policy issuer and a separate release integration, in that order. Installation IDs and bot account IDs are unsuitable.
+**Source-only protection is active.** Preview the [settings](../../governance/rules.mjs) offline with `node governance/rules.mjs --source-only 10 20` for source publication. Omit `--source-only` only for a separately authorized release configuration. Both numbers are examples. Use verified GitHub App IDs for the policy issuer and a separate release integration, in that order. Installation IDs and bot account IDs are unsuitable.
 
 ## Check the live settings
 
-For this private organization repository, [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) require GitHub Team or Enterprise Cloud. GitHub Free supports these rulesets on public repositories. Follow [publication clearance](publication.md) before changing visibility. Only its [controlled cutover](publication.md#controlled-source-only-cutover) permits staging enforcement across the switch. Increasing the Actions budget does not change plan features.
+This repository is public. For private organization repositories, [rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) require GitHub Team or Enterprise Cloud. GitHub Free supports these rulesets on public repositories. Follow [publication clearance](publication.md) before changing visibility. Only its [controlled cutover](publication.md#controlled-source-only-cutover) permits staging enforcement across the switch. Increasing the Actions budget does not change plan features.
 
 Use a trusted checkout and an authenticated GitHub CLI with read access to repository administration and Actions. The [setup check](../../governance/release-setup.mjs) makes only GET requests to GitHub.com for `dadasco/kubecmdr`.
 
@@ -12,7 +12,7 @@ Use a trusted checkout and an authenticated GitHub CLI with read access to repos
 - Verify the review installation on this repository and the designated private build repository only. Verify the private release registration, its permissions, absence of credentials and absence of an installation. The source-only rules deny all v* tag creation, including by the release App. Run `node governance/release-setup.mjs --source-only "$POLICY_APP_ID" "$RELEASE_APP_ID"` to check the repository identity, default branch, merge settings, main protection and all three permanent rulesets. The check also verifies both OpenAI review workflows, the activation variable and the main-only policy environment. It requires the Windows, macOS and versioned packaging workflows to be manually disabled. Account for temporary freeze rules separately during cutover.
 - Investigate every unexpected ruleset or failed read. Verify live policy decisions, issuer identity and tag enforcement. A matching configuration grants no authority to publish or resume work.
 
-The release App controls tag creation. [Production Windows signing](windows.md#configure-release-signing) has a separate identity and verification process.
+Source-only protection blocks release tag creation even for the release App. [Production Windows signing](windows.md#configure-release-signing) has a separate identity and verification process.
 
 ## Activation and verification
 
