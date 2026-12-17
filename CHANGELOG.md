@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Mac About window now opens at 800 × 700. The license keeps its monospace font and indentation at every width on Mac and in the browser.
+
 - Proposed [GitHub comment confirmation](CLA.md#proposed-acceptance-on-github) and a [contributor privacy notice](docs/contributor-privacy.md). Synthetic checks cover comment edits, deletion and reuse across PRs. No live collection is enabled.
 
 - Added [offline CLA verification tests](docs/guides/cla-review.md#offline-verification-rehearsal) for individual and company contributions and rechecked expiring approvals after publishing a policy result. External merges remain blocked.

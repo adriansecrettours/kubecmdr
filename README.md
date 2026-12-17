@@ -37,7 +37,7 @@ A green port shows the assigned local port. Click it again or open **Network →
 
 ## License
 
-Open **kubecmdr → About kubecmdr** on Mac or click the kubecmdr icon in the browser to read the full terms.
+Open **kubecmdr → About kubecmdr** on Mac or click the kubecmdr icon in the browser to read the full terms. The Mac window opens at 800 × 700. Resize the window or scroll through the license and third-party notices.
 
 The [license](LICENSE) permits non-production use and includes a personal-use grant and a 14-day evaluation for organizations. Other production use requires a commercial license from Dadasco sp. z o.o. The change license is AGPL v3 or later, effective December 10, 2029 or the fourth anniversary of the version’s first public distribution, whichever comes first.
 
