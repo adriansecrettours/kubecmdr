@@ -512,6 +512,8 @@ users:
         desk.set(&b.key.path, 1, false).unwrap();
         assert!(locked.persist(&b, &pair(), &plan).is_err());
         drop(plan);
+        #[cfg(target_os = "macos")]
+        let _inherited_descriptor = locked.duplicate_lock_for_test();
         drop(locked);
         assert!(web.try_lock(&b.key.path).unwrap().is_some());
         desk.set(&b.key.path, 2, true).unwrap();

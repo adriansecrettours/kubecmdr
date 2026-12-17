@@ -295,6 +295,14 @@ pub(crate) struct LockedStore {
     _lock: std::fs::File,
 }
 
+impl Drop for LockedStore {
+    fn drop(&mut self) {
+        // A concurrent fork may briefly retain the same open file description
+        // until exec. Release at the end of the critical section explicitly.
+        let _ = self._lock.unlock();
+    }
+}
+
 pub(crate) struct SavePlan {
     pub(super) generation: String,
     revision: u64,
@@ -368,6 +376,11 @@ impl Store {
 }
 
 impl LockedStore {
+    #[cfg(all(test, target_os = "macos"))]
+    pub(super) fn duplicate_lock_for_test(&self) -> std::fs::File {
+        self._lock.try_clone().unwrap()
+    }
+
     fn current(&self, b: &OidcBinding) -> KResult<()> {
         if self.path != b.key.path
             || OidcBinding::read(&b.registered_path, &b.context)?.as_ref() != Some(b)

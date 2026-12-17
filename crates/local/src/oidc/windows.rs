@@ -1,17 +1,5 @@
 //! Windows filesystem boundaries for private OIDC data.
-#[cfg(not(test))]
 use super::store::failure;
-
-#[cfg(test)]
-#[track_caller]
-fn failure() -> kubecmdr_core::AppError {
-    eprintln!(
-        "Windows OIDC file check failed at {} (OS code {:?})",
-        std::panic::Location::caller(),
-        std::io::Error::last_os_error().raw_os_error()
-    );
-    super::store::failure()
-}
 use kubecmdr_core::KResult;
 use std::{
     fs::{File, OpenOptions},
@@ -40,6 +28,10 @@ impl Drop for Local {
 }
 
 fn user_sid() -> KResult<Box<[usize; 32]>> {
+    token_info(TokenUser)
+}
+
+fn token_info(class: TOKEN_INFORMATION_CLASS) -> KResult<Box<[usize; 32]>> {
     // TOKEN_USER contains a pointer into this aligned buffer. Keep the
     // allocation stable even when returning the box to the caller.
     let mut buffer = Box::new([0usize; 32]);
@@ -53,7 +45,7 @@ fn user_sid() -> KResult<Box<[usize; 32]>> {
         }
         let ok = GetTokenInformation(
             token,
-            TokenUser,
+            class,
             buffer.as_mut_ptr().cast(),
             std::mem::size_of_val(&*buffer) as u32,
             &mut length,
@@ -64,6 +56,29 @@ fn user_sid() -> KResult<Box<[usize; 32]>> {
         }
     }
     Ok(buffer)
+}
+
+// Elevated Windows tokens may assign newly created files to Administrators.
+// Only accept that group when it is this token's actual default owner.
+// Both callers still require an effective allow entry for the user SID.
+unsafe fn administrator_owner(owner: PSID, user: PSID) -> KResult<bool> {
+    if owner.is_null() {
+        return Err(failure());
+    }
+    // SAFETY: owner and user are live SIDs from GetSecurityInfo and TokenUser.
+    // The aligned token buffer holds the default owner through the comparison.
+    unsafe {
+        if EqualSid(owner, user) != 0 {
+            return Ok(false);
+        }
+        let default_owner = token_info(TokenOwner)?;
+        if IsWellKnownSid(owner, WinBuiltinAdministratorsSid) == 0
+            || EqualSid(owner, (*default_owner.as_ptr().cast::<TOKEN_OWNER>()).Owner) == 0
+        {
+            return Err(failure());
+        }
+    }
+    Ok(true)
 }
 
 fn create_private(path: &Path) -> KResult<()> {
@@ -160,14 +175,7 @@ pub(super) fn check_private(file: &File, directory: bool) -> KResult<()> {
         }
         let sid = (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid;
         let mut entry = null_mut();
-        if owner.is_null() || EqualSid(owner, sid) == 0 {
-            #[cfg(test)]
-            eprintln!(
-                "Owner mismatch, administrators group: {}",
-                !owner.is_null() && IsWellKnownSid(owner, WinBuiltinAdministratorsSid) != 0
-            );
-            return Err(failure());
-        }
+        administrator_owner(owner, sid)?;
         if acl.is_null()
             || (*acl).AceCount != 1
             || GetAce(acl, 0, &mut entry) == 0
@@ -257,6 +265,7 @@ pub(super) fn lock_key(path: &Path) -> KResult<String> {
 
 #[derive(PartialEq, Eq, serde::Serialize)]
 pub(in crate::oidc) struct Permissions {
+    administrator_owned: bool,
     protected: bool,
     acl: Vec<u8>,
 }
@@ -285,20 +294,14 @@ pub(super) fn permissions(file: &File) -> KResult<Permissions> {
         let _descriptor = Local(descriptor);
         let (mut control, mut revision) = (0, 0);
         let sid = (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid;
-        if owner.is_null() || EqualSid(owner, sid) == 0 {
-            #[cfg(test)]
-            eprintln!(
-                "Owner mismatch, administrators group: {}",
-                !owner.is_null() && IsWellKnownSid(owner, WinBuiltinAdministratorsSid) != 0
-            );
-            return Err(failure());
-        }
+        let administrator_owned = administrator_owner(owner, sid)?;
         if acl.is_null()
             || IsValidAcl(acl) == 0
             || GetSecurityDescriptorControl(descriptor, &mut control, &mut revision) == 0
         {
             return Err(failure());
         }
+        let mut user_access = false;
         let mut length = std::mem::size_of::<ACL>();
         for i in 0..(*acl).AceCount {
             let mut entry = null_mut();
@@ -317,16 +320,22 @@ pub(super) fn permissions(file: &File) -> KResult<Permissions> {
             }
             let trustee =
                 std::ptr::addr_of_mut!((*entry.cast::<ACCESS_ALLOWED_ACE>()).SidStart).cast();
-            if EqualSid(trustee, sid) == 0
-                && IsWellKnownSid(trustee, WinLocalSystemSid) == 0
+            if EqualSid(trustee, sid) != 0 {
+                user_access |= u32::from(header.AceFlags) & INHERIT_ONLY_ACE == 0
+                    && (*entry.cast::<ACCESS_ALLOWED_ACE>()).Mask == FILE_ALL_ACCESS;
+            } else if IsWellKnownSid(trustee, WinLocalSystemSid) == 0
                 && IsWellKnownSid(trustee, WinBuiltinAdministratorsSid) == 0
             {
                 return Err(failure());
             }
         }
+        if administrator_owned && !user_access {
+            return Err(failure());
+        }
         // Exclude unused capacity and header padding from comparisons.
         let bytes = std::slice::from_raw_parts(acl.cast::<u8>(), length);
         Ok(Permissions {
+            administrator_owned,
             protected: control & SE_DACL_PROTECTED != 0,
             acl: bytes[std::mem::size_of::<ACL>()..].to_vec(),
         })
