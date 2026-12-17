@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Prepared Windows x64 v0.3.0 installer and portable ZIP distribution with [publisher verification](docs/guides/windows.md#verify-a-signed-release), third-party notices and [layout worker source instructions](docs/open-source-policy.md#fluxcd-graph-intake). macOS packaging remains disabled.
+
 - Maintainers can [check Windows signing settings](docs/guides/windows.md#check-signing-while-releases-are-locked) with release tags locked. The validator checks the required reviewer, administrator bypass and absence of stored signing secrets.
 
 - Expanded the [draft contributor agreement](CLA.md) and added [offline checks](docs/guides/cla-review.md) for individual and organization-owned contributions. Assent remains disabled and external merges remain on hold.
@@ -42,11 +44,9 @@
 
 - Maintainers can [check source publication](docs/guides/branch-protection.md#check-the-live-settings) without Windows signing setup. The policy service rejects approval when its App ID matches the GitHub Actions issuer.
 
-- [Windows previews](docs/guides/windows.md#maintainer-builds) now run separately from release signing, without deployment environment access or permission to request a cloud identity token. Desktop packaging remains paused.
+- [Windows previews](docs/guides/windows.md#maintainer-builds) now run separately from release signing, without deployment environment access or permission to request a cloud identity token. Preview builds are separate from signed releases.
 
 - Maintainers can follow the [controlled source-only cutover](docs/guides/publication.md#controlled-source-only-cutover) when GitHub requires public visibility for specific controls. The procedure separates approval to change visibility from approval to resume work.
-
-- Desktop downloads are on hold. Follow the [Mac](README.md#build-the-mac-app) or [Windows](docs/guides/windows.md#build-and-verification) guide to build locally. Earlier recipients can still access the third-party notices and sources on each release page.
 
 - The new wheel and terminal icon identifies kubecmdr on Mac, Windows and the web. Charcoal navigation and peach selections make the active resource easier to spot. Request markers and completed-container checks are purple. The [CronJob calendar](docs/guides/cronjob-calendar.md#compare-hours) uses peach through copper for individual starts.
 - Mac packaging checks distribution eligibility before requesting access to the [release environment](docs/releasing.md#collect-release-evidence). Maintainers must configure the Desktop OAuth client there before building a DMG.

@@ -424,6 +424,30 @@ test("Flux graph approvals match the reviewed archives and terms", () => {
   }
 });
 
+test("the distributed layout worker carries its EPL terms and both source revisions", () => {
+  const id = "pkg:npm/elkjs@0.12.2";
+  const evidence = loadAttributions()[id];
+  const row = inventoryFromLocks().find((r) => r.id === id);
+  supplement(row, evidence);
+  assert.match(row.notice, /Eclipse Public License - v 2.0/);
+  assert.match(row.notice, /Notices for Eclipse Layout Kernel/);
+  assert.match(
+    row.notice,
+    /https:\/\/github.com\/kieler\/elkjs\/tree\/4ef2a1def157aab8a5ba6ae0807f888c982f8f7d/,
+  );
+  assert.match(
+    row.notice,
+    /https:\/\/github.com\/eclipse-elk\/elk\/tree\/cd287dc28adc79628ebaaee93d4e47b9e54f4622/,
+  );
+  assert.ok(row.notice.includes("npm run build"));
+  assert.equal(
+    createHash("sha256")
+      .update(readFileSync("node_modules/elkjs/lib/elk.bundled.js"))
+      .digest("hex"),
+    "f17e0d78eb2b7262907c4503376399f75a4c6e78cfbc6ad677c94a3def5cd54c",
+  );
+});
+
 test("recorded package approvals match the lockfiles and allowed terms", () => {
   const current = JSON.parse(readFileSync("policy/dependencies.json", "utf8"));
   const locked = new Map(inventoryFromLocks().map((r) => [r.id, r]));
