@@ -9,9 +9,18 @@ On the Mac app or in a [local browser](local-web.md), choose **Application Defau
 
 ## Google Sign-In on Windows
 
-In Windows releases with a built-in client, open **Google Sign-In → Sign in with Google** in either the installed or portable app. Complete consent in your browser and return to kubecmdr. If you previously imported a client, select **Advanced → Use built-in client** for future sign-ins. Saved accounts keep their original client.
+Open **Google Sign-In → Advanced** in the installed or portable app to check which client is active.
 
-Older releases (including [v0.2.0](windows.md)), branch previews and local builds may show **No built-in client in this build**. Open **Google Sign-In → Advanced → Import client** and select a [Desktop OAuth client JSON file](#configure-a-desktop-client). Keep the file in place. Choose **Sign in with Google** and complete consent in your browser. You can also connect with a trusted kubeconfig without setting up Google Sign-In.
+- **Using the built-in client.** Choose **Sign in with Google**, select your account in the browser and grant access. Return to kubecmdr and choose your project.
+- **Using a custom client.** Keep the imported file in place. If **Use built-in client** is available, choose it to switch future sign-ins. Saved accounts keep using their original client.
+
+### No built-in client in this build
+
+The v0.2.0 Windows preview and the v0.3.1 release build omit the Google client. Branch previews and local builds can also show this message. The client is included at build time, so restarting the app or switching Google accounts cannot add it.
+
+To sign in now, choose **Advanced → Import client**, select a [Google Desktop OAuth client JSON file](#configure-a-desktop-client) and keep it in place. Choose **Sign in with Google** and complete consent in your browser. You can also connect with a trusted kubeconfig that works without Google Sign-In.
+
+The next signed Windows release after v0.3.1 will include the client. Once available, download the installer or extract the portable ZIP. [Verify the executable](windows.md#verify-a-signed-release) before running the installer or launching the new portable `kubecmdr.exe`. Both versions share settings on the same Windows account.
 
 ## Google Sign-In on this Mac
 

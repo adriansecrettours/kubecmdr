@@ -1,6 +1,10 @@
 # kubecmdr for Windows x64
 
-[Build locally](#build-and-verification) with the Windows toolchain. The following checks are for people who already have the v0.2.0 preview files. The [release page](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0) retains the third-party notices and source materials.
+[Build locally](#build-and-verification) with the Windows toolchain. If you already have the v0.2.0 preview files, [verify them here](#verify-v020). The [v0.2.0 release page](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0) retains the third-party notices and source materials.
+
+## Google Sign-In
+
+The next signed release after v0.3.1 will include a Google client in both the installer and the portable app. Existing downloads stay unchanged. See [how to sign in or recover from a missing client](google.md#google-sign-in-on-windows).
 
 ## Local OIDC in source builds
 

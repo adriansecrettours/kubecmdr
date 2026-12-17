@@ -16,7 +16,7 @@
 
 - Added [offline CLA verification tests](docs/guides/cla-review.md#offline-verification-rehearsal) for individual and company contributions and rechecked expiring approvals after publishing a policy result. External merges remain blocked.
 
-- The next signed Windows installer and portable app include the same Google sign-in client as macOS. Choose **Sign in with Google** without importing a client file.
+- The next signed Windows installer and portable app include the same Google sign-in client as macOS. Choose **Sign in with Google** without importing a client file. See [sign-in options for older builds](docs/guides/google.md#no-built-in-client-in-this-build).
 
 - Windows x64 source builds now support [OIDC kubeconfigs](docs/guides/oidc.md) in the desktop app and local web server. Use browser sign-in and automatic renewal with private storage or opt into sharing future refreshes with other tools. See [troubleshooting](docs/guides/oidc.md#troubleshoot-a-credential-message) if the app still asks for a static token or certificate. The [reviewed Windows dependency graph](docs/guides/oidc-runtime-review.md#windows-oidc-source-review) is pinned and the temporary source rule has been removed.
 
