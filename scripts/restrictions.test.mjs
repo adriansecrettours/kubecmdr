@@ -201,3 +201,38 @@ test("every runtime graph needs an exact trusted pin", () => {
     }
   }
 });
+
+test("direct RSA transition is one-way and binds every Mac source input", () => {
+  const mac = "aarch64-apple-darwin";
+  const before =
+    "ae1513413c33cd554ceb469f93905c28ed5f7baf6c604ef7781d0461c8731016";
+  const after =
+    "7b82d37011537c455d0791759799bf855c41114c158b51c069dfbe888b9f383c";
+  const hashes = {
+    "Cargo.lock":
+      "131325280118bc846a93cf5842371a11d74f7b8cdf9456e14af1c1060b3a9157",
+    "crates/local/Cargo.toml":
+      "8363f23cecb2746c739ad1b79ac39aafc3dc5718289e0cb367c34725f2b2f6c0",
+    "policy/runtime-graphs.json":
+      "48d9f92d7493bc0c397a8ed46f4129b5e0004bc42db3bb45cfa1709f2b064c29",
+  };
+  const read = (path) => hashes[path];
+  reviewGraph(mac, before, after, [], read);
+  for (const path of Object.keys(hashes)) {
+    assert.throws(
+      () =>
+        reviewGraph(mac, before, after, [], (file) =>
+          file === path ? "changed" : read(file),
+        ),
+      /unreviewed/,
+    );
+  }
+  for (const args of [
+    [mac, after, before, []],
+    [mac, before, after, [{ target: mac }]],
+    [mac, "0".repeat(64), after, []],
+    [mac, before, "0".repeat(64), []],
+    ["x86_64-pc-windows-msvc", before, after, []],
+  ])
+    assert.throws(() => reviewGraph(...args, read), /unreviewed/);
+});

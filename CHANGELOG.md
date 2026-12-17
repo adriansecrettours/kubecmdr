@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Restricted the [direct RSA upgrade](docs/guides/oidc-runtime-review.md#direct-rsa-transition) to the reviewed Mac dependency graph and source inputs. Mac distribution remains on hold.
+
 ## [0.3.1] - 2026-12-17
 
 - Fixed extraction of Windows build tools under Git Bash. Windows packaging now verifies that both the portable and installed apps open a window before distribution. The v0.3.0 build stopped before signing.
