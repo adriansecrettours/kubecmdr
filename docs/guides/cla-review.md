@@ -31,7 +31,17 @@ Review the [agreement](../../CLA.md) and [privacy notice](../contributor-privacy
 
 ## Implementation boundary
 
-The [GitHub adapter](../../governance/cla-github.mjs) is exercised with synthetic events. There is no live CLA workflow. The production policy still blocks external work. A contributor comment alone cannot clear an employer grant, establish authorship or authorize a merge.
+The [GitHub adapter](../../governance/cla-github.mjs) is exercised with synthetic events. The [intake job](../../.github/workflows/cla.yml) is disabled. A comment can cause a skipped workflow entry, but no intake runner receives the event or credentials. The production policy still blocks external work. A contributor comment alone cannot clear an employer grant, establish authorship or authorize a merge.
+
+### Production staging
+
+Keep the following independent controls in place while the documents are drafts.
+
+- The workflow condition begins with a literal false value. The [entry point](../../governance/cla-intake.mjs) has no approved document hashes or effective instant. Even a repository variable change cannot start collection. Keep `CLA_COLLECTION_ENABLED` absent or false.
+- Restrict `cla-intake` and `cla-reader` to the branch `main` only. Require maintainer approval and disallow administrator bypass. Configure `CLA_R2_ACCOUNT_ID`, `CLA_R2_ACCESS_KEY_ID` and `CLA_R2_SECRET_ACCESS_KEY` separately in each environment. Use dedicated bucket-only Object Read & Write for intake and Object Read only for the reader. Review Cloudflare permissions at the issuer. Secret names alone cannot prove scope or key separation.
+- The [storage transport](../../governance/cla-storage.mjs) exposes lookup alone in reader mode. No production job currently consumes the reader credential or publishes a CLA pass. Only the manual rehearsal may delete its own synthetic objects. Never use either production credential for a rehearsal.
+- A later protected change must pin the final agreement and notice hashes and the effective UTC instant in milliseconds. Review the activation controls and update their regression tests together. Keep the workflow disabled until approved retention, expiry, ownership checks and revocation of published decisions have been demonstrated. A private reviewer must assess employer authority separately.
+- Approval delays count toward the 15-minute creation window. Reject stale intake and re-evaluate outstanding withdrawals on interruption or when main moves. Keep external merges blocked throughout. Switching off intake is insufficient to revoke existing approvals.
 
 ### GitHub integration
 
@@ -46,13 +56,13 @@ The [GitHub adapter](../../governance/cla-github.mjs) is exercised with syntheti
 The [R2 adapter](../../governance/cla-r2.mjs) supplies the three storage callbacks to the GitHub adapter. Unit tests use an in-memory S3 substitute. Run `node --test governance/cla-r2.test.mjs` without credentials. Live access remains disconnected.
 
 - Keep public access off. Use the [EU jurisdiction endpoint](https://developers.cloudflare.com/r2/reference/data-location/) and Standard storage. Review account-wide credentials, members and Worker bindings before storing personal data. EU bucket placement alone does not settle transfers or processing outside the bucket.
-- Supply the reviewed AWS SDK v3 S3 client from a pinned, protected job. Restrict its credential to this dedicated bucket. Keep the reader separate and read-only. Exclude credentials from PR code, runners executing untrusted code, artifacts and logs. Verify [conditional writes](https://developers.cloudflare.com/r2/api/s3/api/) with synthetic data before collection.
+- The protected job uses the runner’s AWS CLI with the EU endpoint and conditional writes. Restrict its credential to this dedicated bucket. Keep the reader separate and read-only. Exclude credentials from PR code, runners executing untrusted code, artifacts and logs. Verify [conditional writes](https://developers.cloudflare.com/r2/api/s3/api/) with synthetic data before collection.
 - Keys use a digest of repository and comment IDs. The acceptance and blocking prefixes are separate. A blocking marker takes precedence over an acceptance. Never expire a marker while the corresponding record can still be read or recreated. Implement approved cleanup for unrelated edits, withdrawn records and replay windows before activation. Do not apply a blanket lifecycle expiry.
 - These checks prevent ordinary duplicate creation. They cannot protect against a privileged storage writer. Test recovery, private dispute handling, access auditing and invalidation of already published checks before enabling the workflow.
 
 ### Manual synthetic storage test
 
-The [rehearsal workflow](../../.github/workflows/cla-rehearsal.yml) has no PR or comment trigger. It uses the hosted runner’s AWS CLI to exercise the adapter without installing application dependencies. This tests the storage operations only. The production SDK, receipt issuer, human eligibility and legal acceptance still require separate verification.
+The [rehearsal workflow](../../.github/workflows/cla-rehearsal.yml) has no PR or comment trigger. It uses the hosted runner’s AWS CLI to exercise the adapter without installing application dependencies. It feeds synthetic GitHub events and API responses through the document checks and intake adapter, checks a signed test receipt with an ephemeral key, then confirms deletion blocks further coverage. Only the storage calls are live. Production credentials, real GitHub event delivery, the private issuer, ownership decisions and branch enforcement require separate verification.
 
 1. Before staging secrets, restrict the dedicated `cla-rehearsal` environment to the branch `main` only. Require maintainer approval, permit the maintainer to review their own dispatch and disable administrator bypass. Verify the rules by reading them back. Do not reuse the environment for production.
 2. Use a short-lived [R2 credential](https://developers.cloudflare.com/r2/api/tokens/) with Object Read & Write for the dedicated empty bucket alone. That permission can delete objects. Store the account ID, access key ID and secret access key only in the environment secrets named by the workflow. Do not use repository secrets, issue comments or PR artifacts.

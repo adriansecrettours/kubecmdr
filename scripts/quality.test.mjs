@@ -17,6 +17,43 @@ for (const [filename, workflow] of workflows) {
     assert.deepEqual(workflow.permissions, { contents: "read" });
     assert.equal(Object.hasOwn(workflow.on, "pull_request_target"), false);
     const checked = structuredClone(workflow);
+    if (filename === "cla.yml") {
+      assert.deepEqual(checked.on, {
+        issue_comment: { types: ["created", "edited", "deleted"] },
+      });
+      assert.deepEqual(Object.keys(checked.jobs), ["intake"]);
+      const job = checked.jobs.intake;
+      assert.equal(
+        job.if,
+        "false && vars.CLA_COLLECTION_ENABLED == 'true' && github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.event.issue.pull_request && (github.event.action != 'created' || startsWith(github.event.comment.body, 'I agree to the kubecmdr CLA (SHA-256 '))",
+      );
+      assert.equal(job.environment, "cla-intake");
+      assert.equal(job["runs-on"], "ubuntu-24.04");
+      assert.deepEqual(job.permissions, {
+        contents: "read",
+        "pull-requests": "read",
+        issues: "read",
+      });
+      delete job.permissions;
+      assert.equal(job.steps.length, 3);
+      assert.match(job.steps[0].uses, /^actions\/checkout@/);
+      assert.deepEqual(job.steps[0].with, {
+        ref: "${{ github.sha }}",
+        "persist-credentials": false,
+      });
+      assert.match(job.steps[1].uses, /^actions\/setup-node@/);
+      assert.deepEqual(job.steps[2], {
+        run: "node governance/cla-intake.mjs",
+        env: {
+          GH_TOKEN: "${{ github.token }}",
+          CLA_COLLECTION_ENABLED: "${{ vars.CLA_COLLECTION_ENABLED }}",
+          R2_ACCOUNT_ID: "${{ secrets.CLA_R2_ACCOUNT_ID }}",
+          R2_ACCESS_KEY_ID: "${{ secrets.CLA_R2_ACCESS_KEY_ID }}",
+          R2_SECRET_ACCESS_KEY: "${{ secrets.CLA_R2_SECRET_ACCESS_KEY }}",
+        },
+      });
+      delete job.steps[2].env;
+    }
     if (filename === "cla-rehearsal.yml") {
       assert.deepEqual(checked.on, { workflow_dispatch: null });
       assert.deepEqual(Object.keys(checked.jobs), ["storage"]);
@@ -262,8 +299,8 @@ for (const [filename, workflow] of workflows) {
         /git push|gh pr merge|gh release|git\/tags|updateRef|mergePullRequest|approvePullRequest/,
       );
     });
-  } else if (filename === "cla-rehearsal.yml") {
-    test("storage rehearsal does not upload artifacts", () => {
+  } else if (["cla.yml", "cla-rehearsal.yml"].includes(filename)) {
+    test(workflow.name + " does not upload artifacts", () => {
       assert.doesNotMatch(JSON.stringify(workflow), /upload-artifact/);
     });
   } else if (filename !== "versioned.yml" && !filename.startsWith("openai-")) {
