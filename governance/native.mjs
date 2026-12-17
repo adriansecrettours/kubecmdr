@@ -93,15 +93,28 @@ export function reviewClient(api, config, env) {
   };
 }
 
-if (import.meta.main) {
+export async function runPolicy(
+  env,
+  authenticate = installation,
+  report = console.error,
+) {
+  let stage = "Configuration";
   try {
-    const config = nativeConfig(process.env);
-    const api = await installation(config, process.env.POLICY_PRIVATE_KEY);
-    await refresh(config.repoId, reviewClient(api, config, process.env));
+    const config = nativeConfig(env);
+    stage = "App authentication";
+    const api = await authenticate(config, env.POLICY_PRIVATE_KEY);
+    await refresh(config.repoId, reviewClient(api, config, env), (phase) => {
+      stage = phase;
+    });
+    return 0;
   } catch {
-    console.error(
+    // Public logs must never include raw exceptions, API responses or PR data.
+    report(stage + " failed.");
+    report(
       "Policy verification incomplete. Freeze merges and check the policy App and GitHub evidence.",
     );
-    process.exitCode = 1;
+    return 1;
   }
 }
+
+if (import.meta.main) process.exitCode = await runPolicy(process.env);

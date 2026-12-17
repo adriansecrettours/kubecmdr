@@ -131,6 +131,22 @@ test("recheck the live head after laptop verification and skip missing results",
   assert.equal(calls, 0);
 });
 
+function completedSummary(oid) {
+  return {
+    __typename: "IssueComment",
+    author: { id: "BOT_kgDOC98s_g" },
+    editor: { id: "BOT_kgDOC98s_g" },
+    lastEditedAt: "2026-01-01T10:00:00Z",
+    body:
+      "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 " +
+      JSON.stringify({
+        code_review: { status: "completed", commit_sha: oid },
+        security_review: { status: null },
+      }) +
+      " -->",
+  };
+}
+
 test("a previous completed connector summary permits a new signed head only", () => {
   const data = fixture();
   const p = data.repository.pullRequest;
@@ -139,23 +155,18 @@ test("a previous completed connector summary permits a new signed head only", ()
     commit: { ...p.commits.nodes[0].commit, oid: old },
   });
   p.commits.totalCount++;
-  const summary = {
-    __typename: "IssueComment",
-    author: { id: "BOT_kgDOC98s_g" },
-    lastEditedAt: "2026-01-01T10:00:00Z",
-    body:
-      "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 " +
-      JSON.stringify({
-        code_review: { status: "completed", commit_sha: old },
-        security_review: { status: null },
-      }) +
-      " -->",
-  };
+  const summary = completedSummary(old);
   p.timelineItems.nodes.unshift(
     { __typename: "PullRequestCommit", commit: { oid: old } },
     summary,
   );
   assert.equal(eligible(data, 17, key).headSha, head);
+  const original = structuredClone(data);
+  Object.assign(original.repository.pullRequest.timelineItems.nodes[1], {
+    lastEditedAt: null,
+    editor: null,
+  });
+  assert.equal(eligible(original, 17, key).headSha, head);
   const body = summary.body;
   for (const invalid of [
     body.replace(old, head),
@@ -164,5 +175,41 @@ test("a previous completed connector summary permits a new signed head only", ()
   ]) {
     summary.body = invalid;
     assert.throws(() => eligible(data, 17, key));
+  }
+});
+
+test("an edited summary can name a later signed commit before the current head", () => {
+  const data = fixture();
+  const p = data.repository.pullRequest;
+  const first = "c".repeat(40);
+  const reviewed = "d".repeat(40);
+  const prior = [first, reviewed].map((oid) => ({
+    commit: { ...p.commits.nodes[0].commit, oid },
+  }));
+  p.commits.nodes.unshift(...prior);
+  p.commits.totalCount += prior.length;
+  const summary = completedSummary(reviewed);
+  p.timelineItems.nodes.unshift(
+    { __typename: "PullRequestCommit", commit: { oid: first } },
+    summary,
+    { __typename: "PullRequestCommit", commit: { oid: reviewed } },
+  );
+  assert.equal(eligible(data, 17, key).headSha, head);
+  for (const change of [
+    { author: null },
+    { editor: null },
+    { editor: { id: "other" } },
+    { lastEditedAt: null, editor: null },
+    { body: summary.body.replace(reviewed, head) },
+    { body: summary.body.replace(reviewed, base) },
+    { body: summary.body.replace("completed", "running") },
+    { body: summary.body.replace("null", '"running"') },
+  ]) {
+    const invalid = structuredClone(data);
+    Object.assign(
+      invalid.repository.pullRequest.timelineItems.nodes[1],
+      change,
+    );
+    assert.throws(() => eligible(invalid, 17, key), JSON.stringify(change));
   }
 });

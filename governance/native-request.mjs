@@ -23,14 +23,21 @@ const query = `query($number:Int!){
    }}}
    timelineItems(first:100,itemTypes:[PULL_REQUEST_COMMIT,ISSUE_COMMENT,COMMENT_DELETED_EVENT,HEAD_REF_FORCE_PUSHED_EVENT,BASE_REF_CHANGED_EVENT,HEAD_REF_DELETED_EVENT,HEAD_REF_RESTORED_EVENT]){
     pageInfo{hasNextPage}
-    nodes{__typename ...on PullRequestCommit{commit{oid}} ...on IssueComment{lastEditedAt author{...on Bot{id}} body}}
+    nodes{__typename ...on PullRequestCommit{commit{oid}} ...on IssueComment{lastEditedAt author{...on Bot{id}} editor{...on Bot{id}} body}}
    }
   }
  }
 }`;
 
-function previousSummary(event, commits) {
-  if (event.author?.id !== "BOT_kgDOC98s_g") return false;
+const connector = "BOT_kgDOC98s_g";
+
+function previousSummary(event, commits, index) {
+  // GitHub keeps the original timeline position when Codex updates its summary.
+  // Only a connector edit may refer to a later commit, never the current head.
+  if (index === 0) return false;
+  const edited = event.lastEditedAt !== null;
+  if (edited && event.editor?.id !== connector) return false;
+  const prior = commits.slice(0, edited ? -1 : index);
   const [header, line] = event.body.split("\n", 2);
   if (header !== "<!-- codex-pull-request-review-summary -->") return false;
   const match = /^<!-- codex-review-state:v1 (.+) -->$/.exec(line);
@@ -38,7 +45,7 @@ function previousSummary(event, commits) {
   const { code_review: code, security_review: security } = JSON.parse(match[1]);
   return (
     code.status === "completed" &&
-    commits.some((c) => c.oid === code.commit_sha) &&
+    prior.some((c) => c.oid === code.commit_sha) &&
     (security.status === null ||
       (security.status === "completed" &&
         security.commit_sha === code.commit_sha))
@@ -110,9 +117,9 @@ export function eligible({ viewer, repository: r }, number, key) {
     else
       verify(
         e.__typename === "IssueComment" &&
-          (e.author?.id === "BOT_kgDOC98s_g" &&
+          (e.author?.id === connector &&
           e.body.startsWith("<!-- codex-pull-request-review-summary")
-            ? previousSummary(e, commits.slice(0, index))
+            ? previousSummary(e, commits, index)
             : e.lastEditedAt === null),
       );
   }
