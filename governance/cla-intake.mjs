@@ -1,0 +1,81 @@
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { githubAcceptance } from "./cla-github.mjs";
+import { withStorage } from "./cla-storage.mjs";
+import { request } from "./installation.mjs";
+
+// A separate protected change must pin both final documents after clearance.
+// No secret, workflow dispatch or repository variable can override this.
+const approved = null;
+function requireValid(value) {
+  if (!value) throw Error("CLA intake unavailable.");
+}
+export function approvedDocuments(policy, terms, notice, time) {
+  requireValid(
+    Number.isSafeInteger(time) &&
+      Number.isSafeInteger(policy?.effectiveAt) &&
+      policy.effectiveAt > 0 &&
+      policy.effectiveAt <= time,
+  );
+  for (const [bytes, hash] of [
+    [terms, policy.revision],
+    [notice, policy.privacy],
+  ]) {
+    requireValid(
+      Buffer.isBuffer(bytes) &&
+        bytes.length > 0 &&
+        createHash("sha256").update(bytes).digest("hex") === hash &&
+        !/\bdraft\b|assent is disabled|no effective date/i.test(
+          bytes.toString(),
+        ),
+    );
+  }
+  return { terms, revision: policy.revision, effectiveAt: policy.effectiveAt };
+}
+
+export function intakeAdapter({ policy, terms, notice, now, call, store }) {
+  const documents = approvedDocuments(policy, terms, notice, now());
+  return githubAcceptance({ ...store, ...documents, now, call });
+}
+
+async function intake(env) {
+  requireValid(
+    approved &&
+      env.CLA_COLLECTION_ENABLED === "true" &&
+      env.GH_TOKEN &&
+      env.GITHUB_EVENT_NAME === "issue_comment" &&
+      env.GITHUB_REF === "refs/heads/main" &&
+      env.GITHUB_REPOSITORY_ID === "1493706001" &&
+      env.GITHUB_RUN_ATTEMPT === "1",
+  );
+  const call = (path, method = "GET", body) =>
+    request("https://api.github.com" + path, env.GH_TOKEN, method, body);
+  const main = await call("/repos/dadasco/kubecmdr/branches/main");
+  requireValid(
+    main.protected === true &&
+      main.commit.sha === env.GITHUB_SHA &&
+      env.GITHUB_WORKFLOW_SHA === env.GITHUB_SHA,
+  );
+  const terms = await readFile("CLA.md");
+  const notice = await readFile("docs/contributor-privacy.md");
+  const event = JSON.parse(await readFile(env.GITHUB_EVENT_PATH, "utf8"));
+  await withStorage("intake", env, async (store) => {
+    const adapter = intakeAdapter({
+      policy: approved,
+      terms,
+      notice,
+      now: Date.now,
+      call,
+      store,
+    });
+    await adapter.handle(env, event);
+  });
+}
+if (import.meta.main) {
+  try {
+    await intake(process.env);
+  } catch {
+    console.error("CLA intake unavailable.");
+    process.exitCode = 1;
+  }
+}
