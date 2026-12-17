@@ -4,7 +4,7 @@
 
 - Clarified [which pod references count](README.md#check-configmap-and-secret-usage) toward ConfigMap and Secret usage and how to investigate missing readings.
 
-- Fixed the [Mac review requester](docs/guides/review-operations.md#operate-the-mac-requester) skipping a newly authorized revision when Codex updated an earlier summary in place.
+- Fixed the [Mac review requester](docs/guides/review-operations.md#operate-the-mac-requester) skipping a newly authorized revision when Codex updated an earlier summary in place. The guide now covers [updating the pinned copy](docs/guides/review-operations.md#update-the-pinned-mac-copy) and [review after a branch update](docs/guides/review-refresh.md#review-after-a-branch-update).
 
 - The [review policy workflow](docs/guides/review-refresh.md#identify-the-failed-stage) now reports which verification stage failed without exposing raw errors. Maintainers can tell when earlier approvals may still be visible.
 
