@@ -324,7 +324,11 @@ users:
                 .clone()
         };
         let status = call(false, info(source)).await;
-        assert_eq!(status["share"], false);
+        assert_eq!(
+            status["share"], false,
+            "OIDC info error: {}",
+            status["code"]
+        );
         assert!(self.issuer.lock().unwrap().requests.is_empty());
         let reply = if two_tabs {
             let (a, b) = tokio::join!(call(false, connect(source)), call(true, connect(source)));

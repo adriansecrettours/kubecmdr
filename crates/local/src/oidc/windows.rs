@@ -1,5 +1,17 @@
 //! Windows filesystem boundaries for private OIDC data.
+#[cfg(not(test))]
 use super::store::failure;
+
+#[cfg(test)]
+#[track_caller]
+fn failure() -> kubecmdr_core::AppError {
+    eprintln!(
+        "Windows OIDC file check failed at {} (OS code {:?})",
+        std::panic::Location::caller(),
+        std::io::Error::last_os_error().raw_os_error()
+    );
+    super::store::failure()
+}
 use kubecmdr_core::KResult;
 use std::{
     fs::{File, OpenOptions},
@@ -344,5 +356,29 @@ impl Permissions {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn protected_lock_directory_and_file_survive_reopen() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join("AppData/Local/kubecmdr/oidc-locks");
+        for _ in 0..2 {
+            let _pins = protected_dir(home.path(), &dir).expect("pin private lock directory");
+            let mut options = File::options();
+            no_follow(&mut options);
+            let lock = options
+                .read(true)
+                .write(true)
+                .truncate(false)
+                .create(true)
+                .open(dir.join("test"))
+                .expect("open lock");
+            check_private(&lock, false).expect("private lock permissions");
+            lock.lock().expect("lock file");
+        }
     }
 }

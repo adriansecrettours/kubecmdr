@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 
 export function verifyResults(output) {
   const lines = new Set(output.split(/\r?\n/));
@@ -14,11 +14,12 @@ export function verifyResults(output) {
 }
 
 if (import.meta.main) {
-  const output = execFileSync(
+  const result = spawnSync(
     "cargo",
     [
       "test",
       "--locked",
+      "--no-fail-fast",
       "-p",
       "kubecmdr-local",
       "-p",
@@ -39,6 +40,8 @@ if (import.meta.main) {
       maxBuffer: 16 * 1024 * 1024,
     },
   );
-  process.stdout.write(output);
-  verifyResults(output);
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.error) throw result.error;
+  if (result.status !== 0) process.exitCode = result.status ?? 1;
+  else verifyResults(result.stdout);
 }
