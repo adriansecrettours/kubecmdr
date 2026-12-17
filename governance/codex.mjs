@@ -1,3 +1,4 @@
+// Retired adapter retained for offline receipt regression tests only.
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { id, matches, revision } from "./github.mjs";

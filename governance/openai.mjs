@@ -1,3 +1,4 @@
+// Retired adapter retained for offline receipt regression tests only.
 import { planReview, totalLimit, inputLimit, maxDetails } from "./batches.mjs";
 import { createHash } from "node:crypto";
 import { id, revision, matches } from "./github.mjs";
@@ -85,7 +86,7 @@ async function request(send, key, body, stage) {
 
 // A separate App-owned check records the attempt before sending. Refreshes reuse
 // only an exact match. An interrupted or ambiguous attempt blocks another charge.
-export function actionReview(api, config, env, send = fetch) {
+export function actionReview(api, config, env, send) {
   return async (target, diff, recheck) => {
     const rev = revision(target);
     verify(
