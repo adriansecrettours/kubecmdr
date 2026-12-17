@@ -4,10 +4,15 @@
 2. Follow [Contributing](CONTRIBUTING.md) for tools and review. Read [architecture](ARCHITECTURE.md) and the [frontend guide](docs/frontend-guide.md) when relevant. Treat dated plans as history. Keep credentials and real cluster data out of fixtures and reports.
 3. Test the changed behavior. Update affected guides and release notes in the same PR. Check documentation with `node scripts/docs.mjs` plus changed Markdown paths. Run the relevant [local checks](CONTRIBUTING.md#prepare-a-workstation). Review the diff and report commands, results, blockers and untested platforms.
 4. Sign path-scoped commits. Integrate fetched main with a signed merge when needed. Use a PR against main when authorized to publish. Never bypass checks, push to main, force-push, publish private material or treat missing review as approval. External contributions remain on hold under the [draft agreement](CLA.md).
+5. Keep every new and changed feature equivalent on Windows and macOS, including defaults, protections and recovery. Obtain explicit maintainer agreement before introducing any difference. Document each exception, its scope and approval in the PR and review evidence. Require both native checks to pass before merging.
 
 ## Code Review Rules
 
 Report concrete regressions introduced by the diff. Cite the changed line, the conditions that trigger the problem and the observable impact. Check the relevant callers and tests before claiming behavior or coverage is missing.
+
+### Platform parity
+
+Flag platform gates that omit functionality or tests. Check both native results for the current revision and verify explicit prior maintainer agreement for each difference. Missing coverage grants no exception.
 
 ### Cluster access and credentials
 

@@ -52,7 +52,7 @@ function Storage({ host, source, contexts }: FileProps) {
       setSelected(undefined);
       if (failed)
         setError(
-          "Could not check OIDC token sharing. Check file and Keychain access, then reopen this panel.",
+          "Could not check OIDC token sharing. Check secure storage and file access, then reopen this panel.",
         );
     }
     void scan();
@@ -102,19 +102,19 @@ function Storage({ host, source, contexts }: FileProps) {
             </label>
             <div id={hint}>
               {!info.eligible && (
-                <small>Sharing is unavailable. {info.reason} Uncheck to use Keychain.</small>
+                <small>Sharing is unavailable. {info.reason} Uncheck to use private storage.</small>
               )}
               <small>
                 Applies to all OIDC users in this file. Other tools can reuse the tokens.
               </small>
               <small>
-                When off, Keychain keeps new tokens private. Rotation may require kubectl sign-in.
+                When off, new tokens stay private. Rotation may require kubectl sign-in.
               </small>
             </div>
           </>
         ) : (
           <>
-            <strong>OIDC storage · Keychain</strong>
+            <strong>OIDC storage · Private</strong>
             <small>{info.reason}</small>
           </>
         ))}

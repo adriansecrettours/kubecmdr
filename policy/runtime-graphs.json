@@ -1,6 +1,6 @@
 {
   "aarch64-apple-darwin": "7b82d37011537c455d0791759799bf855c41114c158b51c069dfbe888b9f383c",
-  "x86_64-pc-windows-msvc": "f371aa6e2455b7359848b6af9542e29f6ee5d0f675b1ab5aeb2d042d38f8fa85",
+  "x86_64-pc-windows-msvc": "5e32cc5b6a06338ed299f89c26ca213806f4e48b7eb3b6ee07ecf4cab6897508",
   "aarch64-unknown-linux-musl": "f1d3cceeb2246fad234b71570c2f49b4fb9f77f9d4416f71e74d5d1c1750075e",
   "x86_64-unknown-linux-musl": "f1d3cceeb2246fad234b71570c2f49b4fb9f77f9d4416f71e74d5d1c1750075e",
   "wasm32-unknown-unknown": "5051e49f35963da491343bfc7232e9c4d5edca20453ede683cc513187f82354d"

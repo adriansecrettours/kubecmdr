@@ -208,7 +208,9 @@ async fn oidc_renew_cancel_last_waiter() {
     let f = Fixture::new("bad", "pause");
     let c = f.credential();
     let task = tokio::spawn(async move { c.token().await });
-    f.issuer.started.notified().await;
+    tokio::time::timeout(Duration::from_secs(5), f.issuer.started.notified())
+        .await
+        .expect("renewal did not reach the synthetic issuer");
     task.abort();
     assert!(task.await.is_err());
     f.issuer.proceed.notify_one();
@@ -275,7 +277,9 @@ async fn oidc_renew_bounded_exchange() {
     let f = Fixture::new("bad", "pause");
     let c = f.credential();
     let task = tokio::spawn(async move { c.token().await });
-    f.issuer.started.notified().await;
+    tokio::time::timeout(Duration::from_secs(5), f.issuer.started.notified())
+        .await
+        .expect("renewal did not reach the synthetic issuer");
     tokio::time::pause();
     tokio::time::advance(Duration::from_secs(45)).await;
     tokio::task::yield_now().await;

@@ -1,6 +1,6 @@
 use kubecmdr_core::{AccountId, KResult};
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub(crate) fn missing() -> kubecmdr_core::AppError {
     kubecmdr_core::AppError::new(
         "keychainMissing",
@@ -11,6 +11,15 @@ pub(crate) fn missing() -> kubecmdr_core::AppError {
 }
 
 pub trait Keychain: Send + Sync {
+    #[cfg(any(windows, test))]
+    fn record_key(&self, id: AccountId) -> KResult<Vec<u8>> {
+        self.get(id)
+    }
+
+    #[cfg(test)]
+    fn before_record_commit(&self) -> KResult<()> {
+        Ok(())
+    }
     fn put(&self, id: AccountId, token: &[u8]) -> KResult<()>;
     fn get(&self, id: AccountId) -> KResult<Vec<u8>>;
     fn delete(&self, id: AccountId) -> KResult<()>;
@@ -107,13 +116,22 @@ mod windows {
         }
 
         fn get(&self, id: AccountId) -> KResult<Vec<u8>> {
+            // Preserve the existing generic error for Google credentials.
+            self.record_key(id).map_err(|_| failure())
+        }
+
+        fn record_key(&self, id: AccountId) -> KResult<Vec<u8>> {
             let target = self.target(id);
             let mut entry = std::ptr::null_mut();
             // SAFETY: CredReadW initializes entry on success. Its blob belongs to
             // that allocation, so copy the bytes before freeing it exactly once.
             unsafe {
                 if CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut entry) == 0 {
-                    return Err(failure());
+                    return Err(if GetLastError() == ERROR_NOT_FOUND {
+                        missing()
+                    } else {
+                        failure()
+                    });
                 }
                 let blob = (*entry).CredentialBlob;
                 let len = (*entry).CredentialBlobSize as usize;

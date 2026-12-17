@@ -411,7 +411,19 @@ users:
             })
             .await
             .unwrap();
-        let dir = fs::File::open(home.path().join(".kube")).unwrap();
+        let mut options = fs::File::options();
+        options.read(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            use windows_sys::Win32::Storage::FileSystem::{
+                FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES, FILE_WRITE_ATTRIBUTES,
+            };
+            options
+                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+                .access_mode(FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES);
+        }
+        let dir = options.open(home.path().join(".kube")).unwrap();
         dir.set_modified(std::time::UNIX_EPOCH).unwrap();
         assert!(matches!(
             owner.oidc_info(source, "ctx").await.unwrap(),

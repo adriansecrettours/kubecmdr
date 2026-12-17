@@ -26,7 +26,15 @@ fn main() {
         assert!(
             file.is_file() && !file.is_symlink() && file.canonicalize().unwrap().starts_with(&root)
         );
-        let path = format!("/{}", file.strip_prefix(&root).unwrap().display());
+        let path = format!(
+            "/{}",
+            file.strip_prefix(&root)
+                .unwrap()
+                .iter()
+                .map(|name| name.to_str().expect("UTF-8 web asset"))
+                .collect::<Vec<_>>()
+                .join("/")
+        );
         out.push_str(&format!("({path:?},{mime:?},include_bytes!({file:?})),\n"));
     }
     assert!(wasm, "run npm run build:web first");

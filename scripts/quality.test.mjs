@@ -203,6 +203,26 @@ for (const [filename, workflow] of workflows) {
   if (filename === "dependencies.yml") {
     assert.deepEqual(workflow.on, { workflow_call: null });
     jobs.set("dependencies", workflow.jobs.dependencies);
+  } else if (filename === "parity.yml") {
+    test("native parity runs only on same-repository maintainer PRs", () => {
+      assert.deepEqual(workflow.on, { pull_request: null });
+      assert.deepEqual(Object.keys(workflow.jobs).sort(), [
+        "parity-macos",
+        "parity-windows",
+      ]);
+      for (const job of Object.values(workflow.jobs)) {
+        assert.equal(
+          job.if,
+          "github.event.pull_request.head.repo.id == github.repository_id && github.event.pull_request.user.id == 152498",
+        );
+        assert.equal(job.needs, undefined);
+        assert.ok(!job["continue-on-error"]);
+        assert.doesNotMatch(
+          JSON.stringify(job),
+          /self-hosted|secrets\.|environment|docker build/,
+        );
+      }
+    });
   } else if (Object.hasOwn(workflow.on, "pull_request")) {
     for (const [id, job] of Object.entries(workflow.jobs)) {
       jobs.set(job.name ?? id, job);

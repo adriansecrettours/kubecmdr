@@ -2,14 +2,24 @@
 
 ## Native OIDC
 
-Use the [OIDC setup guide](oidc.md) for trusted files. Run the host scenarios on macOS with the web and desktop bundles built, using local loopback listeners and temporary homes.
+Use the [OIDC setup guide](oidc.md) for trusted files. Run the host scenarios on both macOS and Windows x64 with the web and desktop bundles built, using local loopback listeners and temporary homes.
 
 ```sh
 cargo test --locked -p kubecmdr-local -p kubecmdr-desktop -p kubecmdr-server oidc_hosts
 npm test -- --run src/Connections.test.tsx src/OidcRecovery.test.tsx
 ```
 
-The fixtures use synthetic TLS services, a simulated browser and a fake Keychain. They exercise renewal across tabs, explicit file sharing, external replacement, identity revocation, cancellation and hosted denial. For a manual check use a disposable profile. Confirm the file stays unchanged until sharing is enabled, then verify only the selected user's token fields change.
+The fixtures use synthetic TLS services, a simulated browser and a simulated credential store. They exercise renewal across tabs, explicit file sharing, external replacement, identity revocation, cancellation and hosted denial. Confirm that each host suite actually runs tests. A zero-test result leaves that host unverified.
+
+### Native smoke checks
+
+Interactive checks remain pending on both operating systems. Use a disposable OS account with an unlocked credential store, a synthetic HTTPS issuer and a test cluster. Repeat the flow separately for desktop and local web. Keep credentials, launch URLs and callback parameters out of reports.
+
+1. Run `cargo test --locked -p kubecmdr-local private_native_round_trip -- --ignored`. Confirm one test passes and the temporary credential is removed.
+2. Select a token-free OIDC context. Confirm the default browser opens only on request. Cancel, switch contexts and verify that completing the old prompt cannot connect. Return and complete a fresh sign-in.
+3. Trigger renewal with a short-lived ID token and a large rotating refresh grant. Confirm the kubeconfig stays unchanged. Quit the host completely, restart and reconnect. Verify renewal succeeds without another prompt and the other profile still requires sign-in.
+4. Enable sharing for an eligible test file. Verify only the selected user’s token fields change on the next renewal. Disable sharing and verify later renewals leave the file unchanged.
+5. Disconnect and verify streams close. Disconnecting or removing a shortcut retains saved tokens. Sign out at the test issuer, revoke test grants and dispose of the account, its credential store and test files. Confirm no test sessions or credentials remain. Record the OS, host, revision and outcome.
 
 On 14 December 2026 the original implementation passed callback checks in headless Chrome and shared-file reads with kubectl 1.37.4 against disposable services. With a relative issuer CA path, kubectl needed to run beside the kubeconfig. Those checks did not cover native browser launch, real Keychain access or a live identity provider.
 

@@ -1,4 +1,4 @@
-#![cfg(target_os = "macos")]
+#![cfg(any(target_os = "macos", windows))]
 #[path = "support/oidc.rs"]
 mod oidc;
 use kubecmdr_local::Profile;

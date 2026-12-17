@@ -10,15 +10,15 @@ The [RSA advisory](https://github.com/advisories/GHSA-c38w-74pg-36hr) concerns p
 
 | Target | Locked runtime path to rsa 0.9.10 |
 | --- | --- |
-| Apple Silicon desktop | [Local OIDC](../../crates/local/src/oidc/client.rs) validates public keys with rsa 0.10.0. Token verification still pulls in rsa 0.9.10 through openidconnect 4.1.0. |
+| Apple Silicon desktop and Windows x64 desktop and local server | [Local OIDC](../../crates/local/src/oidc/client.rs) validates public keys with rsa 0.10.0. Token verification still pulls in rsa 0.9.10 through openidconnect 4.1.0. |
 | Linux ARM64 and x86-64 servers | [Hosted Google sign-in](../../crates/server/src/oauth.rs) uses openidconnect 4.1.0 for token verification. |
-| Windows x64 desktop and browser WASM | Neither runtime graph includes this RSA version. |
+| Browser WASM | The runtime graph excludes this RSA version. |
 
-The [server test fixture](../../crates/server/tests/support/identity.rs) uses rsa 0.10.0 for signing. The [published openidconnect 4.1.0 manifest](https://docs.rs/crate/openidconnect/4.1.0/source/Cargo.toml) requires rsa 0.9.2-compatible versions. The transitive dependency remains on both Mac and Linux. [Upstream merged the RSA upgrade](https://github.com/ramosbugs/openidconnect-rs/pull/259). Verify the published package manifest before selecting a release.
+The [server test fixture](../../crates/server/tests/support/identity.rs) uses rsa 0.10.0 for signing. The [published openidconnect 4.1.0 manifest](https://docs.rs/crate/openidconnect/4.1.0/source/Cargo.toml) requires rsa 0.9.2-compatible versions. The transitive dependency remains on macOS, Windows and Linux. [Upstream merged the RSA upgrade](https://github.com/ramosbugs/openidconnect-rs/pull/259). Verify the published package manifest before selecting a release.
 
 ## Direct RSA transition
 
-The Mac client uses rsa 0.10.0 without default features for the public key check before token exchange. It keeps the 2048–4096 bit modulus range and limits the encoded exponent to five bytes. The trusted scanner again accepts only the pinned graph. The temporary transition from [PR #97](https://github.com/dadasco/kubecmdr/pull/97) has been removed.
+The shared local client uses rsa 0.10.0 without default features for the public key check before token exchange. It keeps the 2048–4096 bit modulus range and limits the encoded exponent to five bytes. The trusted scanner again accepts only the pinned graph. The temporary transition from [PR #97](https://github.com/dadasco/kubecmdr/pull/97) has been removed.
 
 The Mac graph added rsa 0.10.0 and crypto-primes 0.7.2, both already locked and approved. Features changed on block-buffer, crypto-bigint, digest, hmac and sha2. Both Linux graphs, Windows and WASM were unchanged. Wait for an official crates.io release of openidconnect that supports patched RSA before upgrading both clients.
 
@@ -39,11 +39,9 @@ The Mac graph added rsa 0.10.0 and crypto-primes 0.7.2, both already locked and 
 | typenum 1.20.1 | const-generics |
 | windows-sys 0.61.2 | Win32_Security_Authorization for private file permissions |
 
-The maintainer decision covers the Windows source graph only. Review the [RSA advisory](https://rustsec.org/advisories/RUSTSEC-2023-0071.html) before extending the temporary development decision above to Windows. Windows would use the same rsa 0.10.0 public key validation and transitive rsa 0.9.10 token verification as macOS. Keep the 29 December 2026 reassessment date.
+[PR #105](https://github.com/dadasco/kubecmdr/pull/105) reviewed the Windows source graph. The [permanent pin](../../policy/runtime-graphs.json) for `x86_64-pc-windows-msvc` is `5e32cc5b6a06338ed299f89c26ca213806f4e48b7eb3b6ee07ecf4cab6897508`. The temporary scanner rule and its test have been removed. All five targets require an exact match.
 
-1. The trusted base scanner accepts the transition from `f371aa6e2455b7359848b6af9542e29f6ee5d0f675b1ab5aeb2d042d38f8fa85` to `5e32cc5b6a06338ed299f89c26ca213806f4e48b7eb3b6ee07ecf4cab6897508` only with the exact lockfile, workspace, local and server manifests and proposed pin file. It rejects Windows artifacts during the transition.
-2. After this prerequisite merges, PR #100 must replace only the Windows digest in the [pins](../../policy/runtime-graphs.json) and remove the temporary scanner rule and its test together. Recheck all targets. The original PR revision still has the old pin and must fail the transition.
-3. Before distribution, verify the release compiler records, portable executable, installer, notices and advisories separately. No package approvals, distribution holds or release permissions change here.
+Windows uses the same rsa 0.10.0 public key validation and transitive rsa 0.9.10 token verification as macOS. Keep the [RSA advisory](https://rustsec.org/advisories/RUSTSEC-2023-0071.html) open for reassessment on 29 December 2026. Before distribution, verify the release compiler records, portable executable, installer, notices and advisories separately. No package approvals, distribution holds or release permissions change here.
 
 ## Conditions for closing the review
 
@@ -52,10 +50,11 @@ The temporary development decision ends on **29 December 2026**. Reassess before
 1. With the locked dependencies available locally, reproduce the affected paths from the repository root.
 
    ```sh
+   cargo tree --locked --offline --target x86_64-pc-windows-msvc -p kubecmdr-desktop -p kubecmdr-server -e normal,build -i rsa@0.9.10
    cargo tree --locked --offline --target aarch64-apple-darwin -p kubecmdr-desktop -e normal,build -i rsa@0.9.10
    cargo tree --locked --offline --target aarch64-unknown-linux-musl -p kubecmdr-server -e normal,build -i rsa@0.9.10
    cargo tree --locked --offline --target x86_64-unknown-linux-musl -p kubecmdr-server -e normal,build -i rsa@0.9.10
    ```
 
-2. Review compatible registry releases for both clients and the direct Mac dependency. Verify checksums, attribution, transitive changes and all five graphs under the [dependency policy](../open-source-policy.md).
+2. Review compatible registry releases for both clients and the direct local dependency. Verify checksums, attribution, transitive changes and all five graphs under the [dependency policy](../open-source-policy.md).
 3. Recheck the resolved lockfile and target graphs for affected versions. Run local OIDC and hosted sign-in tests, including malformed keys, incorrect signatures, issuer, audience and nonce failures. Verify that both manifest and lockfile alerts have cleared before recording remediation.

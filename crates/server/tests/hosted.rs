@@ -33,7 +33,14 @@ fn options(config: &str) -> KResult<HostedOptions> {
     let file = dir.path().join("client");
     std::fs::write(&file, "synthetic").unwrap();
     let path = dir.path().join("config");
-    std::fs::write(&path, config.replace("SECRET", file.to_str().unwrap())).unwrap();
+    std::fs::write(
+        &path,
+        config.replace(
+            "\"SECRET\"",
+            &toml::Value::String(file.to_str().unwrap().into()).to_string(),
+        ),
+    )
+    .unwrap();
     HostedOptions::load(&path)
 }
 #[test]

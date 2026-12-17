@@ -164,7 +164,7 @@ describe("OIDC recovery", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/quit/i);
     flow.host.call.mockRejectedValueOnce({ code: "oidcStorage" });
     await click("Retry save");
-    expect(screen.getByText(/Check Keychain and kubeconfig access/)).toBeVisible();
+    expect(screen.getByText(/Check secure storage and kubeconfig access/)).toBeVisible();
     expect(flow.commands("connect")).toHaveLength(1);
     ready(flow);
     await click("Retry save");

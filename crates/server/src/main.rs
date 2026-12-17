@@ -1,7 +1,10 @@
 use kubecmdr_core::{AppError, KResult};
 
-#[cfg_attr(target_os = "macos", tokio::main)]
-#[cfg_attr(not(target_os = "macos"), tokio::main(flavor = "current_thread"))]
+#[cfg_attr(any(target_os = "macos", windows), tokio::main)]
+#[cfg_attr(
+    not(any(target_os = "macos", windows)),
+    tokio::main(flavor = "current_thread")
+)]
 async fn main() {
     if let Err(e) = run().await {
         eprintln!("{e}");
@@ -28,7 +31,7 @@ async fn run() -> KResult<()> {
     if args.peek().is_some_and(|s| s == "local") {
         args.next();
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     {
         use kubecmdr_server::local::{run_local, LocalOptions};
         if args
@@ -44,11 +47,11 @@ async fn run() -> KResult<()> {
         }
         run_local(LocalOptions::parse(args)?).await
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     Err(AppError::new(
         "mode",
         "startup",
-        "Local mode requires macOS.",
+        "Local mode requires macOS or Windows.",
         false,
     ))
 }
