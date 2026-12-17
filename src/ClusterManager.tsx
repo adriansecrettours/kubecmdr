@@ -1,5 +1,6 @@
 import { type SubmitEvent, useLayoutEffect, useRef, useState } from "react";
 import { Bookmark, Boxes, Pencil, Plus, Trash2, X } from "lucide-react";
+import { OidcStorage } from "./OidcStorage";
 import { Connections } from "./Connections";
 import { key, Target, type ClusterProps, type Saved } from "./clusters";
 import { message, request } from "./transport";
@@ -15,6 +16,7 @@ type Action = { type: "edit" | "remove"; entry: Saved };
 export function ClusterManager({ current, adding, close, save, ...props }: Props) {
   const { catalog, caps, host, update } = props;
   const [add, setAdd] = useState(adding);
+  const [editContext, setEditContext] = useState<string>();
   const [action, setAction] = useState<Action>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -110,7 +112,10 @@ export function ClusterManager({ current, adding, close, save, ...props }: Props
               className="plain"
               aria-label={"Edit " + entry.label}
               title="Edit"
-              onClick={() => setAction({ type: "edit", entry })}
+              onClick={() => {
+                setEditContext(undefined);
+                setAction({ type: "edit", entry });
+              }}
             >
               <Pencil />
             </button>
@@ -192,7 +197,12 @@ export function ClusterManager({ current, adding, close, save, ...props }: Props
                 {selection?.type === "local" && contexts && contexts.length > 0 && (
                   <label>
                     Context
-                    <select name="context" defaultValue={selection.context} disabled={pending}>
+                    <select
+                      name="context"
+                      defaultValue={selection.context}
+                      onChange={(e) => setEditContext(e.currentTarget.value)}
+                      disabled={pending}
+                    >
                       {!contexts.some((c) => c.name === selection.context) && (
                         <option value={selection.context}>{selection.context}</option>
                       )}
@@ -204,6 +214,13 @@ export function ClusterManager({ current, adding, close, save, ...props }: Props
                     </select>
                     <small>Changing the saved context leaves the current connection open.</small>
                   </label>
+                )}
+                {!hosted && selection?.type === "local" && (
+                  <OidcStorage
+                    host={host}
+                    source={selection.source}
+                    context={editContext ?? selection.context}
+                  />
                 )}
               </>
             ) : (

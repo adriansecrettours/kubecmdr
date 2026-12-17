@@ -45,7 +45,7 @@ impl Sessions {
             .lock()
             .unwrap()
             .get(&owner)
-            .filter(|(current, _)| *current == id)
+            .filter(|(current, target)| *current == id && !target.cancel.is_cancelled())
             .map(|(_, target)| target.clone())
             .ok_or_else(denied)
     }

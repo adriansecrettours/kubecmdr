@@ -60,10 +60,14 @@ pub trait HistorySource: Send + Sync {
     async fn history(&self, pod: Option<HistoryPod>) -> KResult<MetricHistory>;
 }
 
+pub type BindingGeneration = CancellationToken;
+
 pub struct Target {
     endpoint: Url,
     pub trust: Trust,
     pub auth: Auth,
+    /// Captured at resolution, before a kubeconfig edit can change the binding.
+    pub oidc: bool,
     pub namespace: String,
     pub history: Option<Arc<dyn HistorySource>>,
     pub(crate) cancel: CancellationToken,
@@ -99,10 +103,14 @@ impl Target {
             endpoint: url,
             trust,
             auth,
+            oidc: false,
             namespace: "default".into(),
             history: None,
             cancel: CancellationToken::new(),
         })
+    }
+    pub fn bind_generation(&mut self, generation: &BindingGeneration) {
+        self.cancel = generation.child_token();
     }
     pub fn endpoint(&self) -> &Url {
         &self.endpoint
@@ -125,6 +133,31 @@ fn unavailable() -> AppError {
 #[async_trait]
 pub trait Provider: Send + Sync {
     async fn resolve(&self, selection: &Selection) -> KResult<Target>;
+    async fn oidc_info(&self, _source: SourceId, _context: &str) -> KResult<Reply> {
+        Err(unavailable())
+    }
+    async fn oidc_set(&self, _source: SourceId, _expected: u64, _share: bool) -> KResult<()> {
+        Err(unavailable())
+    }
+    async fn oidc_begin(
+        &self,
+        _source: SourceId,
+        _context: &str,
+        _snapshot: &str,
+    ) -> KResult<AttemptId> {
+        Err(unavailable())
+    }
+    async fn oidc_status(&self, _attempt: AttemptId) -> KResult<bool> {
+        Err(unavailable())
+    }
+    async fn oidc_cancel(&self, _attempt: AttemptId) -> KResult<()> {
+        Err(unavailable())
+    }
+    async fn oidc_retry_save(&self, _source: SourceId, _context: &str) -> KResult<()> {
+        Err(unavailable())
+    }
+    async fn oidc_reset(&self) {}
+    fn oidc_expire(&self) {}
     async fn sources(&self) -> KResult<Vec<Source>> {
         Ok(vec![])
     }

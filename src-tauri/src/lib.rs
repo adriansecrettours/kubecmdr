@@ -27,6 +27,9 @@ impl Desktop {
         if let Some(json) = option_env!("KUBECMDR_DESKTOP_OAUTH_JSON") {
             host = host.with_desktop_client(json);
         }
+        Self::from_host(host, home)
+    }
+    fn from_host(host: LocalHost, home: &Path) -> KResult<Self> {
         let engine = Arc::new(Engine::default());
         let image = Profile::Desktop
             .load(home)?
@@ -261,4 +264,21 @@ fn volume_window_once_and_only_for_its_label() {
     assert!(windows.remove(&label).is_some());
     assert!(windows.remove(&label).is_none());
     assert!(windows.receive(&label).is_err());
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[path = "../../crates/local/tests/support/oidc.rs"]
+mod oidc;
+
+#[cfg(all(test, target_os = "macos"))]
+#[tokio::test]
+async fn oidc_hosts_desktop() {
+    let f = oidc::Fixture::new().await;
+    let desktop = Desktop::from_host(f.host(Profile::Desktop), f.home.path()).unwrap();
+    let call = async |_: bool, cmd| match desktop.call(serde_json::from_value(cmd).unwrap()).await {
+        Ok(reply) => serde_json::to_value(reply).unwrap(),
+        Err(error) => serde_json::to_value(error).unwrap(),
+    };
+    f.exercise(Profile::Desktop, call, false).await;
+    desktop.close();
 }

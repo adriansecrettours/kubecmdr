@@ -80,3 +80,44 @@ test("layout_and_filter cancels an obsolete worker even without a reply", async 
   await expect(pending).rejects.toMatchObject({ name: "AbortError" });
   expect(terminate).toHaveBeenCalledOnce();
 });
+
+test("nested Pod cards and routes use the release box's absolute coordinates", async () => {
+  vi.stubGlobal(
+    "Worker",
+    class {
+      terminate() {}
+      onmessage!: (event: { data: ElkNode }) => void;
+      postMessage(input: ElkNode) {
+        void new ELK().layout(input).then((data) => this.onmessage({ data }));
+      }
+    },
+  );
+  const release = ":release/store",
+    pods = ":group/pods";
+  const containers = new Map([[pods, release]]);
+  for (const { node, scope } of graphSnapshot.nodes) {
+    if (scope !== "external")
+      containers.set(node.row.uid, node.resource === "Pod" ? pods : release);
+  }
+  const layout = await layoutGraph(
+    graphSnapshot,
+    new AbortController().signal,
+    containers,
+  );
+  const outer = layout.boxes.get(release)!;
+  const inner = layout.boxes.get(pods)!;
+  expect(inner.x).toBeGreaterThan(outer.x);
+  expect(inner.y).toBeGreaterThan(outer.y);
+  expect(inner.y + inner.height).toBeLessThan(outer.y + outer.height);
+  for (const entry of graphSnapshot.nodes.slice(4, 6)) {
+    const point = layout.get(entry.node.row.uid)!;
+    expect(point.x).toBeGreaterThan(inner.x);
+    expect(point.y).toBeGreaterThan(inner.y);
+    expect(point.x + card.width).toBeLessThan(inner.x + inner.width);
+    expect(point.y + card.height).toBeLessThan(inner.y + inner.height);
+  }
+  const edge = graphSnapshot.edges[3];
+  const dest = layout.get(edge.to)!;
+  const path = layout.routes.get(edgeId(edge))!.path;
+  expect(path).toContain("L" + dest.x + ",");
+});

@@ -2694,3 +2694,77 @@ async fn shell_drains_tail_when_remote_exit_closes_controls() {
         assert!(matches!(shell_frame(&mut feed).await.payload, Payload::End));
     }
 }
+
+#[derive(Default)]
+struct Attempts(Mutex<Option<AttemptId>>);
+#[async_trait::async_trait]
+impl Provider for Attempts {
+    async fn resolve(&self, _: &Selection) -> KResult<Target> {
+        Err(AppError::new("invalid", "test", "invalid", false))
+    }
+    async fn oidc_begin(&self, _: SourceId, _: &str, _: &str) -> KResult<AttemptId> {
+        let id = AttemptId::new();
+        *self.0.lock().unwrap() = Some(id);
+        Ok(id)
+    }
+    async fn oidc_status(&self, id: AttemptId) -> KResult<bool> {
+        if *self.0.lock().unwrap() == Some(id) {
+            Ok(false)
+        } else {
+            Err(AppError::new("invalid", "test", "invalid", false))
+        }
+    }
+    async fn oidc_reset(&self) {
+        self.0.lock().unwrap().take();
+    }
+    fn oidc_expire(&self) {
+        self.0.lock().unwrap().take();
+    }
+}
+
+#[tokio::test]
+async fn oidc_owner_attempts_end_on_switch_expiry_and_logout() {
+    let engine = Engine::default();
+    let register = || {
+        let mut r = Registry::new(Mode::Desktop);
+        let attempts = Arc::new(Attempts::default());
+        r.register(ProviderKind::Kubeconfig, attempts.clone())
+            .unwrap();
+        (engine.register(r), attempts)
+    };
+    let (owner, attempts) = register();
+    let (other, _) = register();
+    let hosted = engine.register(Registry::new(Mode::Hosted));
+    let begin = Command::OidcBegin {
+        snapshot: "displayed".into(),
+        source: SourceId::new(),
+        context: "one".into(),
+    };
+    assert!(engine.call(hosted, begin.clone()).await.is_err());
+    let Reply::OidcStarted { attempt } = engine.call(owner, begin.clone()).await.unwrap() else {
+        panic!()
+    };
+    let status = Command::OidcStatus { attempt };
+    assert!(engine.call(other, status.clone()).await.is_err());
+    assert!(engine.call(owner, status.clone()).await.is_ok());
+    let _ = engine
+        .call(
+            owner,
+            Command::Connect {
+                selection: Selection::Local {
+                    source: SourceId::new(),
+                    context: "two".into(),
+                },
+            },
+        )
+        .await;
+    assert!(engine.call(owner, status.clone()).await.is_err());
+    engine.call(owner, begin.clone()).await.unwrap();
+    engine.expire(owner);
+    assert!(attempts.0.lock().unwrap().is_none());
+    assert!(engine.call(owner, status).await.is_err());
+    let (last, attempts) = register();
+    engine.call(last, begin).await.unwrap();
+    engine.call(last, Command::Logout).await.unwrap();
+    assert!(attempts.0.lock().unwrap().is_none());
+}

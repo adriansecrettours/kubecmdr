@@ -1,4 +1,4 @@
-use super::{failure, invalid, send_failure, Body, Cluster};
+use super::{failure, invalid, Body, Cluster};
 use crate::policy::{denied, Read};
 use http::Request;
 use k8s_openapi::chrono::{DateTime, SecondsFormat, Utc};
@@ -21,11 +21,11 @@ impl Cluster {
     async fn workload_json(&self, mut request: Request<Body>) -> KResult<Value> {
         let cancel = self.target.child_token();
         let send = async {
-            self.authenticate(&mut request).await?;
+            let auth = self.authenticate(&mut request).await?;
             if cancel.is_cancelled() {
                 return Err(failure(0));
             }
-            self.client.send(request).await.map_err(send_failure)
+            self.send_once(request, auth.as_ref()).await
         };
         let response = tokio::select! {
             biased;

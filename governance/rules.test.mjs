@@ -19,9 +19,9 @@ test("readback tolerates generated metadata and rule ordering", () => {
   assert.deepEqual(drift(expected, actual), []);
   assert.deepEqual(status(actual.main).required_status_checks, [
     { context: "kubecmdr-policy", integration_id: 10 },
-    { context: "docs-release", integration_id: 15368 },
-    { context: "unit-tests", integration_id: 15368 },
-    { context: "dependencies", integration_id: 15368 },
+    { context: "laptop/docs-release", integration_id: 10 },
+    { context: "laptop/unit-tests", integration_id: 10 },
+    { context: "laptop/dependencies", integration_id: 10 },
   ]);
   assert.deepEqual(actual.creation.bypass_actors, [
     { actor_type: "Integration", actor_id: 20, bypass_mode: "always" },

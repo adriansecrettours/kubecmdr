@@ -1,7 +1,8 @@
 import "@testing-library/jest-dom/vitest";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { Mode, ResultOf } from "./host";
 import { App } from "./App";
 import { fixtureHost } from "./fixtureHost.test-support";
 afterEach(cleanup);
@@ -293,4 +294,227 @@ test("Mac sign-in refreshes recovery instructions when the custom file disappear
   expect(await screen.findByText(/Custom client unavailable/)).toBeVisible();
   expect(screen.getByText("Sign in with Google")).toBeDisabled();
   expect(host.openSignIn).not.toHaveBeenCalled();
+});
+
+describe("OIDC storage", () => {
+  const name = "Save refreshed OIDC tokens to kubeconfig";
+  function setup(mode: Mode = "desktop") {
+    const host = fixtureHost(mode, false);
+    const original = host.call.getMockImplementation()!;
+    const info: ResultOf<"oidcInfo"> = {
+      type: "oidcInfo",
+      snapshot: "displayed",
+      revoked: false,
+      eligible: true,
+      share: false,
+      revision: 0,
+      reason: null,
+      issuer: "https://example.org",
+      state: "ready",
+    };
+    host.call.mockImplementation(async (cmd) => {
+      if (cmd.type === "sources") {
+        const contexts = ["exec", "static", "team", "second"].map((name) => ({
+          name,
+          namespace: "dev",
+        }));
+        return {
+          type: "sources",
+          accounts: [],
+          sources: [{ id: "file", label: "config", contexts }],
+        };
+      }
+      if (cmd.type === "localChoices")
+        return {
+          type: "localChoices",
+          adc: { id: "adc", label: "adc" },
+          saved: [
+            {
+              label: "Team",
+              selection: { type: "local", source: "file", context: "team" },
+            },
+          ],
+        };
+      if (cmd.type === "oidcInfo") {
+        if (cmd.context === "exec") throw { code: "unsupported_auth" };
+        if (cmd.context !== "static") return { ...info };
+      }
+      if (cmd.type === "oidcSet") {
+        if (info.revision !== cmd.expected)
+          throw { code: "oidcConsentChanged", message: "Consent changed." };
+        info.share = cmd.share;
+        info.revision++;
+        return { type: "oidcDone" };
+      }
+      if (cmd.type === "removeConnection") return { type: "removed" };
+      return original(cmd);
+    });
+    const user = userEvent.setup();
+    render(<App host={host} />);
+    return { user, host, info };
+  }
+
+  test("finds one default file control above mixed contexts and updates immediately", async () => {
+    const { user, host } = setup();
+    await user.click(await screen.findByText("Kubeconfig"));
+    const box = await screen.findByRole("checkbox", { name });
+    expect(box).not.toBeChecked();
+    expect(
+      box.compareDocumentPosition(screen.getByText("exec")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Applies to all OIDC users in this file. Other tools can reuse the tokens."),
+    ).toBeVisible();
+    expect(
+      screen.getByText(
+        "When off, Keychain keeps new tokens private. Rotation may require kubectl sign-in.",
+      ),
+    ).toBeVisible();
+    expect(host.call).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "oidcInfo", context: "second" }),
+    );
+    const original = host.call.getMockImplementation()!;
+    let release!: () => void;
+    host.call.mockImplementationOnce(async (cmd) => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return original(cmd);
+    });
+    await user.click(box);
+    expect(box).toBeDisabled();
+    expect(host.call).toHaveBeenCalledWith({
+      type: "oidcSet",
+      source: "file",
+      share: true,
+      expected: 0,
+    });
+    await act(async () => release());
+    expect(box).toBeChecked();
+    await user.click(box);
+    expect(host.call).toHaveBeenCalledWith({
+      type: "oidcSet",
+      source: "file",
+      share: false,
+      expected: 1,
+    });
+  });
+
+  test("uses the host's read-only reason outside the folder even for a config label", async () => {
+    const { user, info } = setup("localWeb");
+    info.eligible = false;
+    info.reason = "Outside ~/.kube";
+    await user.click(await screen.findByText("Kubeconfig"));
+    expect(await screen.findByText(info.reason)).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name })).toBeNull();
+    expect(screen.getByText(/Keychain/)).toBeVisible();
+  });
+
+  test("allows disabling sharing after an opted-in file becomes ineligible", async () => {
+    const { user, info, host } = setup();
+    info.eligible = false;
+    info.share = true;
+    info.reason = "Unsafe permissions.";
+    await user.click(await screen.findByText("Kubeconfig"));
+    const control = await screen.findByRole("checkbox", { name });
+    expect(control).toBeChecked();
+    expect(screen.getByText(/Unsafe permissions/)).toBeVisible();
+    await user.click(control);
+    expect(host.call).toHaveBeenCalledWith({
+      type: "oidcSet",
+      source: "file",
+      expected: 0,
+      share: false,
+    });
+    expect(await screen.findByText("OIDC storage · Keychain")).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name })).toBeNull();
+  });
+
+  test("reports unavailable storage safely when all OIDC status reads fail", async () => {
+    const { user, host } = setup();
+    const panel = await screen.findByText("Kubeconfig");
+    const original = host.call.getMockImplementation()!;
+    host.call.mockImplementation(async (cmd) => {
+      if (cmd.type === "oidcInfo" && ["team", "second"].includes(cmd.context))
+        throw { code: "keychain", message: "private diagnostic" };
+      return original(cmd);
+    });
+    await user.click(panel);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not check OIDC token sharing");
+    expect(screen.queryByText(/private diagnostic/)).toBeNull();
+    expect(screen.queryByRole("checkbox", { name })).toBeNull();
+    expect(screen.getByText("team").closest("button")).toBeEnabled();
+  });
+
+  test("skips unsupported authentication without warning for a non-OIDC file", async () => {
+    const { user, host } = setup();
+    const panel = await screen.findByText("Kubeconfig");
+    const original = host.call.getMockImplementation()!;
+    host.call.mockImplementation(async (cmd) => {
+      if (cmd.type === "oidcInfo" && cmd.context !== "static")
+        throw { code: "unsupported_auth" };
+      return original(cmd);
+    });
+    await user.click(panel);
+    expect(host.call).toHaveBeenCalledWith({ type: "oidcInfo", source: "file", context: "second" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("checkbox", { name })).toBeNull();
+  });
+
+  test("reloads consent after a conflict before another change", async () => {
+    const { user, host, info } = setup();
+    await user.click(await screen.findByText("Kubeconfig"));
+    const box = await screen.findByRole("checkbox", { name });
+    info.revision = 8;
+    info.share = true;
+    await user.click(box);
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(box).toBeChecked();
+    await user.click(box);
+    expect(host.call).toHaveBeenCalledWith({
+      type: "oidcSet",
+      source: "file",
+      share: false,
+      expected: 8,
+    });
+  });
+
+  test("tracks saved entry context, ignores stale replies and preserves consent on shortcut removal", async () => {
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+    };
+    const { user, host, info } = setup();
+    info.share = true;
+    await user.click(await screen.findByText("Team"));
+    await user.click(await screen.findByRole("button", { name: /^Cluster / }));
+    await user.click(screen.getByRole("menuitem", { name: /Manage clusters/ }));
+    await user.click(screen.getByLabelText("Edit Team"));
+    expect(await screen.findByRole("checkbox", { name })).toBeChecked();
+    const select = screen.getByRole("combobox");
+    let late!: () => void;
+    host.call.mockReturnValueOnce(
+      new Promise((resolve) => {
+        late = () => resolve({ ...info });
+      }),
+    );
+    await user.selectOptions(select, "second");
+    await user.selectOptions(select, "static");
+    await act(async () => late());
+    expect(screen.queryByRole("checkbox", { name })).toBeNull();
+    await user.click(screen.getByText("Cancel"));
+    await user.click(screen.getByLabelText("Remove Team"));
+    await user.click(screen.getByText("Remove cluster"));
+    expect(host.call).toHaveBeenCalledWith(expect.objectContaining({ type: "removeConnection" }));
+    expect(host.call).not.toHaveBeenCalledWith(expect.objectContaining({ type: "oidcSet" }));
+  });
+
+  test("is absent in hosted mode", async () => {
+    const { host } = setup("hosted");
+    await screen.findByText("Sign in with Google");
+    expect(screen.queryByText(name)).toBeNull();
+    expect(host.call).not.toHaveBeenCalledWith(expect.objectContaining({ type: "oidcInfo" }));
+  });
 });

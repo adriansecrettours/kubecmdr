@@ -127,6 +127,17 @@ pub struct FieldDiff {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Copy, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase")]
+pub enum OidcState {
+    None,
+    Ready,
+    Login,
+    Reconnect,
+    Unsaved,
+    NoRefresh,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Copy, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase")]
 pub enum Mode {
     Desktop,
     LocalWeb,
@@ -223,6 +234,30 @@ pub enum Command {
     },
     EndVolume {
         handle: Redacted<String>,
+    },
+    OidcInfo {
+        source: SourceId,
+        context: String,
+    },
+    OidcSet {
+        source: SourceId,
+        expected: u64,
+        share: bool,
+    },
+    OidcBegin {
+        snapshot: String,
+        source: SourceId,
+        context: String,
+    },
+    OidcStatus {
+        attempt: AttemptId,
+    },
+    OidcCancel {
+        attempt: AttemptId,
+    },
+    OidcRetrySave {
+        source: SourceId,
+        context: String,
     },
     Capabilities,
     StartForward {
@@ -411,6 +446,23 @@ pub enum Reply {
         items: Vec<Forward>,
         failures: Vec<ForwardFailure>,
     },
+    OidcInfo {
+        snapshot: Option<String>,
+        revoked: bool,
+        eligible: bool,
+        share: bool,
+        revision: u64,
+        reason: Option<String>,
+        issuer: Option<String>,
+        state: OidcState,
+    },
+    OidcStarted {
+        attempt: AttemptId,
+    },
+    OidcProgress {
+        complete: bool,
+    },
+    OidcDone,
     Capabilities {
         port_forwarding: bool,
         mode: Mode,
@@ -446,6 +498,8 @@ pub enum Reply {
     Connected {
         connection: ConnectionId,
         namespace: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        oidc: Option<bool>,
     },
     Kinds {
         kinds: Vec<Kind>,
@@ -572,6 +626,10 @@ impl std::fmt::Debug for Reply {
             Self::VolumeEnded { .. } => "VolumeEnded",
             Self::ForwardStarted { .. } => "ForwardStarted",
             Self::Forwards { .. } => "Forwards",
+            Self::OidcInfo { .. } => "OidcInfo",
+            Self::OidcStarted { .. } => "OidcStarted",
+            Self::OidcProgress { .. } => "OidcProgress",
+            Self::OidcDone => "OidcDone",
             Self::Capabilities { .. } => "Capabilities",
             Self::Sources { .. } => "Sources",
             Self::LocalChoices { .. } => "LocalChoices",
@@ -780,6 +838,8 @@ pub struct FluxGraphSnapshot {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GraphNode {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub scaled_down: bool,
     pub node: FluxNode,
     pub scope: GraphScope,
 }

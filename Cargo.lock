@@ -2650,6 +2650,10 @@ dependencies = [
 name = "kubecmdr-desktop"
 version = "0.3.0"
 dependencies = [
+ "base64 0.22.1",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "kubecmdr-core",
  "kubecmdr-engine",
  "kubecmdr-local",
@@ -2657,6 +2661,7 @@ dependencies = [
  "objc2-foundation",
  "rcgen",
  "rfd",
+ "ring",
  "serde",
  "serde_json",
  "tauri",
@@ -2665,6 +2670,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite",
+ "url",
  "windows-sys 0.61.2",
 ]
 
@@ -2712,11 +2718,22 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
+ "chrono",
+ "ed25519-dalek",
+ "http-body-util",
  "httparse",
+ "hyper",
+ "hyper-util",
  "kubecmdr-core",
  "kubecmdr-google",
+ "openidconnect",
+ "p256",
+ "p384",
  "rcgen",
+ "reqwest 0.12.28",
  "ring",
+ "rsa 0.9.10",
+ "rustix",
  "rustls",
  "security-framework",
  "serde",
@@ -2724,8 +2741,10 @@ dependencies = [
  "serde_yaml_ng",
  "tempfile",
  "tokio",
+ "tokio-rustls",
  "url",
  "windows-sys 0.61.2",
+ "yaml-rust2",
 ]
 
 [[package]]
@@ -2746,6 +2765,9 @@ dependencies = [
  "base64 0.22.1",
  "futures-util",
  "getrandom 0.3.4",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "kubecmdr-core",
  "kubecmdr-engine",
  "kubecmdr-google",
@@ -2754,6 +2776,7 @@ dependencies = [
  "rand 0.10.5",
  "rcgen",
  "reqwest 0.12.28",
+ "ring",
  "rsa 0.10.0",
  "serde",
  "serde_json",

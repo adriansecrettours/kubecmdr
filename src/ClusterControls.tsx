@@ -20,8 +20,9 @@ type Panel = "menu" | "save" | "manage" | "add";
 export function ClusterControls({
   active,
   disconnect,
+  noRefresh,
   ...props
-}: ClusterProps & { active: Active; disconnect: () => void }) {
+}: ClusterProps & { active: Active; noRefresh?: boolean; disconnect: () => void }) {
   const { host, caps, catalog, update, connect } = props;
   const { selection } = active;
   const currentKey = key(selection);
@@ -170,6 +171,11 @@ export function ClusterControls({
         </span>
         <ChevronDown />
       </button>
+      {noRefresh && (
+        <small role="status" style={{ whiteSpace: "normal" }}>
+          Sign in again when this token expires.
+        </small>
+      )}
       {panel === "menu" && (
         <div role="menu" aria-label="Clusters" className="cluster-popover">
           <div className="cluster-list">

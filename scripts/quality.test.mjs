@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { parse } from "yaml";
+import { checkPolicy } from "./policy-workflow.mjs";
 
 const directory = ".github/workflows/";
 const workflows = readdirSync(directory)
@@ -16,60 +17,18 @@ for (const [filename, workflow] of workflows) {
     assert.deepEqual(workflow.permissions, { contents: "read" });
     assert.equal(Object.hasOwn(workflow.on, "pull_request_target"), false);
     const checked = structuredClone(workflow);
-    if (filename === "openai-policy.yml") {
-      const job = checked.jobs.verify;
-      assert.deepEqual(Object.keys(checked.jobs), ["verify"]);
-      assert.equal(job.environment, "openai-policy");
-      assert.equal(
-        job.if,
-        "github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && vars.OPENAI_REVIEW_ENABLED == 'true'",
-      );
-      assert.deepEqual(Object.keys(checked.on).sort(), [
-        "push",
-        "schedule",
-        "workflow_dispatch",
-        "workflow_run",
-      ]);
-      assert.deepEqual(checked.on.workflow_run, {
-        workflows: ["Quality", "Dependencies", "OpenAI review event"],
-        types: ["completed"],
-      });
-      assert.deepEqual(checked.on.push.branches, ["main"]);
-      assert.deepEqual(checked.concurrency, {
-        group: "kubecmdr-policy",
-        "cancel-in-progress": false,
-      });
-      assert.equal(job.steps.length, 4);
-      assert.match(job.steps[0].uses, /^actions\/checkout@/);
-      assert.equal(job.steps[0].with.ref, "${{ github.sha }}");
-      assert.match(job.steps[1].uses, /^actions\/setup-node@/);
-      assert.equal(job.steps[1].with["package-manager-cache"], false);
-      assert.equal(
-        job.steps[2].run,
-        "npm ci --include=dev --ignore-scripts --no-audit --no-fund",
-      );
-      assert.equal(job.steps[3].run, "node governance/native.mjs");
-      assert.equal(
-        job.steps[3].env.POLICY_ENABLED,
-        "${{ vars.OPENAI_REVIEW_ENABLED }}",
-      );
-      assert.equal(
-        job.steps[3].env.POLICY_PRIVATE_KEY,
-        "${{ secrets.POLICY_PRIVATE_KEY }}",
-      );
-      assert.equal(
-        job.steps[3].env.OPENAI_API_KEY,
-        "${{ secrets.OPENAI_API_KEY }}",
-      );
-      assert.equal(job.steps[3].env.OPENAI_MODEL, "${{ vars.OPENAI_MODEL }}");
-      delete job.steps[3].env.OPENAI_API_KEY;
-      delete job.steps[3].env.POLICY_PRIVATE_KEY;
-      assert.doesNotMatch(
-        JSON.stringify(checked),
-        /github.event|artifacts|head_sha|github.token/,
-      );
-    }
+    if (filename === "openai-policy.yml") checkPolicy(checked);
     if (filename === "openai-signal.yml") {
+      assert.deepEqual(checked.on.issue_comment.types, [
+        "created",
+        "edited",
+        "deleted",
+      ]);
+      // Any comment edit or deletion can conceal an earlier command.
+      assert.equal(
+        checked.jobs.notify.if,
+        "(github.event_name != 'issue_comment' || (github.event.issue.pull_request && vars.NATIVE_REVIEW_ENABLED == 'true')) && github.repository_id == '1493706001' && github.run_attempt == '1' && vars.OPENAI_REVIEW_ENABLED == 'true'",
+      );
       assert.deepEqual(checked.jobs.notify.steps, [
         {
           run: 'echo "Review changed. The default branch policy reads GitHub directly."',
@@ -209,14 +168,20 @@ for (const [filename, workflow] of workflows) {
       }
     }
   });
-  if (Object.hasOwn(workflow.on, "pull_request")) {
+  if (filename === "dependencies.yml") {
+    assert.deepEqual(workflow.on, { workflow_call: null });
+    jobs.set("dependencies", workflow.jobs.dependencies);
+  } else if (Object.hasOwn(workflow.on, "pull_request")) {
     for (const [id, job] of Object.entries(workflow.jobs)) {
       jobs.set(job.name ?? id, job);
     }
-    test(workflow.name + " runs on every PR", () => {
+    test(workflow.name + " only builds external PRs", () => {
       assert.equal(workflow.on.pull_request, null);
       for (const job of Object.values(workflow.jobs)) {
-        assert.equal(job.if, undefined);
+        assert.equal(
+          job.if,
+          "github.event.pull_request.head.repo.id != github.repository_id || github.event.pull_request.user.id != 152498",
+        );
         assert.equal(job.needs, undefined);
         assert.ok(!job["continue-on-error"]);
       }
@@ -338,25 +303,23 @@ test("DMG validates case-sensitive refs before checkout", () => {
   }
 });
 
-test("PR Quality runs unit tests and no distribution jobs", () => {
-  assert.deepEqual([...jobs.keys()].sort(), [
-    "dependencies",
-    "docs-release",
-    "unit-tests",
-  ]);
-  const unit = jobs.get("unit-tests");
-  assert.equal(unit["runs-on"], "macos-15");
-  const commands = unit.steps.map((s) => s.run);
-  for (const cmd of [
-    "npm run typecheck",
-    "npm test -- --run",
-    "cargo test --workspace --lib --locked",
-  ])
-    assert.ok(commands.includes(cmd), cmd);
-  const quality = workflows.find(([n]) => n === "quality.yml")[1];
+test("the public PR build has no private runner or quality job", () => {
+  assert.deepEqual([...jobs.keys()].sort(), ["dependencies", "external-build"]);
+  const job = jobs.get("external-build");
+  assert.equal(job["runs-on"], "macos-15");
+  assert.deepEqual(
+    job.steps.filter((step) => step.run).map((step) => step.run),
+    [
+      "npm ci",
+      "rustup target add wasm32-unknown-unknown",
+      "node scripts/ci-tool.mjs wasm-bindgen",
+      "npm run build:web",
+      "cargo build --locked --tests -p kubecmdr-desktop",
+    ],
+  );
   assert.doesNotMatch(
-    JSON.stringify(quality),
-    /tauri build|build:desktop|docker build|check-image|supply\.mjs|windows-2022|--bundles/,
+    JSON.stringify(job),
+    /self-hosted|secrets\.|environment|docker build/,
   );
 });
 
@@ -520,22 +483,10 @@ test("only the isolated dependency job authorizes the hosted inventory", () => {
       ),
   );
 });
-test("docs CI checks structure and leaves historical authorization to the App", () => {
-  assert.ok(
-    jobs
-      .get("docs-release")
-      .steps.some((s) =>
-        s.run?.includes(
-          'node scripts/release.mjs --base "$BASE" --structure-only',
-        ),
-      ),
-  );
-});
-
 test("PR work is cancelled per workflow and PR without cancelling releases", () => {
   for (const [, workflow] of workflows) {
     if (!Object.hasOwn(workflow.on, "pull_request")) {
-      if (workflow.name !== "Verify OpenAI policy")
+      if (!["Verify OpenAI policy", "Dependencies"].includes(workflow.name))
         assert.equal(workflow.concurrency, undefined);
       continue;
     }

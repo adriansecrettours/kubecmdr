@@ -31,7 +31,8 @@ impl Engine {
             | Subscription::PodHistory { object } => object.view.connection,
         };
         let (cluster, cancel) = self.cluster(id, &owner, connection)?;
-        match request {
+        let signal = cancel.clone();
+        let feed = match request {
             Subscription::VolumeStatus { .. } | Subscription::VolumeRead { .. } => unreachable!(),
             Subscription::PodShell { .. } => unreachable!(),
             Subscription::ClusterHistory { view } => cluster.history(view.generation, None, cancel),
@@ -110,6 +111,10 @@ impl Engine {
                     .logs(&object, &container, follow, previous, cancel)
                     .await
             }
+        }?;
+        if signal.is_cancelled() {
+            return Err(obsolete());
         }
+        Ok(feed)
     }
 }

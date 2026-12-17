@@ -9,31 +9,62 @@ export const relationLabel = {
   routesTo: "routes to",
 };
 
+export function edgeLabel(edge: GraphEdge) {
+  return [relationLabel[edge.relation], edge.subset].filter(Boolean).join(" ");
+}
+
 export function edgeId({ from, to, relation }: GraphEdge) {
   return JSON.stringify([from, to, relation]);
 }
 
-export function topologyKey(snapshot: FluxGraphSnapshot) {
+export function topologyKey(
+  snapshot: FluxGraphSnapshot,
+  containers?: ReadonlyMap<string, string>,
+) {
   return JSON.stringify([
     snapshot.root.row.uid,
+    [...(containers ?? [])].sort(),
     snapshot.nodes
-      .map(({ node, scope }) => JSON.stringify([node.row.uid, scope]))
+      .map(({ node, scope }) =>
+        JSON.stringify([node.row.uid, scope, containers?.get(node.row.uid)]),
+      )
       .sort(),
-    snapshot.edges.map(edgeId).sort(),
+    snapshot.edges.map((edge) => edgeId(edge) + edgeLabel(edge)).sort(),
   ]);
 }
 
 export type Route = { path: string; label: ElkPoint };
 export class GraphLayout extends Map<string, ElkPoint> {
   group?: ElkPoint & { width: number; height: number };
+  boxes = new Map<string, ElkPoint & { width: number; height: number }>();
   routes = new Map<string, Route>();
 }
 
-function graphInput(snapshot: FluxGraphSnapshot): ElkNode {
+function graphInput(
+  snapshot: FluxGraphSnapshot,
+  containers?: ReadonlyMap<string, string>,
+): ElkNode {
   const applied: ElkNode[] = [];
   const children: ElkNode[] = [];
+  const boxes = new Map<string, ElkNode[]>();
+  function box(id: string): ElkNode[] {
+    const existing = boxes.get(id);
+    if (existing) return existing;
+    const list: ElkNode[] = [];
+    boxes.set(id, list);
+    const parent = containers?.get(id);
+    const siblings = parent ? box(parent) : children;
+    siblings.push({
+      id,
+      children: list,
+      layoutOptions: { "elk.padding": "[top=64,left=18,bottom=18,right=18]" },
+    });
+    return list;
+  }
   for (const { node, scope } of snapshot.nodes) {
-    (scope === "applied" ? applied : children).push({
+    const id = containers?.get(node.row.uid);
+    const list = id ? box(id) : scope === "applied" ? applied : children;
+    list.push({
       id: node.row.uid,
       ...card,
     });
@@ -60,7 +91,13 @@ function graphInput(snapshot: FluxGraphSnapshot): ElkNode {
       id: edgeId(edge),
       sources: [edge.from],
       targets: [edge.to],
-      labels: [{ text: relationLabel[edge.relation], width: 68, height: 21 }],
+      labels: [
+        {
+          text: edgeLabel(edge),
+          width: Math.max(68, edgeLabel(edge).length * 8),
+          height: 21,
+        },
+      ],
     })),
   };
 }
@@ -69,23 +106,25 @@ function graphInput(snapshot: FluxGraphSnapshot): ElkNode {
 // React Flow uses one coordinate system for all paths and cards.
 function flatten(graph: ElkNode) {
   const result = new GraphLayout();
-  for (const {
-    id,
-    x = 0,
-    y = 0,
-    width = 0,
-    height = 0,
-    children,
-  } of graph.children ?? []) {
-    if (id === ":applied") {
-      result.group = { x, y, width, height };
-      for (const child of children ?? [])
-        result.set(child.id, { x: x + child.x!, y: y + child.y! });
-    } else result.set(id, { x, y });
+  function visit(parent: ElkNode, offsetX: number, offsetY: number) {
+    for (const child of parent.children ?? []) {
+      const { id, width = 0, height = 0 } = child;
+      const x = offsetX + (child.x ?? 0),
+        y = offsetY + (child.y ?? 0);
+      if (child.children?.length) {
+        const bounds = { x, y, width, height };
+        if (id === ":applied") result.group = bounds;
+        else result.boxes.set(id, bounds);
+        visit(child, x, y);
+      } else result.set(id, { x, y });
+    }
   }
+  visit(graph, 0, 0);
   for (const edge of graph.edges ?? []) {
     const { x, y } =
-      edge.container === ":applied" ? result.group! : { x: 0, y: 0 };
+      edge.container === ":applied"
+        ? result.group!
+        : (result.boxes.get(edge.container ?? "") ?? { x: 0, y: 0 });
     const { startPoint, endPoint, bendPoints = [] } = edge.sections![0];
     const label = edge.labels![0];
     const path =
@@ -107,6 +146,7 @@ function flatten(graph: ElkNode) {
 export async function layoutGraph(
   snapshot: FluxGraphSnapshot,
   signal: AbortSignal,
+  containers?: ReadonlyMap<string, string>,
 ): Promise<GraphLayout> {
   signal.throwIfAborted();
   const worker = new Worker(
@@ -122,7 +162,7 @@ export async function layoutGraph(
       worker.onerror = worker.onmessageerror = fail;
       worker.onmessage = ({ data }: MessageEvent<ElkNode | null>) =>
         data ? resolve(data) : fail();
-      worker.postMessage(graphInput(snapshot));
+      worker.postMessage(graphInput(snapshot, containers));
     });
     return flatten(graph);
   } finally {
