@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Clarified [which pod references count](README.md#check-configmap-and-secret-usage) toward ConfigMap and Secret usage and how to investigate missing readings.
+
 - The [publication validator](docs/guides/branch-protection.md#check-the-live-settings) can verify the temporary pause on hosted external macOS builds with `--source-only --laptop-only`. The standard check still requires those builds to be enabled.
 
 - [Native Codex](docs/guides/review-operations.md) is now the only PR reviewer accepted by the policy App. The direct Responses API and API-backed Codex Action are retired. All four checks remain required.
