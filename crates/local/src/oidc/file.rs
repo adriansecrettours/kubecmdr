@@ -608,6 +608,37 @@ users:
 
     #[cfg(windows)]
     #[test]
+    #[ignore = "requires a disposable Windows profile with EFS enabled and an existing certificate"]
+    fn oidc_file_windows_rejects_individual_efs_encryption() {
+        use std::os::windows::{ffi::OsStrExt, fs::MetadataExt};
+        use windows_sys::Win32::Storage::FileSystem::{EncryptFileW, FILE_ATTRIBUTE_ENCRYPTED};
+        let (home, path, b) = setup("");
+        let original = fs::read(&path).unwrap();
+        let parent = path.parent().unwrap();
+        let encrypted = |p: &std::path::Path| {
+            fs::metadata(p).unwrap().file_attributes() & FILE_ATTRIBUTE_ENCRYPTED != 0
+        };
+        assert!(SharedFile::inspect(home.path(), &path).is_ok());
+        let wide: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
+        // SAFETY: the terminated path to the synthetic file outlives the call.
+        assert_ne!(
+            unsafe { EncryptFileW(wide.as_ptr()) },
+            0,
+            "{}",
+            std::io::Error::last_os_error()
+        );
+        assert!(!encrypted(parent) && encrypted(&path));
+        assert!(SharedFile::inspect(home.path(), &path).is_err());
+        let store = Store::new(Profile::Desktop, home.path(), Arc::new(Fake::default()));
+        assert!(store.set(&b.key.path, 0, true).is_err());
+        assert_eq!(store.preference(&b.key.path).unwrap(), (false, 0));
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert!(encrypted(&path));
+        assert_eq!(fs::read_dir(parent).unwrap().count(), 1);
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn oidc_file_windows_aliases_junction_acl_and_pinned_parent() {
         use std::process::Command;
         let (home, path, _) = setup("");
@@ -622,7 +653,7 @@ users:
         assert!(store.try_lock(&alias).unwrap().is_none());
         assert!(store.try_lock(&path).unwrap().is_some());
         let dir = path.parent().unwrap();
-        let junction = dir.with_file_name("junction");
+        let junction = home.path().join(".kube/junction");
         assert!(Command::new("cmd")
             .args(["/d", "/c", "mklink", "/J"])
             .arg(&junction)
@@ -631,6 +662,10 @@ users:
             .unwrap()
             .success());
         let junction = junction.join("config");
+        assert_eq!(
+            junction.canonicalize().unwrap(),
+            path.canonicalize().unwrap()
+        );
         assert!(SharedFile::inspect(home.path(), &junction).is_err());
         let b = OidcBinding::read(&path, "ctx").unwrap().unwrap();
         let file = SharedFile::inspect(home.path(), &path).unwrap();

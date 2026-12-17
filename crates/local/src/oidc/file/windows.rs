@@ -20,11 +20,25 @@ pub(crate) struct SharedFile {
     _pins: Vec<File>,
 }
 
-fn snapshot(file: &File, directory: bool) -> KResult<Snapshot> {
-    let info = inspect(file, directory).map_err(|_| unsafe_path())?;
-    if !directory && info.dwFileAttributes & FILE_ATTRIBUTE_READONLY != 0 {
+fn check_attributes(attributes: u32, directory: bool) -> KResult<()> {
+    // A replacement inherits EFS from its directory. Copying a DACL alone
+    // would expose an individually encrypted file in a plaintext directory.
+    if !directory && attributes & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_ENCRYPTED) != 0 {
         return Err(unsafe_path());
     }
+    Ok(())
+}
+
+#[test]
+fn oidc_file_rejects_encrypted_child_of_plaintext_directory() {
+    assert!(check_attributes(FILE_ATTRIBUTE_DIRECTORY, true).is_ok());
+    assert!(check_attributes(FILE_ATTRIBUTE_ARCHIVE, false).is_ok());
+    assert!(check_attributes(FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_ENCRYPTED, false).is_err());
+}
+
+fn snapshot(file: &File, directory: bool) -> KResult<Snapshot> {
+    let info = inspect(file, directory).map_err(|_| unsafe_path())?;
+    check_attributes(info.dwFileAttributes, directory)?;
     Ok((
         identity(&info),
         permissions(file).map_err(|_| unsafe_path())?,
