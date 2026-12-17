@@ -18,6 +18,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 const button = (name: RegExp | string) => screen.getByRole("button", { name });
+// The header appears before the real ELK layout finishes in the test worker.
+// Wait for the accessible control without changing other query deadlines.
+const findExpandPods = () =>
+  screen.findByRole("button", { name: /Expand Pods/ }, { timeout: 4000 });
+
 function setup(helm = false) {
   vi.stubGlobal(
     "ResizeObserver",
@@ -158,7 +163,7 @@ test("graph_round_trip keeps the crashing Pod logs and restores the second tree 
   expect(screen.getAllByRole("button", { name: /Graph/ })).toHaveLength(2);
   const trigger = await open();
   expect(tree).not.toBeVisible();
-  await user.click(await screen.findByRole("button", { name: /Expand Pods/ }));
+  await user.click(await findExpandPods());
   const pod = await screen.findByRole("button", { name: /CrashLoopBackOff/ });
   pod.focus();
   await user.keyboard("{Enter}");
@@ -195,9 +200,7 @@ test("graph_round_trip reports partial origins, truncation and stale results", a
   fail();
   await user.click(button(/Retry/));
   expect(await screen.findByText(/Stale/)).toBeVisible();
-  expect(
-    await screen.findByRole("button", { name: /Expand Pods/ }),
-  ).toBeVisible();
+  expect(await findExpandPods()).toBeVisible();
 });
 
 test("graph_round_trip distinguishes remote, unavailable and empty inventory and falls back to tree focus", async () => {
@@ -223,7 +226,7 @@ test("graph_round_trip distinguishes remote, unavailable and empty inventory and
 test("graph_round_trip closes a replaced selection and resets on connection change", async () => {
   const { graph, open, user, switchConnection } = setup();
   await open();
-  await user.click(await screen.findByRole("button", { name: /Expand Pods/ }));
+  await user.click(await findExpandPods());
   (await screen.findByRole("button", { name: /CrashLoopBackOff/ })).focus();
   await user.keyboard("{Enter}");
   expect(button("Logs")).toBeVisible();
@@ -247,7 +250,7 @@ test("graph_round_trip closes a replaced selection and resets on connection chan
 test("graph_round_trip returns focus to the selected Pod after an unrelated link changes during Logs", async () => {
   const { graph, open, user } = setup();
   await open();
-  await user.click(await screen.findByRole("button", { name: /Expand Pods/ }));
+  await user.click(await findExpandPods());
   const original = await screen.findByRole("button", {
     name: /CrashLoopBackOff/,
   });
@@ -325,7 +328,7 @@ test("opens a HelmRelease graph from the tree and from a Kustomization card", as
   });
   await user.click(trigger);
   await screen.findByRole("region", { name: "HelmRelease graph" });
-  await screen.findByRole("button", { name: /Expand Pods/ });
+  await findExpandPods();
   expect(host.subscribe).toHaveBeenCalledWith(
     expect.objectContaining({
       type: "fluxGraph",

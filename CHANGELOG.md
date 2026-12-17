@@ -18,7 +18,7 @@
 
 - The next signed Windows installer and portable app include the same Google sign-in client as macOS. Choose **Sign in with Google** without importing a client file. See [sign-in options for older builds](docs/guides/google.md#no-built-in-client-in-this-build).
 
-- Windows x64 source builds now support [OIDC kubeconfigs](docs/guides/oidc.md) in the desktop app and local web server. Use browser sign-in and automatic renewal with private storage or opt into sharing future refreshes with other tools. The [reviewed Windows dependency graph](docs/guides/oidc-runtime-review.md#windows-oidc-source-review) is pinned and the temporary source rule has been removed.
+- Windows x64 source builds now support [OIDC kubeconfigs](docs/guides/oidc.md) in the desktop app and local web server. Use browser sign-in and automatic renewal with private storage or opt into sharing future refreshes with other tools. See [troubleshooting](docs/guides/oidc.md#troubleshoot-a-credential-message) if the app still asks for a static token or certificate. The [reviewed Windows dependency graph](docs/guides/oidc-runtime-review.md#windows-oidc-source-review) is pinned and the temporary source rule has been removed.
 
 - Updated [local OIDC public key validation](docs/guides/oidc-runtime-review.md#direct-rsa-transition) to rsa 0.10.0 and removed the temporary graph exception. macOS, Windows and Linux token verification still depend on rsa 0.9.10 through openidconnect. Mac distribution remains on hold.
 

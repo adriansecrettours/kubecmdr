@@ -19,7 +19,16 @@ users:
 
 If your file already has this structure, open it as is. Leave **Save refreshed OIDC tokens to kubeconfig** unchecked to keep the file unchanged. An existing `id-token` under `config` can get you connected. Automatic renewal also needs a usable `refresh-token`. If access expires without one, [sign in or reload the file](#renew-or-recover-access).
 
-If you see **Use a static token or client certificate**, check that you’re running a current macOS or Windows x64 source build with native OIDC support. In local web mode, check the server build. A JWT in `user.token` is a static credential. kubecmdr cannot refresh it. If the selected user relies on `exec`, ask your administrator for an OIDC kubeconfig that uses the structure above.
+## Troubleshoot a credential message
+
+Check the wording before changing your kubeconfig. You do not need to convert a supported OIDC user to a static token.
+
+| Message | What to check |
+| --- | --- |
+| **Use a static token or client certificate** | Check which executable is running. On Windows, use a [desktop build](windows.md#build-and-verification) that includes [PR #100](https://github.com/dadasco/kubecmdr/pull/100). For [local web](local-web.md), stop the old server, start the updated server and open its new launch link. Reloading the browser alone keeps the old server running. |
+| **Use an OIDC user, static token or client certificate** | Check the selected context’s user against the [example above](#check-an-existing-kubeconfig). An `exec` entry that launches an OIDC plugin is unsupported. Ask your administrator for a native `auth-provider` configuration. For GKE, use [Google Sign-In](google.md). |
+
+A JWT stored in `user.token` acts as a static credential. kubecmdr cannot refresh it. For automatic renewal, check the [OIDC registration](#check-the-registration) and refresh token.
 
 ## Check the registration
 
