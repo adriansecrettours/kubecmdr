@@ -1655,7 +1655,6 @@ button.brand {
   max-height: 72dvh;
 }
 @media (max-width: 640px) {
-  .about pre,
   .license pre {
     white-space: pre-line;
     font:
