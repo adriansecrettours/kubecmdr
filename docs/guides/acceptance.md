@@ -52,6 +52,14 @@ For a manual check in local browser mode, restart the server between runs and op
 - [Network → Routes](../../README.md#find-a-route) tests verified one row per hostname, separate methods on the same path, both gateway statuses on a shared matcher, listener scope, keyboard inspection and pagination by hostname.
 - TypeScript and all 267 frontend tests passed using the rebuilt WASM model. Route checks used fixtures. No live cluster was used.
 
+## ConfigMap and Secret usage
+
+Use a test namespace with known pod references and fresh metrics. Keep Secret values masked throughout the check.
+
+1. In **Workloads → Pods**, record CPU and memory for the running pods that reference a test ConfigMap or Secret. Include a pod with two references to the same object. Exclude completed and pending pods.
+2. In [ConfigMaps or Secrets](../../README.md#check-configmap-and-secret-usage), compare the row with the sum of those readings from the same sampling interval. Count each pod once. Check that a same-named object in another namespace has its own total.
+3. Sort by each usage column. Verify that missing readings stay last and that a row with no running references shows dashes. At narrow widths, scroll horizontally and check that the indicators stay on the same line as the readings.
+
 ## Resource status · development checks on 12 December 2026
 
 - [Resource status](../../README.md#read-resource-status) model tests cover time zone offsets, ties, missing or invalid timestamps, phase fallback, deletion and sorting by the displayed label.
