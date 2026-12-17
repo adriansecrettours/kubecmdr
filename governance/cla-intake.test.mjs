@@ -46,12 +46,12 @@ test("require both approved document hashes and the effective instant", () => {
     );
   }
   for (const path of ["CLA.md", "docs/contributor-privacy.md"]) {
-    const draft = readFileSync(path);
+    const closed = readFileSync(path);
     assert.throws(() =>
       approvedDocuments(
-        { ...approval, revision: digest(draft), privacy: digest(draft) },
-        draft,
-        draft,
+        { ...approval, revision: digest(closed), privacy: digest(closed) },
+        closed,
+        closed,
         approval.effectiveAt,
       ),
     );

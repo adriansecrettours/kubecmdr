@@ -1,16 +1,16 @@
-# Draft contributor agreement for Dadasco legal review
+# Contributor license agreement for kubecmdr
 
-**Inactive. Assent is disabled.** Dadasco sp. z o.o. has not adopted this contributor license agreement (CLA). Do not sign it or post personal or employer records on GitHub. Opening a PR, signing a commit, commenting or approving a review does not constitute assent. External merges remain blocked.
+**Effective 17 December 2026 at 20:50:13 UTC. Collection is closed.** Do not post confirmations or personal or employer records. No activity before collection opens counts as acceptance. Opening a PR, signing a commit, commenting or approving a review does not constitute assent. External merges remain blocked.
 
 ## Why this agreement
 
-Dadasco distributes kubecmdr under the [Business Source License 1.1](LICENSE) and needs permission to offer commercial licenses as well. You keep your copyright and can use your own work elsewhere. This proposal covers kubecmdr only. After adoption, each contributor would confirm the published version once through their own GitHub account.
+Dadasco distributes kubecmdr under the [Business Source License 1.1](LICENSE) and needs permission to offer commercial licenses as well. You keep your copyright and can use your own work elsewhere. This agreement covers kubecmdr only. Once collection opens, each contributor confirms the published version once through their own GitHub account.
 
-## Proposed terms
+## Terms
 
 ### Parties and contributions
 
-“You” means an individual contributor or, for an organization’s grant, the organization represented by an authorized signatory. “Dadasco” means Dadasco sp. z o.o. A contribution is code, documentation, tests, artwork or other material you intentionally submit for inclusion in kubecmdr and identify as covered by this agreement. General discussion, private security reports and material explicitly excluded from the submission are outside this grant.
+“You” means an individual contributor or, for an organization’s grant, the organization represented by an authorized signatory. “Dadasco” means Dadasco sp. z o.o., Chopina 11/1, 67-200 Głogów, Poland. A contribution is code, documentation, tests, artwork or other material you intentionally submit for inclusion in kubecmdr and identify as covered by this agreement. General discussion, private security reports and material explicitly excluded from the submission are outside this grant.
 
 ### Ownership and permitted uses
 
@@ -45,19 +45,19 @@ Dadasco and its licensees may edit, translate and combine your contribution as d
 
 You have no duty to maintain your contribution, answer support requests or fix defects. Except for the commitments you make in this agreement, you give no warranty about quality, suitability for a particular use or freedom from defects, to the extent the law permits. A separate written support agreement or mandatory legal obligation still applies.
 
-## Proposed acceptance on GitHub
+## Acceptance on GitHub
 
-**Draft only. No effective date has been set. Do not post a confirmation now.** The following procedure would apply only after Dadasco publishes the effective agreement and [contributor privacy notice](docs/contributor-privacy.md).
+**Wait for the project to open collection.** Only then follow the steps below. Read the [contributor privacy notice](docs/contributor-privacy.md) before acting.
 
 1. Open a pull request in `dadasco/kubecmdr` or participate as an identified contributor on one. Read the version linked by the project’s verified policy App. Check the repository and the agreement’s SHA-256 digest before acting.
-2. From your own GitHub account, post the exact sentence supplied by the App as a new, standalone PR conversation comment. The proposed format is `I agree to the kubecmdr CLA (SHA-256 <digest>).` The App would fill in the 64 lowercase hexadecimal characters. Your account, comment and time of acceptance would be public. Include no names, email addresses, signatures or employer details in the comment.
+2. From your own GitHub account, post the exact sentence supplied by the App as a new, standalone PR conversation comment. The format is `I agree to the kubecmdr CLA (SHA-256 <digest>).` The App fills in the 64 lowercase hexadecimal characters. Your account, comment and time of acceptance will be public. Include no names, email addresses, signatures or employer details in the comment.
 3. Each author and co-author must confirm separately. If an organization controls rights, ask for a private channel before submitting its material. Do not post authority documents. Your comment cannot replace the organization’s grant.
 4. Wait for verification and review. If the check blocks your contribution, request private help through the route in the notice. Do not post repeated comments or edit the original.
 
-Neither your confirmation nor an organization’s grant may predate the effective date of this version. Your confirmation would cover the contribution identified in that PR if it is still pending, and later contributions you intentionally submit to this repository under the same agreement. It would not apply automatically to earlier merged or closed submissions. You accept only for the rights you control. A new commit or PR requires another coverage check. You confirm again if the agreement changes. Opening a PR, supplying a commit signature, checking a box, reacting to a comment or approving a review does not itself constitute acceptance.
+Neither your confirmation nor an organization’s grant may predate the effective date of this version. Your confirmation covers the contribution identified in that PR if it is still pending, and later contributions you intentionally submit to this repository under the same agreement. It does not apply automatically to earlier merged or closed submissions. You accept only for the rights you control. A new commit or PR requires another coverage check. You confirm again if the agreement changes. Opening a PR, supplying a commit signature, checking a box, reacting to a comment or approving a review does not itself constitute acceptance.
 
 ### Corrections and disputes
 
 Report a change of account, ownership or authority, an error, a dispute or a withdrawal privately. Editing or deleting the comment, or losing verifiable coverage, blocks reliance on it for new merges pending review. Removing a comment does not automatically erase existing records or determine the effect on rights already granted.
 
-See the [review checklist](docs/guides/cla-review.md) for unresolved adoption decisions. The [external contribution hold](CONTRIBUTING.md) remains in effect.
+See the [review checklist](docs/guides/cla-review.md) for collection safeguards. The [external contribution hold](CONTRIBUTING.md) remains in effect.
