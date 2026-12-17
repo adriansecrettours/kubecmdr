@@ -54,13 +54,13 @@ listen="127.0.0.1:0"
 origin="https://kubecmdr.example.org"
 trusted_proxy="127.0.0.1"
 client_id="example.apps.googleusercontent.com"
-secret_file="{}"
+secret_file={}
 emails=["alice@example.org","bob@example.org"]
 projects=["allowed"]
 endpoints=["example.gke.goog"]
 allow_yaml_edits={allow_yaml_edits}
 "#,
-            secret.display()
+            toml::Value::String(secret.to_str().unwrap().into())
         ),
     )
     .unwrap();

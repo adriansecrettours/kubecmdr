@@ -2,7 +2,10 @@ pub(crate) mod client;
 pub(crate) mod credential;
 pub(crate) mod file;
 pub(crate) mod login;
+mod private;
 pub(crate) mod store;
+#[cfg(windows)]
+mod windows;
 
 use crate::config::{self, invalid, unsupported};
 use kubecmdr_core::KResult;

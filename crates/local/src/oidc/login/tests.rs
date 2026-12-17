@@ -111,13 +111,16 @@ impl Flow {
         let (tx, rx) = tokio::sync::oneshot::channel();
         self.f.replies.lock().unwrap().pause = Some(rx);
         callback(p, false).await;
-        tokio::time::timeout(std::time::Duration::from_secs(3), async {
-            while self.f.replies.lock().unwrap().pause.is_some() {
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .unwrap();
+        // The remaining-time test deliberately freezes Tokio's clock.
+        // Bound this real loopback wait even when setup fails before the POST.
+        let started = std::time::Instant::now();
+        while self.f.replies.lock().unwrap().pause.is_some() {
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "exchange never reached the issuer"
+            );
+            tokio::task::yield_now().await;
+        }
         tx
     }
 }

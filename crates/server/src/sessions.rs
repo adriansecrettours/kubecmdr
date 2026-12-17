@@ -213,8 +213,8 @@ mod tests {
         std::fs::write(
             &config,
             include_str!("../../../deploy/hosted.example.toml").replace(
-                "/run/secrets/google/client-secret",
-                secret.to_str().unwrap(),
+                "\"/run/secrets/google/client-secret\"",
+                &toml::Value::String(secret.to_str().unwrap().into()).to_string(),
             ),
         )
         .unwrap();

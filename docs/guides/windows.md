@@ -2,6 +2,12 @@
 
 [Build locally](#build-and-verification) with the Windows toolchain. The following checks are for people who already have the v0.2.0 preview files. The [release page](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0) retains the third-party notices and source materials.
 
+## Local OIDC in source builds
+
+Use a trusted [OIDC kubeconfig](oidc.md) with the desktop app or [local web server](local-web.md). Credential Manager protects the keys for encrypted private records. For optional sharing, use a user-owned file under `%USERPROFILE%\.kube` with restricted access. Leave sharing off for EFS-encrypted files and paths through junctions.
+
+Run the [native acceptance checks](acceptance.md#native-oidc) on Windows x64. The [Windows runtime graph](oidc-runtime-review.md#windows-oidc-source-review) is pinned for source builds. Distribution still requires separate artifact checks.
+
 ## Verify v0.2.0
 
 **These Windows builds are self-signed for testing.** Windows may show an unknown publisher warning. The certificate expires on 13 March 2027 and the signatures have no trusted timestamp. Do not install the certificate as a trusted root.

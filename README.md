@@ -4,7 +4,7 @@
 
 Copyright © 2026 Dadasco sp. z o.o. · [Business Source License 1.1](LICENSE)
 
-kubecmdr is a Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and metrics in the Mac or Windows app, a browser on your Mac or a privately hosted browser session. Review and apply YAML edits to an existing resource using your Kubernetes permissions. [Pod Files](#pod-files) uses Kubernetes exec. [Browse Files](#browse-persistent-volumes) mounts persistent storage read-only in a temporary Job. The Rust host calls Kubernetes and Google APIs directly. You can connect without installing `kubectl` or `gcloud`.
+kubecmdr is a Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and metrics in the Mac or Windows app, a local browser or a privately hosted browser session. Review and apply YAML edits to an existing resource using your Kubernetes permissions. [Pod Files](#pod-files) uses Kubernetes exec. [Browse Files](#browse-persistent-volumes) mounts persistent storage read-only in a temporary Job. The Rust host calls Kubernetes and Google APIs directly. You can connect without installing `kubectl` or `gcloud`.
 
 **Windows x64.** Check [Releases](https://github.com/dadasco/kubecmdr/releases) for signed downloads. The v0.3.0 build stopped before signing and has no Windows downloads. [Verify the publisher and checksum](docs/guides/windows.md#verify-a-signed-release) before running the installer or portable app. macOS downloads remain on hold. The [v0.1.0](https://github.com/dadasco/kubecmdr/releases/tag/v0.1.0) and [v0.2.0](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0) release pages retain third-party notices and source materials for earlier recipients.
 
@@ -12,7 +12,7 @@ kubecmdr is a Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and
 | --- | --- | --- |
 | Mac app | Native app on Apple Silicon | [Build locally](#build-the-mac-app) |
 | Windows x64 app | Native app on Windows | [Build locally](docs/guides/windows.md#build-and-verification) · [Verify the self-signed v0.2.0 files](docs/guides/windows.md#verify-v020) |
-| Local browser | Loopback server on your Mac | [Open a private launch link](docs/guides/local-web.md) |
+| Local browser | Loopback server on Mac or Windows x64 | [Open a private launch link](docs/guides/local-web.md) |
 | Hosted browser | Linux server with individual Google sessions for GKE | [Configure private HTTPS access](docs/guides/hosted.md) |
 
 For GKE, [connect with Google Sign-In or Application Default Credentials (ADC)](docs/guides/google.md) to load the last hour of [cluster and Pod metrics](#graph-sources). See the [v0.2.0 verification results](docs/guides/acceptance.md#v020-desktop-release) for tested environments and remaining live checks.
@@ -56,7 +56,7 @@ Find the installer and checksum in `target/release/bundle/dmg/`. The app bundle 
 
 ## Connect
 
-On **Connections**, choose a saved cluster or a connection method under **Add cluster**. To use **Kubeconfig**, pick a trusted file or select a context from `~/.kube/config`. Use verified HTTPS with a static bearer token or a client certificate. On macOS, the desktop app and local web server also support [OIDC kubeconfigs](docs/guides/oidc.md#check-an-existing-kubeconfig) with automatic refresh when a refresh token is available. Refreshed tokens stay in Keychain unless you enable sharing for an eligible file under `~/.kube/`. Executable credential plugins are unsupported.
+On **Connections**, choose a saved cluster or a connection method under **Add cluster**. To use **Kubeconfig**, pick a trusted file or select a context from `~/.kube/config`. Use verified HTTPS with a static bearer token or a client certificate. In current macOS and Windows x64 source builds, the desktop app and local web server also support [OIDC kubeconfigs](docs/guides/oidc.md#check-an-existing-kubeconfig) with automatic refresh when a refresh token is available. Refreshed tokens stay in [private storage](docs/guides/oidc.md#decide-whether-to-share-tokens) unless you enable sharing for an eligible file under `~/.kube/`. Executable credential plugins are unsupported.
 
 For GKE in a configured Mac build, select **Google Sign-In → Sign in with Google** and choose your account in the default browser. You can also use a local authorized-user ADC file. Follow the [Google setup guide](docs/guides/google.md). Keep credential files outside this repository. Missing Google configuration leaves kubeconfig available.
 
@@ -68,7 +68,7 @@ On the Mac, click the cluster name in the window title bar. In a browser, click 
 
 Use **Manage clusters** to rename or remove saved entries without interrupting the current view. You can also change the saved context within the same trusted kubeconfig. Select the updated entry to switch to it. To change a GKE target or endpoint, add the new connection and remove the old entry. Removing a saved entry keeps credentials and external files intact.
 
-The Mac app and local browser each keep a separate profile. Hosted GKE entries last only in the current tab until reload, sign-out or session expiry.
+The desktop app and local browser each keep a separate profile. Hosted GKE entries last only in the current tab until reload, sign-out or session expiry.
 
 ## Browse resources
 
@@ -98,7 +98,7 @@ Drag the sidebar’s right edge or the top edge of the details panel. For keyboa
 
 The app saves the desktop sidebar’s expanded or collapsed state, both sidebar widths and the details height locally. If the window is too small, the panel temporarily shrinks to fit. Switching clusters keeps your preferences.
 
-The [local browser server](docs/guides/local-web.md#layout-preferences) saves these settings in its Mac profile, so they survive a restart even when the port changes. The desktop app and hosted browser each keep their own settings in local storage.
+The [local browser server](docs/guides/local-web.md#layout-preferences) saves these settings in its server profile, so they survive a restart even when the port changes. The desktop app and hosted browser each keep their own settings in local storage.
 
 ### Inspect a resource
 

@@ -1,4 +1,4 @@
-# Open kubecmdr in a browser on your Mac
+# Open kubecmdr in a browser on macOS or Windows
 
 Build from the repository root after setting up the [web toolchain](../../README.md#build-the-browser-ui).
 
@@ -9,15 +9,15 @@ cargo build --locked --release -p kubecmdr-server
 target/release/kubecmdr-server local
 ```
 
-The release executable includes the web client. You can move it to another folder and run it without Node or Tauri. Local mode is the default on macOS and requires an interactive terminal. Only the random port on 127.0.0.1 accepts connections.
+The release executable includes the web client. You can move it to another folder and run it without Node or Tauri. In Windows PowerShell, run `.\target\release\kubecmdr-server.exe local` after building. Local mode is the default on both systems and requires an interactive terminal. Only the random port on 127.0.0.1 accepts connections.
 
 **Keep every launch link private. Anyone who opens it gains access to your entire local server profile, including eligible YAML edits under its active credentials.** Open the full link in a trusted browser within 60 seconds. The browser removes the fragment and exchanges it once for an in-memory tab credential. Press Enter in the terminal for each new tab or reload. Leave the terminal open. Ctrl-C ends all sessions.
 
 ## Layout preferences
 
-The local server saves [sidebar and details settings](../../README.md#resize-and-restore-panels) in `~/Library/Application Support/kubecmdr/app.kubecmdr.local-server/layout.json`. This file contains only the sidebar’s expanded state, its two widths and the details panel height.
+The local server saves [sidebar and details settings](../../README.md#resize-and-restore-panels) in `layout.json` in the [server profile](#choose-a-connection). This file contains only the sidebar’s expanded state, its two widths and the details panel height.
 
-Open a fresh terminal link after restarting the server. New tabs and browsers using the same Mac server profile load the most recently saved layout, even on a different port. Existing tabs keep their current layout. A change updates only the setting you adjusted. Double-clicking a divider clears its saved size.
+Open a fresh terminal link after restarting the server. New tabs and browsers using the same server profile load the most recently saved layout, even on a different port. Existing tabs keep their current layout. A change updates only the setting you adjusted. Double-clicking a divider clears its saved size.
 
 ## Choose a connection
 
@@ -36,7 +36,7 @@ target/release/kubecmdr-server local \
 
 For [GKE history](google.md#cloud-monitoring-history), choose ADC or Google Sign-In. The local Rust server queries Cloud Monitoring and sends chart samples to the browser. Kubeconfig contexts use live Kubernetes readings.
 
-The server remembers file paths and saved connections in its own local server profile under `~/Library/Application Support/kubecmdr/app.kubecmdr.local-server`. Google grants use a separate Keychain service from the desktop app. No cluster connects automatically.
+The server remembers file paths and saved connections in its own profile under `~/Library/Application Support/kubecmdr/app.kubecmdr.local-server` on macOS or `%USERPROFILE%\AppData\Local\kubecmdr\app.kubecmdr.local-server` on Windows. The desktop app uses a separate profile for Google grants and [private OIDC records](oidc.md#decide-whether-to-share-tokens). No cluster connects automatically.
 
 Disconnect applies to one tab. Forget account removes that account and its saved connections across this server and stops its streams. External files stay intact. Other affected tabs clear on their next session check. A suspended tab may need a fresh launch link after ten minutes without requests.
 

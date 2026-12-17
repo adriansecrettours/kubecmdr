@@ -36,6 +36,6 @@ rsa = { version = "0.10", features = ["pkcs1v15"] }
 base64 = "0.22"
 tower = { version = "0.5", features = ["util"] }
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
 kubecmdr-local = { path = "../local" }
 tokio = { version = "1", features = ["signal", "rt-multi-thread"] }

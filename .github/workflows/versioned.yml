@@ -55,6 +55,8 @@ jobs:
       - run: npm run build:web
       - run: npm run typecheck
       - run: npm test -- --run
+      - run: node scripts/parity.mjs
+      - run: cargo test --locked -p kubecmdr-local --lib private_native_round_trip -- --ignored
       - run: cargo test --workspace --locked
       - name: Exercise authenticated hosted streams with the tested server
         run: |
@@ -88,6 +90,13 @@ jobs:
           package-manager-cache: false
       - run: npm ci
       - run: npm run build:desktop
+      - run: rustup target add wasm32-unknown-unknown
+      - run: node scripts/ci-tool.mjs wasm-bindgen
+      - run: npm run build:web
+      - run: ./scripts/private-temp.ps1
+      - run: npm test -- --run
+      - run: node scripts/parity.mjs
+      - run: cargo test --locked -p kubecmdr-local --lib private_native_round_trip -- --ignored
       - run: cargo test --locked -p kubecmdr-desktop -p kubecmdr-local -p kubecmdr-engine -p kubecmdr-cluster -p kubecmdr-google -p kubecmdr-core
 
   hosted:

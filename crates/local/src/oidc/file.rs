@@ -1,13 +1,15 @@
 use super::{store::Grant, OidcBinding};
 use kubecmdr_core::{AppError, KResult};
-use rustix::fs::{openat, renameat, unlinkat, AtFlags, Mode, OFlags};
 use serde_yaml_ng::Value;
-use std::{
-    fs::{File, Metadata},
-    io::{Read, Write},
-    os::unix::fs::MetadataExt,
-    path::{Component, Path, PathBuf},
-};
+use std::io::Write;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub(crate) use macos::SharedFile;
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub(crate) use windows::SharedFile;
 use yaml_rust2::{
     parser::{Event, Parser},
     scanner::{Marker, TScalarStyle},
@@ -40,90 +42,7 @@ pub(super) fn conflict() -> AppError {
     )
 }
 
-fn safe_file(meta: &Metadata, owner: u32) -> bool {
-    meta.is_file() && meta.nlink() == 1 && meta.uid() == owner && meta.mode() & 0o7022 == 0
-}
-
-type Identity = (u64, u64);
-fn identity(m: &Metadata) -> Identity {
-    (m.dev(), m.ino())
-}
-
-const NOFOLLOW: OFlags = OFlags::NOFOLLOW
-    .union(OFlags::CLOEXEC)
-    .union(OFlags::NONBLOCK);
-
-pub(crate) struct SharedFile {
-    home: PathBuf,
-    path: PathBuf,
-    chain: Vec<Identity>,
-    parent: File,
-    original: File,
-    meta: Metadata,
-    acl: Vec<u8>,
-    source: String,
-}
-
 impl SharedFile {
-    pub(crate) fn inspect(home: &Path, path: &Path) -> KResult<Self> {
-        let root = home.canonicalize().map_err(|_| unsafe_path())?;
-        let relative = path
-            .strip_prefix(home)
-            .or_else(|_| path.strip_prefix(&root))
-            .map_err(|_| unsafe_path())?;
-        if !relative.starts_with(".kube")
-            || relative.components().count() < 2
-            || relative
-                .components()
-                .any(|c| !matches!(c, Component::Normal(_)))
-        {
-            return Err(unsafe_path());
-        }
-        let owner = rustix::process::geteuid().as_raw();
-        let mut parent = File::open(&root).map_err(|_| unsafe_path())?;
-        let mut chain = Vec::new();
-        for part in std::iter::once(None).chain(relative.parent().unwrap().iter().map(Some)) {
-            if let Some(part) = part {
-                parent = openat(&parent, part, NOFOLLOW | OFlags::DIRECTORY, Mode::empty())
-                    .map_err(|_| unsafe_path())?
-                    .into();
-            }
-            let m = parent.metadata().map_err(|_| unsafe_path())?;
-            if !m.is_dir() || m.uid() != owner || m.mode() & 0o022 != 0 {
-                return Err(unsafe_path());
-            }
-            chain.push(identity(&m));
-        }
-        let path = root.join(relative);
-        let mut original: File =
-            openat(&parent, path.file_name().unwrap(), NOFOLLOW, Mode::empty())
-                .map_err(|_| unsafe_path())?
-                .into();
-        let meta = original.metadata().map_err(|_| unsafe_path())?;
-        if !safe_file(&meta, owner) {
-            return Err(unsafe_path());
-        }
-        let acl = acl::read(&original)?;
-        let mut source = String::new();
-        original
-            .read_to_string(&mut source)
-            .map_err(|_| unsafe_path())?;
-        Ok(Self {
-            home: home.into(),
-            path,
-            chain,
-            parent,
-            original,
-            meta,
-            acl,
-            source,
-        })
-    }
-
-    pub(super) fn directories(&self) -> &[Identity] {
-        &self.chain
-    }
-
     pub(super) fn check_layout(&self, b: &OidcBinding) -> KResult<()> {
         self.check_binding(b)?;
         for (id, refresh) in [(Some("probe"), None), (None, Some("probe"))] {
@@ -155,26 +74,6 @@ impl SharedFile {
         Ok(())
     }
 
-    fn permissions(&self, file: &File) -> KResult<()> {
-        use rustix::fs::{fchmod, fchown, Gid};
-        if file.metadata().map_err(|_| unsafe_path())?.gid() != self.meta.gid() {
-            fchown(file, None, Some(Gid::from_raw(self.meta.gid()))).map_err(|_| unsafe_path())?;
-        }
-        // Restore deny entries before making the file group/world readable.
-        acl::apply(&self.original, file, &self.acl)?;
-        fchmod(file, Mode::from_raw_mode((self.meta.mode() & 0o777) as _))
-            .map_err(|_| unsafe_path())?;
-        let after = file.metadata().map_err(|_| unsafe_path())?;
-        if after.uid() != self.meta.uid()
-            || after.gid() != self.meta.gid()
-            || after.mode() != self.meta.mode()
-            || acl::read(file)? != self.acl
-        {
-            return Err(unsafe_path());
-        }
-        Ok(())
-    }
-
     pub(crate) fn replace(&self, b: &OidcBinding, grant: &Grant) -> KResult<()> {
         self.check_binding(b)?;
         let data = edit(&self.source, b, grant)?;
@@ -188,146 +87,9 @@ impl SharedFile {
         self.check_snapshot(b)?;
         temp.commit(self.path.file_name().unwrap())
     }
-
-    fn temporary(&self, b: &OidcBinding) -> KResult<Temporary<'_>> {
-        // A pinned parent may have moved outside .kube since inspection.
-        self.check_snapshot(b)?;
-        Temporary::new(&self.parent)
-    }
-
-    fn check_snapshot(&self, b: &OidcBinding) -> KResult<()> {
-        // Reopen from the trusted root, never from a path supplied by the UI.
-        let now = Self::inspect(&self.home, &b.registered_path)?;
-        if now.chain != self.chain
-            || identity(&now.meta) != identity(&self.meta)
-            || now.meta.mode() != self.meta.mode()
-            || now.meta.gid() != self.meta.gid()
-            || now.acl != self.acl
-            || now.source != self.source
-        {
-            return Err(conflict());
-        }
-        Ok(())
-    }
 }
-
 #[cfg(test)]
 thread_local! { static FAIL_RENAME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
-
-struct Temporary<'a> {
-    parent: &'a File,
-    file: File,
-    name: String,
-}
-impl<'a> Temporary<'a> {
-    fn new(parent: &'a File) -> KResult<Self> {
-        use ring::rand::{SecureRandom, SystemRandom};
-        let mut bytes = [0; 16];
-        SystemRandom::new()
-            .fill(&mut bytes)
-            .map_err(|_| unsafe_path())?;
-        let name = format!(".kubecraft-{:032x}", u128::from_be_bytes(bytes));
-        let file = openat(
-            parent,
-            &name,
-            NOFOLLOW | OFlags::CREATE | OFlags::EXCL | OFlags::RDWR,
-            Mode::RUSR | Mode::WUSR,
-        )
-        .map_err(|_| unsafe_path())?
-        .into();
-        let temp = Self { parent, file, name };
-        if !acl::read(&temp.file)?.is_empty() {
-            return Err(unsafe_path());
-        }
-        Ok(temp)
-    }
-    fn commit(mut self, dest: &std::ffi::OsStr) -> KResult<()> {
-        let meta = self.file.metadata().map_err(|_| unsafe_path())?;
-        let entry = rustix::fs::statat(self.parent, &self.name, AtFlags::SYMLINK_NOFOLLOW)
-            .map_err(|_| unsafe_path())?;
-        if entry.st_ino != meta.ino() || meta.nlink() != 1 {
-            return Err(conflict());
-        }
-        #[cfg(test)]
-        let dest = if FAIL_RENAME.replace(false) {
-            std::ffi::OsStr::new("")
-        } else {
-            dest
-        };
-        renameat(self.parent, &self.name, self.parent, dest).map_err(|_| unsafe_path())?;
-        self.name.clear();
-        self.parent.sync_all().map_err(|_| unsafe_path())
-    }
-}
-impl Drop for Temporary<'_> {
-    fn drop(&mut self) {
-        if !self.name.is_empty() {
-            let _ = unlinkat(self.parent, &self.name, AtFlags::empty());
-        }
-    }
-}
-
-// Darwin's extended ACL is separate from the POSIX mode. Keep the opaque
-// system allocation local to this module and compare its binary external form.
-#[cfg(target_os = "macos")]
-mod acl {
-    use super::*;
-    use std::{ffi::c_void, os::fd::AsRawFd};
-    const EXTENDED: i32 = 0x100;
-    unsafe extern "C" {
-        fn acl_get_fd_np(fd: i32, kind: i32) -> *mut c_void;
-        fn acl_set_fd_np(fd: i32, acl: *mut c_void, kind: i32) -> i32;
-        fn acl_free(acl: *mut c_void) -> i32;
-        fn acl_size(acl: *mut c_void) -> isize;
-        fn acl_copy_ext(dst: *mut c_void, acl: *mut c_void, len: isize) -> isize;
-    }
-    struct Acl(*mut c_void);
-    impl Drop for Acl {
-        fn drop(&mut self) {
-            unsafe {
-                acl_free(self.0);
-            }
-        }
-    }
-    fn get(file: &File) -> KResult<Option<Acl>> {
-        // SAFETY: fd is borrowed during the call, successful result is owned.
-        let ptr = unsafe { acl_get_fd_np(file.as_raw_fd(), EXTENDED) };
-        if !ptr.is_null() {
-            Ok(Some(Acl(ptr)))
-        } else if std::io::Error::last_os_error().kind() == std::io::ErrorKind::NotFound {
-            Ok(None)
-        } else {
-            Err(unsafe_path())
-        }
-    }
-    pub(super) fn read(file: &File) -> KResult<Vec<u8>> {
-        let Some(acl) = get(file)? else {
-            return Ok(vec![]);
-        };
-        // SAFETY: the ACL remains alive, and the buffer has exactly acl_size bytes.
-        unsafe {
-            let size = acl_size(acl.0);
-            if size <= 0 {
-                return Err(unsafe_path());
-            }
-            let mut data = vec![0; size as usize];
-            if acl_copy_ext(data.as_mut_ptr().cast(), acl.0, size) < 0 {
-                return Err(unsafe_path());
-            }
-            Ok(data)
-        }
-    }
-    pub(super) fn apply(original: &File, dest: &File, expected: &[u8]) -> KResult<()> {
-        if !expected.is_empty() {
-            let acl = get(original)?.ok_or_else(conflict)?;
-            // SAFETY: both ACL and fd remain owned throughout the call.
-            if unsafe { acl_set_fd_np(dest.as_raw_fd(), acl.0, EXTENDED) } != 0 {
-                return Err(unsafe_path());
-            }
-        }
-        Ok(())
-    }
-}
 
 struct Field {
     key: String,
@@ -539,10 +301,14 @@ mod tests {
     use super::super::store::{tests::Fake, Store};
     use super::*;
     use crate::Profile;
-    use std::{
-        fs,
-        os::unix::fs::{symlink, PermissionsExt},
-        sync::Arc,
+    use std::{fs, path::PathBuf, sync::Arc};
+    #[cfg(target_os = "macos")]
+    use {
+        super::macos::{acl, safe_file},
+        std::{
+            fs::File,
+            os::unix::fs::{symlink, MetadataExt, PermissionsExt},
+        },
     };
 
     const SOURCE: &str = "# α 漢 🪴
@@ -563,8 +329,12 @@ users:
     fn setup(extra: &str) -> (tempfile::TempDir, PathBuf, OidcBinding) {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join(".kube/nested/config");
+        #[cfg(windows)]
+        crate::oidc::windows::protected_dir(home.path(), path.parent().unwrap()).unwrap();
+        #[cfg(target_os = "macos")]
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, format!("{SOURCE}{extra}").replace('\n', "\r\n")).unwrap();
+        #[cfg(target_os = "macos")]
         fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
         let b = OidcBinding::read(&path, "ctx").unwrap().unwrap();
         (home, path, b)
@@ -588,23 +358,47 @@ users:
             .status()
             .unwrap()
             .success());
+        #[cfg(windows)]
+        let before = {
+            use crate::oidc::windows::permissions;
+            // setup creates a user-only parent. Protect its inherited grant
+            // so replacing with a default sibling would change the DACL.
+            assert!(std::process::Command::new("icacls")
+                .arg(&path)
+                .arg("/inheritance:d")
+                .status()
+                .unwrap()
+                .success());
+            let acl = permissions(&fs::File::open(&path).unwrap()).unwrap();
+            let sibling = tempfile::tempfile_in(path.parent().unwrap()).unwrap();
+            assert!(acl != permissions(&sibling).unwrap());
+            acl
+        };
+        #[cfg(target_os = "macos")]
         let before = File::open(&path).unwrap();
         let original = fs::read_to_string(&path).unwrap();
         SharedFile::inspect(home.path(), &path)
             .unwrap()
             .replace(&b, &pair())
             .unwrap();
+        #[cfg(target_os = "macos")]
         let after = File::open(&path).unwrap();
+        #[cfg(windows)]
+        assert!(
+            before == crate::oidc::windows::permissions(&fs::File::open(&path).unwrap()).unwrap()
+        );
         assert_eq!(
             fs::read_to_string(path).unwrap(),
             original
                 .replace("'old'", "'new-id'")
                 .replace("\"old\"", "\"new-refresh\"")
         );
+        #[cfg(target_os = "macos")]
         assert_eq!(
             before.metadata().unwrap().mode(),
             after.metadata().unwrap().mode()
         );
+        #[cfg(target_os = "macos")]
         assert_eq!(acl::read(&before).unwrap(), acl::read(&after).unwrap());
     }
     #[test]
@@ -646,14 +440,17 @@ users:
         fs::copy(&path, &lookalike).unwrap();
         assert!(SharedFile::inspect(home.path(), &lookalike).is_err());
         let (home, path, _) = setup("");
-        let link = path.with_file_name("link");
-        symlink(&path, &link).unwrap();
-        assert!(SharedFile::inspect(home.path(), &link).is_err());
-        let dir = home.path().join(".kube/link");
-        symlink(path.parent().unwrap(), &dir).unwrap();
-        assert!(SharedFile::inspect(home.path(), &dir.join("config")).is_err());
-        let meta = fs::metadata(&path).unwrap();
-        assert!(!safe_file(&meta, meta.uid() + 1));
+        #[cfg(target_os = "macos")]
+        {
+            let link = path.with_file_name("link");
+            symlink(&path, &link).unwrap();
+            assert!(SharedFile::inspect(home.path(), &link).is_err());
+            let dir = home.path().join(".kube/link");
+            symlink(path.parent().unwrap(), &dir).unwrap();
+            assert!(SharedFile::inspect(home.path(), &dir.join("config")).is_err());
+            let meta = fs::metadata(&path).unwrap();
+            assert!(!safe_file(&meta, meta.uid() + 1));
+        }
         fs::hard_link(&path, path.with_file_name("hard")).unwrap();
         assert!(SharedFile::inspect(home.path(), &path).is_err());
     }
@@ -669,6 +466,11 @@ users:
                     fs::rename(&path, home.path().join("old")).unwrap();
                     fs::write(&path, &original).unwrap();
                 }
+                #[cfg(windows)]
+                2 => {
+                    fs::hard_link(&path, home.path().join("hard")).unwrap();
+                }
+                #[cfg(target_os = "macos")]
                 2 => {
                     let dir = path.parent().unwrap();
                     fs::rename(dir, home.path().join("old")).unwrap();
@@ -685,6 +487,7 @@ users:
             }
             let editor = fs::read(&path).unwrap();
             assert!(f.replace(&b, &pair()).is_err());
+            #[cfg(target_os = "macos")]
             if case == 2 {
                 let moved = home.path().join("old");
                 let modified = || fs::metadata(&moved).unwrap().modified().unwrap();
@@ -708,6 +511,9 @@ users:
         let plan = locked.preflight(&b).unwrap();
         desk.set(&b.key.path, 1, false).unwrap();
         assert!(locked.persist(&b, &pair(), &plan).is_err());
+        drop(plan);
+        #[cfg(target_os = "macos")]
+        let _inherited_descriptor = locked.duplicate_lock_for_test();
         drop(locked);
         assert!(web.try_lock(&b.key.path).unwrap().is_some());
         desk.set(&b.key.path, 2, true).unwrap();
@@ -787,6 +593,7 @@ users:
     }
 
     #[test]
+    #[cfg(target_os = "macos")]
     fn oidc_file_registered_symlink_and_alias_rejected_before_exchange() {
         let (home, path, b) = setup("");
         let store = Store::new(Profile::Desktop, home.path(), Arc::new(Fake::default()));
@@ -803,5 +610,131 @@ users:
         .unwrap();
         let alias = OidcBinding::read(&path, "ctx").unwrap().unwrap();
         assert!(locked.preflight(&alias).is_err());
+    }
+    #[test]
+    fn oidc_file_sharing_requires_current_consent_and_serializes_profiles() {
+        let (home, path, b) = setup("");
+        let keys = Arc::new(Fake::default());
+        let desk = Store::new(Profile::Desktop, home.path(), keys.clone());
+        let web = Store::new(Profile::LocalServer, home.path(), keys);
+        let before = fs::read(&path).unwrap();
+        assert_eq!(desk.preference(&b.key.path).unwrap(), (false, 0));
+        desk.set(&b.key.path, 0, true).unwrap();
+        assert!(desk.set(&b.key.path, 0, false).is_err());
+        assert_eq!(fs::read(&path).unwrap(), before);
+        let lock = desk.lock(&b.key.path).unwrap();
+        let plan = lock.preflight(&b).unwrap();
+        lock.persist(&b, &pair(), &plan).unwrap();
+        assert!(web.try_lock(&b.key.path).unwrap().is_none());
+        let edited = fs::read_to_string(&path).unwrap();
+        assert!(edited.contains("user: {token: untouched}"));
+        assert!(edited.contains("new-id"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires a disposable Windows profile with EFS enabled and an existing certificate"]
+    fn oidc_file_windows_rejects_individual_efs_encryption() {
+        use std::os::windows::{ffi::OsStrExt, fs::MetadataExt};
+        use windows_sys::Win32::Storage::FileSystem::{EncryptFileW, FILE_ATTRIBUTE_ENCRYPTED};
+        let (home, path, b) = setup("");
+        let original = fs::read(&path).unwrap();
+        let parent = path.parent().unwrap();
+        let encrypted = |p: &std::path::Path| {
+            fs::metadata(p).unwrap().file_attributes() & FILE_ATTRIBUTE_ENCRYPTED != 0
+        };
+        assert!(SharedFile::inspect(home.path(), &path).is_ok());
+        let wide: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
+        // SAFETY: the terminated path to the synthetic file outlives the call.
+        assert_ne!(
+            unsafe { EncryptFileW(wide.as_ptr()) },
+            0,
+            "{}",
+            std::io::Error::last_os_error()
+        );
+        assert!(!encrypted(parent) && encrypted(&path));
+        assert!(SharedFile::inspect(home.path(), &path).is_err());
+        let store = Store::new(Profile::Desktop, home.path(), Arc::new(Fake::default()));
+        assert!(store.set(&b.key.path, 0, true).is_err());
+        assert_eq!(store.preference(&b.key.path).unwrap(), (false, 0));
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert!(encrypted(&path));
+        assert_eq!(fs::read_dir(parent).unwrap().count(), 1);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn oidc_file_windows_shares_through_home_and_kube_case_aliases() {
+        let (temp, path, _) = setup("");
+        let home = temp.path().join("Alice");
+        fs::create_dir(&home).unwrap();
+        fs::rename(temp.path().join(".kube"), home.join(".kube")).unwrap();
+        let path = home.join(path.strip_prefix(temp.path()).unwrap());
+        let alias = temp.path().join("ALICE/.KUBE/nested/config");
+        let store = Store::new(Profile::Desktop, &home, Arc::new(Fake::default()));
+        store.set(&path.canonicalize().unwrap(), 0, true).unwrap();
+        for (registered, id) in [(&alias, "first"), (&path, "second")] {
+            let b = OidcBinding::read(registered, "ctx").unwrap().unwrap();
+            let lock = store.lock(&b.key.path).unwrap();
+            let plan = lock.preflight(&b).unwrap();
+            let grant = Grant {
+                id: Some(id.into()),
+                ..pair()
+            };
+            lock.persist(&b, &grant, &plan).unwrap();
+            assert!(fs::read_to_string(&path).unwrap().contains(id));
+        }
+        let traversal = home.join(".kube/nested/../nested/config");
+        assert!(SharedFile::inspect(&home, &traversal).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn oidc_file_windows_aliases_junction_acl_and_pinned_parent() {
+        use std::process::Command;
+        let (home, path, _) = setup("");
+        let name = path.with_file_name("Żółć");
+        fs::copy(&path, &name).unwrap();
+        let alias = name.with_file_name("ŻÓŁĆ");
+        let store = Store::new(Profile::Desktop, home.path(), Arc::new(Fake::default()));
+        use crate::oidc::windows::lock_key;
+        assert_eq!(lock_key(&name).unwrap(), lock_key(&alias).unwrap());
+        assert_ne!(lock_key(&name).unwrap(), lock_key(&path).unwrap());
+        let _lock = store.lock(&name).unwrap();
+        assert!(store.try_lock(&alias).unwrap().is_none());
+        assert!(store.try_lock(&path).unwrap().is_some());
+        let dir = path.parent().unwrap();
+        let junction = home.path().join(".kube/junction");
+        assert!(Command::new("cmd")
+            // mklink treats forward slashes in path arguments as switches.
+            .current_dir(home.path().join(".kube"))
+            .args(["/d", "/c", "mklink", "/J", "junction", "nested"])
+            .status()
+            .unwrap()
+            .success());
+        let junction = junction.join("config");
+        assert_eq!(
+            junction.canonicalize().unwrap(),
+            path.canonicalize().unwrap()
+        );
+        assert!(SharedFile::inspect(home.path(), &junction).is_err());
+        let b = OidcBinding::read(&path, "ctx").unwrap().unwrap();
+        let file = SharedFile::inspect(home.path(), &path).unwrap();
+        assert!(fs::rename(dir, home.path().join("old")).is_err());
+        assert!(Command::new("icacls")
+            .arg(&path)
+            .args(["/inheritance:d"])
+            .status()
+            .unwrap()
+            .success());
+        assert!(file.replace(&b, &pair()).is_err());
+        assert!(!fs::read_to_string(&path).unwrap().contains("new-id"));
+        assert!(Command::new("icacls")
+            .arg(&path)
+            .args(["/grant", "*S-1-1-0:M"])
+            .status()
+            .unwrap()
+            .success());
+        assert!(SharedFile::inspect(home.path(), &path).is_err());
     }
 }

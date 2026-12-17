@@ -366,9 +366,7 @@ describe("OIDC storage", () => {
       screen.getByText("Applies to all OIDC users in this file. Other tools can reuse the tokens."),
     ).toBeVisible();
     expect(
-      screen.getByText(
-        "When off, Keychain keeps new tokens private. Rotation may require kubectl sign-in.",
-      ),
+      screen.getByText("When off, new tokens stay private. Rotation may require kubectl sign-in."),
     ).toBeVisible();
     expect(host.call).not.toHaveBeenCalledWith(
       expect.objectContaining({ type: "oidcInfo", context: "second" }),
@@ -407,7 +405,7 @@ describe("OIDC storage", () => {
     await user.click(await screen.findByText("Kubeconfig"));
     expect(await screen.findByText(info.reason)).toBeVisible();
     expect(screen.queryByRole("checkbox", { name })).toBeNull();
-    expect(screen.getByText(/Keychain/)).toBeVisible();
+    expect(screen.getByText("OIDC storage · Private")).toBeVisible();
   });
 
   test("allows disabling sharing after an opted-in file becomes ineligible", async () => {
@@ -426,7 +424,7 @@ describe("OIDC storage", () => {
       expected: 0,
       share: false,
     });
-    expect(await screen.findByText("OIDC storage · Keychain")).toBeVisible();
+    expect(await screen.findByText("OIDC storage · Private")).toBeVisible();
     expect(screen.queryByRole("checkbox", { name })).toBeNull();
   });
 
