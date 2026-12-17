@@ -4,6 +4,8 @@
 
 - The next signed Windows installer and portable app include the same Google sign-in client as macOS. Choose **Sign in with Google** without importing a client file.
 
+- Updated [Mac OIDC public key validation](docs/guides/oidc-runtime-review.md#direct-rsa-transition) to rsa 0.10.0 and removed the temporary graph exception. Mac and Linux token verification still depend on rsa 0.9.10 through openidconnect. Mac distribution remains on hold.
+
 ## [0.3.1] - 2026-12-17
 
 - Fixed extraction of Windows build tools under Git Bash. Windows packaging now verifies that both the portable and installed apps open a window before distribution. The v0.3.0 build stopped before signing.

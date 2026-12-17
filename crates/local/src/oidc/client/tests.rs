@@ -390,3 +390,26 @@ async fn oidc_client_disallows_unadvertised_algorithm_after_discovery() {
         ))
     ));
 }
+
+#[test]
+fn rsa_key_validation_preserves_modulus_and_exponent_limits() {
+    for (bytes, first, exponent, valid) in [
+        (256, 0x80, "AQAB", true),
+        (512, 0x80, "AQAB", true),
+        (256, 0x7f, "AQAB", false),
+        (513, 0x01, "AQAB", false),
+        (256, 0x80, "Ag", false),
+        (256, 0x80, "AgAAAAE", false),
+    ] {
+        let mut n = vec![0xff; bytes];
+        n[0] = first;
+        let key = serde_json::from_value(json!({
+            "kty": "RSA", "n": URL_SAFE_NO_PAD.encode(n), "e": exponent
+        }))
+        .unwrap();
+        assert_eq!(
+            usable_key(&key, &CoreJwsSigningAlgorithm::RsaSsaPkcs1V15Sha256),
+            valid
+        );
+    }
+}
