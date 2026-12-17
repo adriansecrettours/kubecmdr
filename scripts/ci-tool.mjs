@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, win32 } from "node:path";
 
 const wasm = {
   "linux-x64": [
@@ -59,6 +59,20 @@ export function verifyDownload(bytes, digest) {
   if (createHash("sha256").update(bytes).digest("hex") !== digest)
     throw Error("CI tool checksum mismatch");
 }
+// Git Bash tar treats C: as a remote host and cannot read the Windows ZIP.
+export function extraction(
+  dir,
+  member,
+  platform = process.platform,
+  root = process.env.SystemRoot,
+) {
+  return {
+    command:
+      platform === "win32" ? win32.join(root, "System32", "tar.exe") : "tar",
+    args: ["-xOf", "archive", member],
+    cwd: dir,
+  };
+}
 async function install(tool) {
   const { url, digest, member, exe } = release(
     tool,
@@ -72,7 +86,9 @@ async function install(tool) {
   try {
     const path = join(dir, "archive");
     writeFileSync(path, bytes);
-    const binary = execFileSync("tar", ["-xOf", path, member], {
+    const { command, args, cwd } = extraction(dir, member);
+    const binary = execFileSync(command, args, {
+      cwd,
       maxBuffer: 64 * 1024 * 1024,
     });
     const bin = resolve("target/tools/bin");

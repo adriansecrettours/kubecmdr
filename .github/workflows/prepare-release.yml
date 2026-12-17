@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Next version (existing tags: v0.2.0, v0.1.0). Leave blank to list tags only."
+        description: "Next version (existing tags: v0.3.0, v0.2.0, v0.1.0). Leave blank to list tags only."
         type: string
         required: false
 

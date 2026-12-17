@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { release, verifyDownload } from "./ci-tool.mjs";
+import { extraction, release, verifyDownload } from "./ci-tool.mjs";
 test("only pinned CLI archives on CI platforms are accepted", () => {
   for (const platform of [
     "linux-arm64",
@@ -22,4 +22,21 @@ test("only pinned CLI archives on CI platforms are accepted", () => {
   );
   assert.throws(() => release("cargo-auditable", "linux-x64"));
   assert.throws(() => release("unknown", "linux-x64"));
+});
+
+test("Windows extraction uses the ZIP-capable system tar without a drive in the archive operand", () => {
+  const dir = String.raw`C:\Users\Runner Name\Temp\ci-tool`;
+  for (const tool of ["cargo-auditable", "wasm-bindgen"]) {
+    const { member } = release(tool, "win32-x64");
+    assert.deepEqual(extraction(dir, member, "win32", "C:\\Windows"), {
+      command: "C:\\Windows\\System32\\tar.exe",
+      args: ["-xOf", "archive", member],
+      cwd: dir,
+    });
+  }
+  assert.deepEqual(extraction("/tmp/tool", "example", "linux"), {
+    command: "tar",
+    args: ["-xOf", "archive", "example"],
+    cwd: "/tmp/tool",
+  });
 });
