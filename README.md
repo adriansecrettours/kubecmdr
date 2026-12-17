@@ -56,7 +56,7 @@ Find the installer and checksum in `target/release/bundle/dmg/`. The app bundle 
 
 ## Connect
 
-On **Connections**, choose a saved cluster or a connection method under **Add cluster**. To use **Kubeconfig**, pick a trusted file or select a context from `~/.kube/config`. Use verified HTTPS with a static bearer token or a client certificate. On macOS, the desktop app and local web server also support [OIDC with automatic refresh](docs/guides/oidc.md). Refreshed tokens stay in Keychain unless you enable sharing for an eligible file under `~/.kube/`. Executable credential plugins are unsupported.
+On **Connections**, choose a saved cluster or a connection method under **Add cluster**. To use **Kubeconfig**, pick a trusted file or select a context from `~/.kube/config`. Use verified HTTPS with a static bearer token or a client certificate. On macOS, the desktop app and local web server also support [OIDC kubeconfigs](docs/guides/oidc.md#check-an-existing-kubeconfig) with automatic refresh when a refresh token is available. Refreshed tokens stay in Keychain unless you enable sharing for an eligible file under `~/.kube/`. Executable credential plugins are unsupported.
 
 For GKE in a configured Mac build, select **Google Sign-In → Sign in with Google** and choose your account in the default browser. You can also use a local authorized-user ADC file. Follow the [Google setup guide](docs/guides/google.md). Keep credential files outside this repository. Missing Google configuration leaves kubeconfig available.
 
@@ -165,12 +165,6 @@ Choose **Configuration** to compare ConfigMaps, Secrets, resource quotas, limit 
 
 The table shows details specific to each kind. For example, quotas pair usage with hard limits, autoscalers compare current metrics with targets, and disruption budgets show allowed disruptions. A dash means the cluster did not supply a value. Zero is a reported value.
 
-Open **Configuration → ConfigMaps** or **Secrets** to sort by the [CPU and memory usage](#compare-cpu-and-memory) of running pods that reference each object in the same namespace. The table checks environment variables, environment sources and volumes, including projected volumes. It also checks image pull Secrets. References in init and ephemeral containers count too.
-
-Each pod contributes its full usage once per row. For example, a pod using 150m of CPU that mounts a ConfigMap and reads it through an environment variable contributes 150m to that row. If it also references a Secret, the Secret row includes the same 150m. Adding the rows can double-count a pod.
-
-The calculation uses reference names from pod specs and leaves Secret values masked. A dash means no running pod references the object or a reading is unavailable.
-
 Open **Configuration → ResourceQuotas** or **LimitRanges** to compare [live CPU and memory usage](#compare-cpu-and-memory) across namespaces. Each row includes all running pods in its namespace, even when a quota has a narrower scope. Rows in the same namespace repeat the same totals. Count each namespace once when comparing totals.
 
 The bars mark the running pods’ combined requests and limits. **Used / hard** shows Kubernetes quota accounting, which can differ from measured usage. In **LimitRanges**, the default and maximum values describe the configured rules.
@@ -180,6 +174,20 @@ Open **Configuration → HorizontalPodAutoscalers** or **VerticalPodAutoscalers*
 For built-in workloads, kubecmdr reads the target selector when present and otherwise follows controller ownership, including ReplicaSets during a Deployment rollout and Jobs created by a CronJob. Custom controllers are supported when they directly own the pods. Two autoscalers targeting the same workload each show its full usage.
 
 Open **Configuration → PodDisruptionBudgets** to compare [CPU and memory usage](#compare-cpu-and-memory) alongside disruption allowances. Select either usage heading to sort. If two budgets select the same running pod, each row includes its usage. Adding the rows can therefore double-count that pod.
+
+#### Check ConfigMap and Secret usage
+
+Open **Configuration → ConfigMaps** or **Configuration → Secrets** and select **CPU** or **Memory** to sort by [live usage](#compare-cpu-and-memory). Each row sums the full usage of running pods that directly reference the object in the same namespace. Secret values stay masked.
+
+kubecmdr checks these fields in each pod spec.
+
+- **Environment** — `env[].valueFrom` and `envFrom` in regular, init and ephemeral containers.
+- **Volumes** — ConfigMap and Secret volumes, projected sources and Secret references in inline storage volumes.
+- **Image pulls** — `imagePullSecrets` on the pod.
+
+A name in a literal environment value or annotation does not count. A pod using 150m of CPU that mounts a ConfigMap and also reads it through an environment variable contributes 150m to that row. If it references a Secret too, the Secret row includes the same 150m. Adding the rows can double-count the pod.
+
+**If a reading shows a dash**, check the running pods in that namespace for a direct reference. If there are matches, check their readings in **Workloads → Pods**. A missing or stale sample can leave the total unavailable. For example, if one matching pod lacks a CPU reading, the CPU column shows a dash while a complete memory total can still appear. A measured zero stays visible.
 
 #### Inspect a Secret
 
@@ -314,7 +322,7 @@ Other tables combine pod samples. The green bar shows usage. Purple and orange t
 | --- | --- |
 | Deployments, StatefulSets, DaemonSets, ReplicaSets | Owned pods with running containers, including ReplicaSets across a Deployment rollout |
 | Jobs and CronJobs | Active pods owned by the Job or its parent CronJob |
-| [ConfigMaps and Secrets](#configuration) | Running pods with a direct reference to the object in their pod spec |
+| [ConfigMaps and Secrets](#check-configmap-and-secret-usage) | Running pods with a direct reference to the object in their pod spec |
 | Namespaces, ResourceQuotas and LimitRanges | All running pods in the namespace, including standalone pods |
 | [HorizontalPodAutoscalers and VerticalPodAutoscalers](#configuration) | Running pods of the referenced workload in the same namespace |
 | PodDisruptionBudgets (policy/v1) | Running pods matching the budget’s selector in its namespace. An empty selector (`{}`) matches all pods there. An omitted selector matches none. |

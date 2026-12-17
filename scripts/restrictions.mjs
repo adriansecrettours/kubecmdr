@@ -204,37 +204,15 @@ export function vendorTree(root, revision) {
   walk("");
   return sha([revision, ...files.sort()].join("\n"));
 }
-// Only the trusted pre-OIDC policy can admit this transition. The candidate
-// must carry the reviewed lock and pins. It cannot authorize its own graph.
-export function reviewGraph(
-  target,
-  pin,
-  digest,
-  builds,
-  inputs = () => [
-    sha(readFileSync(resolve("Cargo.lock"))),
-    sha(readFileSync(resolve("policy/runtime-graphs.json"))),
-  ],
-) {
-  if (digest === pin) return;
+
+export function reviewGraph(target, pin, digest) {
   if (
-    target === mac &&
-    pin ===
-      "e7e28d558ba8b7ac74c66f4bec22cfd1ec9f415bc18dc9a48f36be4766aa9385" &&
-    digest ===
-      "ae1513413c33cd554ceb469f93905c28ed5f7baf6c604ef7781d0461c8731016" &&
-    !builds.some((build) => build.target === mac)
-  ) {
-    const [lock, pins] = inputs();
-    if (
-      lock ===
-        "a0c5be918c6d81b8a7018d3aa16a70c3e114c3e69f48a06b9df4dc007aa3aaf1" &&
-      pins ===
-        "ea9fbc73910437f65c96b442f036d533ff33209b3fc6214c79974b4d58fc52aa"
-    )
-      return;
-  }
-  throw Error("unreviewed runtime dependencies or features: " + target);
+    !targets.has(target) ||
+    typeof pin !== "string" ||
+    !/^[a-f0-9]{64}$/.test(pin) ||
+    digest !== pin
+  )
+    throw Error("unreviewed runtime dependencies or features: " + target);
 }
 
 export function verifyRestrictions(
@@ -252,7 +230,7 @@ export function verifyRestrictions(
     cargoTree(dir, target, "normal,build");
     const units = runtimeUnits(dir, target);
     const digest = graphHash(units);
-    reviewGraph(target, pins[target], digest, builds);
+    reviewGraph(target, pins[target], digest);
     for (const build of builds.filter((b) => b.target === target))
       matchUnits(units, build);
     graphs[target] = digest;

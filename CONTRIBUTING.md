@@ -56,13 +56,19 @@ If parity tests cannot load the generated module, verify `wasm-bindgen --version
 
 Update relevant guides and release notes alongside the change. Review [third-party intake](docs/open-source-policy.md) for new dependencies. Stage only intended paths, inspect `git diff --cached` and commit with `git commit -S`. Verify with `git log -1 --show-signature`. Run `git fetch origin main:refs/remotes/origin/main` again and integrate updates with `git merge --no-ff -S origin/main` on the topic. Rerun checks. Push only the topic with `git push -u origin HEAD` (or `git push -u fork HEAD` for a fork) and open a PR against main using the [template](.github/pull_request_template.md).
 
-For automated review, include the declaration below in the signed head commit message, including after updating the branch. Use `visible` for user-visible changes and `internal` otherwise. Explain which guides changed or why the existing guidance still applies. For a historical release correction also include one `Review-Correction` line explaining why.
+Open a draft to get the PR number. Inspect the changes for private data and obtain separate authorization for each revision. Explain that review can disclose complete old and new files, consume Codex capacity, incur charges and publish findings on GitHub. While authorization is pending, omit both consent and request lines.
+
+For one [automatic native Codex review](docs/guides/review-operations.md#native-review-verification), include all four lines in the final signed commit message. Replace `123` with the PR number. Use `visible` for user-visible changes and `internal` otherwise. Describe the guides you updated or explain why the existing guidance still applies. For a historical release correction, add one `Review-Correction` line explaining why.
 
 ```text
-Review-Impact: visible
+Review-Impact: internal
 Review-Docs: Updated review operations and branch protection.
+Review-OpenAI: native
+Review-Request: 123
 ```
 
-Check the [review procedure](docs/guides/review-operations.md#how-approval-works) before selecting a reviewer. Obtain separate authorization for each head, including the disclosure of complete old and new files, potential charges and publication of findings on GitHub. For a direct Responses API review, add a separate `Review-OpenAI: allow` line to the signed head. For [native Codex review](docs/guides/review-operations.md#native-review-verification), use `Review-OpenAI: native`. Check for both a clean connector summary and a separate receipt for the current commit. Get authorization before requesting an additional review. Omit consent while authorization is pending. Never transfer consent between reviewers or commits.
+Mark the PR ready and leave the branch and comments unchanged while the Mac agent sends the request. For [manual delivery](docs/guides/review-operations.md#request-a-review-manually), omit `Review-Request` and follow the pause and reservation procedure. Never send a parallel request.
 
-The sole maintainer may merge a same-repository PR after the review App verifies an OpenAI pass on the current head and all three CI checks pass. Every incoming commit must be signed, authored and committed by the maintainer. Use local signed commits. GitHub web edits use a different committer. Keep the PR in draft until ready. Forks, other authors and co-authored changes remain blocked even with human approval. Resolve conversations and request fresh review after changes. Keep merges blocked on missing evidence or outages. Never bypass checks or push directly to main. See [review operations](docs/guides/review-operations.md) for offline tests and activation prerequisites.
+If main advances or the head changes, follow [Review after a branch update](docs/guides/review-refresh.md#review-after-a-branch-update). Even a documentation-only merge or empty consent commit changes the SHA. Check the [summary and receipt](docs/guides/review-operations.md#how-to-verify-a-receipt) for that exact commit.
+
+The sole maintainer may merge a same-repository PR after the review App verifies a native Codex pass on the current head and all three CI checks pass. Every incoming commit must be signed, authored and committed by the maintainer. Use local signed commits. GitHub web edits use a different committer. Keep the PR in draft until ready. Forks, other authors and co-authored changes remain blocked even with human approval. Resolve conversations and request fresh review after changes. Keep merges blocked on missing evidence or outages. Never bypass checks or push directly to main. See [review operations](docs/guides/review-operations.md) for offline tests and activation prerequisites.

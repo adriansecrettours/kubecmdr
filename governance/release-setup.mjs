@@ -112,7 +112,12 @@ function inspectProtections(read, policyId, releaseId, render = desiredRules) {
   return { issues, check };
 }
 
-export function inspectPublication(read, policyId, releaseId) {
+export function inspectPublication(
+  read,
+  policyId,
+  releaseId,
+  { laptopOnly = false } = {},
+) {
   const { issues, check } = inspectProtections(
     read,
     policyId,
@@ -135,23 +140,9 @@ export function inspectPublication(read, policyId, releaseId) {
     )
       issues.push("Restrict openai-policy to the main branch alone");
     const keys = read(env + "/secrets", "secrets");
-    if (
-      keys.length !== 2 ||
-      !["POLICY_PRIVATE_KEY", "OPENAI_API_KEY"].every((name) =>
-        keys.some((k) => k.name === name),
-      )
-    )
-      issues.push(
-        "Require only the review App and OpenAI keys in openai-policy",
-      );
+    if (keys.length !== 1 || keys[0].name !== "POLICY_PRIVATE_KEY")
+      issues.push("Require only the review App key in openai-policy");
     const vars = read(env + "/variables", "variables");
-    if (
-      !vars.some(
-        (x) =>
-          x.name === "OPENAI_MODEL" && /^[a-zA-Z0-9._-]{1,100}$/.test(x.value),
-      )
-    )
-      issues.push("Verify the approved OpenAI model");
     if (
       !vars.some(
         (x) =>
@@ -167,19 +158,23 @@ export function inspectPublication(read, policyId, releaseId) {
       [...variables, ...inherited].some(
         (x) => x.name === "OPENAI_POLICY_ENABLED",
       ) ||
-      inherited.some((x) => x.name === "OPENAI_REVIEW_ENABLED")
+      inherited.some((x) =>
+        ["OPENAI_REVIEW_ENABLED", "NATIVE_REVIEW_ENABLED"].includes(x.name),
+      )
     )
       issues.push("Remove legacy or inherited review activation variables");
     if (
-      !variables.some(
-        (x) => x.name === "OPENAI_REVIEW_ENABLED" && x.value === "true",
+      !["OPENAI_REVIEW_ENABLED", "NATIVE_REVIEW_ENABLED"].every((name) =>
+        variables.some((x) => x.name === name && x.value === "true"),
       )
     )
-      issues.push("OpenAI policy is inactive");
+      issues.push("Native review policy is inactive");
     for (const scope of ["secrets", "organization-secrets"]) {
       if (
         read("actions/" + scope, "secrets").some((x) =>
-          ["POLICY_PRIVATE_KEY", "OPENAI_API_KEY"].includes(x.name),
+          ["POLICY_PRIVATE_KEY", "OPENAI_API_KEY", "CODEX_API_KEY"].includes(
+            x.name,
+          ),
         )
       )
         issues.push("Remove broad policy key access");
@@ -195,7 +190,18 @@ export function inspectPublication(read, policyId, releaseId) {
     ]) {
       const expected = ".github/workflows/" + file + ".yml";
       const entries = workflows.filter((w) => w.path === expected);
-      if (entries.length !== 1 || entries[0].state !== "active")
+      if (laptopOnly === true && file === "quality") {
+        if (
+          entries.length !== 1 ||
+          entries[0].id !== 451626181 ||
+          entries[0].state !== "disabled_manually"
+        )
+          issues.push(
+            "Laptop-only mode requires manually disabled " +
+              expected +
+              " (451626181)",
+          );
+      } else if (entries.length !== 1 || entries[0].state !== "active")
         issues.push("Require active workflow " + expected);
     }
     for (const name of ["macos-dmg", "windows-exe", "versioned"]) {
@@ -251,22 +257,28 @@ if (import.meta.main) {
     } else {
       const sourceOnly = args[0] === "--source-only";
       if (sourceOnly) args.shift();
+      const laptopOnly = sourceOnly && args[0] === "--laptop-only";
+      if (laptopOnly) args.shift();
       if (
         args.length !== 0 &&
         (args.length !== 2 || !args.every((value) => /^[1-9]\d*$/.test(value)))
       )
         throw new Error(
-          "Usage: node governance/release-setup.mjs [--source-only] [POLICY_APP_ID RELEASE_APP_ID] or node governance/release-setup.mjs --federation",
+          "Usage: node governance/release-setup.mjs [--source-only [--laptop-only]] [POLICY_APP_ID RELEASE_APP_ID] or node governance/release-setup.mjs --federation",
         );
-      const inspect = sourceOnly ? inspectPublication : inspectSetup;
-      const issues = inspect(get, ...args.map(Number));
+      const [policyId, releaseId] = args.map(Number);
+      const issues = sourceOnly
+        ? inspectPublication(get, policyId, releaseId, { laptopOnly })
+        : inspectSetup(get, policyId, releaseId);
       for (const issue of issues) console.error("- " + issue);
       if (issues.length) process.exitCode = 1;
       else
         console.log(
-          sourceOnly
-            ? "Source-only GitHub settings match. Verify live enforcement and publication clearance separately."
-            : "GitHub settings match. Verify App access, OpenAI review and Azure signing separately before release.",
+          laptopOnly
+            ? "Source-only settings match laptop-only mode. Hosted external macOS builds are paused. Verify laptop coverage and live enforcement separately."
+            : sourceOnly
+              ? "Source-only GitHub settings match. Verify live enforcement and publication clearance separately."
+              : "GitHub settings match. Verify App access, OpenAI review and Azure signing separately before release.",
         );
     }
   } catch (error) {

@@ -1,22 +1,58 @@
 # Review operations
 
-The [GitHub workflow](../../.github/workflows/openai-policy.yml) verifies [native Codex reviews](#native-review-verification) and supports direct [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) and opt-in [Codex reviews](#codex-review). The private review App authenticates GitHub reads and signs checks with a distinct issuer.
+The [GitHub workflow](../../.github/workflows/openai-policy.yml) verifies [native Codex reviews](#native-review-verification). The private review App authenticates GitHub reads and signs checks with a distinct issuer. No review API key is required.
 
 ## How approval works
 
 1. Keep the PR in draft while preparing it. After disclosure approval, include the [signed declaration](../../CONTRIBUTING.md#submit-and-review) on every new head. Only ready, same-repository maintainer PRs qualify. External work stays blocked.
-2. The private laptop job finishes independently of the public policy workflow. [Review notifications](../../.github/workflows/openai-signal.yml), completed public Quality or Dependencies runs, pushes to main and a 15-minute schedule trigger refreshes. After the private job finishes or a draft becomes ready, wait for the next refresh or run `gh workflow run openai-policy.yml --ref main` without inputs. This refresh checks all eligible PRs and can start authorized direct reviews.
+2. The private laptop job finishes independently of the public policy workflow. [Review notifications](../../.github/workflows/openai-signal.yml), completed public Quality or Dependencies runs, pushes to main and a 15-minute schedule trigger refreshes. After the private job finishes or a draft becomes ready, wait for the next refresh or run `gh workflow run openai-policy.yml --ref main` without inputs. This refresh checks all eligible PRs without requesting a review.
 3. The job checks out its trusted main revision. It ignores PR artifacts and never runs PR code. It posts a failing policy check before inspecting current GitHub evidence, including signatures, author, branch freshness, competing heads, objections, threads, pinned workflows and all three CI jobs.
-4. For direct API and Codex Action reviews the job sends paths, modes, complete old and new text of changed files and revision identifiers. It rejects incomplete trees, binary or unsupported content, or over 100 files. The combined old and new records may contain up to 96,000 serialized bytes for Codex or 1,000,000 bytes for a direct API review. Inspect both versions for private data before consenting. Direct requests disable response storage and tools. Provider retention policies still apply. Treat model findings as untrusted and potentially visible to everyone with repository access.
-5. For direct API and Codex Action reviews inspect **OpenAI review** under Checks for blocking findings. Only a complete structured pass for this head can satisfy the review step. The App rechecks PR evidence before and after publishing **kubecmdr-policy**. The [branch rules](branch-protection.md) require four checks from the same App on the current head, listed under [laptop checks](#laptop-check-migration). No human approval is required for the sole maintainer. Existing change requests and unresolved threads still block merging. The App checks the pinned maintainer ID against the PR author and every incoming commit’s author and committer before disclosure. Any co-author trailer or fork blocks review.
+4. Check the revision for private data before consenting. The GitHub connector receives the changes and revision identifiers, uses Codex capacity and publishes findings. Treat the results as untrusted input.
+5. The App rechecks PR evidence before and after publishing **kubecmdr-policy**. The [branch rules](branch-protection.md) require four checks from the same App on the current head, listed under [laptop checks](#laptop-check-migration). No human approval is required for the sole maintainer. Existing change requests and unresolved threads still block merging. The App checks the pinned maintainer ID against the PR author and every incoming commit’s author and committer before approval. Any co-author trailer or fork blocks review.
 
 ## Native review verification
 
-Native verification is active. On [PR #69](https://github.com/dadasco/kubecmdr/pull/69), the connector supplied a [separate receipt](https://github.com/dadasco/kubecmdr/pull/69#issuecomment-7788921690) for `225b654b2c` before the [policy check passed](https://github.com/dadasco/kubecmdr/actions/runs/49929664136). Direct API review remains available by separate consent.
+Follow the [repository review rules](../../AGENTS.md#code-review-rules) when assessing [Codex feedback](https://developers.openai.com/codex/integrations/github/). Check the affected callers and tests against the reviewed commit. Keep credentials and real cluster data out of public comments. Resolving a thread does not replace the required App checks.
 
-1. Keep both `NATIVE_REVIEW_ENABLED=true` and `OPENAI_REVIEW_ENABLED=true`. The latter also runs the policy App.
-2. On the signed head, use one `Review-OpenAI: native` declaration with the usual impact and documentation lines. The App verifies GitHub evidence without falling back to the direct API. The connector has separate usage limits.
-3. Wait for automatic review to finish. A clean summary and thumbs-up alone leave the PR blocked. If the receipt is missing and no review is pending, obtain authorization for the additional usage and post `@codex review` once as a top-level PR comment. Wait for the receipt and refreshed App checks before merging.
+Keep both `NATIVE_REVIEW_ENABLED=true` and `OPENAI_REVIEW_ENABLED=true`. The latter also runs the policy App. Marking a PR ready alone does not start a review.
+
+1. Choose one delivery method before signing. Both require explicit authorization and `Review-OpenAI: native` on the signed head. Only automatic delivery uses `Review-Request`. See the [complete commit message example](../../CONTRIBUTING.md#submit-and-review).
+2. For automatic delivery, mark the PR ready. After the private laptop checks pass, the Mac agent posts one public `@codex review` as the maintainer. Keep the revision and comments stable. GitHub targets the PR, so a push during delivery could send a different revision.
+3. Wait for the [summary and separate receipt](#how-to-verify-a-receipt) and all four App checks on the current commit. If the branch changes, follow [Review after a branch update](review-refresh.md#review-after-a-branch-update).
+
+On [PR #69](https://github.com/dadasco/kubecmdr/pull/69), the connector supplied a [separate receipt](https://github.com/dadasco/kubecmdr/pull/69#issuecomment-7788921690) for `225b654b2c` before the [policy check passed](https://github.com/dadasco/kubecmdr/actions/runs/49929664136).
+
+### Request a review manually
+
+Use this procedure when the Mac cannot deliver a request, for example when the fix for the requester itself is still under review. Start with a signed, authorized head without a `Review-Request` line.
+
+1. Wait for the three [laptop checks](#laptop-check-migration) to pass. Pause the idle [Mac requester](#operate-the-mac-requester). Confirm the ready PR still targets current main and the head matches the authorized SHA.
+2. Check the PR timeline, local log and attempts directory. If any request may already have been sent or is pending, stop. Keep any reservation and wait for evidence.
+3. Reserve the full head SHA by creating its directory in the same owner-only attempts directory the agent uses. Stop if creation fails, including when the directory already exists. Post `@codex review` once as the maintainer. Keep the reservation even on timeout.
+4. Resume the agent on every exit path. Verify the [receipt](#how-to-verify-a-receipt) before relying on the result.
+
+### Operate the Mac requester
+
+Use one awake Mac with Node 26 and the maintainer’s GitHub CLI login. The login agent `com.dadasco.kubecmdr.native-review` runs `governance/native-request.mjs --send /absolute/private/attempts KEYID` every two minutes. Supply the 16 uppercase hex digits of the approved signing key ID.
+
+The agent reads GitHub metadata without running PR code. It skips forks, drafts, mismatched signatures, changed main, ambiguous history, comments after the head and timelines over 97 selected events. A directory named for the full head SHA reserves the attempt before sending. Never clear a reservation or retry that head.
+
+Use these commands to pause and resume the agent. Wait until it is idle before stopping it.
+
+| Action | Command |
+| --- | --- |
+| Check state and loaded arguments | `launchctl print gui/$(id -u)/com.dadasco.kubecmdr.native-review` |
+| Pause | `launchctl bootout gui/$(id -u)/com.dadasco.kubecmdr.native-review` |
+| Resume | `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.dadasco.kubecmdr.native-review.plist` |
+
+### Update the pinned Mac copy
+
+Merging a requester fix into main leaves the installed Mac copy unchanged. For example, [PR #72](https://github.com/dadasco/kubecmdr/pull/72) fixed how the requester handles a summary edited in place. GitHub keeps the original comment position even when Codex updates the summary to name a later commit. The requester accepts a completed summary edited by the connector for an earlier signed revision of the PR. A summary for the current head still blocks a duplicate.
+
+1. From a clean checkout of a verified protected main revision containing the fix, run `node --test scripts/native-request.test.mjs`. These tests use synthetic data and send no requests.
+2. Record the paths to the current copy and attempts directory, then [pause the idle agent](#operate-the-mac-requester).
+3. Install the requester and its local imports from that same revision outside PR checkouts. Point the login agent at the new copy. Preserve the signing key ID and the existing owner-only attempts directory, including all reservations.
+4. Resume the agent. Verify the loaded arguments point to the new copy and the original attempts directory. Avoid a live test request.
 
 ### How to verify a receipt
 
@@ -32,42 +68,19 @@ Verify rejection with no review, a stale head, copied comments, findings, unreso
 
 The connector format is observed behavior. In native mode every PR conversation comment creation, edit or deletion requests a refresh regardless of author or text. The notification job runs a fixed command without reading comment bodies. Wait for the refreshed App result before merging after any comment change. During an incident pause merges, disable native verification, run a fresh policy workflow on protected main and verify affected checks are failing. Changing the variable alone does not revoke previous successes.
 
-## Large reviews
-
-Batched reviews constrain the returned head to the exact commit. GPT-5.5 batches use low reasoning effort to leave room for the verdict within the existing 3,000 output tokens. This limit covers both reasoning and the final reply. An incomplete response still blocks merging.
-
-The App reports the failing request number and a fixed category. Check provider usage for quota or output limits, GitHub evidence for revision failures, and the response contract for invalid verdicts. For a 429, match the request time to the project’s API errors and check the individual key’s enforcement status before assuming a transient rate limit. Keep the approved cap unless a change is separately authorized. Never publish raw errors or retry a recorded attempt on the same head.
-
-Only the direct Responses API uses batching. Small reviews use one request. Large reviews can incur 17 charges in the 35-minute job. Each `input` allows 96,000 UTF-8 bytes including revision details. Schema, instructions and HTTP encoding add overhead.
-
-The planner groups related tests and code, splits near declarations, verifies text, line offsets and modes, and replays patches on temporary files. Paths and modes distinguish empty files, additions, deletions and permission changes. Renames appear as removal and addition. Split PRs that exceed line, batch or diff limits.
-
-Up to 16 sequential detail requests must pass before one complete cross-file diff review. The App verifies head, batch, scope and SHA-256 digests of the plan and input. It checks PR and main revisions before each call and verdict. Stale revisions, blocking findings or invalid responses stop review.
-
-## Codex review
-
-Codex is opt-in. After approval, protect a separate `codex-review` environment for main only with the same restrictions as `openai-policy`. Give it only a dedicated, spend-limited `CODEX_API_KEY`. Enable the repository variable `CODEX_REVIEW_ENABLED=true` only after verifying the key, budget, log access and policy App on a disposable repository. Keep `OPENAI_REVIEW_ENABLED` on. Disable Codex and refresh if these controls drift.
-
-1. Obtain approval for a Codex session on the exact head. One session may make multiple API calls. The old and new files, prompts, tool output and findings may appear in Actions logs. Inspect both versions first.
-2. Use exactly one `Review-OpenAI: codex` line in the signed head instead of `Review-OpenAI: allow`. Retain the impact and documentation lines. Neither choice authorizes the other.
-3. After all three CI checks pass, the pinned maintainer runs **Verify OpenAI policy** from main with `codex_pr` and the full `codex_head` SHA. Leave both blank for a regular refresh. An automatic refresh can reuse a Codex result but cannot start a Codex session.
-4. The App verifies the PR and records the attempt. A separate read-only job receives the file records in an empty repository. A fresh trusted job checks the structured verdict, run, revision, receipt and current evidence. Only a verified pass can satisfy **kubecmdr-policy**. Check **OpenAI review** for findings. Missing or interrupted results block merging. Preserve receipts and check usage before seeking fresh consent.
-
-The workflow pins [Codex Action v1.15](https://github.com/openai/codex-action/tree/7c536bb5d85a1862fb9196883f1e73ac7f857114) and its CLI and proxy at 0.178.0 (Apache-2.0, CI only). It uses GPT-5.4 with medium effort and a ten-minute job timeout. Review upstream changes and costs before updating pins.
-
 ## Prepare the service
 
 1. Run npm run test:scripts and node governance/prepare.mjs from trusted main. Verify both private Apps separately. Leave webhooks off. Limit the review installation to this repository and the designated private build repository with checks write and read-only metadata, contents, pull requests and Actions. Issue separate scoped tokens. Only the public token may request checks write.
-2. Rehearse with separate test credentials before production provisioning. For a [controlled cutover](publication.md#controlled-source-only-cutover), finish private verification first. Require effective permanent main protection and separate activation approval before creating either production key. Keep the release App uninstalled throughout source-only operation. Approve disclosure, model, costs and output visibility. Use a dedicated project with exactly one key restricted to creating responses. At creation, set the approved monthly [hard spend limit](https://developers.openai.com/api/docs/guides/spend-limits) on that key. Verify its saved limit, permissions and the absence of other active keys before activation. A key cap applies only to that key and enforcement can lag. Set usage alerts below the limit. Stop reviews on drift or a quota failure. Revoke the old key before rotation and account for spend already incurred that month. Do not rotate to bypass a cap.
-3. Protect the **openai-policy** GitHub environment with a custom branch rule for main only. Exclude tags and disable administrator bypass. If this restriction is unavailable, stop. Set environment secrets OPENAI_API_KEY and POLICY_PRIVATE_KEY and environment variables OPENAI_MODEL and POLICY_INSTALLATION_ID. Never expose the keys through repository or organization secrets. Use an approved Structured Outputs model. Keep the release credential separate.
+2. Rehearse with separate test credentials before production provisioning. Require effective main protection and activation approval before creating the App key. Keep the release App uninstalled during source-only operation.
+3. Restrict **openai-policy** to main alone, exclude tags and disable administrator bypass. Store only POLICY_PRIVATE_KEY as a secret and POLICY_INSTALLATION_ID as a variable. Leave the retired API credentials absent. Disable automatic code review on ready for this repository so only the explicit request consumes capacity.
 4. Rehearse on an authorized disposable repository with separate test credentials, synthetic files and reviewed test identity pins. Test rejection of unsigned, stale, competing, fork, missing-consent, human-only and wrong-issuer evidence. Confirm failed reviews block merging, a fresh signed head gets a fresh review and repeated refreshes reuse the receipt.
-5. Keep the retired OPENAI_POLICY_ENABLED variable absent from repository and organization scopes so historical runs cannot activate. Reject inherited activation settings. Review jobs accept first attempts only. Dispatch a fresh run from current protected main instead of rerunning old jobs. Only after approval set the repository variable OPENAI_REVIEW_ENABLED to true during the [controlled cutover](publication.md). Verify environment restrictions, issuer IDs, the positive path and all mandatory checks before allowing merges.
+5. Keep the retired OPENAI_POLICY_ENABLED variable absent from repository and organization scopes so historical runs cannot activate. Reject inherited activation settings. Review jobs accept first attempts only. Dispatch a fresh run from current protected main instead of rerunning old jobs. Only after approval set the repository variables OPENAI_REVIEW_ENABLED and NATIVE_REVIEW_ENABLED to true during the [controlled cutover](publication.md). Verify environment restrictions, issuer IDs, the positive path and all mandatory checks before allowing merges.
 
 ## Trust boundaries and recovery
 
-If one PR stays blocked while others receive results, [troubleshoot the shared refresh](review-refresh.md). A merge conflict on one PR does not require moving it to draft.
+If the workflow reports incomplete verification, [identify the failed stage](review-refresh.md#identify-the-failed-stage). If one PR stays blocked while others receive results, [troubleshoot the shared refresh](review-refresh.md). A merge conflict on one PR does not require moving it to draft.
 
-The App records an attempt before sending. One receipt binds all ordered requests to the PR and revisions. Batched digests have a `b1:` prefix. A refresh reuses an exact completed result, including a failure on the final diff. Partial passes never count as a completed review. If the receipt is still in progress or its request digest differs, the refresh leaves it intact and blocks a second attempt on that head. Each direct request has a 90-second timeout and 3,000 output token limit. There is no automatic paid retry after a recorded failure or interruption. A new signed head can incur another charge.
+The Responses API and API-backed Codex Action are retired. Historical release verification can still read their checks. New PRs using the old selectors cannot pass. A policy refresh only reads existing review evidence.
 
 On interruption, missing evidence, unexpected output or configuration drift, freeze merges. Disable new requests, inspect the App checks and Actions run privately and rotate exposed keys. Disabling the job does not revoke prior successes. Restore trusted settings and verify on a fresh signed head before resuming. Never bypass a failed check.
 
@@ -101,8 +114,11 @@ Guest results cannot qualify for a maintainer merge. During laptop-only
 operation, the external Quality workflow is disabled. External web builds run inside the guest. Native Mac
 builds for external changes wait until hosted builds resume. Never run
 external code as the Mac user. External contributions remain on hold.
-To resume external builds, enable Quality without changing the workflow
-pins or required checks.
+Use the [laptop-only settings check](branch-protection.md#check-the-live-settings)
+during this pause. It checks GitHub configuration only. Verify the runner
+and current job results separately. To resume external builds, enable
+Quality without changing the workflow pins or required checks and rerun
+the source-only settings check without `--laptop-only`.
 
 ### Verify replacement coverage
 

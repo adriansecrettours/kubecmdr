@@ -1,12 +1,13 @@
 import { actionReview } from "./openai.mjs";
 import { test } from "node:test";
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { reconcile, refresh } from "./app.mjs";
 import { productionClient } from "./evidence.mjs";
 import { connectorFixture } from "../scripts/native-fixture.mjs";
-import { nativeConfig, reviewClient } from "./native.mjs";
+import { nativeConfig, reviewClient, runPolicy } from "./native.mjs";
 import { templates } from "./prepare.mjs";
 import { declaration } from "./declaration.mjs";
 import { installation, validate } from "./installation.mjs";
@@ -77,7 +78,7 @@ test("installation JWT is scoped to the expected App, account and repository", a
   await assert.rejects(installation(config, privateKey, send));
 });
 
-function fixture(number = 17) {
+function fixture(number = 17, appId = config.appId) {
   const headSha = number === 17 ? rev.headSha : "e".repeat(40),
     baseSha = rev.baseSha,
     merge = (number === 17 ? "c" : "f").repeat(40),
@@ -241,7 +242,7 @@ function fixture(number = 17) {
         ...state.check,
         ...payload,
         id: 900 + number,
-        app: { id: 61 },
+        app: { id: appId },
       };
       if (payload.conclusion === "success") state.after?.();
       return state.check;
@@ -364,22 +365,22 @@ test("new evidence after publication revokes success", async () => {
   await run();
   assert.deepEqual(s.writes, ["failure", "success", "failure"]);
 });
+const workflowEnv = {
+  GITHUB_REPOSITORY: "dadasco/kubecmdr",
+  GITHUB_REPOSITORY_ID: "1493706001",
+  GITHUB_REF: "refs/heads/main",
+  GITHUB_SHA: rev.baseSha,
+  GITHUB_WORKFLOW_REF:
+    "dadasco/kubecmdr/.github/workflows/openai-policy.yml@refs/heads/main",
+  GITHUB_EVENT_NAME: "workflow_run",
+  GITHUB_RUN_ATTEMPT: "1",
+  POLICY_ENABLED: "true",
+  GITHUB_JOB: "verify",
+  POLICY_PRIVATE_KEY: "fixture",
+  POLICY_INSTALLATION_ID: "62",
+};
 test("activation requires trusted main workflow and an installation", () => {
-  const env = {
-    GITHUB_REPOSITORY: "dadasco/kubecmdr",
-    GITHUB_REPOSITORY_ID: "1493706001",
-    GITHUB_REF: "refs/heads/main",
-    GITHUB_SHA: rev.baseSha,
-    GITHUB_WORKFLOW_REF:
-      "dadasco/kubecmdr/.github/workflows/openai-policy.yml@refs/heads/main",
-    GITHUB_EVENT_NAME: "workflow_run",
-    GITHUB_RUN_ATTEMPT: "1",
-    POLICY_ENABLED: "true",
-    OPENAI_MODEL: "test-model",
-    OPENAI_API_KEY: "fixture",
-    POLICY_PRIVATE_KEY: "fixture",
-    POLICY_INSTALLATION_ID: "62",
-  };
+  const env = workflowEnv;
   assert.equal(nativeConfig(env).appId, 6214250);
   assert.throws(() => nativeConfig({ ...env, GITHUB_RUN_ATTEMPT: "2" }));
   for (const key of Object.keys(env))
@@ -390,6 +391,63 @@ test("activation requires trusted main workflow and an installation", () => {
   assert.equal(templates().config.activation, false);
   assert.deepEqual(templates().policy.default_events, []);
 });
+test("policy command reports only the failed stage and keeps the merge warning", async () => {
+  const secret = "private fixture\n::warning::untrusted";
+  const fail = async () => {
+    throw Error(secret);
+  };
+  const broken = fixture(17, templates().config.appId);
+  broken.writeError = Error(secret);
+  const unavailable = fixture(17, templates().config.appId);
+  unavailable.down = true;
+  const cases = [
+    ["Configuration", { POLICY_ENABLED: "false" }, fail],
+    ["App authentication", {}, fail],
+    ["PR discovery", {}, async () => fail],
+    ["Check revocation", {}, async () => broken.api],
+    ["PR evaluation", {}, async () => unavailable.api],
+  ];
+  for (const [phase, override, authenticate] of cases) {
+    const lines = [];
+    const code = await runPolicy(
+      { ...workflowEnv, POLICY_PRIVATE_KEY: secret, ...override },
+      authenticate,
+      (...args) => lines.push(...args),
+    );
+    assert.equal(code, 1, phase);
+    assert.deepEqual(lines, [
+      phase + " failed.",
+      "Policy verification incomplete. Freeze merges and check the policy App and GitHub evidence.",
+    ]);
+  }
+  assert.deepEqual(broken.writes, ["failure"]);
+  assert.deepEqual(unavailable.writes, ["failure"]);
+});
+
+test("the policy command exits nonzero and keeps the warning on invalid configuration", () => {
+  const result = spawnSync(process.execPath, ["governance/native.mjs"], {
+    env: { ...workflowEnv, GITHUB_RUN_ATTEMPT: "2" },
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, "");
+  assert.equal(
+    result.stderr,
+    "Configuration failed.\nPolicy verification incomplete. Freeze merges and check the policy App and GitHub evidence.\n",
+  );
+});
+
+test("a successful policy refresh reports no failure", async () => {
+  const lines = [];
+  const code = await runPolicy(
+    workflowEnv,
+    async () => async () => [],
+    (...args) => lines.push(...args),
+  );
+  assert.equal(code, 0);
+  assert.deepEqual(lines, []);
+});
+
 test("signed declarations must be unambiguous and explain documentation", () => {
   const message =
     "Review-OpenAI: allow\nReview-Impact: visible\nReview-Docs: Update guide";
@@ -745,7 +803,6 @@ function nativeFixture(env = {}) {
     api,
     { ...config, trustedBase: rev.baseSha },
     { GITHUB_JOB: "verify", NATIVE_REVIEW_ENABLED: "true", ...env },
-    () => assert.fail("Unexpected direct review"),
   );
   return { s, native, client, run: () => reconcile(config.repoId, 17, client) };
 }
@@ -842,4 +899,17 @@ test("a queued success requires live branch evidence even when revocation is sti
   assert.deepEqual(s.writes, []);
   await client.publish({ ...check, conclusion: "failure" });
   assert.deepEqual(s.writes, ["failure"]);
+});
+
+test("live policy rejects both retired engines before reading any PR files", async () => {
+  const client = reviewClient(
+    () => assert.fail("Unexpected API access"),
+    { ...config, trustedBase: rev.baseSha },
+    { GITHUB_JOB: "verify", NATIVE_REVIEW_ENABLED: "true" },
+  );
+  for (const engine of ["allow", "codex"])
+    await assert.rejects(
+      client.review(rev, engine),
+      /Unverified review evidence/,
+    );
 });
