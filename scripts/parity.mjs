@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 
 export function verifyResults(output) {
   const lines = new Set(output.split(/\r?\n/));
@@ -14,7 +14,7 @@ export function verifyResults(output) {
 }
 
 if (import.meta.main) {
-  const result = spawnSync(
+  const result = spawn(
     "cargo",
     [
       "test",
@@ -35,13 +35,20 @@ if (import.meta.main) {
       "never",
     ],
     {
-      encoding: "utf8",
       stdio: ["ignore", "pipe", "inherit"],
-      maxBuffer: 16 * 1024 * 1024,
     },
   );
-  if (result.stdout) process.stdout.write(result.stdout);
-  if (result.error) throw result.error;
-  if (result.status !== 0) process.exitCode = result.status ?? 1;
-  else verifyResults(result.stdout);
+  const closed = new Promise((resolve, reject) => {
+    result.once("error", reject);
+    result.once("close", resolve);
+  });
+  let output = "";
+  result.stdout.setEncoding("utf8");
+  result.stdout.on("data", (chunk) => {
+    process.stdout.write(chunk);
+    output += chunk;
+  });
+  const status = await closed;
+  if (status !== 0) process.exitCode = status ?? 1;
+  else verifyResults(output);
 }
