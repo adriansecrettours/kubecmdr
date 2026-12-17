@@ -160,9 +160,15 @@ pub(super) fn check_private(file: &File, directory: bool) -> KResult<()> {
         }
         let sid = (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid;
         let mut entry = null_mut();
-        if owner.is_null()
-            || EqualSid(owner, sid) == 0
-            || acl.is_null()
+        if owner.is_null() || EqualSid(owner, sid) == 0 {
+            #[cfg(test)]
+            eprintln!(
+                "Owner mismatch, administrators group: {}",
+                !owner.is_null() && IsWellKnownSid(owner, WinBuiltinAdministratorsSid) != 0
+            );
+            return Err(failure());
+        }
+        if acl.is_null()
             || (*acl).AceCount != 1
             || GetAce(acl, 0, &mut entry) == 0
             || (*entry.cast::<ACE_HEADER>()).AceType as u32 != ACCESS_ALLOWED_ACE_TYPE
@@ -279,9 +285,15 @@ pub(super) fn permissions(file: &File) -> KResult<Permissions> {
         let _descriptor = Local(descriptor);
         let (mut control, mut revision) = (0, 0);
         let sid = (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid;
-        if owner.is_null()
-            || EqualSid(owner, sid) == 0
-            || acl.is_null()
+        if owner.is_null() || EqualSid(owner, sid) == 0 {
+            #[cfg(test)]
+            eprintln!(
+                "Owner mismatch, administrators group: {}",
+                !owner.is_null() && IsWellKnownSid(owner, WinBuiltinAdministratorsSid) != 0
+            );
+            return Err(failure());
+        }
+        if acl.is_null()
             || IsValidAcl(acl) == 0
             || GetSecurityDescriptorControl(descriptor, &mut control, &mut revision) == 0
         {
