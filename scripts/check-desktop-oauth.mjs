@@ -11,7 +11,7 @@ if (
   )
 ) {
   console.error(
-    "Set KUBECMDR_DESKTOP_OAUTH_JSON to a Google Desktop OAuth client JSON before building the DMG.",
+    "Set KUBECMDR_DESKTOP_OAUTH_JSON to a Google Desktop OAuth client JSON before packaging the desktop release.",
   );
   process.exitCode = 1;
 }

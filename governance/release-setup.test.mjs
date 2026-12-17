@@ -40,7 +40,7 @@ function fixture() {
     "rulesets/1": rules.main,
     "rulesets/2": rules.creation,
     "rulesets/3": rules.immutable,
-    [env + "/secrets"]: [],
+    [env + "/secrets"]: [{ name: "WINDOWS_RELEASE_DESKTOP_OAUTH_JSON" }],
     [env]: {
       can_admins_bypass: false,
       protection_rules: [
@@ -95,7 +95,7 @@ test("readback compares full rulesets and the expected App IDs", () => {
   delete data["rulesets/3"].bypass_actors;
   assert.match(inspectSetup(read, 10, 20).join(), /bypass_actors/);
 });
-test("Windows signing requires just the maintainer, manual approval even for own runs and no secrets", () => {
+test("Windows signing requires just the maintainer, manual approval even for own runs and only the Google Desktop client", () => {
   for (const mutate of [
     (e) => (e.can_admins_bypass = true),
     (e) => delete e.can_admins_bypass,
@@ -107,6 +107,8 @@ test("Windows signing requires just the maintainer, manual approval even for own
     (e, r) => (r.reviewers[0].type = "Team"),
     (e, r) => r.reviewers[0].reviewer.id++,
     (e, r, data) => data[env + "/secrets"].push({ name: "PRIVATE" }),
+    (e, r, data) => (data[env + "/secrets"] = []),
+    (e, r, data) => (data[env + "/secrets"] = [{ name: "PRIVATE" }]),
     (e, r, data) => delete data[env + "/secrets"],
   ]) {
     const { data, read } = fixture();
