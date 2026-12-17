@@ -50,6 +50,15 @@ The [R2 adapter](../../governance/cla-r2.mjs) supplies the three storage callbac
 - Keys use a digest of repository and comment IDs. The acceptance and blocking prefixes are separate. A blocking marker takes precedence over an acceptance. Never expire a marker while the corresponding record can still be read or recreated. Implement approved cleanup for unrelated edits, withdrawn records and replay windows before activation. Do not apply a blanket lifecycle expiry.
 - These checks prevent ordinary duplicate creation. They cannot protect against a privileged storage writer. Test recovery, private dispute handling, access auditing and invalidation of already published checks before enabling the workflow.
 
+### Manual synthetic storage test
+
+The [rehearsal workflow](../../.github/workflows/cla-rehearsal.yml) has no PR or comment trigger. It uses the hosted runner’s AWS CLI to exercise the adapter without installing application dependencies. This tests the storage operations only. The production SDK, receipt issuer, human eligibility and legal acceptance still require separate verification.
+
+1. Before staging secrets, restrict the dedicated `cla-rehearsal` environment to the branch `main` only. Require maintainer approval, permit the maintainer to review their own dispatch and disable administrator bypass. Verify the rules by reading them back. Do not reuse the environment for production.
+2. Use a short-lived [R2 credential](https://developers.cloudflare.com/r2/api/tokens/) with Object Read & Write for the dedicated empty bucket alone. That permission can delete objects. Store the account ID, access key ID and secret access key only in the environment secrets named by the workflow. Do not use repository secrets, issue comments or PR artifacts.
+3. Dispatch once from current protected main, compare the SHA before approving and review the result. The script creates a random prefix under `rehearsal/`, verifies conditional creation, duplicate rejection, readback and invalidation, then removes only objects it successfully created. A failed absence check fails the job.
+4. After success, failure or cancellation, revoke the temporary credential and remove all three environment secrets. Inspect the prefix privately. Interrupted or ambiguous writes can leave objects behind. Never recursively delete a prefix or retry before reconciling the previous attempt.
+
 ### Activation handoff
 
 | Owner | Required before collection |
