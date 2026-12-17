@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a separate [CLA collection start](docs/guides/cla-review.md#collection-start-and-interrupted-writes) and checks for stale or interrupted confirmation writes. Intake stays disabled.
+
 - Dated the [CLA](CLA.md) and [privacy notice](docs/contributor-privacy.md), listed the privacy and DPO contact and added offline retention checks. Collection and external merges remain closed.
 
 - Prepared a [disabled GitHub CLA intake workflow](docs/guides/cla-review.md#production-staging) and extended the private storage rehearsal to check synthetic confirmation, coverage and withdrawal. No contributor action is requested.

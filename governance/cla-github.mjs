@@ -90,10 +90,13 @@ async function participates(call, { prNumber, authorId, createdAt }) {
   }
   return commits.has(pr.headRefOid) && contributors.has(authorId);
 }
-function fresh(now, createdAt) {
+export function requireFreshConfirmation(now, createdAt) {
   const time = now();
   requireMatch(
-    id(time) && time >= createdAt && time - createdAt <= 15 * 60 * 1000,
+    id(createdAt) &&
+      id(time) &&
+      time >= createdAt &&
+      time - createdAt <= 15 * 60 * 1000,
   );
 }
 
@@ -250,7 +253,7 @@ export function githubAcceptance({
           comment,
           issue.number,
         );
-        fresh(now, createdAt);
+        requireFreshConfirmation(now, createdAt);
         requireMatch(
           await participates(call, { prNumber, authorId, createdAt }),
         );
@@ -266,7 +269,7 @@ export function githubAcceptance({
           nodeId: comment.node_id,
         };
         await verify(record, authorId, revision, commentId, prNumber);
-        fresh(now, createdAt);
+        requireFreshConfirmation(now, createdAt);
         requireMatch((await insert(key(commentId), record)) === true);
       } catch {
         throw unavailable();

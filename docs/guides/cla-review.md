@@ -43,6 +43,14 @@ Keep the following independent controls in place until activation.
 - A later protected change must pin the final agreement and notice hashes and the effective UTC instant in milliseconds. Review the activation controls and update their regression tests together. Keep the workflow disabled until approved retention, expiry, ownership checks and revocation of published decisions have been demonstrated. A private reviewer must assess employer authority separately.
 - Approval delays count toward the 15-minute creation window. Reject stale intake and re-evaluate outstanding withdrawals on interruption or when main moves. Keep external merges blocked throughout. Switching off intake is insufficient to revoke existing approvals.
 
+### Collection start and interrupted writes
+
+Pin two UTC millisecond timestamps alongside both hashes in protected code. `effectiveAt` dates the agreement. `collectionAt` is the earliest permitted confirmation and must be at or after the effective instant. Set the latter for a future whole second after publication and operational readiness. If opening is delayed, revise it before enabling intake. Never backdate the opening to admit a queued comment. Check the original GitHub creation timestamp against this threshold on intake and on each subsequent read. Continue processing withdrawals even when the original creation is too old for intake.
+
+The production entry point checks the protected main revision, workflow revision and 15-minute delivery window immediately before and after a new insert. If the second check fails, it attempts to block only that newly inserted record. A duplicate cannot authorize replacing or invalidating the original. These checks do not make GitHub and R2 atomic.
+
+After an interrupted write, missing withdrawal or failed invalidation, pause reliance and reconcile the exact record and marker privately. Check GitHub history and all affected decisions before resuming. Never infer absence from a timeout. Test these paths with `node --test governance/cla-intake.test.mjs`.
+
 ### GitHub integration
 
 1. Load approved CLA bytes, SHA-256 digest and effective instant from protected configuration. The adapter derives the public sentence. Only show it after adoption, with immutable links to the agreement and privacy notice.
