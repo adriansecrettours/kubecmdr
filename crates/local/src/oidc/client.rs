@@ -182,9 +182,17 @@ fn usable_key(key: &CoreJsonWebKey, alg: &CoreJwsSigningAlgorithm) -> bool {
         }
         RsaSsaPkcs1V15Sha256 | RsaSsaPkcs1V15Sha384 | RsaSsaPkcs1V15Sha512 | RsaSsaPssSha256
         | RsaSsaPssSha384 | RsaSsaPssSha512 => {
-            let n = rsa::BigUint::from_bytes_be(&decode("n"));
-            let e = rsa::BigUint::from_bytes_be(&decode("e"));
-            n.bits() >= 2048 && rsa::RsaPublicKey::new(n, e).is_ok()
+            // Keep the existing modulus bounds despite rsa 0.10's wider defaults.
+            let (n, e) = (decode("n"), decode("e"));
+            if !(256..=512).contains(&n.len()) || !(1..=5).contains(&e.len()) {
+                return false;
+            }
+            rsa::PublicKey::new_with_size_limits(
+                rsa::BoxedUint::from_be_slice_vartime(&n),
+                rsa::BoxedUint::from_be_slice_vartime(&e),
+                2048..=4096,
+            )
+            .is_ok()
         }
         _ => false,
     }
