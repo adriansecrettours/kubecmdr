@@ -2,13 +2,13 @@
 
 ## Unreleased
 
+- [Native Codex](docs/guides/review-operations.md) is now the only PR reviewer accepted by the policy App. The direct Responses API and API-backed Codex Action are retired. All four checks remain required.
+
 - Maintainers can [request a native Codex receipt](docs/guides/review-operations.md#operate-the-mac-requester) once per signed revision after laptop checks pass.
 
 - On macOS, the desktop app and local web server now open [OIDC kubeconfigs](docs/guides/oidc.md) and refresh ID tokens automatically. Refreshed credentials stay in Keychain by default. You can opt in to sharing them with kubectl for eligible files under `~/.kube/`.
 
 - The [release verifier](docs/releasing.md) now checks native Codex receipts for merged PRs, including those whose branches were deleted after merge. All four policy App checks remain mandatory.
-
-- [Direct reviews](docs/guides/review-operations.md#large-reviews) identify the failed request and reason without displaying provider error text.
 
 - The [code review rules](AGENTS.md#code-review-rules) cover cluster context, credentials and review automation. The policy App can [verify native Codex reviews](docs/guides/review-operations.md#native-review-verification) for explicitly selected commits. A separate security review with findings or incomplete results blocks approval. The App checks the full commit ID against the PR timeline and rejects stale or ambiguous receipts. A clean summary alone cannot clear the check.
 
@@ -20,17 +20,13 @@
 
 - The dependency scanner now requires the [approved runtime graph](docs/guides/oidc-runtime-review.md) on all five targets. The temporary Mac OIDC exception has been removed. Mac distribution remains blocked.
 
-- [Direct API reviews](docs/guides/review-operations.md#large-reviews) can now cover larger changes in up to 16 sequential batches and a final cross-file review. All must pass within the 35-minute job timeout. Each head still requires signed disclosure consent.
-
-- Maintainers can opt into a [Codex review](docs/guides/review-operations.md#codex-review) for a signed PR head. The policy App verifies the result alongside the three required CI checks.
-
 - [Contributors](CONTRIBUTING.md#submit-and-review) can check what each signed review authorization covers. Workflow tests verify the review job separately from the other Actions checks.
 
 - The [security policy](SECURITY.md) explains how to report a vulnerability privately through GitHub and what to do if the form is unavailable.
 
 - The [source-only publication procedure](docs/guides/publication.md) keeps release tags locked and defers production review keys until main protection is verified. Maintainers can [check release evidence](docs/releasing.md) before tagging. Versioned builds verify the signed tag before packaging.
 
-- [OpenAI reviews in GitHub Actions](docs/guides/review-operations.md) require signed consent for each head. The sole maintainer can merge their own signed PR after the review App and three CI checks pass. External contributions remain blocked. During a [shared refresh](docs/guides/review-refresh.md), a PR with a merge conflict stays blocked while other PRs continue through review.
+- [Native reviews verified in GitHub Actions](docs/guides/review-operations.md) require signed consent for each head. The sole maintainer can merge their own signed PR after the review App and three CI checks pass. External contributions remain blocked. During a [shared refresh](docs/guides/review-refresh.md), a PR with a merge conflict stays blocked while other PRs continue through review.
 
 - Maintainers can [check source publication](docs/guides/branch-protection.md#check-the-live-settings) without Windows signing setup. The policy service rejects approval when its App ID matches the GitHub Actions issuer.
 

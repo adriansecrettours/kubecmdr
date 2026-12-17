@@ -135,23 +135,9 @@ export function inspectPublication(read, policyId, releaseId) {
     )
       issues.push("Restrict openai-policy to the main branch alone");
     const keys = read(env + "/secrets", "secrets");
-    if (
-      keys.length !== 2 ||
-      !["POLICY_PRIVATE_KEY", "OPENAI_API_KEY"].every((name) =>
-        keys.some((k) => k.name === name),
-      )
-    )
-      issues.push(
-        "Require only the review App and OpenAI keys in openai-policy",
-      );
+    if (keys.length !== 1 || keys[0].name !== "POLICY_PRIVATE_KEY")
+      issues.push("Require only the review App key in openai-policy");
     const vars = read(env + "/variables", "variables");
-    if (
-      !vars.some(
-        (x) =>
-          x.name === "OPENAI_MODEL" && /^[a-zA-Z0-9._-]{1,100}$/.test(x.value),
-      )
-    )
-      issues.push("Verify the approved OpenAI model");
     if (
       !vars.some(
         (x) =>
@@ -167,19 +153,23 @@ export function inspectPublication(read, policyId, releaseId) {
       [...variables, ...inherited].some(
         (x) => x.name === "OPENAI_POLICY_ENABLED",
       ) ||
-      inherited.some((x) => x.name === "OPENAI_REVIEW_ENABLED")
+      inherited.some((x) =>
+        ["OPENAI_REVIEW_ENABLED", "NATIVE_REVIEW_ENABLED"].includes(x.name),
+      )
     )
       issues.push("Remove legacy or inherited review activation variables");
     if (
-      !variables.some(
-        (x) => x.name === "OPENAI_REVIEW_ENABLED" && x.value === "true",
+      !["OPENAI_REVIEW_ENABLED", "NATIVE_REVIEW_ENABLED"].every((name) =>
+        variables.some((x) => x.name === name && x.value === "true"),
       )
     )
-      issues.push("OpenAI policy is inactive");
+      issues.push("Native review policy is inactive");
     for (const scope of ["secrets", "organization-secrets"]) {
       if (
         read("actions/" + scope, "secrets").some((x) =>
-          ["POLICY_PRIVATE_KEY", "OPENAI_API_KEY"].includes(x.name),
+          ["POLICY_PRIVATE_KEY", "OPENAI_API_KEY", "CODEX_API_KEY"].includes(
+            x.name,
+          ),
         )
       )
         issues.push("Remove broad policy key access");

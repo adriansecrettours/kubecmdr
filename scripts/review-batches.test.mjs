@@ -3,7 +3,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { planReview } from "../governance/batches.mjs";
 import { actionReview } from "../governance/openai.mjs";
-import { reviewClient } from "../governance/native.mjs";
 import { templates } from "../governance/prepare.mjs";
 
 const hash = (text) => createHash("sha256").update(text).digest("hex");
@@ -298,102 +297,6 @@ test("in-progress receipts block repeat charges", async () => {
   assert.equal(rows.length, 1);
 });
 
-function productionFixture(stale, fail = 0, env = {}, small = false) {
-  const records = Array.from({ length: 11 }, (_, i) => {
-    const prefix = "x".repeat(i === 0 ? 47200 : 45000) + "\na\nb\nc\nd\n";
-    return {
-      path: "src/" + String(i).padStart(2, "0") + ".ts",
-      before: side(prefix + "old\n"),
-      after: side(prefix + "new\n"),
-    };
-  });
-  const bytes = () => Buffer.byteLength(JSON.stringify(records));
-  records.at(-1).after.text += "y".repeat(1_000_000 - bytes());
-  assert.equal(bytes(), 1_000_000);
-  if (small) records.splice(1);
-  const blobs = new Map();
-  function tree(key) {
-    return {
-      truncated: false,
-      tree: records.map((record) => {
-        const { text, mode } = record[key];
-        const size = Buffer.byteLength(text);
-        const sha = createHash("sha1")
-          .update("blob " + size + "\0" + text)
-          .digest("hex");
-        blobs.set(sha, {
-          sha,
-          encoding: "base64",
-          content: Buffer.from(text).toString("base64"),
-        });
-        return { type: "blob", path: record.path, mode, size, sha };
-      }),
-    };
-  }
-  const base = tree("before"),
-    head = tree("after");
-  const repo = { id: rev.repoId };
-  const drift = (key) =>
-    (stale === key && calls.length) ||
-    (stale === "final-" + key && calls.at(-1)?.patch);
-  let checks = 0;
-  async function api(path, ...args) {
-    if (
-      path === "check-runs" ||
-      path.startsWith("commits/" + rev.headSha + "/check-runs?")
-    )
-      return receipts(path, ...args);
-    if (path === "git/trees/" + rev.baseSha + "?recursive=1") return base;
-    if (path === "git/trees/" + rev.headSha + "?recursive=1") return head;
-    if (path.startsWith("git/blobs/")) return blobs.get(path.slice(10));
-    if (path === "pulls/" + rev.prNumber)
-      return {
-        number: rev.prNumber,
-        base: { repo, sha: rev.baseSha, ref: "main" },
-        head: {
-          repo,
-          sha: drift("head") ? rev.baseSha : rev.headSha,
-        },
-        user: { id: config.maintainerId },
-        state: "open",
-        draft: false,
-      };
-    if (path === "branches/main") {
-      checks++;
-      return {
-        commit: {
-          sha: drift("base") ? rev.headSha : rev.baseSha,
-        },
-      };
-    }
-    assert.fail(path);
-  }
-  const { run, calls, bodies, rows, receipts } = fixture(fail);
-  const client = reviewClient(
-    api,
-    { ...config, trustedBase: rev.baseSha },
-    env,
-    run,
-  );
-  return { client, calls, bodies, rows, records, checks: () => checks };
-}
-test("production accepts exactly 1,000,000 serialized bytes", async () => {
-  const { client, calls, bodies, rows, records, checks } = productionFixture();
-  assert.equal((await client.review(rev, "allow")).conclusion, "success");
-  assert.equal(checks(), calls.length + 2);
-  assert.deepEqual(
-    calls.slice(0, -1).flatMap((input) => input.files),
-    records,
-  );
-  assert.equal(calls.at(-1).patch.length, records.length);
-  assert.equal(rows.length, 1);
-  const sizes = bodies.map((body) => Buffer.byteLength(body.input));
-  assert.ok(Math.max(...sizes) > 95000 && Math.max(...sizes) <= 96000);
-  assert.ok(
-    bodies.some((body) => Buffer.byteLength(JSON.stringify(body)) > 96000),
-  );
-});
-
 test("ordered completion and late failures", async () => {
   const total = planReview(rev, files).length;
   assert.ok(total >= 3);
@@ -423,18 +326,6 @@ test("ordered completion and late failures", async () => {
   }
 });
 
-test("head and main drift block disclosure and success", async () => {
-  for (const stale of ["head", "base", "final-head", "final-base"]) {
-    const { client, calls, rows } = productionFixture(stale);
-    await assert.rejects(
-      client.review(rev, "allow"),
-      /Unverified review evidence/,
-    );
-    if (stale.startsWith("final")) assert.ok(calls.at(-1).patch);
-    else assert.equal(calls.length, 1);
-    assert.equal(rows[0].conclusion, "failure");
-  }
-});
 test("reject mismatched batch or diff responses", async () => {
   for (const field of ["early", "batch", "hash"]) {
     const { run, calls, rows } = fixture(0, field === "early", field);
@@ -490,52 +381,4 @@ test("additions, deletions, renames and mode changes", () => {
   assert.match(hunks[2], /\n-move 🧪\n/);
   assert.match(hunks[3], /\n\+move 🧪\n/);
   assert.deepEqual(hunks.slice(4, 6), ["", ""]);
-});
-
-test("suppress stale findings after an intermediate failure", async () => {
-  const { client, rows } = productionFixture("head", 1);
-  await assert.rejects(client.review(rev, "allow"));
-  assert.equal(rows[0].conclusion, "failure");
-  assert.doesNotMatch(rows[0].output.summary, /xxx/);
-});
-
-test("only explicit direct consent permits a large automatic review", async () => {
-  for (const [engine, env] of [
-    ["codex", {}],
-    [undefined, {}],
-    ["allow", { CODEX_PR: "2", CODEX_HEAD: rev.headSha }],
-  ]) {
-    const { client, calls, rows } = productionFixture(null, 0, env);
-    await assert.rejects(
-      client.review(rev, engine),
-      /Unverified review evidence/,
-    );
-    assert.deepEqual(calls, []);
-    assert.deepEqual(rows, []);
-  }
-});
-
-test("signed Codex dispatch prepares one session without calling the direct reviewer", async () => {
-  const { client, rows, calls, records } = productionFixture(
-    null,
-    0,
-    {
-      CODEX_PR: String(rev.prNumber),
-      CODEX_HEAD: rev.headSha,
-      CODEX_ENABLED: "true",
-      GITHUB_EVENT_NAME: "workflow_dispatch",
-      GITHUB_JOB: "verify",
-      GITHUB_ACTOR_ID: String(config.maintainerId),
-      GITHUB_RUN_ID: "23",
-      GITHUB_RUN_ATTEMPT: "1",
-    },
-    true,
-  );
-  const pending = await client.review(rev, "codex");
-  assert.ok(pending.prompt.includes(JSON.stringify(records)));
-  assert.equal(pending.conclusion, "failure");
-  assert.match(rows[0].external_id, /^codex:/);
-  await assert.rejects(client.review(rev, "codex"));
-  assert.equal(rows.length, 1);
-  assert.deepEqual(calls, []);
 });

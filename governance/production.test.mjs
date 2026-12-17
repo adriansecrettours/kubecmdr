@@ -375,8 +375,7 @@ test("activation requires trusted main workflow and an installation", () => {
     GITHUB_EVENT_NAME: "workflow_run",
     GITHUB_RUN_ATTEMPT: "1",
     POLICY_ENABLED: "true",
-    OPENAI_MODEL: "test-model",
-    OPENAI_API_KEY: "fixture",
+    GITHUB_JOB: "verify",
     POLICY_PRIVATE_KEY: "fixture",
     POLICY_INSTALLATION_ID: "62",
   };
@@ -745,7 +744,6 @@ function nativeFixture(env = {}) {
     api,
     { ...config, trustedBase: rev.baseSha },
     { GITHUB_JOB: "verify", NATIVE_REVIEW_ENABLED: "true", ...env },
-    () => assert.fail("Unexpected direct review"),
   );
   return { s, native, client, run: () => reconcile(config.repoId, 17, client) };
 }
@@ -842,4 +840,17 @@ test("a queued success requires live branch evidence even when revocation is sti
   assert.deepEqual(s.writes, []);
   await client.publish({ ...check, conclusion: "failure" });
   assert.deepEqual(s.writes, ["failure"]);
+});
+
+test("live policy rejects both retired engines before reading any PR files", async () => {
+  const client = reviewClient(
+    () => assert.fail("Unexpected API access"),
+    { ...config, trustedBase: rev.baseSha },
+    { GITHUB_JOB: "verify", NATIVE_REVIEW_ENABLED: "true" },
+  );
+  for (const engine of ["allow", "codex"])
+    await assert.rejects(
+      client.review(rev, engine),
+      /Unverified review evidence/,
+    );
 });

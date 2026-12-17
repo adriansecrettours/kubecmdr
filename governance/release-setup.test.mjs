@@ -138,17 +138,14 @@ test("source publication checks protection and packaging without reading signing
   data[policyEnv + "/deployment-branch-policies"] = [
     { type: "branch", name: "main" },
   ];
-  data[policyEnv + "/secrets"] = [
-    { name: "POLICY_PRIVATE_KEY" },
-    { name: "OPENAI_API_KEY" },
-  ];
+  data[policyEnv + "/secrets"] = [{ name: "POLICY_PRIVATE_KEY" }];
   data[policyEnv + "/variables"] = [
-    { name: "OPENAI_MODEL", value: "test-model" },
     { name: "POLICY_INSTALLATION_ID", value: "111" },
   ];
   data["actions/organization-variables"] = [];
   data["actions/variables"] = [
     { name: "OPENAI_REVIEW_ENABLED", value: "true" },
+    { name: "NATIVE_REVIEW_ENABLED", value: "true" },
   ];
   data["actions/secrets"] = [];
   data["actions/organization-secrets"] = [];
@@ -187,8 +184,10 @@ test("source publication checks protection and packaging without reading signing
   }
   data[policyEnv].can_admins_bypass = false;
   const key = data[policyEnv + "/secrets"].pop();
-  assert.match(source(10, 20).join(), /OpenAI keys/);
-  data[policyEnv + "/secrets"].push(key);
+  assert.match(source(10, 20).join(), /review App key/);
+  data[policyEnv + "/secrets"].push(key, { name: "OPENAI_API_KEY" });
+  assert.match(source(10, 20).join(), /review App key/);
+  data[policyEnv + "/secrets"].pop();
   data["actions/organization-secrets"].push(key);
   assert.match(source(10, 20).join(), /broad policy/);
   data["actions/organization-secrets"].pop();
