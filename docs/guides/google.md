@@ -30,10 +30,10 @@ These steps apply to release maintainers, custom clients and local browser setup
 3. Register a [Desktop app OAuth client](https://developers.google.com/identity/protocols/oauth2/native-app). Download its JSON file containing the `installed` client configuration. Keep it outside source control. Desktop clients are public clients.
 4. For signed Windows releases, use the same Desktop client as macOS. Follow the [Windows release instructions](../releasing.md#collect-release-evidence).
 5. For Mac distribution, follow the [release controls](../releasing.md#collect-release-evidence) before setting `MACOS_RELEASE_DESKTOP_OAUTH_JSON` in the protected `macos-release` environment. Use the complete Desktop JSON. For local packaging, [pass it to the build command](../../README.md#build-the-mac-app). The installer checks the JSON structure. The compiled app contains the desktop client, so never supply a web client or user token. Keep the client ID stable across releases. Test a new profile, cancellation, consent and restart before distributing.
-5. For a local browser, supply the file path at server startup with `--oauth-client FILE` and keep the file in place.
-6. Start Google Sign-In and choose your account in the system browser. For local web, keep kubecmdr open in its original tab. Grant offline access to allow renewal. Return to kubecmdr after the browser reaches the short-lived callback on `127.0.0.1`. Restart sign-in if five minutes elapse.
+6. For a local browser, supply the file path at server startup with `--oauth-client FILE` and keep the file in place.
+7. Start Google Sign-In and choose your account in the system browser. For local web, keep kubecmdr open in its original tab. Grant offline access to allow renewal. Return to kubecmdr after the browser reaches the short-lived callback on `127.0.0.1`. Restart sign-in if five minutes elapse.
 
-kubecmdr checks the Google subject through UserInfo and stores the refresh token in the profile's macOS Keychain service. It uses email for display. Access tokens stay in host memory.
+kubecmdr checks the Google subject through UserInfo and stores the refresh token in macOS Keychain or Windows Credential Manager. It uses email for display. Access tokens stay in host memory.
 
 ## Access requirements
 
