@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Expanded the [draft contributor agreement](CLA.md) and added [offline checks](docs/guides/cla-review.md) for individual and organization-owned contributions. Assent remains disabled and external merges remain on hold.
+
 - On macOS, the desktop app and local web server now open [OIDC kubeconfigs](docs/guides/oidc.md) and refresh ID tokens automatically. Refreshed credentials stay in Keychain by default. You can opt in to sharing them with kubectl for eligible files under `~/.kube/`.
 
 - [Direct reviews](docs/guides/review-operations.md#large-reviews) identify the failed request and reason without displaying provider error text.

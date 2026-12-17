@@ -33,6 +33,7 @@ function snapshot(authorId, prNumber, sourceRepoId) {
       id,
       verified: true,
       type: "human",
+      organizationId: null,
     })),
     approvedBots: [],
     authorId,
@@ -53,7 +54,7 @@ function snapshot(authorId, prNumber, sourceRepoId) {
     automated: { ...success, expiresAt: 1800000060000 },
     objections: [],
     reviews: [],
-    cla: { enabled: false, revision: "fixture-v1", receipts: [] },
+    cla: { enabled: false, revision: "e".repeat(64), receipts: [] },
     impact: {
       ...revision,
       maintainerId: 10,
@@ -74,9 +75,18 @@ externalApproved.reviews.push({
 });
 externalApproved.cla.enabled = true;
 externalApproved.cla.receipts.push({
-  id: 42,
-  revision: "fixture-v1",
+  repoId: externalApproved.repoId,
+  sourceRepoId: externalApproved.sourceRepoId,
+  prNumber: externalApproved.prNumber,
+  baseSha: externalApproved.baseSha,
+  headSha: externalApproved.headSha,
   verified: true,
+  expiresAt: externalApproved.now + 60000,
+  id: 42,
+  organizationId: null,
+  acceptedAt: externalApproved.now - 1000,
+  disputed: false,
+  revision: externalApproved.cla.revision,
   revoked: false,
   authorized: true,
 });
