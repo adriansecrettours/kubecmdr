@@ -23,6 +23,7 @@
 !crates/local/src/oidc/*.rs
 !crates/local/src/oidc/client/*.rs
 !crates/local/src/oidc/credential/*.rs
+!crates/local/src/oidc/file/*.rs
 !crates/local/src/oidc/login/*.rs
 !crates/model/Cargo.toml
 !crates/model/src/*.rs

@@ -27,6 +27,14 @@ Keep merges and releases frozen during the approved cutover. First complete the 
 
 Read back repository details and each full ruleset by ID with administration access. Pass these responses as `{ repository, main, creation, immutable }` to `drift(sourceRules(appId, releaseActorId), actual)` for publication or `drift(desiredRules(appId, releaseActorId), actual)` for release. Investigate every returned field path, missing response or hidden bypass list. Inspect inherited and additional rules separately. Record IDs and results privately. On a disposable repository verify a valid merge, blocked stale and unsigned PRs, rejection of a wrong issuer and denial of unauthorized tag creation and all tag modifications. Confirm effective blocking on a fresh test PR before resuming.
 
+## Native parity checks
+
+Require successful `parity-macos` and `parity-windows` results from the [Native parity workflow](../../.github/workflows/parity.yml) for the current revision of every eligible same-repository maintainer PR. Verify both jobs actually ran. A skipped job, missing result or disabled workflow blocks merge. Keep all existing App and laptop requirements. Both native suites must also pass in the versioned build before packaging.
+
+These extra required checks need a separately authorized administrator rollout. Native parity runs independently of the Quality workflow, which stays disabled during laptop-only operation. The current rules generator and drift checks do not include the two new contexts. Keep merges frozen until the rules, verification tooling and live main ruleset are updated together. Verify the observed check names and GitHub Actions issuer, then test missing, stale and failed results before resuming.
+
+Require equivalent Windows and macOS functionality for every new or changed feature. Each difference needs explicit maintainer agreement in advance. Record its scope and approval in the PR and review evidence. An exception never waives either test run.
+
 ## Incident recovery
 
 Freeze merges and releases on drift or outage. Preserve evidence privately, revoke compromised access and restore the last reviewed settings and policy workflows. Repeat readback, refresh affected PRs and retest before lifting the freeze. Never bypass checks. Revert faulty changes through a signed PR and correct a bad release with a new reviewed version.

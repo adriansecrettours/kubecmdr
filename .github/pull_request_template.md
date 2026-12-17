@@ -18,6 +18,11 @@
 
 <!-- List commands, outcomes, missing checks and platforms. -->
 
+## Windows and macOS parity
+
+- [ ] Every new or changed feature has equivalent behavior, defaults, protections and recovery. For each difference, document the scope and link the maintainer’s explicit prior agreement here and in the review evidence.
+- [ ] Link passing `parity-macos` and `parity-windows` checks for this revision before merge.
+
 ## UI evidence
 
 <!-- For UI changes include sanitized screenshots and keyboard checks, or explain why unavailable. -->
