@@ -12,6 +12,8 @@ The [GitHub workflow](../../.github/workflows/openai-policy.yml) verifies [nativ
 
 ## Native review verification
 
+Follow the [repository review rules](../../AGENTS.md#code-review-rules) when assessing [Codex feedback](https://developers.openai.com/codex/integrations/github/). Check the affected callers and tests against the reviewed commit. Keep credentials and real cluster data out of public comments. Resolving a thread does not replace the required App checks.
+
 Native verification is active. On [PR #69](https://github.com/dadasco/kubecmdr/pull/69), the connector supplied a [separate receipt](https://github.com/dadasco/kubecmdr/pull/69#issuecomment-7788921690) for `225b654b2c` before the [policy check passed](https://github.com/dadasco/kubecmdr/actions/runs/49929664136). Direct API review remains available by separate consent.
 
 1. Keep both `NATIVE_REVIEW_ENABLED=true` and `OPENAI_REVIEW_ENABLED=true`. The latter also runs the policy App.

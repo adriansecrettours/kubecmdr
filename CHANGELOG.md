@@ -8,7 +8,7 @@
 
 - [Direct reviews](docs/guides/review-operations.md#large-reviews) identify the failed request and reason without displaying provider error text.
 
-- The policy App can [verify native Codex reviews](docs/guides/review-operations.md#native-review-verification) for explicitly selected commits. A separate security review with findings or incomplete results blocks approval. The App checks the full commit ID against the PR timeline and rejects stale or ambiguous receipts. A clean summary alone cannot clear the check.
+- The [code review rules](AGENTS.md#code-review-rules) cover cluster context, credentials and review automation. The policy App can [verify native Codex reviews](docs/guides/review-operations.md#native-review-verification) for explicitly selected commits. A separate security review with findings or incomplete results blocks approval. The App checks the full commit ID against the PR timeline and rejects stale or ambiguous receipts. A clean summary alone cannot clear the check.
 
 - The policy App verifies [private laptop checks](docs/guides/review-operations.md#laptop-check-migration) for each PR revision. Quality and Dependencies run on the Mac, with external code isolated in a disposable VM and hosted external Mac builds paused.
 
@@ -16,7 +16,7 @@
 
 - [FluxCD graphs](docs/guides/fluxcd.md) group sibling Pods and scaled-down ReplicaSets. Expand a HelmRelease inside its Kustomization or open its graph from the FluxCD tree.
 
-- The [OIDC dependency review](docs/guides/oidc-runtime-review.md) pins the exact Mac graph transition for source development while keeping Mac distribution blocked.
+- The dependency scanner now requires the [approved runtime graph](docs/guides/oidc-runtime-review.md) on all five targets. The temporary Mac OIDC exception has been removed. Mac distribution remains blocked.
 
 - [Direct API reviews](docs/guides/review-operations.md#large-reviews) can now cover larger changes in up to 16 sequential batches and a final cross-file review. All must pass within the 35-minute job timeout. Each head still requires signed disclosure consent.
 
