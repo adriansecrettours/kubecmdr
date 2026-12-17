@@ -2,7 +2,7 @@
 
 The [changelog](../CHANGELOG.md) records dated release notes and pending changes. Preserve the [Windows rebuild history](guides/windows.md) separately from the original tag. Packaging produces Actions artifacts. Publication requires a separate authorized decision.
 
-During a [source-only cutover](guides/publication.md#controlled-source-only-cutover), suspend version preparation, tag pushes and release dispatches. Keep the macOS, Windows and versioned workflows disabled even after ordinary PR checks resume. Re-enabling distribution requires separate clearance for each platform.
+During a [source-only cutover](guides/publication.md#controlled-source-only-cutover), suspend version preparation, tag pushes and release dispatches. Keep the macOS, Windows and versioned workflows disabled even after ordinary PR checks resume. Re-enabling distribution requires separate clearance for each platform. Use the [read-only Windows signing check](guides/windows.md#check-signing-while-releases-are-locked) to inspect configuration without enabling packaging or opening tag creation. Treat artifact uploads from this public repository as distribution.
 
 ## Prepare a version PR
 
