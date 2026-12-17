@@ -27,6 +27,8 @@ Use one awake Mac with the maintainer’s GitHub CLI login. Pin the requester an
 
 The agent reads GitHub metadata without running PR code. It skips forks, drafts, mismatched signatures, changed main, ambiguous history, comments after the head and timelines over 97 selected events. Check the rules, flags, login, build and signed message if no attempt appears. A directory named for the head reserves the attempt before sending. If delivery is uncertain, inspect the PR and local log. Never clear a reservation or retry that head. Obtain new consent for a fresh signed revision.
 
+Codex can edit an existing summary in place after reviewing another revision. GitHub keeps that comment at its original timeline position. The requester accepts a completed summary updated by the connector when it names a signed commit before the current head, even if that commit follows the comment. A summary for the current head blocks another request. A new review still requires fresh consent and a separate receipt. After upgrading the requester on protected main, update the pinned Mac copy and keep its existing attempts directory.
+
 ### How to verify a receipt
 
 The App reads GitHub directly. It requires the pinned bot and integration, a bot-edited v1 summary with the full head SHA and no findings, and one unedited clean receipt. The security review must either have all four fields set to null (unused) or be complete on that same commit with both finding flags false. Partial or unknown results block the check.
