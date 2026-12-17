@@ -706,9 +706,9 @@ users:
         let dir = path.parent().unwrap();
         let junction = home.path().join(".kube/junction");
         assert!(Command::new("cmd")
-            .args(["/d", "/c", "mklink", "/J"])
-            .arg(&junction)
-            .arg(dir)
+            // mklink treats forward slashes in path arguments as switches.
+            .current_dir(home.path().join(".kube"))
+            .args(["/d", "/c", "mklink", "/J", "junction", "nested"])
             .status()
             .unwrap()
             .success());

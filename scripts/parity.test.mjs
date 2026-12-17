@@ -53,6 +53,7 @@ for (const [platform, runner, release] of [
           "npm run build:web",
           "npm test -- --run",
           "node scripts/parity.mjs",
+          "cargo test --locked -p kubecmdr-local --lib private_native_round_trip -- --ignored",
         ]) {
           const pos = commands.indexOf(command);
           assert.ok(pos >= 0, command);

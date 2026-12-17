@@ -33,6 +33,7 @@ jobs:
       - run: npm run build:web
       - run: npm test -- --run
       - run: node scripts/parity.mjs
+      - run: cargo test --locked -p kubecmdr-local --lib private_native_round_trip -- --ignored
 
   parity-windows:
     if: github.event.pull_request.head.repo.id == github.repository_id && github.event.pull_request.user.id == 152498
@@ -57,3 +58,4 @@ jobs:
       - run: ./scripts/private-temp.ps1
       - run: npm test -- --run
       - run: node scripts/parity.mjs
+      - run: cargo test --locked -p kubecmdr-local --lib private_native_round_trip -- --ignored
