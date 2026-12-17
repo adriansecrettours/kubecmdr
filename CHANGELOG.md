@@ -10,7 +10,7 @@
 
 - Maintainers can [request a native Codex receipt](docs/guides/review-operations.md#operate-the-mac-requester) once per signed revision after laptop checks pass.
 
-- On macOS, the desktop app and local web server now open [OIDC kubeconfigs](docs/guides/oidc.md) and refresh ID tokens automatically. Refreshed credentials stay in Keychain by default. You can opt in to sharing them with kubectl for eligible files under `~/.kube/`.
+- On macOS, the desktop app and local web server now open [OIDC kubeconfigs](docs/guides/oidc.md) and automatically renew ID tokens when a refresh token is available. Refreshed credentials stay in Keychain by default. You can opt in to sharing them with kubectl for eligible files under `~/.kube/`.
 
 - The [release verifier](docs/releasing.md) now checks native Codex receipts for merged PRs, including those whose branches were deleted after merge. All four policy App checks remain mandatory.
 
