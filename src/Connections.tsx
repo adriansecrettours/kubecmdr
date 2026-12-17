@@ -14,6 +14,8 @@ import type { Account, LocalFile, Provider, ResultOf, Selection } from "./host";
 import { message, request } from "./transport";
 import { describe, type ClusterProps } from "./clusters";
 import { GoogleClusters } from "./GoogleClusters";
+import { OidcRecovery, type Recovery } from "./OidcRecovery";
+import { FileStorage } from "./OidcStorage";
 import license from "../LICENSE?raw";
 
 const choices = [
@@ -27,14 +29,30 @@ const choices = [
   ["kubeconfig", FileKey2, "Kubeconfig", "Choose a context from a trusted file."],
 ] as const;
 
+type ConnectionProps = ClusterProps & { adding?: boolean };
+
 export function Connections({
+  recovery,
+  ...props
+}: ConnectionProps & { recovery?: Recovery & { adding: boolean; cancel: () => void } }) {
+  if (!recovery) return <Chooser {...props} />;
+  return (
+    <OidcRecovery
+      {...recovery}
+      host={props.host}
+      reconnect={() => props.connect(recovery.selection, recovery.adding)}
+    />
+  );
+}
+
+function Chooser({
   host,
   caps,
   connect: choose,
   catalog,
   update,
   adding = false,
-}: ClusterProps & { adding?: boolean }) {
+}: ConnectionProps) {
   const hosted = caps.mode === "hosted";
   const signedIn = hosted && !host.openSignIn;
   const pick = caps.mode === "desktop" && host.pickFile;
@@ -392,6 +410,11 @@ export function Connections({
                             {sources.map((s) => (
                               <div key={s.id}>
                                 <code>{s.label}</code>
+                                <FileStorage
+                                  host={host}
+                                  source={s.id}
+                                  contexts={s.contexts}
+                                />
                                 {s.contexts.length ? (
                                   s.contexts.map((c) => (
                                     <button

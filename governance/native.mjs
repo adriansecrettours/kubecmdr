@@ -1,9 +1,10 @@
+import { connectorEvidence } from "./connector.mjs";
 import { actionReview } from "./openai.mjs";
 import { appendFileSync } from "node:fs";
 import { codexReview } from "./codex.mjs";
 import { reconcile, refresh } from "./app.mjs";
 import { totalLimit } from "./batches.mjs";
-import { matches } from "./github.mjs";
+import { matches, revision } from "./github.mjs";
 import { changes, productionClient } from "./evidence.mjs";
 import {
   installation,
@@ -45,9 +46,60 @@ export function reviewClient(
   direct = actionReview(api, config, env),
 ) {
   const client = productionClient(api, config, codexReview(api, config, env));
+  const nativeEnabled =
+    env.NATIVE_REVIEW_ENABLED === "true" &&
+    env.GITHUB_JOB === "verify" &&
+    !env.CODEX_PR &&
+    !env.CODEX_HEAD;
+  async function verifyCurrent(target) {
+    const rev = revision(target);
+    const current = await client.read(rev.repoId, rev.prNumber);
+    verify(
+      rev.baseSha === config.trustedBase &&
+        current.ready &&
+        matches(rev, current) &&
+        current.authorId === config.maintainerId &&
+        current.base === "main" &&
+        (await api("branches/main")).commit.sha === rev.baseSha,
+    );
+  }
+  const readNative = async (rev) => {
+    verify(
+      nativeEnabled &&
+        rev.repoId === config.repoId &&
+        rev.sourceRepoId === config.repoId &&
+        rev.baseSha === config.trustedBase,
+    );
+    const proof = await connectorEvidence(api, rev);
+    await verifyCurrent(rev);
+    return proof;
+  };
   return {
     ...client,
+    async publish(check) {
+      // A completed review may wait in the serialized publication queue.
+      // Never gate revocation on a successful read of the new head.
+      if (check.conclusion === "success") await verifyCurrent(check);
+      return client.publish(check);
+    },
+    async evidence(pr) {
+      const evidence = await client.evidence(pr);
+      // The App compares the snapshot before and after review and after publication.
+      if (evidence.state.impact?.engine === "native") {
+        evidence.state.connector = await readNative(pr);
+      }
+      return evidence;
+    },
     async review(rev, engine) {
+      if (engine === "native") {
+        const proof = await readNative(rev);
+        return {
+          ...proof,
+          verified: true,
+          conclusion: "success",
+          expiresAt: client.now() + 180000,
+        };
+      }
       // Codex keeps the existing single-session size and disclosure checks.
       if (engine === "codex") return client.review(rev, engine);
       verify(
@@ -59,17 +111,7 @@ export function reviewClient(
           rev.sourceRepoId === config.repoId,
       );
       const diff = await changes(api, rev, totalLimit);
-      // The PR or main may advance between the detail and final requests.
-      async function recheck() {
-        const current = await client.read(rev.repoId, rev.prNumber);
-        verify(
-          current.ready &&
-            matches(rev, current) &&
-            current.authorId === config.maintainerId &&
-            current.base === "main" &&
-            (await api("branches/main")).commit.sha === rev.baseSha,
-        );
-      }
+      const recheck = () => verifyCurrent(rev);
       await recheck();
       return direct(rev, diff, recheck);
     },

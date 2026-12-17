@@ -138,7 +138,7 @@ impl Cluster {
         let cancel = self.target.child_token();
         let request = async {
             let response = self
-                .authenticated(|| {
+                .authenticated(true, || {
                     Request::get(read.path()?)
                         .body(Body::empty())
                         .map_err(|_| invalid())
@@ -161,21 +161,41 @@ impl Cluster {
         &self,
         exec: &crate::files::ExecRequest,
     ) -> KResult<http::Response<Body>> {
-        self.authenticated(|| exec.request()).await
+        self.authenticated(!self.target.oidc, || exec.request())
+            .await
+    }
+
+    // A rejected OIDC token must not survive a write, even though we
+    // must never replay that write. Other providers retain their own policy.
+    async fn send_once(
+        &self,
+        request: Request<Body>,
+        token: Option<&AccessToken>,
+    ) -> KResult<http::Response<Body>> {
+        let response = self.client.send(request).await.map_err(send_failure)?;
+        if self.target.oidc && response.status() == 401 {
+            if let (Auth::Credential(credential), Some(token)) = (&self.target.auth, token) {
+                credential.invalidate(token).await;
+            }
+        }
+        Ok(response)
     }
 
     async fn authenticated(
         &self,
+        allow_retry: bool,
         build: impl Fn() -> KResult<Request<Body>>,
     ) -> KResult<http::Response<Body>> {
         let mut retried = false;
         loop {
             let mut request = build()?;
             let auth = self.authenticate(&mut request).await?;
-            let response = self.client.send(request).await.map_err(send_failure)?;
-            if !retried && response.status() == 401 {
+            let response = self.send_once(request, auth.as_ref()).await?;
+            if allow_retry && !retried && response.status() == 401 {
                 if let (Auth::Credential(credential), Some(token)) = (&self.target.auth, auth) {
-                    credential.invalidate(&token).await;
+                    if !self.target.oidc {
+                        credential.invalidate(&token).await;
+                    }
                     retried = true;
                     continue;
                 }
@@ -242,13 +262,13 @@ impl Cluster {
         let mut dispatched = false;
         let cancel = self.target.child_token();
         let send = async {
-            self.authenticate(&mut request).await?;
+            let auth = self.authenticate(&mut request).await?;
             if cancel.is_cancelled() {
                 return Err(failure(0));
             }
             dispatched = true;
             // The raw kube client does not follow redirects or refresh credentials.
-            self.client.send(request).await.map_err(send_failure)
+            self.send_once(request, auth.as_ref()).await
         };
         let response = tokio::select! {
             biased;
@@ -321,12 +341,16 @@ impl Cluster {
     // The supervisor bounds the lifetime of those requests independently.
     pub(crate) async fn volume_send(&self, op: crate::policy::VolumeRequest<'_>) -> KResult<Body> {
         let mut request = op.build()?;
-        self.authenticate(&mut request).await?;
-        self.volume_response(request).await
+        let auth = self.authenticate(&mut request).await?;
+        self.volume_response(request, auth).await
     }
 
-    async fn volume_response(&self, request: Request<Body>) -> KResult<Body> {
-        let response = self.client.send(request).await.map_err(send_failure)?;
+    async fn volume_response(
+        &self,
+        request: Request<Body>,
+        auth: Option<AccessToken>,
+    ) -> KResult<Body> {
+        let response = self.send_once(request, auth.as_ref()).await?;
         if response.status() == http::StatusCode::CONFLICT {
             return Err(AppError::new(
                 "volumeConflict",
@@ -364,12 +388,13 @@ impl Cluster {
         job: &Value,
     ) -> KResult<impl std::future::Future<Output = KResult<Value>> + Send + 'static> {
         let mut request = crate::policy::VolumeRequest::Create(ns, job).build()?;
-        tokio::time::timeout(Duration::from_secs(5), self.authenticate(&mut request))
+        let auth = tokio::time::timeout(Duration::from_secs(5), self.authenticate(&mut request))
             .await
             .map_err(|_| failure(0))??;
         let cluster = self.clone();
         Ok(async move {
-            let result = async { Self::volume_body(cluster.volume_response(request).await?).await };
+            let result =
+                async { Self::volume_body(cluster.volume_response(request, auth).await?).await };
             tokio::time::timeout(Duration::from_secs(5), result)
                 .await
                 .map_err(|_| failure(0))?

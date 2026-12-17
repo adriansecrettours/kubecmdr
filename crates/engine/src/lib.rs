@@ -37,7 +37,7 @@ struct State {
     active: Option<Cluster>,
     files_enabled: Option<ConnectionId>,
     forwards: forwards::ForwardRegistry,
-    connected: Option<Selection>,
+    connected: Option<(Selection, ConnectionId)>,
     accounts: HashMap<AccountId, CancellationToken>,
     edit: Option<yaml::Slot>,
     volumes: volume::Volumes,
@@ -103,6 +103,9 @@ impl Engine {
     pub fn expire(&self, id: SessionId) {
         if let Some(owner) = self.owners.lock().unwrap().remove(&id) {
             owner.life.cancel();
+            if let Ok(local) = owner.registry.provider(ProviderKind::Kubeconfig) {
+                local.oidc_expire();
+            }
             self.clear(id, &mut owner.state.lock().unwrap());
         }
     }

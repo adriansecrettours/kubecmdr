@@ -61,11 +61,16 @@ async function sweep(repoId, numbers, client) {
       if (failures.length)
         throw new AggregateError(failures, "Incomplete invalidation");
     });
-    return await Promise.all(
-      batch.map((item) =>
-        serial(reviews, repoId, () => evaluate(item, client)),
-      ),
+    const pending = batch.map((item) =>
+      serial(reviews, repoId, () => evaluate(item, client)),
     );
+    try {
+      return await Promise.all(pending);
+    } catch (error) {
+      // Keep later reviews active until they settle. Report the first failure.
+      await Promise.allSettled(pending);
+      throw error;
+    }
   } finally {
     for (const item of batch) active.delete(item);
   }

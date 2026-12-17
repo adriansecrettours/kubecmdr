@@ -19,7 +19,8 @@ const schema = {
 
 const requestMs = 90_000;
 const digest = (text) => createHash("sha256").update(text).digest("hex");
-async function request(send, key, body) {
+async function request(send, key, body, stage) {
+  stage("transport");
   const response = await send("https://api.openai.com/v1/responses", {
     method: "POST",
     redirect: "error",
@@ -30,8 +31,18 @@ async function request(send, key, body) {
     },
     body: JSON.stringify(body),
   });
+  stage(response.status === 429 ? "rate or quota limit" : "request rejected");
   verify(response.ok);
+  stage("invalid response");
   const result = await response.json();
+  if (result.status === "incomplete") {
+    stage(
+      result.incomplete_details?.reason === "max_output_tokens"
+        ? "output token limit"
+        : "incomplete response",
+    );
+    verify(false);
+  }
   verify(
     result.id &&
       result.status === "completed" &&
@@ -48,8 +59,10 @@ async function request(send, key, body) {
       message.content.length === 1 &&
       message.content[0].type === "output_text",
   );
+  stage("invalid verdict");
   const value = JSON.parse(message.content[0].text);
   const input = JSON.parse(body.input);
+  stage("revision or batch mismatch");
   const fields = Object.keys(value).length;
   if (input.batch === undefined) verify(fields === 3);
   else
@@ -59,9 +72,10 @@ async function request(send, key, body) {
         value.reviewKey ===
           body.text.format.schema.properties.reviewKey.enum[0],
     );
+  verify(value.headSha === input.headSha);
+  stage("invalid verdict");
   verify(
-    value.headSha === input.headSha &&
-      typeof value.findings === "string" &&
+    typeof value.findings === "string" &&
       value.findings.length <= 4000 &&
       ((value.verdict === "pass" && value.findings === "") ||
         (value.verdict === "fail" && value.findings.trim())),
@@ -119,6 +133,7 @@ export function actionReview(api, config, env, send = fetch) {
             required: [...schema.required, "batch", "reviewKey"],
             properties: {
               ...schema.properties,
+              headSha: { type: "string", enum: [rev.headSha] },
               batch: { type: "integer", enum: [input.batch] },
               reviewKey: {
                 type: "string",
@@ -135,6 +150,10 @@ export function actionReview(api, config, env, send = fetch) {
         : schema;
       return {
         model: env.OPENAI_MODEL,
+        ...(batched &&
+        /^gpt-5\.5(?:-\d{4}-\d{2}-\d{2})?$/.test(env.OPENAI_MODEL)
+          ? { reasoning: { effort: "low" } }
+          : {}),
         store: false,
         max_output_tokens: 3000,
         instructions: batched
@@ -195,18 +214,35 @@ export function actionReview(api, config, env, send = fetch) {
       let conclusion = "failure",
         summary =
           "Review unavailable. Inspect configuration before submitting a fresh signed head.";
+      // Only local, fixed labels may enter public failure reports.
+      let index = 0;
+      const stage = (label) => {
+        summary =
+          "Review unavailable (" +
+          (index + 1) +
+          "/" +
+          bodies.length +
+          ", " +
+          label +
+          "). Check configuration before a fresh signed head.";
+      };
+      const check = async () => {
+        stage("revision check");
+        if (recheck) await recheck();
+      };
       try {
         let passed = 0,
           diffPassed = false;
-        for (const body of bodies) {
-          if (recheck) await recheck();
-          const result = await request(send, env.OPENAI_API_KEY, body);
+        for (const [i, body] of bodies.entries()) {
+          index = i;
+          await check();
+          const result = await request(send, env.OPENAI_API_KEY, body, stage);
           if (result.verdict === "pass") {
             if (plan[passed].patch) diffPassed = true;
             passed++;
             continue;
           }
-          if (recheck) await recheck();
+          await check();
           // Render as literal text, never executable workflow commands or active Markdown.
           summary = result.findings
             .replace(/[\x00-\x1f\x7f]/g, " ")
@@ -219,7 +255,7 @@ export function actionReview(api, config, env, send = fetch) {
         }
         // A single receipt covers all requests, including the final diff.
         if (passed === plan.length && (!batched || diffPassed)) {
-          if (recheck) await recheck();
+          await check();
           conclusion = "success";
           summary = "No blocking findings.";
         }

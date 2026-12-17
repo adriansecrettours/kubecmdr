@@ -3,9 +3,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { reconcile } from "./app.mjs";
+import { reconcile, refresh } from "./app.mjs";
 import { productionClient } from "./evidence.mjs";
-import { nativeConfig } from "./native.mjs";
+import { connectorFixture } from "../scripts/native-fixture.mjs";
+import { nativeConfig, reviewClient } from "./native.mjs";
 import { templates } from "./prepare.mjs";
 import { declaration } from "./declaration.mjs";
 import { installation, validate } from "./installation.mjs";
@@ -76,13 +77,14 @@ test("installation JWT is scoped to the expected App, account and repository", a
   await assert.rejects(installation(config, privateKey, send));
 });
 
-function fixture() {
-  const { headSha, baseSha } = rev,
-    merge = "c".repeat(40),
+function fixture(number = 17) {
+  const headSha = number === 17 ? rev.headSha : "e".repeat(40),
+    baseSha = rev.baseSha,
+    merge = (number === 17 ? "c" : "f").repeat(40),
     tree = "d".repeat(40);
   const pr = {
-    number: 17,
-    head: { sha: headSha, ref: "codex/fresh", repo },
+    number,
+    head: { sha: headSha, ref: "codex/fresh" + number, repo },
     base: { sha: baseSha, ref: "main", repo },
     user: { id: config.maintainerId },
     state: "open",
@@ -114,7 +116,14 @@ function fixture() {
     "CHANGELOG.md",
     ".github/workflows/quality.yml",
     ".github/workflows/dependencies.yml",
-  ].map((path) => blob(path, readFileSync(path)));
+  ].map((path) =>
+    blob(
+      path,
+      readFileSync(
+        path.replace(".github/workflows/", "governance/fixtures/hosted/"),
+      ),
+    ),
+  );
   const parent = { truncated: false, tree: common },
     tip = {
       truncated: false,
@@ -132,7 +141,7 @@ function fixture() {
     },
   };
   const runs = ["quality", "dependencies"].map((name, i) => ({
-    id: i + 1,
+    id: (number === 17 ? 0 : 10) + i + 1,
     run_attempt: 1,
     event: "pull_request",
     repository: repo,
@@ -140,7 +149,7 @@ function fixture() {
     head_sha: headSha,
     status: "completed",
     conclusion: "success",
-    check_suite_id: 100 + i,
+    check_suite_id: (number === 17 ? 100 : 110) + i,
     pull_requests: [pr],
     path: ".github/workflows/" + name + ".yml",
   }));
@@ -148,7 +157,7 @@ function fixture() {
     (name, i) => ({
       id: i + 11,
       name,
-      run_id: i === 2 ? 2 : 1,
+      run_id: (number === 17 ? 0 : 10) + (i === 2 ? 2 : 1),
       run_attempt: 1,
       head_sha: headSha,
       status: "completed",
@@ -178,7 +187,10 @@ function fixture() {
   };
   const api = async (path, method, payload) => {
     const p = path.split("?")[0];
-    if (p === "pulls/17") return pr;
+    if (p === "pulls/" + number) {
+      if (state.readError) throw state.readError;
+      return pr;
+    }
     if (p === "pulls") return [pr];
     if (p === "branches/main") return { commit: { sha: baseSha } };
     if (p === "git/commits/" + merge)
@@ -194,13 +206,13 @@ function fixture() {
         total_commits: state.commits.length,
         commits: state.commits,
       };
-    if (p === "pulls/17/reviews") {
+    if (p === "pulls/" + number + "/reviews") {
       state.requests++;
       if (state.down) throw Error("Unavailable");
       return structuredClone(state.reviews);
     }
     if (p === "git/trees/" + headSha) return tip;
-    if (p === "git/trees/" + baseSha) return parent;
+    if (p === "git/trees/" + pr.base.sha) return parent;
     if (p.startsWith("git/blobs/")) return files.get(p.split("/")[2]);
     if (p === "actions/runs")
       return { total_count: runs.length, workflow_runs: runs };
@@ -224,19 +236,27 @@ function fixture() {
     if (p.startsWith("check-runs")) {
       assert.equal(method, state.check ? "PATCH" : "POST");
       writes.push(payload.conclusion);
-      state.check = { ...state.check, ...payload, id: 900, app: { id: 61 } };
+      if (state.writeError) throw state.writeError;
+      state.check = {
+        ...state.check,
+        ...payload,
+        id: 900 + number,
+        app: { id: 61 },
+      };
       if (payload.conclusion === "success") state.after?.();
       return state.check;
     }
     throw Error("Unexpected route " + path);
   };
   api.threads = async () => threads;
+  state.api = api;
   state.make = async () => {
     const client = productionClient(
       api,
       { ...config, trustedBase: rev.baseSha },
       async (r, diff) => {
         state.providerCalls++;
+        if (state.outage) throw state.outage;
         assert.match(diff.text, /fixture.md/);
         return {
           ...r,
@@ -246,7 +266,8 @@ function fixture() {
         };
       },
     );
-    return () => reconcile(config.repoId, 17, client);
+    state.client = client;
+    return () => reconcile(config.repoId, number, client);
   };
   return state;
 }
@@ -495,4 +516,330 @@ test("no outbound request with incomplete evidence, interrupted receipt or ambig
   t.rows.push({ ...t.rows[0], id: 5 });
   await assert.rejects(t.run());
   assert.equal(t.calls, 1);
+});
+
+test("incomplete CI still rejects the refresh before disclosure", async () => {
+  for (const pending of [
+    (s) => s.runs.pop(),
+    (s) => Object.assign(s.runs[0], { status: "queued", conclusion: null }),
+    (s) => (s.runs[1].conclusion = "failure"),
+    (s) => (s.commit.commit.message = "missing consent"),
+  ]) {
+    const s = fixture();
+    pending(s);
+    await s.make();
+    await assert.rejects(
+      refresh(config.repoId, s.client),
+      /Unverified review evidence/,
+    );
+    assert.deepEqual(s.writes, ["failure"]);
+    assert.equal(s.providerCalls, 0);
+  }
+});
+
+test("reconcile preserves a single provider rejection and leaves the head blocked", async () => {
+  const s = fixture();
+  s.outage = Error("provider unavailable");
+  const run = await s.make();
+  await assert.rejects(run(), (error) => error === s.outage);
+  assert.equal(s.providerCalls, 1);
+  assert.equal(s.check.conclusion, "failure");
+});
+
+function pair(first, second) {
+  const api = async (path, method, payload) => {
+    if (path.startsWith("pulls?")) return [first.pr, second.pr];
+    const earlier =
+      path.startsWith("pulls/" + first.pr.number) ||
+      path.includes(first.pr.head.sha) ||
+      path === "git/trees/" + first.pr.base.sha ||
+      path.includes(first.pr.merge_commit_sha) ||
+      payload?.head_sha === first.pr.head.sha ||
+      path === "check-runs/" + first.check?.id ||
+      first.runs.some(
+        (run) =>
+          path === "check-suites/" + run.check_suite_id ||
+          path.startsWith("actions/runs/" + run.id + "/"),
+      );
+    return (earlier ? first : second).api(path, method, payload);
+  };
+  api.threads = (n) => (n === first.pr.number ? first : second).api.threads(n);
+  return api;
+}
+
+test("a conflicting PR stays blocked without failing a later eligible review", async () => {
+  const first = fixture(16),
+    second = fixture();
+  first.pr.merge_commit_sha = null;
+  first.pr.base.sha = "9".repeat(40);
+  const calls = [];
+  const client = productionClient(
+    pair(first, second),
+    { ...config, trustedBase: rev.baseSha },
+    async (r) => {
+      calls.push(r.prNumber);
+      return {
+        ...r,
+        verified: true,
+        conclusion: "success",
+        expiresAt: Date.now() + 300000,
+      };
+    },
+  );
+  await refresh(config.repoId, client);
+  assert.deepEqual(calls, [17]);
+  assert.deepEqual(first.writes, ["failure"]);
+  assert.deepEqual(second.writes, ["failure", "success"]);
+});
+
+test("production refresh completes the next review after an evidence or provider outage", async () => {
+  for (const phase of ["evidence", "provider"]) {
+    const first = fixture(16),
+      second = fixture();
+    const outage = Error(phase + " unavailable");
+    if (phase === "evidence") first.down = true;
+    const calls = [];
+    const client = productionClient(
+      pair(first, second),
+      { ...config, trustedBase: rev.baseSha },
+      async (r, diff) => {
+        calls.push(r.prNumber);
+        assert.equal(first.check.conclusion, "failure");
+        assert.equal(second.check.conclusion, "failure");
+        if (r.prNumber === 16) throw outage;
+        assert.equal(diff.headSha, second.pr.head.sha);
+        return {
+          ...r,
+          verified: true,
+          conclusion: "success",
+          expiresAt: Date.now() + 300000,
+        };
+      },
+    );
+    await assert.rejects(
+      refresh(config.repoId, client),
+      phase === "evidence" ? /Unavailable/ : (error) => error === outage,
+    );
+    assert.deepEqual(calls, phase === "evidence" ? [17] : [16, 17]);
+    assert.deepEqual(first.writes, ["failure"]);
+    assert.deepEqual(second.writes, ["failure", "success"]);
+    assert.equal(second.check.status, "completed");
+    assert.equal(second.check.head_sha, second.pr.head.sha);
+  }
+});
+
+test("refresh preserves the first rejection after both provider failures settle", async () => {
+  const first = fixture(16),
+    second = fixture();
+  const errors = [Error("first"), Error("second")];
+  const finished = [];
+  const client = productionClient(
+    pair(first, second),
+    { ...config, trustedBase: rev.baseSha },
+    async (r) => {
+      await new Promise(setImmediate);
+      finished.push(r.prNumber);
+      throw errors[r.prNumber - 16];
+    },
+  );
+  await assert.rejects(
+    refresh(config.repoId, client),
+    (error) => error === errors[0],
+  );
+  assert.deepEqual(finished, [16, 17]);
+  assert.deepEqual(first.writes, ["failure"]);
+  assert.deepEqual(second.writes, ["failure"]);
+});
+
+test("a newer revocation fences a slow review while the failed batch drains", async () => {
+  const first = fixture(16),
+    second = fixture();
+  const started = Promise.withResolvers(),
+    release = Promise.withResolvers();
+  const client = productionClient(
+    pair(first, second),
+    { ...config, trustedBase: rev.baseSha },
+    async (r) => {
+      if (r.prNumber === 16) throw Error("first unavailable");
+      started.resolve();
+      await release.promise;
+      return {
+        ...r,
+        verified: true,
+        conclusion: "success",
+        expiresAt: Date.now() + 300000,
+      };
+    },
+  );
+  const drained = assert.rejects(
+    refresh(config.repoId, client),
+    /first unavailable/,
+  );
+  await started.promise;
+  second.pr.draft = true;
+  const newer = reconcile(config.repoId, 17, client);
+  await new Promise(setImmediate);
+  const pendingWrites = [...second.writes];
+  release.resolve();
+  await Promise.all([drained, newer]);
+  assert.deepEqual(pendingWrites, ["failure", "failure"]);
+  assert.deepEqual(second.writes, pendingWrites);
+  assert.deepEqual(first.writes, ["failure"]);
+});
+
+test("incomplete invalidation blocks all reviews until a later refresh succeeds", async () => {
+  for (const phase of ["read", "write", "both writes"]) {
+    const first = fixture(16),
+      second = fixture();
+    const errors = [Error("first"), Error("second")];
+    if (phase === "read") first.readError = errors[0];
+    else first.writeError = errors[0];
+    if (phase === "both writes") second.writeError = errors[1];
+    const calls = [];
+    const client = productionClient(
+      pair(first, second),
+      { ...config, trustedBase: rev.baseSha },
+      async (r) => {
+        calls.push(r.prNumber);
+        return {
+          ...r,
+          verified: true,
+          conclusion: "success",
+          expiresAt: Date.now() + 300000,
+        };
+      },
+    );
+    await assert.rejects(refresh(config.repoId, client), (error) => {
+      assert.ok(error instanceof AggregateError);
+      assert.equal(error.message, "Incomplete invalidation");
+      assert.equal(error.errors.length, phase === "both writes" ? 2 : 1);
+      error.errors.forEach((value, i) => assert.equal(value, errors[i]));
+      return true;
+    });
+    assert.deepEqual(calls, []);
+    assert.deepEqual(second.writes, ["failure"]);
+    delete first.readError;
+    delete first.writeError;
+    delete second.writeError;
+    await refresh(config.repoId, client);
+    assert.deepEqual(calls, [16, 17]);
+    assert.equal(first.check.conclusion, "success");
+    assert.equal(second.check.conclusion, "success");
+  }
+});
+
+function nativeFixture(env = {}) {
+  const s = fixture();
+  const native = connectorFixture();
+  s.commit.commit.message = s.commit.commit.message.replace(
+    "Review-OpenAI: allow",
+    "Review-OpenAI: native",
+  );
+  const api = async (path, ...args) =>
+    path.startsWith("issues/")
+      ? native.api(path, ...args)
+      : s.api(path, ...args);
+  api.threads = s.api.threads;
+  api.nativeInfo = (...args) => native.api.nativeInfo(...args);
+  const client = reviewClient(
+    api,
+    { ...config, trustedBase: rev.baseSha },
+    { GITHUB_JOB: "verify", NATIVE_REVIEW_ENABLED: "true", ...env },
+    () => assert.fail("Unexpected direct review"),
+  );
+  return { s, native, client, run: () => reconcile(config.repoId, 17, client) };
+}
+
+test("an automatic clean summary and thumbs-up cannot replace a current receipt", async () => {
+  const { s, run, native } = nativeFixture();
+  native.summary.reactions = { "+1": 1 };
+  native.rows.splice(0, native.rows.length, native.summary);
+  await assert.rejects(run(), /Unverified review evidence/);
+  assert.deepEqual(s.writes, ["failure"]);
+  assert.equal(s.check.conclusion, "failure");
+});
+
+test("a native receipt can clear the App check only with verified CI and the signed selector", async () => {
+  const { s, run, native } = nativeFixture();
+  assert.equal(await run(), true);
+  assert.deepEqual(s.writes, ["failure", "success"]);
+  native.rows.pop();
+  await assert.rejects(run());
+  assert.equal(s.check.conclusion, "failure");
+  for (const env of [
+    { NATIVE_REVIEW_ENABLED: "false" },
+    { GITHUB_JOB: "publish" },
+    { CODEX_PR: "17" },
+    { CODEX_HEAD: rev.headSha },
+  ]) {
+    const t = nativeFixture(env);
+    await assert.rejects(t.run(), /Unverified review evidence/);
+    assert.deepEqual(t.s.writes, ["failure"]);
+  }
+});
+test("native verification preserves mandatory evidence and revokes drift after publication", async () => {
+  for (const change of [
+    (s) => (s.jobs[0].conclusion = "failure"),
+    (s) => (s.commit.commit.verification.verified = false),
+    (s) =>
+      (s.threads.reviewThreads = {
+        totalCount: 1,
+        nodes: [{ isResolved: false }],
+      }),
+    (s) => (s.commit.commit.message += "\nReview-OpenAI: allow"),
+  ]) {
+    const { s, run } = nativeFixture();
+    change(s);
+    await assert.rejects(run());
+    assert.deepEqual(s.writes, ["failure"]);
+  }
+  const { s, native, run } = nativeFixture();
+  s.after = () => {
+    native.verdict.status = "running";
+    native.render();
+  };
+  await assert.rejects(run(), /publication could not be verified/);
+  assert.deepEqual(s.writes, ["failure", "success", "failure"]);
+});
+
+test("native success is never written when main or the PR moves during final evidence collection", async () => {
+  for (const move of ["main", "head"]) {
+    const { s, native, run } = nativeFixture();
+    const read = native.api.nativeInfo,
+      api = s.api;
+    let reads = 0,
+      moved = false;
+    s.api = async (path, ...args) =>
+      moved && move === "main" && path === "branches/main"
+        ? { commit: { sha: "e".repeat(40) } }
+        : api(path, ...args);
+    native.api.nativeInfo = async (...args) => {
+      const result = await read(...args);
+      if (++reads === 3) {
+        moved = true;
+        if (move === "head") s.pr.head.sha = "e".repeat(40);
+      }
+      return result;
+    };
+    await assert.rejects(run(), /Unverified review evidence/);
+    assert.ok(moved);
+    assert.deepEqual(s.writes, ["failure"]);
+  }
+});
+
+test("a queued success requires live branch evidence even when revocation is still possible", async () => {
+  const { s, client } = nativeFixture();
+  const check = { ...rev, appId: config.appId, name: "kubecmdr-policy" };
+  const api = s.api;
+  s.api = async (path, ...args) => {
+    if (path === "branches/main") throw Error("Branch unavailable");
+    return api(path, ...args);
+  };
+  await assert.rejects(
+    client.publish({ ...check, conclusion: "success" }),
+    /Branch unavailable/,
+  );
+  assert.deepEqual(s.writes, []);
+  await client.publish({ ...check, conclusion: "failure" });
+  assert.deepEqual(s.writes, ["failure"]);
 });

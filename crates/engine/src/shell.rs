@@ -165,6 +165,7 @@ impl Engine {
             | Command::ShellClose { connection, shell } => (*connection, *shell),
             _ => unreachable!(),
         };
+        self.sessions.get(id, handle.0)?;
         let state = owner.state.lock().unwrap();
         let control = state
             .shells
