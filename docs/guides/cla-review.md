@@ -2,13 +2,18 @@
 
 The [draft CLA](../../CLA.md) is inactive. This checklist is for Dadasco and counsel. No one should collect signatures, employer documents or contributor details through issues, comments, commits or CI logs.
 
+## Scope of this proposal
+
+The [Cmdr individual CLA](https://github.com/getcmdr/cmdr/blob/main/CLA.md) informed the topics in this draft. The proposed terms cover kubecmdr alone. They preserve the original Dadasco commercial grant, require separate company authority and exclude automatic coverage of past work. Do not assume a choice of law or equate a GitHub comment with a handwritten signature. [GitHub’s contribution terms](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#6-contributions-under-repository-license) recognize separate agreements but do not establish that a contributor accepted this draft.
+
 ## Decisions for counsel
 
 | Topic | Decision to record before adoption |
 | --- | --- |
 | Parties and assent | Confirm Dadasco’s legal details, governing law, venue, language, capacity, signature form, effective date and proof of acceptance. Decide how to handle prior submissions without assuming retroactive assent. |
 | Copyright | Review the listed uses for software, documentation and art, derivative rights, attribution, moral rights, sublicensing and the proposed term and termination rules. Confirm that the grant supports commercial redistribution and the [BUSL change license](../../LICENSE). |
-| Additional terms | Decide whether to add a patent grant and termination conditions, warranties, liability limits or support obligations. The draft does not settle these questions. |
+| Patents | Confirm who receives the grant, which combinations it covers and whether litigation should end it. Test defensive counterclaims and downstream distribution. |
+| Support and warranties | Review the proposed exclusions, mandatory protections, separate contracts and whether any liability limit is appropriate. |
 | Organizations | Specify proof of signatory authority, employee and contractor scope, joint ownership, effective dates, offboarding and changes of rights holder. Hold ambiguous or multiple-owner cases for individual review. |
 | Privacy | Approve the controller and contact, purposes, lawful basis, notice, access controls, processors, transfers, retention and deletion schedule, and a private correction and dispute process. |
 
@@ -21,7 +26,7 @@ Review the [agreement](../../CLA.md) and [privacy notice](../contributor-privacy
 1. Approve an effective UTC instant and the exact published bytes. Record immutable links to both documents. Hash the agreement independently of the PR. The trusted App would show the links, public visibility warning and exact sentence. Never accept a digest selected by the contributor.
 2. Authenticate the GitHub comment creation delivery and check the repository ID, PR, original body, time, actor and author account IDs. Reject replays and comments from issues, bots or Apps. Store the minimum original evidence privately. A current comment alone cannot prove its original contents.
 3. On each check, read the [original comment from GitHub](https://docs.github.com/en/rest/issues/comments) and verify its edit history. Require positive evidence that it is unedited. Never map an unavailable history to an unedited comment. Block deleted, edited, transferred or unreadable records. Never treat a matching display name or email as an account ID.
-4. For later submissions, use the same confirmation only within its approved scope. The private issuer must confirm that the original PR was pending at acceptance or the submission came later. Never revive coverage for an earlier closed or merged submission. Collect separate authority evidence privately for organization-owned work.
+4. For later submissions, use the same confirmation only within its approved scope. The private issuer must confirm that the original PR was pending at acceptance or the submission came later. Never revive coverage for an earlier closed or merged submission. Collect separate authority evidence privately for organization-owned work. Check that the representative’s grant and each individual confirmation were made on or after the approved effective instant.
 5. Refresh coverage for every author and co-author against the exact PR revision. Keep automated review, independent approval and the required CI checks separate. Revoke affected results across open PRs when a confirmation changes. A public status must never identify the person whose evidence failed.
 
 ## Implementation boundary
