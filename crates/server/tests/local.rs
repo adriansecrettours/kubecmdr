@@ -1,4 +1,4 @@
-#![cfg(target_os = "macos")]
+#![cfg(any(target_os = "macos", windows))]
 use axum::{
     body::{to_bytes, Body},
     http::{Request, StatusCode},

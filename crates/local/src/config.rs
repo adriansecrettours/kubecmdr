@@ -1,4 +1,4 @@
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 use crate::oidc::{credential::Renewals, OidcBinding};
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -27,7 +27,7 @@ pub(super) fn unsupported() -> AppError {
     AppError::new(
         "unsupported_auth",
         "kubeconfig",
-        if cfg!(target_os = "macos") {
+        if cfg!(any(target_os = "macos", windows)) {
             "Use an OIDC user, static token or client certificate. For GKE exec contexts, use Google Cloud sign-in."
         } else {
             "Use a static token or client certificate. For GKE exec contexts, use Google Cloud sign-in."
@@ -38,7 +38,7 @@ pub(super) fn unsupported() -> AppError {
 
 #[derive(Default)]
 pub struct LocalSources {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     pub(crate) renewals: Option<Renewals>,
     files: Mutex<Vec<(SourceId, PathBuf)>>,
 }
@@ -52,7 +52,7 @@ impl LocalSources {
         }
         local
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     pub(crate) fn with_renewals(home: &Path, renewals: Renewals) -> Self {
         Self {
             renewals: Some(renewals),
@@ -94,7 +94,7 @@ impl LocalSources {
 
 #[async_trait]
 impl Provider for LocalSources {
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     async fn oidc_info(&self, _source: SourceId, _context: &str) -> KResult<Reply> {
         Ok(Reply::OidcInfo {
             snapshot: None,
@@ -131,7 +131,7 @@ impl Provider for LocalSources {
         let path = self.path(*source)?;
         let cfg = read(&path)?;
         let (ctx, user) = cfg.selected(context)?;
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", windows))]
         if user.get("auth-provider").is_some() {
             let b = OidcBinding::read(&path, context)?.ok_or_else(unsupported)?;
             let renewals = self.renewals.as_ref().ok_or_else(unsupported)?;

@@ -394,7 +394,7 @@ async fn dropping_follow_closes_the_upstream_socket() {
     .unwrap();
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 #[tokio::test]
 async fn offline_choices_and_reconnect_with_fresh_source_ids() -> KResult<()> {
     use kubecmdr_local::{LocalHost, Profile};
@@ -489,7 +489,7 @@ async fn forget_save_failure_cancels_active_bindings_and_allows_retry() {
     assert!(matches!(e.call(a, forget).await, Ok(Reply::Forgotten)));
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 #[tokio::test]
 async fn managing_trusted_contexts_requires_existing_references() -> KResult<()> {
     use kubecmdr_local::{LocalHost, Profile};

@@ -31,8 +31,22 @@ fn unavailable() -> AppError {
 }
 
 impl Browser for SystemBrowser {
-    #[cfg(target_os = "macos")]
     fn open(&self, url: &Url) -> KResult<()> {
+        if url.scheme() != "https"
+            || !url.has_host()
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.fragment().is_some()
+        {
+            return Err(unavailable());
+        }
+        Self::launch(url)
+    }
+}
+
+impl SystemBrowser {
+    #[cfg(target_os = "macos")]
+    fn launch(url: &Url) -> KResult<()> {
         use std::{ffi::c_void, ptr};
         #[link(name = "CoreFoundation", kind = "framework")]
         extern "C" {
@@ -48,9 +62,6 @@ impl Browser for SystemBrowser {
         #[link(name = "CoreServices", kind = "framework")]
         extern "C" {
             fn LSOpenCFURLRef(url: *const c_void, launched: *mut *const c_void) -> i32;
-        }
-        if url.scheme() != "https" {
-            return Err(unavailable());
         }
         let bytes = url.as_str().as_bytes();
         // SAFETY: bytes lives through creation of a retained CFURL. Launch
@@ -74,9 +85,42 @@ impl Browser for SystemBrowser {
         }
         Ok(())
     }
-    #[cfg(not(target_os = "macos"))]
-    fn open(&self, _: &Url) -> KResult<()> {
-        Err(unavailable())
+    #[cfg(windows)]
+    fn launch(url: &Url) -> KResult<()> {
+        use std::ptr;
+        use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+
+        let target: Vec<_> = url.as_str().encode_utf16().chain([0]).collect();
+        // SAFETY: both strings are terminated and live through the call.
+        // Pass the URL as the document, without a command or arguments.
+        let result = unsafe {
+            ShellExecuteW(
+                ptr::null_mut(),
+                windows_sys::w!("open"),
+                target.as_ptr(),
+                ptr::null(),
+                ptr::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        if result as isize <= 32 {
+            return Err(unavailable());
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn oidc_browser_rejects_unsafe_urls_before_launch() {
+    for value in [
+        "http://example.invalid/",
+        "file:///test",
+        "custom:login",
+        "https://user@example.invalid",
+        "https://example.invalid/#fragment",
+    ] {
+        let error = SystemBrowser.open(&Url::parse(value).unwrap()).unwrap_err();
+        assert_eq!(error.code, "oidcBrowser");
     }
 }
 

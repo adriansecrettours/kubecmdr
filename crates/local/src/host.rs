@@ -1,5 +1,5 @@
 use crate::google::resolve_client;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 use crate::oidc::{credential::Renewals, session::LocalOidc, store::Store};
 use crate::*;
 use async_trait::async_trait;
@@ -27,7 +27,7 @@ pub struct LocalHost {
     home: PathBuf,
     sources: Arc<LocalSources>,
     keychain: Arc<dyn Keychain>,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     browser: Arc<dyn OidcBrowser>,
     api: Arc<dyn GoogleApi>,
     bundle: Option<&'static str>,
@@ -36,25 +36,17 @@ pub struct LocalHost {
 impl LocalHost {
     #[cfg(any(target_os = "macos", windows))]
     pub fn new(profile: Profile, home: &Path) -> KResult<Self> {
-        #[cfg(windows)]
-        return Ok(Self {
-            profile,
-            home: home.into(),
-            sources: Arc::new(LocalSources::for_home(home)),
-            keychain: Arc::new(WindowsKeychain(profile)),
-            api: Arc::new(GoogleHttps::new()?),
-            bundle: None,
-            cloud: None,
-        });
-        #[cfg(target_os = "macos")]
         Self::with_services(
             profile,
             home,
+            #[cfg(target_os = "macos")]
             Arc::new(MacKeychain(profile)),
+            #[cfg(windows)]
+            Arc::new(WindowsKeychain(profile)),
             Arc::new(oidc::login::SystemBrowser),
         )
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     pub fn with_services(
         profile: Profile,
         home: &Path,
@@ -85,17 +77,17 @@ impl LocalHost {
         Self {
             profile,
             home: home.into(),
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", windows))]
             sources: Arc::new(LocalSources::with_renewals(
                 home,
                 Renewals::new(Store::new(profile, home, keychain.clone())),
             )),
             keychain,
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(not(any(target_os = "macos", windows)))]
             sources: Arc::new(LocalSources::for_home(home)),
             api,
             bundle: None,
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", windows))]
             browser: Arc::new(oidc::login::SystemBrowser),
             cloud: Some(cloud),
         }
@@ -174,12 +166,12 @@ impl LocalHost {
             displayed: Mutex::default(),
             cache: Mutex::default(),
         });
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", windows))]
         registry.register(
             ProviderKind::Kubeconfig,
             Arc::new(LocalOidc::new(self.sources.clone(), self.browser.clone())),
         )?;
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", windows)))]
         registry.register(ProviderKind::Kubeconfig, self.sources.clone())?;
         registry.register(ProviderKind::Adc, session.clone())?;
         registry.register(ProviderKind::Google, session)?;

@@ -28,6 +28,7 @@ use url::Url;
 struct Services {
     keys: Mutex<HashMap<AccountId, Vec<u8>>>,
     denied: AtomicBool,
+    fail_save: AtomicBool,
     browser: Mutex<Option<Url>>,
 }
 impl Keychain for Services {
@@ -43,6 +44,9 @@ impl Keychain for Services {
             .ok_or_else(|| AppError::new("keychainMissing", "credentials", "Missing", false))
     }
     fn put(&self, id: AccountId, data: &[u8]) -> KResult<()> {
+        if self.fail_save.load(SeqCst) {
+            return Err(AppError::new("keychain", "credentials", "Denied", false));
+        }
         self.keys.lock().unwrap().insert(id, data.to_vec());
         Ok(())
     }
@@ -202,6 +206,7 @@ kind: Config
 current-context: team
 contexts:
 - {{name: team, context: {{cluster: a, user: u}}}}
+- {{name: alternate, context: {{cluster: a, user: u}}}}
 clusters:
 - {{name: a, cluster: {{server: {api}, certificate-authority: cluster.crt}}}}
 users:
@@ -321,6 +326,14 @@ users:
         let status = call(false, info(source)).await;
         assert_eq!(status["share"], false);
         assert!(self.issuer.lock().unwrap().requests.is_empty());
+        self.services.fail_save.store(true, SeqCst);
+        assert_eq!(call(false, connect(source)).await["code"], "oidcUnsaved");
+        assert_eq!(self.grants(), 1);
+        self.services.fail_save.store(false, SeqCst);
+        let retry = json!({"type":"oidcRetrySave","source":source,"context":"team"});
+        assert_eq!(call(false, retry).await["type"], "oidcDone");
+        assert_eq!(self.grants(), 1);
+        assert!(self.cluster.lock().unwrap().requests.is_empty());
         let reply = if two_tabs {
             let (a, b) = tokio::join!(call(false, connect(source)), call(true, connect(source)));
             assert_eq!(b["oidc"], true, "{b}");
@@ -397,31 +410,65 @@ users:
         let snapshot = call(false, info(secondary)).await["snapshot"].clone();
         let begin =
             json!({"type":"oidcBegin","source":secondary,"context":"team","snapshot":snapshot});
-        let started = call(false, begin.clone()).await;
-        assert_eq!(started["type"], "oidcStarted", "{started}");
+        let ca = self.home.path().join(".kube/issuer.crt");
+        let trusted = fs::read(&ca).unwrap();
+        fs::copy(self.home.path().join(".kube/cluster.crt"), &ca).unwrap();
+        assert_eq!(call(false, begin.clone()).await["code"], "oidcFileChanged");
+        assert!(self.services.browser.lock().unwrap().is_none());
+        fs::write(ca, trusted).unwrap();
+        let launch = async || {
+            let started = call(false, begin.clone()).await;
+            assert_eq!(started["type"], "oidcStarted", "{started}");
+            let url = tokio::time::timeout(Duration::from_secs(5), async {
+                loop {
+                    if let Some(url) = self.services.browser.lock().unwrap().take() {
+                        break url;
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+            let params: HashMap<_, _> = url.query_pairs().into_owned().collect();
+            assert_eq!(params["code_challenge_method"], "S256");
+            let redirect = Url::parse(&params["redirect_uri"]).unwrap();
+            (started, params, redirect)
+        };
+        let (started, _, _) = launch().await;
         let cancel = json!({"type":"oidcCancel","attempt":started["attempt"]});
         if two_tabs {
             assert!(call(true, cancel.clone()).await["code"].is_string());
         }
         assert_eq!(call(false, cancel).await["type"], "oidcDone");
-        self.services.browser.lock().unwrap().take();
-        let started = call(false, begin).await;
-        assert_eq!(started["type"], "oidcStarted", "{started}");
-        let url = tokio::time::timeout(Duration::from_secs(5), async {
-            loop {
-                if let Some(url) = self.services.browser.lock().unwrap().take() {
-                    break url;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
+        let (late, params, redirect) = launch().await;
+        let before = fs::read(&path).unwrap();
+        let mut switch = connect(source);
+        switch["selection"]["context"] = json!("alternate");
+        let switched = call(false, switch).await;
+        assert_eq!(switched["oidc"], true, "{switched}");
+        // Cancellation can close the listener before connect, during the
+        // write, or while the browser waits for the response.
+        let result = tokio::time::timeout(
+            Duration::from_secs(5),
+            callback(&redirect, &params["state"]),
+        )
         .await
         .unwrap();
-        let params: HashMap<_, _> = url.query_pairs().into_owned().collect();
-        assert_eq!(params["code_challenge_method"], "S256");
-        let redirect = Url::parse(&params["redirect_uri"]).unwrap();
+        assert!(!matches!(result, Ok(true)));
+        let stale = call(
+            false,
+            json!({"type":"oidcStatus","attempt":late["attempt"]}),
+        )
+        .await;
+        assert_eq!(stale["code"], "oidcLogin");
+        assert!(stale.get("connection").is_none());
+        assert_eq!(self.grants(), 2);
+        assert!(fs::read(&path).unwrap() == before);
+        kinds(switched["connection"].clone()).await;
+
+        let (started, params, redirect) = launch().await;
         self.issue("bob", Some(&params["nonce"]));
-        callback(&redirect, &params["state"]).await;
+        assert!(callback(&redirect, &params["state"]).await.unwrap());
         tokio::time::timeout(Duration::from_secs(5), async {
             loop {
                 let progress = call(
@@ -480,15 +527,15 @@ users:
     }
 }
 
-async fn callback(redirect: &Url, state: &str) {
+async fn callback(redirect: &Url, state: &str) -> std::io::Result<bool> {
     let host = &redirect[url::Position::BeforeHost..url::Position::AfterPort];
     assert_eq!(redirect.path(), "/callback");
     assert_eq!(redirect.host_str(), Some("127.0.0.1"));
-    let mut tcp = TcpStream::connect(host).await.unwrap();
+    let mut tcp = TcpStream::connect(host).await?;
     let get =
         format!("GET /callback?code=login-marker&state={state} HTTP/1.1\r\nHost: {host}\r\n\r\n");
-    tcp.write_all(get.as_bytes()).await.unwrap();
+    tcp.write_all(get.as_bytes()).await?;
     let mut reply = String::new();
-    tcp.read_to_string(&mut reply).await.unwrap();
-    assert!(reply.starts_with("HTTP/1.1 200"));
+    tcp.read_to_string(&mut reply).await?;
+    Ok(reply.starts_with("HTTP/1.1 200"))
 }

@@ -136,6 +136,9 @@ mod encrypted {
                     self.keys.put(id, &key)?;
                     key
                 }
+                // A missing key with an existing envelope is corruption.
+                // Preserve genuine credential access errors for host recovery.
+                Err(e) if e.code == "keychain" => return Err(e),
                 Err(_) => return Err(failure()),
             };
             let key = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &raw).map_err(|_| failure())?);
