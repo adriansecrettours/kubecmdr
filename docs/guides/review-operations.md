@@ -87,8 +87,11 @@ Guest results cannot qualify for a maintainer merge. During laptop-only
 operation, the external Quality workflow is disabled. External web builds run inside the guest. Native Mac
 builds for external changes wait until hosted builds resume. Never run
 external code as the Mac user. External contributions remain on hold.
-To resume external builds, enable Quality without changing the workflow
-pins or required checks.
+Use the [laptop-only settings check](branch-protection.md#check-the-live-settings)
+during this pause. It checks GitHub configuration only. Verify the runner
+and current job results separately. To resume external builds, enable
+Quality without changing the workflow pins or required checks and rerun
+the source-only settings check without `--laptop-only`.
 
 ### Verify replacement coverage
 
