@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added [GitHub CLA verification](docs/guides/cla-review.md#github-integration) for synthetic comment events, including checks for edited or deleted confirmations. Live acceptance remains disabled.
+- Added [GitHub CLA verification](docs/guides/cla-review.md#github-integration) for synthetic comment events, including checks for edited or deleted confirmations. The private Cloudflare R2 adapter is tested offline. Live acceptance remains disabled.
 
 - Expanded the inactive [Dadasco CLA draft](CLA.md) with proposed patent, attribution, support and warranty terms. The offline verifier now rejects company grants made before the agreement takes effect.
 

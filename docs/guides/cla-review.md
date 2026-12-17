@@ -41,6 +41,15 @@ The [GitHub adapter](../../governance/cla-github.mjs) is exercised with syntheti
 4. Supply a repository-scoped GitHub API client as `call`. Pass `readComment` to [readCoverage](../../governance/cla-coverage.mjs). Each read checks the original PR, account, repository, comment ID, text, timestamps, visibility and edit history. A missing record, ambiguous response or failed lookup blocks coverage. No public failure message should expose an account ID.
 5. The private store must support conditional `insert`, current `lookup` and idempotent `invalidate` by repository and comment ID. Never overwrite an earlier invalidation. Handle out-of-order delivery without keeping a permanent record of unrelated edits. Keep invalidation markers through the approved replay window and reject stale deliveries after it. Edits, deletions and private disputes must also invalidate affected open checks and trigger a fresh evaluation. A second lookup during verification cannot replace that notification path.
 
+### Private storage rehearsal
+
+The [R2 adapter](../../governance/cla-r2.mjs) supplies the three storage callbacks to the GitHub adapter. Unit tests use an in-memory S3 substitute. Run `node --test governance/cla-r2.test.mjs` without credentials. Live access remains disconnected.
+
+- Keep public access off. Use the [EU jurisdiction endpoint](https://developers.cloudflare.com/r2/reference/data-location/) and Standard storage. Review account-wide credentials, members and Worker bindings before storing personal data. EU bucket placement alone does not settle transfers or processing outside the bucket.
+- Supply the reviewed AWS SDK v3 S3 client from a pinned, protected job. Restrict its credential to this dedicated bucket. Keep the reader separate and read-only. Exclude credentials from PR code, runners executing untrusted code, artifacts and logs. Verify [conditional writes](https://developers.cloudflare.com/r2/api/s3/api/) with synthetic data before collection.
+- Keys use a digest of repository and comment IDs. The acceptance and blocking prefixes are separate. A blocking marker takes precedence over an acceptance. Never expire a marker while the corresponding record can still be read or recreated. Implement approved cleanup for unrelated edits, withdrawn records and replay windows before activation. Do not apply a blanket lifecycle expiry.
+- These checks prevent ordinary duplicate creation. They cannot protect against a privileged storage writer. Test recovery, private dispute handling, access auditing and invalidation of already published checks before enabling the workflow.
+
 ### Activation handoff
 
 | Owner | Required before collection |
