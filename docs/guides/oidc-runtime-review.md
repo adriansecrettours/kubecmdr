@@ -10,17 +10,17 @@ The [RSA advisory](https://github.com/advisories/GHSA-c38w-74pg-36hr) concerns p
 
 | Target | Locked runtime path to rsa 0.9.10 |
 | --- | --- |
-| Apple Silicon desktop | [Local OIDC](../../crates/local/src/oidc/client.rs) directly validates public keys and uses openidconnect 4.1.0 for token verification. |
+| Apple Silicon desktop | [Local OIDC](../../crates/local/src/oidc/client.rs) validates public keys with rsa 0.10.0. Token verification still pulls in rsa 0.9.10 through openidconnect 4.1.0. |
 | Linux ARM64 and x86-64 servers | [Hosted Google sign-in](../../crates/server/src/oauth.rs) uses openidconnect 4.1.0 for token verification. |
 | Windows x64 desktop and browser WASM | Neither runtime graph includes this RSA version. |
 
-The [server test fixture](../../crates/server/tests/support/identity.rs) uses rsa 0.10.0 for signing. The [published openidconnect 4.1.0 manifest](https://docs.rs/crate/openidconnect/4.1.0/source/Cargo.toml) requires rsa 0.9.2-compatible versions. Updating only the local manifest would leave the transitive dependency on both Mac and Linux. [Upstream merged the RSA upgrade](https://github.com/ramosbugs/openidconnect-rs/pull/259). Verify the published package manifest before selecting a release.
+The [server test fixture](../../crates/server/tests/support/identity.rs) uses rsa 0.10.0 for signing. The [published openidconnect 4.1.0 manifest](https://docs.rs/crate/openidconnect/4.1.0/source/Cargo.toml) requires rsa 0.9.2-compatible versions. The transitive dependency remains on both Mac and Linux. [Upstream merged the RSA upgrade](https://github.com/ramosbugs/openidconnect-rs/pull/259). Verify the published package manifest before selecting a release.
 
 ## Direct RSA transition
 
-The direct Mac RSA upgrade needs a one-time transition because the scanner runs from the trusted base. It accepts only the reviewed Mac graph when the candidate Cargo.lock, local manifest and graph pins match their exact SHA-256 values. The exception excludes Mac artifacts. The upgrade must remove the exception as it installs the new pin. No packages or distribution rights are approved by this transition.
+The Mac client uses rsa 0.10.0 without default features for the public key check before token exchange. It keeps the 2048–4096 bit modulus range and limits the encoded exponent to five bytes. The trusted scanner again accepts only the pinned graph. The temporary transition from [PR #97](https://github.com/dadasco/kubecmdr/pull/97) has been removed.
 
-The candidate adds rsa 0.10.0 without default features and crypto-primes 0.7.2, both already locked and approved. It changes features on block-buffer, crypto-bigint, digest, hmac and sha2. Both Linux graphs, Windows and WASM are unchanged. The transitive rsa 0.9.10 remains until a compatible official openidconnect release is available.
+The Mac graph added rsa 0.10.0 and crypto-primes 0.7.2, both already locked and approved. Features changed on block-buffer, crypto-bigint, digest, hmac and sha2. Both Linux graphs, Windows and WASM were unchanged. Wait for an official crates.io release of openidconnect that supports patched RSA before upgrading both clients.
 
 ## Conditions for closing the review
 
