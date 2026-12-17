@@ -1,5 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
+import { declaration } from "../governance/declaration.mjs";
+import { connectorEvidence } from "../governance/connector.mjs";
+import { nativeInfo } from "../governance/installation.mjs";
 import { revision } from "../governance/github.mjs";
 import { templates } from "../governance/prepare.mjs";
 import { checkRelease, releaseSnapshot } from "./release.mjs";
@@ -11,7 +14,7 @@ function requireProof(ok, message) {
   if (!ok) throw Error(message);
 }
 
-export function verifyCandidate(read, candidate) {
+export async function verifyCandidate(read, candidate, connector) {
   requireProof(sha(candidate), "Supply the exact candidate SHA");
   const repo = read("");
   requireProof(
@@ -85,20 +88,31 @@ export function verifyCandidate(read, candidate) {
     headSha: head,
     baseSha: base,
   });
-  for (const [name, issuer] of [
-    ["OpenAI review", config.appId],
-    ["kubecmdr-policy", config.appId],
-    ["dependencies", config.issuer],
-    ["docs-release", config.issuer],
-    ["unit-tests", config.issuer],
-  ]) {
+  const { engine } = declaration(
+    receipt,
+    config.maintainerId,
+    signed.commit.message,
+  );
+  const required = [
+    "kubecmdr-policy",
+    "laptop/dependencies",
+    "laptop/docs-release",
+    "laptop/unit-tests",
+  ];
+  if (engine === "native") {
+    requireProof(typeof pr.merged_at === "string", "Missing merge time");
+    await connectorEvidence(connector, receipt, pr.merged_at);
+  } else {
+    required.push("OpenAI review");
+  }
+  for (const name of required) {
     const matches = checks.check_runs.filter((x) => x.name === name);
     const [row] = matches;
     requireProof(
       matches.length === 1 &&
-        row.app?.id === issuer &&
+        row.app?.id === config.appId &&
         row.head_sha === head &&
-        (name !== "kubecmdr-policy" ||
+        (name === "OpenAI review" ||
           row.external_id === JSON.stringify(receipt)) &&
         row.status === "completed" &&
         row.conclusion === "success" &&
@@ -143,6 +157,27 @@ function get(path) {
     ),
   );
 }
+// Use the same read-only GraphQL query as the policy App. Pass node IDs
+// on stdin and never interpolate review content into a shell command.
+get.nativeInfo = (number, ids) =>
+  nativeInfo(
+    (_path, _method, body) =>
+      JSON.parse(
+        execFileSync(
+          "gh",
+          ["api", "--hostname", "github.com", "graphql", "--input", "-"],
+          {
+            input: JSON.stringify(body),
+            encoding: "utf8",
+            timeout: 30000,
+            maxBuffer: 8_000_000,
+          },
+        ),
+      ),
+    number,
+    ids,
+  );
+
 if (import.meta.main) {
   const {
     values: { candidate, tag },
@@ -167,7 +202,10 @@ if (import.meta.main) {
   if (candidate !== undefined) {
     requireProof(head === candidate, "Candidate must equal HEAD");
     console.log(
-      JSON.stringify({ ...verifyCandidate(get, candidate), version }),
+      JSON.stringify({
+        ...(await verifyCandidate(get, candidate, get)),
+        version,
+      }),
     );
   } else {
     const object = git("rev-parse", "--verify", "refs/tags/" + tag).trim();

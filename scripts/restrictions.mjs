@@ -204,6 +204,17 @@ export function vendorTree(root, revision) {
   walk("");
   return sha([revision, ...files.sort()].join("\n"));
 }
+
+export function reviewGraph(target, pin, digest) {
+  if (
+    !targets.has(target) ||
+    typeof pin !== "string" ||
+    !/^[a-f0-9]{64}$/.test(pin) ||
+    digest !== pin
+  )
+    throw Error("unreviewed runtime dependencies or features: " + target);
+}
+
 export function verifyRestrictions(
   rows,
   approvals,
@@ -219,8 +230,7 @@ export function verifyRestrictions(
     cargoTree(dir, target, "normal,build");
     const units = runtimeUnits(dir, target);
     const digest = graphHash(units);
-    if (digest !== pins[target])
-      throw Error("unreviewed runtime dependencies or features: " + target);
+    reviewGraph(target, pins[target], digest);
     for (const build of builds.filter((b) => b.target === target))
       matchUnits(units, build);
     graphs[target] = digest;

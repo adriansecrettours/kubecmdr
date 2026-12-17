@@ -12,7 +12,7 @@ A source can be Ready while a Kustomization fails. Each row shows that object's 
 
 ## Explore a Kustomization graph
 
-Choose **Graph** beside a Kustomization. The header shows its own reconciliation state. A **Ready** Kustomization can still have a crashing Pod.
+Choose **Graph** beside a Kustomization or HelmRelease. The header shows its own reconciliation state. A **Ready** Kustomization can still have a crashing Pod.
 
 1. Choose **Pod** under **All kinds** and **CrashLoopBackOff** under **All statuses** if that status is present. Other resources dim so you can still follow their connections.
 2. Follow the solid ownership arrows from a Deployment through its ReplicaSet to the Pod. A dashed **selects** arrow from a Service means the Pod matches its selector. The match alone cannot tell you whether the Pod receives traffic.
@@ -24,13 +24,15 @@ To find a resource, enter part of its name or namespace. Press **Enter** for the
 
 | Visual cue | Meaning |
 | --- | --- |
-| **Applied by** group | Resources listed directly in the selected Kustomization’s inventory, including objects without links. |
+| **Applied by** group | Resources listed directly in the selected inventory, including objects without links. |
 | **Descendant** | A resource created by a controller, such as a ReplicaSet or Pod. |
 | Solid arrow | The source controller owns the target. |
 | Dashed arrow | An Ingress routes to a Service, a Service selects Pods, or a workload reads a ConfigMap or uses a persistent volume claim. |
 | Dashed border and **External** | A referenced resource outside the inventory and its controller descendants. The graph follows one hop and stops there. |
 
-The graph loads supported descendants automatically. Nested Kustomizations and HelmReleases appear as individual cards. Return to the tree to inspect their inventories separately. Secrets are omitted and remote clusters are unsupported.
+Select **Expand** on a HelmRelease card to see its inventory in the current graph. Select **Collapse** in the box header to return to the compact view. If the release has no reported inventory, the graph shows a warning. Open nested Kustomizations from the tree. Secrets are omitted and remote clusters are unsupported.
+
+Pods with the same controller and scaled-down ReplicaSets under a Deployment appear in groups of two or more. Select a group to inspect individual resources. A label such as **selects 1/2** means the Service selects one of the two Pods. Close Details before collapsing a group that contains the selected resource.
 
 ### Check for missing or stale data
 

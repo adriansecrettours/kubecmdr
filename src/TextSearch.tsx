@@ -1,6 +1,6 @@
 import {
   useRef,
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type KeyboardEvent,
@@ -96,7 +96,7 @@ export function SearchBar({
   logs?: boolean;
 }) {
   const field = useRef<HTMLInputElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const input = field.current!;
     if (!input.closest(".yaml-editor-panel")) return;
     // Native edits to another field share the document undo stack with the

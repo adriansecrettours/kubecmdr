@@ -138,17 +138,14 @@ test("source publication checks protection and packaging without reading signing
   data[policyEnv + "/deployment-branch-policies"] = [
     { type: "branch", name: "main" },
   ];
-  data[policyEnv + "/secrets"] = [
-    { name: "POLICY_PRIVATE_KEY" },
-    { name: "OPENAI_API_KEY" },
-  ];
+  data[policyEnv + "/secrets"] = [{ name: "POLICY_PRIVATE_KEY" }];
   data[policyEnv + "/variables"] = [
-    { name: "OPENAI_MODEL", value: "test-model" },
     { name: "POLICY_INSTALLATION_ID", value: "111" },
   ];
   data["actions/organization-variables"] = [];
   data["actions/variables"] = [
     { name: "OPENAI_REVIEW_ENABLED", value: "true" },
+    { name: "NATIVE_REVIEW_ENABLED", value: "true" },
   ];
   data["actions/secrets"] = [];
   data["actions/organization-secrets"] = [];
@@ -176,6 +173,44 @@ test("source publication checks protection and packaging without reading signing
   assert.match(source(10, 20).join(), /Release tag creation.*bypass_actors/);
   data["rulesets/2"].bypass_actors = [];
   assert.deepEqual(source(10, 20), []);
+  const laptop = () => source(10, 20, { laptopOnly: true });
+  const workflows = data["actions/workflows"];
+  const quality = workflows.find(
+    (w) => w.path === ".github/workflows/quality.yml",
+  );
+  quality.id = 451626181;
+  assert.match(laptop().join(), /quality.yml/);
+  quality.state = "disabled_manually";
+  assert.match(source(10, 20).join(), /Require active workflow .*quality.yml/);
+  assert.deepEqual(laptop(), []);
+  assert.match(
+    source(undefined, undefined, { laptopOnly: true }).join(),
+    /App IDs/,
+  );
+  for (const change of [
+    { state: "disabled_inactivity" },
+    { id: 42 },
+    { path: "unexpected" },
+  ]) {
+    const original = { ...quality };
+    Object.assign(quality, change);
+    assert.match(laptop().join(), /quality.yml/);
+    Object.assign(quality, original);
+  }
+  workflows.push({ ...quality });
+  assert.match(laptop().join(), /quality.yml/);
+  workflows.pop();
+  for (const workflow of workflows.filter((w) => w !== quality)) {
+    const state = workflow.state;
+    workflow.state = state === "active" ? "disabled_manually" : "active";
+    assert.ok(laptop().join().includes(workflow.path));
+    workflow.state = state;
+  }
+  data["rulesets/1"].bypass_actors.push({ actor_type: "OrganizationAdmin" });
+  assert.match(laptop().join(), /bypass_actors/);
+  data["rulesets/1"].bypass_actors.pop();
+  quality.state = "active";
+
   for (const scope of ["actions/variables", "actions/organization-variables"]) {
     data[scope].push({ name: "OPENAI_POLICY_ENABLED", value: "true" });
     assert.match(source(10, 20).join(), /legacy/);
@@ -187,8 +222,10 @@ test("source publication checks protection and packaging without reading signing
   }
   data[policyEnv].can_admins_bypass = false;
   const key = data[policyEnv + "/secrets"].pop();
-  assert.match(source(10, 20).join(), /OpenAI keys/);
-  data[policyEnv + "/secrets"].push(key);
+  assert.match(source(10, 20).join(), /review App key/);
+  data[policyEnv + "/secrets"].push(key, { name: "OPENAI_API_KEY" });
+  assert.match(source(10, 20).join(), /review App key/);
+  data[policyEnv + "/secrets"].pop();
   data["actions/organization-secrets"].push(key);
   assert.match(source(10, 20).join(), /broad policy/);
   data["actions/organization-secrets"].pop();

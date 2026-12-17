@@ -1,5 +1,6 @@
-import { actionReview, ReviewError } from "./openai.mjs";
+import { connectorEvidence } from "./connector.mjs";
 import { refresh } from "./app.mjs";
+import { matches, revision } from "./github.mjs";
 import { productionClient } from "./evidence.mjs";
 import {
   installation,
@@ -27,30 +28,93 @@ export function nativeConfig(env) {
       ) &&
       env.GITHUB_RUN_ATTEMPT === "1" &&
       env.POLICY_ENABLED === "true" &&
-      env.OPENAI_API_KEY?.trim() &&
-      /^[a-zA-Z0-9._-]{1,100}$/.test(env.OPENAI_MODEL ?? "") &&
+      env.GITHUB_JOB === "verify" &&
+      // Keep invalidation running even when native verification is disabled.
       env.POLICY_PRIVATE_KEY?.trim(),
   );
   return config;
 }
-if (import.meta.main) {
+export function reviewClient(api, config, env) {
+  const client = productionClient(api, config);
+  const nativeEnabled =
+    env.NATIVE_REVIEW_ENABLED === "true" &&
+    env.GITHUB_JOB === "verify" &&
+    !env.CODEX_PR &&
+    !env.CODEX_HEAD;
+  async function verifyCurrent(target) {
+    const rev = revision(target);
+    const current = await client.read(rev.repoId, rev.prNumber);
+    verify(
+      rev.baseSha === config.trustedBase &&
+        current.ready &&
+        matches(rev, current) &&
+        current.authorId === config.maintainerId &&
+        current.base === "main" &&
+        (await api("branches/main")).commit.sha === rev.baseSha,
+    );
+  }
+  const readNative = async (rev) => {
+    verify(
+      nativeEnabled &&
+        rev.repoId === config.repoId &&
+        rev.sourceRepoId === config.repoId &&
+        rev.baseSha === config.trustedBase,
+    );
+    const proof = await connectorEvidence(api, rev);
+    await verifyCurrent(rev);
+    return proof;
+  };
+  return {
+    ...client,
+    async publish(check) {
+      // A completed review may wait in the serialized publication queue.
+      // Never gate revocation on a successful read of the new head.
+      if (check.conclusion === "success") await verifyCurrent(check);
+      return client.publish(check);
+    },
+    async evidence(pr) {
+      const evidence = await client.evidence(pr);
+      // The App compares the snapshot before and after review and after publication.
+      if (evidence.state.impact?.engine === "native") {
+        evidence.state.connector = await readNative(pr);
+      }
+      return evidence;
+    },
+    async review(rev, engine) {
+      verify(engine === "native");
+      const proof = await readNative(rev);
+      return {
+        ...proof,
+        verified: true,
+        conclusion: "success",
+        expiresAt: client.now() + 180000,
+      };
+    },
+  };
+}
+
+export async function runPolicy(
+  env,
+  authenticate = installation,
+  report = console.error,
+) {
   let stage = "Configuration";
   try {
-    const config = nativeConfig(process.env);
+    const config = nativeConfig(env);
     stage = "App authentication";
-    const api = await installation(config, process.env.POLICY_PRIVATE_KEY);
-    stage = "Policy refresh";
-    await refresh(
-      config.repoId,
-      productionClient(api, config, actionReview(api, config, process.env)),
-    );
-  } catch (error) {
-    console.error(
-      error instanceof ReviewError ? error.message : stage + " failed.",
-    );
-    console.error(
+    const api = await authenticate(config, env.POLICY_PRIVATE_KEY);
+    await refresh(config.repoId, reviewClient(api, config, env), (phase) => {
+      stage = phase;
+    });
+    return 0;
+  } catch {
+    // Public logs must never include raw exceptions, API responses or PR data.
+    report(stage + " failed.");
+    report(
       "Policy verification incomplete. Freeze merges and check the policy App and GitHub evidence.",
     );
-    process.exitCode = 1;
+    return 1;
   }
 }
+
+if (import.meta.main) process.exitCode = await runPolicy(process.env);

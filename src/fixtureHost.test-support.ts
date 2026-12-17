@@ -110,6 +110,11 @@ export function fixtureHost(mode: Mode = "desktop", saved = true, yamlEdits = mo
           accounts,
           sources: [{ id: "file", label: "trusted", contexts: [{ name: "context", namespace: "dev" }] }],
         };
+      case "oidcInfo":
+        return {
+          type: "oidcInfo", snapshot: null, revoked: false, eligible: false, share: false, revision: 0,
+          reason: null, issuer: null, state: "none",
+        };
       case "localChoices":
         return {
           type: "localChoices",
@@ -602,3 +607,49 @@ export const graphFrame = {
   subscription: "s",
   payload: { type: "fluxGraph", snapshot: graphSnapshot },
 } satisfies Frame;
+
+export function oidcFixture() {
+  const host = fixtureHost("localWeb");
+  const fallback = host.call.getMockImplementation()!;
+  const selection = { type: "local", source: "file", context: "context" } as const;
+  const info: Extract<Reply, { type: "oidcInfo" }> = {
+    type: "oidcInfo", snapshot: "displayed", revoked: false, state: "login", issuer: "https://issuer.example",
+    eligible: false, share: false, revision: 0, reason: null,
+  };
+  const flow = {
+    info,
+    selection,
+    host,
+    failure: "oidcLogin",
+    oidc: undefined as boolean | undefined,
+    progress: vi.fn(async (): Promise<Reply> => ({ type: "oidcProgress", complete: false })),
+    read: vi.fn(async (): Promise<Reply> => info),
+    commands: (type: Command["type"]) => host.call.mock.calls.filter(([cmd]) => cmd.type === type),
+  };
+  host.call.mockImplementation(async (cmd) => {
+    switch (cmd.type) {
+      case "localChoices": {
+        const choices = await fallback(cmd);
+        if (choices.type === "localChoices") choices.saved.push({ selection, label: "Production" });
+        return choices;
+      }
+      case "connect":
+        if (cmd.selection.type === "local") {
+          if (flow.failure) throw { code: flow.failure };
+          return { ...protocol.reply, type: "connected", oidc: flow.oidc };
+        }
+        break;
+      case "oidcInfo":
+        return flow.read();
+      case "oidcBegin":
+        return { type: "oidcStarted", attempt: "attempt" };
+      case "oidcStatus":
+        return flow.progress();
+      case "oidcCancel":
+      case "oidcRetrySave":
+        return { type: "oidcDone" };
+    }
+    return fallback(cmd);
+  });
+  return flow;
+}

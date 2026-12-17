@@ -27,7 +27,7 @@ export function templates() {
     },
     config: {
       activation: false,
-      reviewer: "OpenAI",
+      reviewer: "Native Codex",
       repoId: 1493706001,
       organizationId: 206176390,
       maintainerId: 152498,

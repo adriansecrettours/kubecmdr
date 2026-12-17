@@ -23,7 +23,7 @@ test("the dependency job skips expensive steps only on a proven unchanged PR", (
   assert.equal(steps[0].with["fetch-depth"], 2);
   assert.equal(detector.if, "github.event_name == 'pull_request'");
   assert.equal(detector["working-directory"], "trusted");
-  assert.ok(workflow.on.schedule.length);
+  assert.deepEqual(workflow.on, { workflow_call: null });
   for (const step of steps.slice(steps.indexOf(detector) + 1)) {
     const upload = step.uses?.startsWith("actions/upload-artifact@");
     assert.equal(

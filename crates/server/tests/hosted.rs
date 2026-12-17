@@ -575,3 +575,27 @@ async fn shell_is_rejected_with_valid_hosted_auth() {
         );
     }
 }
+
+#[tokio::test]
+async fn oidc_hosts_hosted_denies_local_commands() {
+    let app = server().router();
+    let cookie = cookie(&login(&app, "alice").await);
+    let auth = tab(&app, &cookie).await;
+    let source = SourceId::new();
+    let attempt = AttemptId::new();
+    for cmd in [
+        json!({"type":"oidcInfo","source":source,"context":"team"}),
+        json!({"type":"oidcSet","source":source,"expected":0,"share":true}),
+        json!({"type":"oidcBegin","snapshot":"displayed","source":source,"context":"team"}),
+        json!({"type":"oidcRetrySave","source":source,"context":"team"}),
+        json!({"type":"oidcStatus","attempt":attempt}),
+        json!({"type":"oidcCancel","attempt":attempt}),
+    ] {
+        assert_eq!(
+            send(&app, "/api/v1/call", &cookie, &auth, cmd)
+                .await
+                .status(),
+            403
+        );
+    }
+}

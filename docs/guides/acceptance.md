@@ -1,5 +1,24 @@
 # kubecmdr acceptance record
 
+## Native OIDC
+
+Use the [OIDC setup guide](oidc.md) for trusted files. Run the host scenarios on macOS with the web and desktop bundles built, using local loopback listeners and temporary homes.
+
+```sh
+cargo test --locked -p kubecmdr-local -p kubecmdr-desktop -p kubecmdr-server oidc_hosts
+npm test -- --run src/Connections.test.tsx src/OidcRecovery.test.tsx
+```
+
+The fixtures use synthetic TLS services, a simulated browser and a fake Keychain. They exercise renewal across tabs, explicit file sharing, external replacement, identity revocation, cancellation and hosted denial. For a manual check use a disposable profile. Confirm the file stays unchanged until sharing is enabled, then verify only the selected user's token fields change.
+
+On 14 December 2026 the original implementation passed callback checks in headless Chrome and shared-file reads with kubectl 1.37.4 against disposable services. With a relative issuer CA path, kubectl needed to run beside the kubeconfig. Those checks did not cover native browser launch, real Keychain access or a live identity provider.
+
+### OIDC dependency checks on 15 December 2026
+
+Compared with main at `b13c412`, only the Apple Silicon desktop [runtime graph](../../policy/runtime-graphs.json) changed. The Mac app now uses the existing OpenID Connect and cryptographic crates for discovery and token verification. The local provider also uses the existing YAML scanner and filesystem crates to edit shared files. The lockfile adds dependency edges without adding package versions.
+
+The offline normal and build graph gained 54 packages. Their archive checksums matched existing approvals. The release compiler trace with `custom-protocol` contained all 294 expected runtime units, including 61 newly used at runtime. The additional build scripts and procedural macro came from libm, curve25519-dalek, num-bigint-dig, thiserror and thiserror-impl. The linked system libraries matched the main build. The Windows, Linux and WASM graph hashes stayed unchanged. These local checks leave the [Apple distribution holds](../open-source-policy.md#cargo-inventory-restrictions) in effect.
+
 ## v0.2.0 desktop release
 
 On 13 December 2026, the [v0.2.0 release](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0) received new Windows assets. The Windows downloads were rebuilt from [`e73a5c2`](https://github.com/dadasco/kubecmdr/commit/e73a5c22df60226e190b9a7ff17515957e38e32a) in [run 49105319517](https://github.com/dadasco/kubecmdr/actions/runs/49105319517). They replaced the unsigned files. The checksums for the self-signed builds do not apply to the earlier files. The tag and [macOS build](https://github.com/dadasco/kubecmdr/actions/runs/49091542643) remain at `856c3f0`.
@@ -300,11 +319,12 @@ On 2026-12-13, component and transport fixtures exercised launch gating, exact t
 
 A local HTTP/1.1 fixture in Chrome accepted two of five launch attempts. With a resource watch and Follow Logs open, the page completed five session checks and still delivered keyboard input and resize commands. The fixture used simulated shell output.
 
-## FluxCD Kustomization graph
+## FluxCD Kustomization and HelmRelease graphs
 
 Run these checks in the packaged desktop WebView and hosted web build using the same synthetic host fixture. Repeat at desktop width and 375 px with a keyboard and a pointer.
 
 1. Expand a tree path, scroll, and open **Graph** for `default/checkout`. Confirm the graph loads only on activation and the local layout worker runs under the production content security policy without external requests or violations.
+   Choose **Expand** on a HelmRelease card. Verify its inventory opens in a box on the same canvas. Expand a Pod group within it, collapse the release, then open the same HelmRelease directly from the Flux tree. Verify a missing release inventory is distinguished from an empty one.
 2. Check that the root stays Ready. Follow the Deployment through its ReplicaSet to the crashing Pod. Verify the Service selects both Pods and there is one external ConfigMap. Check isolated objects, search, filters, minimap, pan, zoom and Fit.
 3. Open **Logs**, refresh graph health manually and wait for a 30-second refresh. Verify the same logs and viewport remain. Close Details and check focus returns to the card. Choose **Back** and verify expansion, scroll and focus on the original path. Remove that path and check focus falls back to the tree.
 4. Test denied and missing targets, absent inventory, remote inventory, a confirmed empty inventory and an interrupted refresh. Verify partial results identify their origin and Retry works. Replace a selected Pod or root with the same name and a new UID. Check the replacement never opens automatically.

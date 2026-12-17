@@ -1,13 +1,13 @@
-import { parse } from "yaml";
-import { actionReview, ReviewError } from "./openai.mjs";
+import { actionReview } from "./openai.mjs";
 import { test } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { reconcile } from "./app.mjs";
+import { reconcile, refresh } from "./app.mjs";
 import { productionClient } from "./evidence.mjs";
-import { nativeConfig } from "./native.mjs";
+import { connectorFixture } from "../scripts/native-fixture.mjs";
+import { nativeConfig, reviewClient, runPolicy } from "./native.mjs";
 import { templates } from "./prepare.mjs";
 import { declaration } from "./declaration.mjs";
 import { installation, validate } from "./installation.mjs";
@@ -78,13 +78,14 @@ test("installation JWT is scoped to the expected App, account and repository", a
   await assert.rejects(installation(config, privateKey, send));
 });
 
-function fixture() {
-  const { headSha, baseSha } = rev,
-    merge = "c".repeat(40),
+function fixture(number = 17, appId = config.appId) {
+  const headSha = number === 17 ? rev.headSha : "e".repeat(40),
+    baseSha = rev.baseSha,
+    merge = (number === 17 ? "c" : "f").repeat(40),
     tree = "d".repeat(40);
   const pr = {
-    number: 17,
-    head: { sha: headSha, ref: "codex/fresh", repo },
+    number,
+    head: { sha: headSha, ref: "codex/fresh" + number, repo },
     base: { sha: baseSha, ref: "main", repo },
     user: { id: config.maintainerId },
     state: "open",
@@ -116,7 +117,14 @@ function fixture() {
     "CHANGELOG.md",
     ".github/workflows/quality.yml",
     ".github/workflows/dependencies.yml",
-  ].map((path) => blob(path, readFileSync(path)));
+  ].map((path) =>
+    blob(
+      path,
+      readFileSync(
+        path.replace(".github/workflows/", "governance/fixtures/hosted/"),
+      ),
+    ),
+  );
   const parent = { truncated: false, tree: common },
     tip = {
       truncated: false,
@@ -134,7 +142,7 @@ function fixture() {
     },
   };
   const runs = ["quality", "dependencies"].map((name, i) => ({
-    id: i + 1,
+    id: (number === 17 ? 0 : 10) + i + 1,
     run_attempt: 1,
     event: "pull_request",
     repository: repo,
@@ -142,7 +150,7 @@ function fixture() {
     head_sha: headSha,
     status: "completed",
     conclusion: "success",
-    check_suite_id: 100 + i,
+    check_suite_id: (number === 17 ? 100 : 110) + i,
     pull_requests: [pr],
     path: ".github/workflows/" + name + ".yml",
   }));
@@ -150,7 +158,7 @@ function fixture() {
     (name, i) => ({
       id: i + 11,
       name,
-      run_id: i === 2 ? 2 : 1,
+      run_id: (number === 17 ? 0 : 10) + (i === 2 ? 2 : 1),
       run_attempt: 1,
       head_sha: headSha,
       status: "completed",
@@ -180,7 +188,10 @@ function fixture() {
   };
   const api = async (path, method, payload) => {
     const p = path.split("?")[0];
-    if (p === "pulls/17") return pr;
+    if (p === "pulls/" + number) {
+      if (state.readError) throw state.readError;
+      return pr;
+    }
     if (p === "pulls") return [pr];
     if (p === "branches/main") return { commit: { sha: baseSha } };
     if (p === "git/commits/" + merge)
@@ -196,13 +207,13 @@ function fixture() {
         total_commits: state.commits.length,
         commits: state.commits,
       };
-    if (p === "pulls/17/reviews") {
+    if (p === "pulls/" + number + "/reviews") {
       state.requests++;
       if (state.down) throw Error("Unavailable");
       return structuredClone(state.reviews);
     }
     if (p === "git/trees/" + headSha) return tip;
-    if (p === "git/trees/" + baseSha) return parent;
+    if (p === "git/trees/" + pr.base.sha) return parent;
     if (p.startsWith("git/blobs/")) return files.get(p.split("/")[2]);
     if (p === "actions/runs")
       return { total_count: runs.length, workflow_runs: runs };
@@ -226,19 +237,27 @@ function fixture() {
     if (p.startsWith("check-runs")) {
       assert.equal(method, state.check ? "PATCH" : "POST");
       writes.push(payload.conclusion);
-      state.check = { ...state.check, ...payload, id: 900, app: { id: 61 } };
+      if (state.writeError) throw state.writeError;
+      state.check = {
+        ...state.check,
+        ...payload,
+        id: 900 + number,
+        app: { id: appId },
+      };
       if (payload.conclusion === "success") state.after?.();
       return state.check;
     }
     throw Error("Unexpected route " + path);
   };
   api.threads = async () => threads;
+  state.api = api;
   state.make = async () => {
     const client = productionClient(
       api,
       { ...config, trustedBase: rev.baseSha },
       async (r, diff) => {
         state.providerCalls++;
+        if (state.outage) throw state.outage;
         assert.match(diff.text, /fixture.md/);
         return {
           ...r,
@@ -248,7 +267,8 @@ function fixture() {
         };
       },
     );
-    return () => reconcile(config.repoId, 17, client);
+    state.client = client;
+    return () => reconcile(config.repoId, number, client);
   };
   return state;
 }
@@ -345,22 +365,22 @@ test("new evidence after publication revokes success", async () => {
   await run();
   assert.deepEqual(s.writes, ["failure", "success", "failure"]);
 });
+const workflowEnv = {
+  GITHUB_REPOSITORY: "dadasco/kubecmdr",
+  GITHUB_REPOSITORY_ID: "1493706001",
+  GITHUB_REF: "refs/heads/main",
+  GITHUB_SHA: rev.baseSha,
+  GITHUB_WORKFLOW_REF:
+    "dadasco/kubecmdr/.github/workflows/openai-policy.yml@refs/heads/main",
+  GITHUB_EVENT_NAME: "workflow_run",
+  GITHUB_RUN_ATTEMPT: "1",
+  POLICY_ENABLED: "true",
+  GITHUB_JOB: "verify",
+  POLICY_PRIVATE_KEY: "fixture",
+  POLICY_INSTALLATION_ID: "62",
+};
 test("activation requires trusted main workflow and an installation", () => {
-  const env = {
-    GITHUB_REPOSITORY: "dadasco/kubecmdr",
-    GITHUB_REPOSITORY_ID: "1493706001",
-    GITHUB_REF: "refs/heads/main",
-    GITHUB_SHA: rev.baseSha,
-    GITHUB_WORKFLOW_REF:
-      "dadasco/kubecmdr/.github/workflows/openai-policy.yml@refs/heads/main",
-    GITHUB_EVENT_NAME: "workflow_run",
-    GITHUB_RUN_ATTEMPT: "1",
-    POLICY_ENABLED: "true",
-    OPENAI_MODEL: "test-model",
-    OPENAI_API_KEY: "fixture",
-    POLICY_PRIVATE_KEY: "fixture",
-    POLICY_INSTALLATION_ID: "62",
-  };
+  const env = workflowEnv;
   assert.equal(nativeConfig(env).appId, 6214250);
   assert.throws(() => nativeConfig({ ...env, GITHUB_RUN_ATTEMPT: "2" }));
   for (const key of Object.keys(env))
@@ -371,6 +391,63 @@ test("activation requires trusted main workflow and an installation", () => {
   assert.equal(templates().config.activation, false);
   assert.deepEqual(templates().policy.default_events, []);
 });
+test("policy command reports only the failed stage and keeps the merge warning", async () => {
+  const secret = "private fixture\n::warning::untrusted";
+  const fail = async () => {
+    throw Error(secret);
+  };
+  const broken = fixture(17, templates().config.appId);
+  broken.writeError = Error(secret);
+  const unavailable = fixture(17, templates().config.appId);
+  unavailable.down = true;
+  const cases = [
+    ["Configuration", { POLICY_ENABLED: "false" }, fail],
+    ["App authentication", {}, fail],
+    ["PR discovery", {}, async () => fail],
+    ["Check revocation", {}, async () => broken.api],
+    ["PR evaluation", {}, async () => unavailable.api],
+  ];
+  for (const [phase, override, authenticate] of cases) {
+    const lines = [];
+    const code = await runPolicy(
+      { ...workflowEnv, POLICY_PRIVATE_KEY: secret, ...override },
+      authenticate,
+      (...args) => lines.push(...args),
+    );
+    assert.equal(code, 1, phase);
+    assert.deepEqual(lines, [
+      phase + " failed.",
+      "Policy verification incomplete. Freeze merges and check the policy App and GitHub evidence.",
+    ]);
+  }
+  assert.deepEqual(broken.writes, ["failure"]);
+  assert.deepEqual(unavailable.writes, ["failure"]);
+});
+
+test("the policy command exits nonzero and keeps the warning on invalid configuration", () => {
+  const result = spawnSync(process.execPath, ["governance/native.mjs"], {
+    env: { ...workflowEnv, GITHUB_RUN_ATTEMPT: "2" },
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, "");
+  assert.equal(
+    result.stderr,
+    "Configuration failed.\nPolicy verification incomplete. Freeze merges and check the policy App and GitHub evidence.\n",
+  );
+});
+
+test("a successful policy refresh reports no failure", async () => {
+  const lines = [];
+  const code = await runPolicy(
+    workflowEnv,
+    async () => async () => [],
+    (...args) => lines.push(...args),
+  );
+  assert.equal(code, 0);
+  assert.deepEqual(lines, []);
+});
+
 test("signed declarations must be unambiguous and explain documentation", () => {
   const message =
     "Review-OpenAI: allow\nReview-Impact: visible\nReview-Docs: Update guide";
@@ -383,19 +460,18 @@ test("signed declarations must be unambiguous and explain documentation", () => 
     assert.throws(() => declaration(rev, 152498, m));
 });
 
-function actionFixture(limits = {}) {
+function actionFixture() {
   const state = {
     calls: 0,
     rows: [],
     verdict: { headSha: rev.headSha, verdict: "pass", findings: "" },
   };
   const api = async (path, method, payload) => {
-    state.onApi?.(method);
-    if (!method) {
-      const rows = structuredClone(state.rows);
-      state.onRead?.(rows);
-      return { total_count: rows.length, check_runs: rows };
-    }
+    if (!method)
+      return {
+        total_count: state.rows.length,
+        check_runs: structuredClone(state.rows),
+      };
     if (method === "POST")
       state.rows.push({ id: 3, app: { id: config.appId }, ...payload });
     else {
@@ -412,9 +488,7 @@ function actionFixture(limits = {}) {
     const body = JSON.parse(options.body);
     assert.equal(body.store, false);
     assert.equal(body.text.format.strict, true);
-    state.body = body;
-    state.onSend?.();
-    if (state.respond) return state.respond(options.signal);
+    assert.equal(body.max_output_tokens, 3000);
     assert.equal(JSON.parse(body.input).files[0].path, "fixture");
     if (state.outage) throw Error("offline");
     return {
@@ -443,77 +517,11 @@ function actionFixture(limits = {}) {
     actionReview(
       api,
       config,
-      { OPENAI_API_KEY: "fixture", OPENAI_MODEL: model, ...limits },
+      { OPENAI_API_KEY: "fixture", OPENAI_MODEL: model },
       send,
     )(rev, state.diff);
   return state;
 }
-test("claim readback tolerates a failed GET and delayed visibility", async () => {
-  const s = actionFixture();
-  let reads = 0;
-  s.onRead = (rows) => {
-    if (++reads === 2) throw Error("offline");
-    if (reads === 3) rows.pop();
-  };
-  assert.equal((await s.run()).conclusion, "success");
-  assert.equal(s.rows.length, 1);
-  assert.equal(s.calls, 1);
-});
-
-test("missing and conflicting claims stop before disclosure", async () => {
-  for (const conflict of [false, true]) {
-    const s = actionFixture();
-    let reads = 0;
-    s.onRead = (rows) => {
-      if (++reads === 1) return;
-      if (conflict) rows[0].id++;
-      else rows.pop();
-    };
-    await assert.rejects(s.run(), /claim readback.*no request/i);
-    assert.equal(reads, conflict ? 2 : 4);
-    s.onRead = null;
-    await assert.rejects(s.run(), /billing unknown/i);
-    assert.equal(s.calls, 0);
-    assert.equal(s.rows.length, 1);
-  }
-});
-
-test("receipt stage errors are safe and never retry writes", async () => {
-  for (const [method, pattern] of [
-    [undefined, /lookup.*no request/i],
-    ["POST", /creation.*no request/i],
-    ["PATCH", /update.*billing unknown/i],
-  ]) {
-    const s = actionFixture();
-    let failures = 0;
-    s.onApi = (m) => {
-      if (m === method) {
-        failures++;
-        throw Error("SECRET");
-      }
-    };
-    await assert.rejects(s.run(), (e) => {
-      assert.ok(e instanceof ReviewError);
-      assert.match(e.message, pattern);
-      assert.doesNotMatch(e.message, /SECRET/);
-      return true;
-    });
-    assert.equal(failures, 1);
-    assert.equal(s.calls, method === "PATCH" ? 1 : 0);
-  }
-});
-
-test("a failed completion readback blocks until the exact result reappears", async () => {
-  const s = actionFixture();
-  s.onRead = (rows) => {
-    if (rows[0]?.status === "completed") rows.pop();
-  };
-  await assert.rejects(s.run(), /completion readback.*billing unknown/i);
-  s.onRead = null;
-  assert.equal((await s.run()).conclusion, "success");
-  assert.equal(s.calls, 1);
-});
-
 test("a completed review is reused only for the exact App, payload and model", async () => {
   const s = actionFixture();
   assert.equal((await s.run()).conclusion, "success");
@@ -562,175 +570,346 @@ test("no outbound request with incomplete evidence, interrupted receipt or ambig
   const t = actionFixture();
   await t.run();
   t.rows[0].status = "in_progress";
-  await assert.rejects(t.run("another"), /prior billing unknown/i);
+  await assert.rejects(t.run());
   t.rows.push({ ...t.rows[0], id: 5 });
   await assert.rejects(t.run());
   assert.equal(t.calls, 1);
 });
 
-test("review defaults and bounded overrides reach the provider and bind the receipt", async (t) => {
-  const timeout = t.mock.method(AbortSignal, "timeout");
-  const defaults = actionFixture();
-  await defaults.run();
-  assert.equal(defaults.body.max_output_tokens, 12000);
-  assert.deepEqual(defaults.body.reasoning, { effort: "low" });
-  assert.equal(timeout.mock.calls[0].arguments[0], 180000);
-  const limits = {
-    OPENAI_MAX_OUTPUT_TOKENS: "25000",
-    OPENAI_TIMEOUT_SECONDS: "300",
-    OPENAI_REASONING_EFFORT: "medium",
+test("incomplete CI still rejects the refresh before disclosure", async () => {
+  for (const pending of [
+    (s) => s.runs.pop(),
+    (s) => Object.assign(s.runs[0], { status: "queued", conclusion: null }),
+    (s) => (s.runs[1].conclusion = "failure"),
+    (s) => (s.commit.commit.message = "missing consent"),
+  ]) {
+    const s = fixture();
+    pending(s);
+    await s.make();
+    await assert.rejects(
+      refresh(config.repoId, s.client),
+      /Unverified review evidence/,
+    );
+    assert.deepEqual(s.writes, ["failure"]);
+    assert.equal(s.providerCalls, 0);
+  }
+});
+
+test("reconcile preserves a single provider rejection and leaves the head blocked", async () => {
+  const s = fixture();
+  s.outage = Error("provider unavailable");
+  const run = await s.make();
+  await assert.rejects(run(), (error) => error === s.outage);
+  assert.equal(s.providerCalls, 1);
+  assert.equal(s.check.conclusion, "failure");
+});
+
+function pair(first, second) {
+  const api = async (path, method, payload) => {
+    if (path.startsWith("pulls?")) return [first.pr, second.pr];
+    const earlier =
+      path.startsWith("pulls/" + first.pr.number) ||
+      path.includes(first.pr.head.sha) ||
+      path === "git/trees/" + first.pr.base.sha ||
+      path.includes(first.pr.merge_commit_sha) ||
+      payload?.head_sha === first.pr.head.sha ||
+      path === "check-runs/" + first.check?.id ||
+      first.runs.some(
+        (run) =>
+          path === "check-suites/" + run.check_suite_id ||
+          path.startsWith("actions/runs/" + run.id + "/"),
+      );
+    return (earlier ? first : second).api(path, method, payload);
   };
-  const s = actionFixture(limits);
-  await s.run();
-  assert.equal(s.body.max_output_tokens, 25000);
-  assert.deepEqual(s.body.reasoning, { effort: "medium" });
-  assert.equal(timeout.mock.calls[1].arguments[0], 300000);
-  for (const key of Object.keys(limits)) {
-    const old = limits[key];
-    limits[key] = "";
-    await assert.rejects(s.run());
-    limits[key] = old;
-  }
-  assert.equal(s.calls, 1);
+  api.threads = (n) => (n === first.pr.number ? first : second).api.threads(n);
+  return api;
+}
+
+test("a conflicting PR stays blocked without failing a later eligible review", async () => {
+  const first = fixture(16),
+    second = fixture();
+  first.pr.merge_commit_sha = null;
+  first.pr.base.sha = "9".repeat(40);
+  const calls = [];
+  const client = productionClient(
+    pair(first, second),
+    { ...config, trustedBase: rev.baseSha },
+    async (r) => {
+      calls.push(r.prNumber);
+      return {
+        ...r,
+        verified: true,
+        conclusion: "success",
+        expiresAt: Date.now() + 300000,
+      };
+    },
+  );
+  await refresh(config.repoId, client);
+  assert.deepEqual(calls, [17]);
+  assert.deepEqual(first.writes, ["failure"]);
+  assert.deepEqual(second.writes, ["failure", "success"]);
 });
 
-test("bad review settings fail before claiming a check or sending data", async () => {
-  for (const limits of [
-    { OPENAI_MAX_OUTPUT_TOKENS: "25001" },
-    { OPENAI_MAX_OUTPUT_TOKENS: "0" },
-    { OPENAI_TIMEOUT_SECONDS: "301" },
-    { OPENAI_TIMEOUT_SECONDS: "-1" },
-    { OPENAI_TIMEOUT_SECONDS: "1.2" },
-    { OPENAI_MAX_OUTPUT_TOKENS: "1e4" },
-    { OPENAI_REASONING_EFFORT: "auto SECRET" },
-  ]) {
-    const s = actionFixture(limits);
-    await assert.rejects(s.run(), /Invalid OPENAI_/);
-    assert.equal(s.calls, 0);
-    assert.equal(s.rows.length, 0);
+test("production refresh completes the next review after an evidence or provider outage", async () => {
+  for (const phase of ["evidence", "provider"]) {
+    const first = fixture(16),
+      second = fixture();
+    const outage = Error(phase + " unavailable");
+    if (phase === "evidence") first.down = true;
+    const calls = [];
+    const client = productionClient(
+      pair(first, second),
+      { ...config, trustedBase: rev.baseSha },
+      async (r, diff) => {
+        calls.push(r.prNumber);
+        assert.equal(first.check.conclusion, "failure");
+        assert.equal(second.check.conclusion, "failure");
+        if (r.prNumber === 16) throw outage;
+        assert.equal(diff.headSha, second.pr.head.sha);
+        return {
+          ...r,
+          verified: true,
+          conclusion: "success",
+          expiresAt: Date.now() + 300000,
+        };
+      },
+    );
+    await assert.rejects(
+      refresh(config.repoId, client),
+      phase === "evidence" ? /Unavailable/ : (error) => error === outage,
+    );
+    assert.deepEqual(calls, phase === "evidence" ? [17] : [16, 17]);
+    assert.deepEqual(first.writes, ["failure"]);
+    assert.deepEqual(second.writes, ["failure", "success"]);
+    assert.equal(second.check.status, "completed");
+    assert.equal(second.check.head_sha, second.pr.head.sha);
   }
 });
 
-test("review diagnostics report safe categories and usage without leaking provider text or retrying", async () => {
-  const secret = "SECRET @owner ::warning::";
-  const json = (result) => ({ ok: true, json: async () => result });
-  for (const [respond, pattern] of [
-    [
-      () =>
-        json({
-          status: "incomplete",
-          incomplete_details: { reason: "max_output_tokens" },
-          usage: {
-            input_tokens: 25357,
-            output_tokens: 3000,
-            output_tokens_details: { reasoning_tokens: 2900 },
-          },
-          error: secret,
-        }),
-      /output token limit.*25357.*3000.*2900/i,
-    ],
-    [
-      () =>
-        json({
-          status: "incomplete",
-          incomplete_details: { reason: secret },
-          usage: { input_tokens: secret },
-        }),
-      /incomplete/i,
-    ],
-    [
-      () => ({ ok: false, status: 429, statusText: secret }),
-      /rate limit.*429/i,
-    ],
-    [() => ({ ok: false, status: 403, statusText: secret }), /403/],
-    [
-      () => {
-        throw new DOMException(secret, "TimeoutError");
+test("refresh preserves the first rejection after both provider failures settle", async () => {
+  const first = fixture(16),
+    second = fixture();
+  const errors = [Error("first"), Error("second")];
+  const finished = [];
+  const client = productionClient(
+    pair(first, second),
+    { ...config, trustedBase: rev.baseSha },
+    async (r) => {
+      await new Promise(setImmediate);
+      finished.push(r.prNumber);
+      throw errors[r.prNumber - 16];
+    },
+  );
+  await assert.rejects(
+    refresh(config.repoId, client),
+    (error) => error === errors[0],
+  );
+  assert.deepEqual(finished, [16, 17]);
+  assert.deepEqual(first.writes, ["failure"]);
+  assert.deepEqual(second.writes, ["failure"]);
+});
+
+test("a newer revocation fences a slow review while the failed batch drains", async () => {
+  const first = fixture(16),
+    second = fixture();
+  const started = Promise.withResolvers(),
+    release = Promise.withResolvers();
+  const client = productionClient(
+    pair(first, second),
+    { ...config, trustedBase: rev.baseSha },
+    async (r) => {
+      if (r.prNumber === 16) throw Error("first unavailable");
+      started.resolve();
+      await release.promise;
+      return {
+        ...r,
+        verified: true,
+        conclusion: "success",
+        expiresAt: Date.now() + 300000,
+      };
+    },
+  );
+  const drained = assert.rejects(
+    refresh(config.repoId, client),
+    /first unavailable/,
+  );
+  await started.promise;
+  second.pr.draft = true;
+  const newer = reconcile(config.repoId, 17, client);
+  await new Promise(setImmediate);
+  const pendingWrites = [...second.writes];
+  release.resolve();
+  await Promise.all([drained, newer]);
+  assert.deepEqual(pendingWrites, ["failure", "failure"]);
+  assert.deepEqual(second.writes, pendingWrites);
+  assert.deepEqual(first.writes, ["failure"]);
+});
+
+test("incomplete invalidation blocks all reviews until a later refresh succeeds", async () => {
+  for (const phase of ["read", "write", "both writes"]) {
+    const first = fixture(16),
+      second = fixture();
+    const errors = [Error("first"), Error("second")];
+    if (phase === "read") first.readError = errors[0];
+    else first.writeError = errors[0];
+    if (phase === "both writes") second.writeError = errors[1];
+    const calls = [];
+    const client = productionClient(
+      pair(first, second),
+      { ...config, trustedBase: rev.baseSha },
+      async (r) => {
+        calls.push(r.prNumber);
+        return {
+          ...r,
+          verified: true,
+          conclusion: "success",
+          expiresAt: Date.now() + 300000,
+        };
       },
-      /timed out/i,
-    ],
-    [
-      () => {
-        throw new Error(secret);
-      },
-      /network/i,
-    ],
-    [() => new Response(secret), /invalid.*response/i],
-    [() => json({ id: "r", status: "completed", output: [] }), /invalid/i],
-    [
-      () => json({ id: "r", status: "failed", error: { message: secret } }),
-      /provider/i,
-    ],
-  ]) {
-    const s = actionFixture();
-    s.respond = respond;
-    await assert.rejects(s.run(), (error) => {
-      assert.match(error.message, pattern);
-      assert.doesNotMatch(error.message, /SECRET|@owner|::warning::/);
+    );
+    await assert.rejects(refresh(config.repoId, client), (error) => {
+      assert.ok(error instanceof AggregateError);
+      assert.equal(error.message, "Incomplete invalidation");
+      assert.equal(error.errors.length, phase === "both writes" ? 2 : 1);
+      error.errors.forEach((value, i) => assert.equal(value, errors[i]));
       return true;
     });
-    assert.equal(s.rows[0].status, "completed");
-    assert.equal(s.rows[0].conclusion, "failure");
-    const { summary } = s.rows[0].output;
-    assert.match(summary, pattern);
-    assert.match(summary, /billing unknown/i);
-    assert.doesNotMatch(summary, /SECRET|@owner|::warning::/);
-    assert.equal((await s.run()).conclusion, "failure");
-    assert.equal(s.calls, 1);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(second.writes, ["failure"]);
+    delete first.readError;
+    delete first.writeError;
+    delete second.writeError;
+    await refresh(config.repoId, client);
+    assert.deepEqual(calls, [16, 17]);
+    assert.equal(first.check.conclusion, "success");
+    assert.equal(second.check.conclusion, "success");
   }
 });
 
-test("the configured signal aborts a pending request and records the timeout once", async () => {
-  const s = actionFixture({ OPENAI_TIMEOUT_SECONDS: "1" });
-  // An aborted timer rejects with AbortError, even when the signal timed out.
-  // Bound the wait so a missing signal fails instead of hanging the suite.
-  s.respond = (signal) => delay(5000, undefined, { signal });
-  await assert.rejects(s.run(), /timed out.*1 second/i);
-  const [row] = s.rows;
-  assert.equal(row.status, "completed");
-  assert.equal(row.conclusion, "failure");
-  assert.match(row.output.summary, /timed out.*1 second/i);
-  assert.equal((await s.run()).conclusion, "failure");
-  assert.equal(s.calls, 1);
-});
-
-test("a long provider call preserves the evidence verification window", async (t) => {
-  let now = 1000;
-  t.mock.method(Date, "now", () => now);
-  const s = actionFixture({ OPENAI_TIMEOUT_SECONDS: "300" });
-  s.onSend = () => {
-    now += 240000;
-  };
-  assert.equal((await s.run()).expiresAt, now + 180000);
-  assert.equal((await s.run()).expiresAt, now + 180000);
-  assert.equal(s.calls, 1);
-});
-
-test("only the trusted policy step receives the optional review variables", async () => {
-  const workflow = parse(
-    readFileSync(".github/workflows/openai-policy.yml", "utf8"),
+function nativeFixture(env = {}) {
+  const s = fixture();
+  const native = connectorFixture();
+  s.commit.commit.message = s.commit.commit.message.replace(
+    "Review-OpenAI: allow",
+    "Review-OpenAI: native",
   );
-  const steps = workflow.jobs.verify.steps;
-  const defaults = {};
-  for (const key of [
-    "OPENAI_TIMEOUT_SECONDS",
-    "OPENAI_MAX_OUTPUT_TOKENS",
-    "OPENAI_REASONING_EFFORT",
+  const api = async (path, ...args) =>
+    path.startsWith("issues/")
+      ? native.api(path, ...args)
+      : s.api(path, ...args);
+  api.threads = s.api.threads;
+  api.nativeInfo = (...args) => native.api.nativeInfo(...args);
+  const client = reviewClient(
+    api,
+    { ...config, trustedBase: rev.baseSha },
+    { GITHUB_JOB: "verify", NATIVE_REVIEW_ENABLED: "true", ...env },
+  );
+  return { s, native, client, run: () => reconcile(config.repoId, 17, client) };
+}
+
+test("an automatic clean summary and thumbs-up cannot replace a current receipt", async () => {
+  const { s, run, native } = nativeFixture();
+  native.summary.reactions = { "+1": 1 };
+  native.rows.splice(0, native.rows.length, native.summary);
+  await assert.rejects(run(), /Unverified review evidence/);
+  assert.deepEqual(s.writes, ["failure"]);
+  assert.equal(s.check.conclusion, "failure");
+});
+
+test("a native receipt can clear the App check only with verified CI and the signed selector", async () => {
+  const { s, run, native } = nativeFixture();
+  assert.equal(await run(), true);
+  assert.deepEqual(s.writes, ["failure", "success"]);
+  native.rows.pop();
+  await assert.rejects(run());
+  assert.equal(s.check.conclusion, "failure");
+  for (const env of [
+    { NATIVE_REVIEW_ENABLED: "false" },
+    { GITHUB_JOB: "publish" },
+    { CODEX_PR: "17" },
+    { CODEX_HEAD: rev.headSha },
   ]) {
-    assert.deepEqual(
-      steps.filter((s) => s.env?.[key]).map((s) => [s.run, s.env[key]]),
-      [["node governance/native.mjs", "${{ vars." + key + " }}"]],
-    );
-    defaults[key] = "";
+    const t = nativeFixture(env);
+    await assert.rejects(t.run(), /Unverified review evidence/);
+    assert.deepEqual(t.s.writes, ["failure"]);
   }
-  const s = actionFixture(defaults);
-  assert.equal((await s.run()).conclusion, "success");
-  assert.equal(s.body.max_output_tokens, 12000);
-  assert.equal(s.body.reasoning.effort, "low");
-  // Empty Actions variables must bind the same receipt as explicit defaults.
-  defaults.OPENAI_TIMEOUT_SECONDS = "180";
-  defaults.OPENAI_MAX_OUTPUT_TOKENS = "12000";
-  defaults.OPENAI_REASONING_EFFORT = "low";
-  assert.equal((await s.run()).conclusion, "success");
-  assert.equal(s.calls, 1);
+});
+test("native verification preserves mandatory evidence and revokes drift after publication", async () => {
+  for (const change of [
+    (s) => (s.jobs[0].conclusion = "failure"),
+    (s) => (s.commit.commit.verification.verified = false),
+    (s) =>
+      (s.threads.reviewThreads = {
+        totalCount: 1,
+        nodes: [{ isResolved: false }],
+      }),
+    (s) => (s.commit.commit.message += "\nReview-OpenAI: allow"),
+  ]) {
+    const { s, run } = nativeFixture();
+    change(s);
+    await assert.rejects(run());
+    assert.deepEqual(s.writes, ["failure"]);
+  }
+  const { s, native, run } = nativeFixture();
+  s.after = () => {
+    native.verdict.status = "running";
+    native.render();
+  };
+  await assert.rejects(run(), /publication could not be verified/);
+  assert.deepEqual(s.writes, ["failure", "success", "failure"]);
+});
+
+test("native success is never written when main or the PR moves during final evidence collection", async () => {
+  for (const move of ["main", "head"]) {
+    const { s, native, run } = nativeFixture();
+    const read = native.api.nativeInfo,
+      api = s.api;
+    let reads = 0,
+      moved = false;
+    s.api = async (path, ...args) =>
+      moved && move === "main" && path === "branches/main"
+        ? { commit: { sha: "e".repeat(40) } }
+        : api(path, ...args);
+    native.api.nativeInfo = async (...args) => {
+      const result = await read(...args);
+      if (++reads === 3) {
+        moved = true;
+        if (move === "head") s.pr.head.sha = "e".repeat(40);
+      }
+      return result;
+    };
+    await assert.rejects(run(), /Unverified review evidence/);
+    assert.ok(moved);
+    assert.deepEqual(s.writes, ["failure"]);
+  }
+});
+
+test("a queued success requires live branch evidence even when revocation is still possible", async () => {
+  const { s, client } = nativeFixture();
+  const check = { ...rev, appId: config.appId, name: "kubecmdr-policy" };
+  const api = s.api;
+  s.api = async (path, ...args) => {
+    if (path === "branches/main") throw Error("Branch unavailable");
+    return api(path, ...args);
+  };
+  await assert.rejects(
+    client.publish({ ...check, conclusion: "success" }),
+    /Branch unavailable/,
+  );
+  assert.deepEqual(s.writes, []);
+  await client.publish({ ...check, conclusion: "failure" });
+  assert.deepEqual(s.writes, ["failure"]);
+});
+
+test("live policy rejects both retired engines before reading any PR files", async () => {
+  const client = reviewClient(
+    () => assert.fail("Unexpected API access"),
+    { ...config, trustedBase: rev.baseSha },
+    { GITHUB_JOB: "verify", NATIVE_REVIEW_ENABLED: "true" },
+  );
+  for (const engine of ["allow", "codex"])
+    await assert.rejects(
+      client.review(rev, engine),
+      /Unverified review evidence/,
+    );
 });

@@ -1,0 +1,42 @@
+# Open an OIDC kubeconfig on macOS
+
+In **Connections**, choose **Kubeconfig** and select a context from `~/.kube/config`. For another trusted file, use the desktop picker or start [local web](local-web.md#choose-a-connection) with `--kubeconfig FILE`. You can reopen a saved connection the same way as other clusters. Hosted mode has no access to these sources or sign-in controls.
+
+## Check the registration
+
+Ask your administrator for a trusted kubeconfig whose selected user has `auth-provider.name` set to `oidc`. Its `auth-provider.config` accepts the following fields.
+
+| Field | Purpose |
+| --- | --- |
+| `idp-issuer-url` and `client-id` | Required. Use the exact HTTPS issuer, including any tenant path, and the registered OIDC client ID. |
+| `client-secret` | Only for a client registered with a secret. Keep the file private. |
+| `id-token` and `refresh-token` | Optional. A usable ID token can connect immediately. A refresh token allows automatic renewal. |
+| `idp-certificate-authority` or `idp-certificate-authority-data` | Optional issuer trust, as a PEM path or base64-encoded PEM. Supply at most one. |
+| `extra-scopes` | Optional comma-separated scopes for browser login. kubecmdr requests `openid` and `offline_access` automatically. |
+
+The cluster needs its own verified HTTPS endpoint and trust configuration. kubecmdr resolves relative CA paths beside the kubeconfig. When sharing with other clients, prefer an absolute issuer CA path or embedded CA data. In our [kubectl check](acceptance.md#native-oidc), a relative issuer CA depended on the working directory.
+
+Use one authentication method per user. Mixed credentials and executable plugins are unsupported. kubecmdr never runs login commands from a kubeconfig. Listing contexts does not contact the issuer.
+
+For **Sign in with browser**, register authorization code flow with PKCE S256 and a loopback redirect of `http://127.0.0.1:<port>/callback`. The client chooses a free port for each attempt. The provider must allow a variable port. Check that the displayed issuer is the one you expect before continuing.
+
+## Renew or recover access
+
+Renewal happens on demand, usually within 60 seconds of expiry. For a newly issued short-lived token, renewal waits until at least halfway through its remaining lifetime. Kubernetes receives the ID token. If the provider returns only a replacement refresh token, kubecmdr keeps it and asks you to sign in again.
+
+- **Sign in with browser** opens your system browser only when selected. Complete the prompt and return to kubecmdr. The attempt expires after five minutes. **Cancel** or changing contexts ends it. If the provider issued no refresh token, expect to sign in again when access expires.
+- **Reload kubeconfig** rereads the selected file. Use it after renewing with your usual tool, including when browser redirects are unavailable. Changed credentials take precedence over a private rotation.
+- **Retry** after a temporary network problem. For issuer errors, check the exact issuer, client registration and CA with the administrator.
+- **Retry save** after restoring Keychain or file access. Keep the app or local server running until the save succeeds. Quitting may lose a rotated credential held only in memory.
+
+A sign-in or save notice leaves active watches and shells open. Choose the disconnect action in the notice when you are ready to recover. After a rejected refresh grant, automatic exchanges pause for those credentials in this host until you sign in or replace them externally.
+
+An account or trust change can invalidate other connections. Reconnect those sessions explicitly. Check the cluster state before repeating an interrupted action. kubecmdr can retry a read once after an authentication rejection and never automatically repeats a mutation or shell upgrade.
+
+## Decide whether to share tokens
+
+By default, refreshed credentials stay in the macOS Keychain for this profile, file and user. The desktop and local server have separate profiles. If a provider invalidates a refresh token on use, kubectl or another profile may need a new sign-in.
+
+To share future renewals, enable **Save refreshed OIDC tokens to kubeconfig** above the context list or in **Manage clusters**. The choice applies immediately to all OIDC users in that file for the current profile, including active connections on their next save. Other tools and profiles with file access can read the saved tokens. Keychain access is still needed for private state. Enabling sharing does not copy an existing private rotation. Disabling it stops future writes. Existing tokens remain in the file. Removing a saved shortcut retains credentials.
+
+Sharing requires an eligible user-owned file under `~/.kube/`. If sharing becomes unavailable after you enabled it, uncheck the same control to resume private renewal. Linked files, unsafe permissions and YAML that cannot be edited safely can prevent sharing. Protect the file and its backups. Independent tools can race during renewal. If a preference changes elsewhere, check the refreshed setting. If a file changes during a save, check the latest file before retrying or reloading. Avoid simultaneous writers because external tools may ignore the file lock.

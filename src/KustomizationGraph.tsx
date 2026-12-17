@@ -6,6 +6,7 @@ import { StatusBadge } from "./StatusBadge";
 import { fluxObject } from "./fluxGraph";
 import type { FluxNode, Host, Kind, ObjectRef } from "./host";
 import { request } from "./transport";
+import { useReleaseGraphs } from "./useReleaseGraphs";
 import { useKustomizationGraph } from "./useKustomizationGraph";
 
 type Props = {
@@ -21,15 +22,17 @@ type Selection = {
   trigger: HTMLButtonElement;
 };
 
-export default function KustomizationGraph({
+export default function FluxGraph({
   host,
   root,
   kinds,
   gke,
   onBack,
 }: Props): ReactElement {
-  const { snapshot, loading, removed, error, stale, generation, refresh } =
-    useKustomizationGraph(host, root);
+  const parent = useKustomizationGraph(host, root);
+  const { loading, removed, error, stale, generation } = parent;
+  const { snapshot, releases, pending, toggleRelease, refresh } =
+    useReleaseGraphs(host, root.view.connection, parent);
   const graph = useRef<HTMLElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const [selection, select] = useState<Selection>();
@@ -37,6 +40,7 @@ export default function KustomizationGraph({
     snapshot?.nodes.map(({ node }) => [node.row.uid, node]),
   );
   const resources = new Map(kinds.map((kind) => [kind.id, kind]));
+  const rootKind = resources.get(root.view.resource)?.kind ?? "Kustomization";
   const partial =
     !!snapshot && (snapshot.truncated || snapshot.issues.length > 0);
   const selected = selection && nodes.get(selection.object.uid);
@@ -113,7 +117,7 @@ export default function KustomizationGraph({
       <section
         ref={graph}
         className="flux-graph"
-        aria-label="Kustomization graph"
+        aria-label={rootKind + " graph"}
       >
         <div className="flux-graph-header">
           <button ref={back} autoFocus onClick={onBack}>
@@ -121,7 +125,7 @@ export default function KustomizationGraph({
             Back
           </button>
           <h1>
-            {root.namespace}/{root.name}
+            {rootKind} · {root.namespace}/{root.name}
           </h1>
           {snapshot && (
             <StatusBadge label={snapshot.root.row.status || "Unknown"} />
@@ -135,7 +139,7 @@ export default function KustomizationGraph({
         </div>
         {loading && <p role="status">Loading graph…</p>}
         {removed ? (
-          <p role="alert">This Kustomization was removed or replaced.</p>
+          <p role="alert">This {rootKind} was removed or replaced.</p>
         ) : (
           (partial || error) && (
             <div className="flux-graph-issues" role="status">
@@ -159,7 +163,12 @@ export default function KustomizationGraph({
                     {label} ·{" "}
                     {reason === "remote"
                       ? "Remote cluster unsupported"
-                      : reason}
+                      : reason === "unavailable" &&
+                          label === "Inventory" &&
+                          origin &&
+                          resources.get(origin.resource)?.kind === "HelmRelease"
+                        ? "This HelmRelease has no reported inventory."
+                        : reason}
                   </p>
                 );
               })}
@@ -168,7 +177,15 @@ export default function KustomizationGraph({
         )}
         {snapshot &&
           (snapshot.nodes.length ? (
-            <GraphCanvas snapshot={snapshot} kinds={kinds} onOpen={open} />
+            <GraphCanvas
+              releases={releases}
+              pending={pending}
+              onRelease={toggleRelease}
+              selectedUid={selection?.object.uid}
+              snapshot={snapshot}
+              kinds={kinds}
+              onOpen={open}
+            />
           ) : (
             !partial && (
               <p className="empty">No applied resources in this inventory.</p>

@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+use crate::oidc::{credential::Renewals, OidcBinding};
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use kubecmdr_core::*;
@@ -13,7 +15,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-fn invalid() -> AppError {
+pub(super) fn invalid() -> AppError {
     AppError::new(
         "invalid_config",
         "kubeconfig",
@@ -21,17 +23,23 @@ fn invalid() -> AppError {
         false,
     )
 }
-fn unsupported() -> AppError {
+pub(super) fn unsupported() -> AppError {
     AppError::new(
         "unsupported_auth",
         "kubeconfig",
-        "Use a static token or client certificate. For GKE exec contexts, use Google Cloud sign-in.",
+        if cfg!(target_os = "macos") {
+            "Use an OIDC user, static token or client certificate. For GKE exec contexts, use Google Cloud sign-in."
+        } else {
+            "Use a static token or client certificate. For GKE exec contexts, use Google Cloud sign-in."
+        },
         false,
     )
 }
 
 #[derive(Default)]
 pub struct LocalSources {
+    #[cfg(target_os = "macos")]
+    pub(crate) renewals: Option<Renewals>,
     files: Mutex<Vec<(SourceId, PathBuf)>>,
 }
 
@@ -43,6 +51,13 @@ impl LocalSources {
             local.add(path);
         }
         local
+    }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn with_renewals(home: &Path, renewals: Renewals) -> Self {
+        Self {
+            renewals: Some(renewals),
+            ..Self::for_home(home)
+        }
     }
     /// Only the native picker or operator may register paths.
     pub fn add(&self, path: impl Into<PathBuf>) -> SourceId {
@@ -79,6 +94,19 @@ impl LocalSources {
 
 #[async_trait]
 impl Provider for LocalSources {
+    #[cfg(not(target_os = "macos"))]
+    async fn oidc_info(&self, _source: SourceId, _context: &str) -> KResult<Reply> {
+        Ok(Reply::OidcInfo {
+            snapshot: None,
+            revoked: false,
+            eligible: false,
+            share: false,
+            revision: 0,
+            reason: None,
+            issuer: None,
+            state: OidcState::None,
+        })
+    }
     async fn sources(&self) -> KResult<Vec<Source>> {
         let files = self.files.lock().unwrap().clone();
         files
@@ -102,30 +130,58 @@ impl Provider for LocalSources {
         };
         let path = self.path(*source)?;
         let cfg = read(&path)?;
-        let ctx = &unique(&cfg.contexts, |c| c.name == *context)?.context;
-        let user = &unique(&cfg.users, |u| u.name == ctx.user)?.user;
+        let (ctx, user) = cfg.selected(context)?;
+        #[cfg(target_os = "macos")]
+        if user.get("auth-provider").is_some() {
+            let b = OidcBinding::read(&path, context)?.ok_or_else(unsupported)?;
+            let renewals = self.renewals.as_ref().ok_or_else(unsupported)?;
+            return renewals.connect(b).await;
+        }
         // Reject mixed and unknown authentication fields before any referenced file I/O.
         let auth: User = serde_yaml_ng::from_value(user.clone()).map_err(|_| unsupported())?;
-        let cluster = &unique(&cfg.clusters, |c| c.name == ctx.cluster)?.cluster;
+        let dir = path.parent().ok_or_else(invalid)?;
+        cfg.target(ctx, dir, || auth.validate(dir))
+    }
+}
+
+impl Config {
+    pub(super) fn selected(&self, context: &str) -> KResult<(&Binding, &Value)> {
+        let ctx = &unique(&self.contexts, |c| c.name == context)?.context;
+        let user = &unique(&self.users, |u| u.name == ctx.user)?.user;
+        Ok((ctx, user))
+    }
+
+    pub(super) fn other_clusters<'a>(
+        &'a self,
+        selected: &'a Binding,
+    ) -> impl Iterator<Item = &'a Binding> {
+        self.contexts
+            .iter()
+            .filter(move |c| {
+                c.context.user == selected.user && c.context.cluster != selected.cluster
+            })
+            .map(|c| &c.context)
+    }
+
+    pub(super) fn target(
+        &self,
+        ctx: &Binding,
+        dir: &Path,
+        auth: impl FnOnce() -> KResult<Auth>,
+    ) -> KResult<Target> {
+        let cluster = &unique(&self.clusters, |c| c.name == ctx.cluster)?.cluster;
         let cluster: Cluster = serde_yaml_ng::from_value(cluster.clone()).map_err(|_| invalid())?;
         if cluster.insecure_skip_tls_verify {
             return Err(invalid());
         }
-        let dir = path.parent().ok_or_else(invalid)?;
-        let auth = auth.validate(dir)?;
-        let trust = match material(
+        let auth = auth()?;
+        let trust = match roots(
             dir,
             cluster.certificate_authority_data,
             cluster.certificate_authority,
         )? {
+            Some(pem) => Trust::CaPem(pem),
             None => Trust::System,
-            Some(pem) => {
-                let mut roots = RootCertStore::empty();
-                for cert in certificates(&pem)? {
-                    roots.add(cert).map_err(|_| invalid())?;
-                }
-                Trust::CaPem(pem)
-            }
         };
         let mut target = Target::new(&cluster.server, trust, auth)?;
         target.namespace = ctx.namespace();
@@ -143,7 +199,7 @@ fn unique<T>(items: &[T], matches: impl Fn(&&T) -> bool) -> KResult<&T> {
 }
 
 #[derive(Deserialize)]
-struct Config {
+pub(super) struct Config {
     contexts: Vec<NamedContext>,
     #[serde(default)]
     users: Vec<NamedUser>,
@@ -156,10 +212,10 @@ struct NamedContext {
     context: Binding,
 }
 #[derive(Deserialize)]
-struct Binding {
+pub(super) struct Binding {
     cluster: String,
     #[serde(default)]
-    user: String,
+    pub(super) user: String,
     #[serde(default)]
     namespace: String,
 }
@@ -183,7 +239,7 @@ struct NamedCluster {
     cluster: Value,
 }
 
-fn read(path: &Path) -> KResult<Config> {
+pub(super) fn read(path: &Path) -> KResult<Config> {
     serde_yaml_ng::from_slice(&std::fs::read(path).map_err(|_| invalid())?).map_err(|_| invalid())
 }
 
@@ -259,4 +315,19 @@ fn material(dir: &Path, data: Option<String>, path: Option<String>) -> KResult<O
             .map_err(|_| invalid()),
         _ => Err(invalid()),
     }
+}
+
+pub(super) fn roots(
+    dir: &Path,
+    data: Option<String>,
+    path: Option<String>,
+) -> KResult<Option<Vec<u8>>> {
+    let pem = material(dir, data, path)?;
+    if let Some(bytes) = &pem {
+        let mut roots = RootCertStore::empty();
+        for cert in certificates(bytes)? {
+            roots.add(cert).map_err(|_| invalid())?;
+        }
+    }
+    Ok(pem)
 }

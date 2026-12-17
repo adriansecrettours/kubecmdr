@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { LogOut, ShieldCheck } from "lucide-react";
 import type { Host, ResultOf, Selection } from "./host";
 import { message, request } from "./transport";
+import { oidcInfo } from "./OidcStorage";
+import { needsRecovery, oidcFailure, type Recovery } from "./OidcRecovery";
 import { Connections } from "./Connections";
 import { ClusterControls } from "./ClusterControls";
 import { describe, key, name, type Catalog } from "./clusters";
@@ -55,6 +57,9 @@ function ActiveApp({ host }: { host: Host }) {
   const [catalog, update] = useState<Catalog>({ sources: [], accounts: [], saved: [] });
   const generation = useRef(0);
   const [switching, setSwitching] = useState(false);
+  const [recovery, setRecovery] = useState<Recovery & { adding: boolean }>();
+  const [noRefresh, setNoRefresh] = useState(false);
+  const [advisory, setAdvisory] = useState<Recovery>();
   const [active, setActive] = useState<Active>();
   const [sidebar, setSidebar] = useState(() => host.layout ? host.layout.values.open ?? true : savedSidebarOpen());
   function changeSidebar(open: boolean) {
@@ -107,11 +112,57 @@ function ActiveApp({ host }: { host: Host }) {
       setError(message(e)),
     );
   }, [host]);
+  async function recover(connection: Active["connection"], notice: Recovery) {
+    const current = ++generation.current;
+    setAdvisory(undefined);
+    setActive(undefined);
+    setSwitching(true);
+    await request(host, { type: "disconnect", connection }, "disconnected").catch(() => {});
+    if (current === generation.current) {
+      setRecovery({ ...notice, adding: false });
+      setSwitching(false);
+    }
+  }
+  useEffect(() => {
+    if (!active || active.selection.type !== "local" || caps?.mode === "hosted" || active.oidc === false)
+      return;
+    const { selection, connection } = active;
+    const current = generation.current;
+    let stale = false;
+    let observedOidc = active.oidc === true;
+    let timer: number | undefined;
+    async function check() {
+      let info = await oidcInfo(host, selection.source, selection.context).catch(() => undefined);
+      if (stale || current !== generation.current) return;
+      // Older hosts can report none between a file edit and revocation.
+      // Keep observing if the original authentication type is unknown.
+      if (info?.state === "none" && observedOidc) info = { ...info, state: "reconnect" };
+      if (info?.revoked || info?.state === "reconnect") {
+        await recover(connection, { selection, info });
+        return;
+      }
+      if (info) {
+        // Renewal may need attention while existing streams are still healthy.
+        setAdvisory(needsRecovery(info) ? { selection, info } : undefined);
+        observedOidc = info.state !== "none";
+        setNoRefresh(info.state === "noRefresh");
+      }
+      timer = window.setTimeout(check, 2000);
+    }
+    void check();
+    return () => {
+      stale = true;
+      window.clearTimeout(timer);
+    };
+  }, [host, active, caps]);
   async function connect(selection: Selection, adding = false) {
     // The engine invalidates the previous connection before it resolves the next one.
     setError("");
     const attempt = ++generation.current;
-    setSwitching(!!active);
+    setSwitching(!!active || !!recovery);
+    setRecovery(undefined);
+    setNoRefresh(false);
+    setAdvisory(undefined);
     setActive(undefined);
     try {
       const result = await request(host, { type: "connect", selection }, "connected");
@@ -119,7 +170,18 @@ function ActiveApp({ host }: { host: Host }) {
       setActive({ ...result, selection, promptSave: adding });
     } catch (e) {
       if (attempt !== generation.current) return;
-      if (!active) throw e; // Keep discovery inputs on the initial Connections page.
+      if (selection.type === "local" && caps?.mode !== "hosted") {
+        const failure = oidcFailure(e);
+        const info = await oidcInfo(host, selection.source, selection.context).catch(
+          () => undefined,
+        );
+        if (attempt !== generation.current) return;
+        if (failure || needsRecovery(info)) {
+          setRecovery({ selection, info, failure, adding });
+          return;
+        }
+      }
+      if (!active && !recovery) throw e; // Keep discovery inputs on the initial Connections page.
       setError(message(e));
     } finally {
       if (attempt === generation.current) setSwitching(false);
@@ -199,6 +261,7 @@ function ActiveApp({ host }: { host: Host }) {
             key={active.connection}
             {...clusters}
             active={active}
+            noRefresh={noRefresh}
             disconnect={() => navigate(() => void close(false))}
           />
         )}
@@ -207,6 +270,16 @@ function ActiveApp({ host }: { host: Host }) {
             <ShieldCheck />
             {guard}
           </span>
+        )}
+        {active && advisory && (
+          <button
+            style={{ whiteSpace: "normal" }}
+            onClick={() => navigate(() => void recover(active.connection, advisory))}
+          >
+            {advisory.info?.state === "unsaved"
+              ? "Unsaved credentials · Disconnect to retry save"
+              : "Sign-in required · Disconnect to sign in"}
+          </button>
         )}
         {caps?.mode === "hosted" && !host.openSignIn && !ended && !closing && (
           <button
@@ -248,7 +321,18 @@ function ActiveApp({ host }: { host: Host }) {
               setSidebar={changeSidebar}
             />
           ) : (
-            <Connections {...clusters} />
+            <Connections
+              {...clusters}
+              recovery={
+                recovery && {
+                  ...recovery,
+                  cancel: () => {
+                    generation.current++;
+                    setRecovery(undefined);
+                  },
+                }
+              }
+            />
           )
         ) : (
           !error && <main>Opening kubecmdr…</main>

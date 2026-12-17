@@ -102,7 +102,9 @@ impl Cluster {
         let Auth::Credential(credential) = &self.target.auth else {
             return Ok(client);
         };
-        let authorization = bearer(&credential.token().await?)?;
+        let token = credential.token().await?;
+        let authorization = bearer(&token)?;
+        let oidc = self.target.oidc.then(|| credential.clone());
         // Api::exec builds its own request. Add the header before passing it
         // to the existing transport, preserving TLS trust and client identity.
         Ok(Client::new(
@@ -111,7 +113,17 @@ impl Cluster {
                     .headers_mut()
                     .insert(AUTHORIZATION, authorization.clone());
                 let client = client.clone();
-                async move { client.send(request).await }
+                let oidc = oidc.clone();
+                let token = token.clone();
+                async move {
+                    let response = client.send(request).await?;
+                    if response.status() == 401 {
+                        if let Some(credential) = oidc {
+                            credential.invalidate(&token).await;
+                        }
+                    }
+                    Ok::<_, Error>(response)
+                }
             }),
             &self.target.namespace,
         ))

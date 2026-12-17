@@ -59,6 +59,10 @@ test("layout_and_filter preserves fit and opens the live Pod by keyboard after h
   );
   await act(() => workers[0].finish());
   await waitFor(() => expect(viewport.fitView).toHaveBeenCalledOnce());
+  const toggle = screen.getByRole("button", { name: /Expand Pods × 2/ });
+  toggle.focus();
+  await user.keyboard("{Enter}");
+  await act(() => workers[1].finish());
   expect(screen.getByText("Applied by default/checkout")).toBeVisible();
   expect(container.querySelector(".react-flow__minimap")).toBeTruthy();
   const links = container.querySelectorAll(
@@ -91,7 +95,7 @@ test("layout_and_filter preserves fit and opens the live Pod by keyboard after h
   bad.focus();
   await user.keyboard("{Enter}");
   expect(props.onOpen).toHaveBeenCalledWith(graphSnapshot.nodes[5].node, bad);
-  expect(workers).toHaveLength(1);
+  expect(workers).toHaveLength(2);
   expect(viewport.fitView).toHaveBeenCalledOnce();
   await user.click(screen.getByRole("button", { name: /fit view/i }));
   expect(viewport.fitView).toHaveBeenCalledTimes(2);
@@ -110,6 +114,10 @@ test("layout_and_filter combines filters without dropping context or re-running 
   );
   expect(document.querySelector(".react-flow__edge")).toHaveClass("dimmed");
   await user.click(screen.getByRole("button", { name: "Next match" }));
+  await act(() => workers[1].finish());
+  expect(
+    screen.getByText("checkout-api-76bf-ready").closest("button"),
+  ).toHaveClass("current");
   await user.click(screen.getByRole("button", { name: "Previous match" }));
   expect(viewport.setCenter).toHaveBeenCalledTimes(2);
   expect(viewport.setCenter.mock.calls[0]).not.toEqual(
@@ -122,7 +130,7 @@ test("layout_and_filter combines filters without dropping context or re-running 
   expect(screen.getByText("0 of 7")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Clear filters" }));
   expect(screen.getByText("7 of 7")).toBeVisible();
-  expect(workers).toHaveLength(1);
+  expect(workers).toHaveLength(2);
 });
 
 test("layout_and_filter retries errors and ignores late replies while showing full names and reasons", async () => {
@@ -155,4 +163,71 @@ test("layout_and_filter keeps an active status visible when the last failed Pod 
   rerender(<GraphCanvas {...props} snapshot={restored} />);
   expect(status).toHaveValue("CrashLoopBackOff");
   expect(screen.getByText("0 of 7")).toBeVisible();
+});
+
+test("collapsed groups show failures and subset links, restore focus and preserve expansion", async () => {
+  const user = userEvent.setup();
+  const { rerender } = render(<GraphCanvas {...props} />);
+  await act(() => workers[0].finish());
+  const toggle = screen.getByRole("button", { name: /Expand Pods × 2/ });
+  expect(toggle).toHaveTextContent("1 failed");
+  expect(screen.getByText("reads 1/2")).toBeVisible();
+  expect(screen.getAllByText("selects", { selector: "text" })).toHaveLength(1);
+  await user.click(toggle);
+  await act(() => workers[1].finish());
+  rerender(
+    <GraphCanvas {...props} snapshot={structuredClone(graphSnapshot)} />,
+  );
+  const collapse = screen.getByRole("button", { name: /Collapse Pods/ });
+  expect(collapse).toHaveTextContent("Collapse");
+  expect(collapse.closest(".graph-expanded")).toHaveTextContent("Pods × 2");
+  const box = workers[1].input.children?.find((n) =>
+    n.id.startsWith(":group/"),
+  );
+  expect(box?.children?.map((n) => n.id)).toEqual(
+    graphSnapshot.nodes.slice(4, 6).map((n) => n.node.row.uid),
+  );
+  expect(collapse).toHaveFocus();
+  await user.keyboard("{Enter}");
+  await act(() => workers[2].finish());
+  expect(screen.getByRole("button", { name: /Expand Pods/ })).toHaveFocus();
+});
+
+test("repeat navigation recenters the only match after panning", async () => {
+  const user = userEvent.setup();
+  render(<GraphCanvas {...props} />);
+  await act(() => workers[0].finish());
+  await user.type(screen.getByRole("searchbox"), "crash{Enter}");
+  await act(() => workers[1].finish());
+  await user.keyboard("{Enter}");
+  expect(viewport.setCenter).toHaveBeenCalledTimes(2);
+});
+
+test("each expanded box collapses independently with a click", async () => {
+  const data = structuredClone(graphSnapshot);
+  for (const uid of ["old1", "old2"]) {
+    const copy = structuredClone(data.nodes[3]);
+    copy.node.row.uid = uid;
+    copy.node.row.name = uid;
+    copy.scaledDown = true;
+    data.nodes.push(copy);
+    data.edges.push({ ...data.edges[1], to: uid });
+  }
+  const user = userEvent.setup();
+  render(<GraphCanvas {...props} snapshot={data} />);
+  await act(() => workers[0].finish());
+  await user.click(screen.getByRole("button", { name: /Expand Pods/ }));
+  await act(() => workers[1].finish());
+  await user.click(screen.getByRole("button", { name: /Expand Scaled-down/ }));
+  await act(() => workers[2].finish());
+  expect(document.querySelectorAll(".graph-expanded")).toHaveLength(2);
+  await user.click(
+    screen.getByRole("button", { name: /Collapse Scaled-down/ }),
+  );
+  await act(() => workers[3].finish());
+  expect(document.querySelectorAll(".graph-expanded")).toHaveLength(1);
+  expect(screen.getByRole("button", { name: /Collapse Pods/ })).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: /Expand Scaled-down/ }),
+  ).toHaveFocus();
 });
