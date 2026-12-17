@@ -14,6 +14,16 @@ The [draft CLA](../../CLA.md) is inactive. This checklist is for Dadasco and cou
 
 Starting points for counsel include the [Polish copyright statute](https://eli.gov.pl/eli/DU/2025/24) and [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/) Articles 5, 6, 13 and 32. Record counsel’s decision and the approved text privately before publishing an effective revision.
 
+## Choose how contributors accept
+
+The current draft expressly excludes acceptance by opening a PR. Before adoption, confirm which event the approved documents cover. Keep the public instructions, privacy notice and verifier consistent. Never apply new terms to an earlier submission by assumption.
+
+- **Submission itself.** Confirm that the approved terms cover this event and that every supported submission route gives the contributor the approved notice before submission. A PR can arrive through a CLI or API without the GitHub template. Hold any submission for which the required evidence is missing.
+- **Explicit GitHub confirmation.** If approved for public use, a contributor can confirm the exact revision in a separate authenticated action. Verify the actor ID and original event against trusted GitHub data. Text copied into a description or later edited by another user cannot establish the contributor’s intent. Keep personal details and employer evidence private.
+- **Private confirmation.** Use this route if the approved process requires it. A private service can also report organization coverage while individuals confirm through GitHub.
+
+Confirm the account and scope separately for co-authors and company-owned work. A submission by one person does not establish authority for everyone. The operator needs a way to resolve disputes and prevent further use of stale coverage regardless of where confirmation happens.
+
 ## What the offline checks prove
 
 The [decision tests](../../governance/decision.test.mjs) use synthetic evidence. Run `node --test governance/decision.test.mjs governance/app.test.mjs` to check the policy. The [production adapter](../../governance/evidence.mjs) keeps the CLA revision disabled and rejects external work. No live receipt store, signing endpoint or employer verification service is connected.
@@ -25,6 +35,14 @@ The proposed process separates a durable agreement from a short-lived coverage r
 3. For each external person, obtain exactly one effective coverage record from a trusted private service. Bind it to the account, owner, agreement digest, target and source repository IDs, PR number, base and head commits. Check the acceptance time and coverage expiry in UTC milliseconds. Reject missing, duplicate, disputed, revoked, unauthorized or expired evidence.
 4. For organization-owned work, require a separate verified grant for that person, organization, revision and PR scope. The service must verify the representative’s authority, underlying scope and dates. GitHub membership or an email domain is insufficient.
 5. Recheck before publishing success and on changes to the PR, agreement, ownership or authorization. Invalidate affected checks on expiry, dispute or revocation even without a new push. Keep evidence private. Report only the check outcome and a safe next step publicly.
+
+## Offline verification rehearsal
+
+Run `node --test governance/cla-coverage.test.mjs governance/decision.test.mjs governance/app.test.mjs`. The [optional adapter](../../governance/cla-coverage.mjs) authenticates a private service’s response using an independently configured Ed25519 public key. The tests generate temporary keys and use synthetic accounts. The service signature authenticates the report. It cannot establish a person’s assent or a representative’s authority by itself.
+
+Each read sends a fresh challenge, agreement digest and PR revision. The test service signs compact JSON containing the protocol name, challenge, issue time and coverage records. The verifier rejects replay, unexpected record fields, duplicate accounts, wrong revisions and missing organization grants. The proposed 60-second limit applies to a coverage response only. The test clocks are synchronized. During a single evaluation the service must return stable coverage records, including expiry times, even as the challenge changes. A mismatch blocks the check.
+
+The App checks the full decision again after writing success. If coverage changes or expires during publication it attempts to invalidate that success. This cannot guarantee atomic enforcement between GitHub and an external service. Before activation, demonstrate how a merge is prevented during a failed invalidation, after a check expires or when notice of withdrawal is delayed.
 
 ## Before opening external contributions
 

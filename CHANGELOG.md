@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added [offline CLA verification tests](docs/guides/cla-review.md#offline-verification-rehearsal) for individual and company contributions and rechecked expiring approvals after publishing a policy result. External merges remain blocked.
+
 - Updated [Mac OIDC public key validation](docs/guides/oidc-runtime-review.md#direct-rsa-transition) to rsa 0.10.0 and removed the temporary graph exception. Mac and Linux token verification still depend on rsa 0.9.10 through openidconnect. Mac distribution remains on hold.
 
 ## [0.3.1] - 2026-12-17
