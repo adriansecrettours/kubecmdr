@@ -17,6 +17,8 @@ kubecmdr is a Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and
 
 For GKE, [connect with Google Sign-In or Application Default Credentials (ADC)](docs/guides/google.md) to load the last hour of [cluster and Pod metrics](#graph-sources). See the [v0.2.0 verification results](docs/guides/acceptance.md#v020-desktop-release) for tested environments and remaining live checks.
 
+On Windows, see [Google Sign-In for the installer and portable app](docs/guides/google.md#google-sign-in-on-windows) if **Sign in with Google** is disabled or you see **No built-in client in this build**.
+
 ## Pod shells
 
 In the Mac or Windows app or a local browser, select a Pod, open **Containers** and choose **Start Pod Shell** beside a running container. Check the cluster, namespace, Pod and container above the prompt before typing. Commands run in that container and can change its files and processes.
