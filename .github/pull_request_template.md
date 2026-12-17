@@ -1,3 +1,5 @@
+> External merges are on hold. The [CLA](https://github.com/dadasco/kubecmdr/blob/main/CLA.md) and [contributor privacy notice](https://github.com/dadasco/kubecmdr/blob/main/docs/contributor-privacy.md) are drafts. Do not post acceptance, personal details or employer records.
+
 ## Scope
 
 <!-- Describe the problem, change, affected modes and external contributors. -->

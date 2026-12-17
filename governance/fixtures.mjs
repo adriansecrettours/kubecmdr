@@ -90,3 +90,22 @@ externalApproved.cla.receipts.push({
   revoked: false,
   authorized: true,
 });
+
+export function commentFixture(authorId, revision) {
+  const comment = {
+    repoId: externalApproved.repoId,
+    isPullRequest: true,
+    prNumber: 8,
+    commentId: 100 + authorId,
+    authorId,
+    authorType: "User",
+    viaApp: false,
+    createdAt: externalApproved.cla.receipts[0].acceptedAt,
+    lastEditedAt: null,
+    body: `I agree to the kubecmdr CLA (SHA-256 ${revision}).`,
+  };
+  return {
+    original: { ...comment, action: "created", senderId: authorId },
+    current: comment,
+  };
+}

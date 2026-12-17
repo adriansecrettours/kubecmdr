@@ -106,14 +106,16 @@ async function evaluate(item, client) {
       )
         return { prompt: automated.prompt };
       if (decide({ ...before, automated, now: client.now() }).length) return;
-      if (!client.evidence) return publish(client, rev, "success");
+      if (!client.evidence && !before.cla.enabled)
+        return publish(client, rev, "success");
       try {
         await publish(client, rev, "success");
         const observed = await read();
         if (
           matches(rev, observed) &&
           isDeepStrictEqual(before, await snapshot(client, observed)) &&
-          automated.expiresAt > client.now()
+          // The same evidence may have expired while GitHub accepted the write.
+          decide({ ...before, automated, now: client.now() }).length === 0
         )
           return true;
       } catch {
