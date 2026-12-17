@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Prepared a [disabled GitHub CLA intake workflow](docs/guides/cla-review.md#production-staging) and extended the private storage rehearsal to check synthetic confirmation, coverage and withdrawal. No contributor action is requested.
+
 - Added GitHub participant checks and a delivery deadline for new CLA confirmations. Published a [draft retention schedule and privacy contact](docs/contributor-privacy.md). Collection and external merges remain on hold.
 
 - Added [GitHub CLA verification](docs/guides/cla-review.md#github-integration) for synthetic comment events, including checks for edited or deleted confirmations. Added a manual synthetic test for private Cloudflare R2 storage. Live acceptance remains disabled.

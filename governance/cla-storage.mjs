@@ -1,0 +1,133 @@
+// Shared transport. Only the synthetic mode can delete objects.
+import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { r2Store } from "./cla-r2.mjs";
+
+function check(ok) {
+  if (!ok) throw Error("CLA storage unavailable");
+}
+
+export async function withStorage(mode, env, work, run = promisify(execFile)) {
+  const synthetic = mode === "rehearsal";
+  check(synthetic || mode === "intake" || mode === "reader");
+  const dir = await mkdtemp(join(tmpdir(), "cla-test-"));
+  const file = join(dir, "body");
+  const prefix = synthetic
+    ? "rehearsal/" + randomBytes(16).toString("hex") + "/"
+    : "";
+  const created = new Set();
+  const credentials = {
+    accessKeyId: env.R2_ACCESS_KEY_ID,
+    secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+  };
+  // Use the runner's installed AWS CLI. Never install packages in the secret step.
+  let client;
+  class S3 {
+    constructor({ endpoint }) {
+      client = this;
+      this.endpoint = endpoint;
+    }
+    async call(operation, Key, ...args) {
+      check(/^v1\/(acceptance|blocked)\/[a-f0-9]{64}$/.test(Key));
+      check(
+        operation === "get-object" ||
+          (operation === "put-object" && mode !== "reader") ||
+          (operation === "delete-object" && synthetic && created.has(Key)),
+      );
+      return run(
+        "aws",
+        [
+          "s3api",
+          operation,
+          "--endpoint-url",
+          this.endpoint,
+          "--bucket",
+          "kubecmdr-cla",
+          "--key",
+          prefix + Key,
+          ...args,
+        ],
+        {
+          timeout: 15000,
+          env: {
+            PATH: process.env.PATH,
+            HOME: dir,
+            AWS_REGION: "auto",
+            AWS_MAX_ATTEMPTS: "1",
+            AWS_EC2_METADATA_DISABLED: "true",
+            AWS_REQUEST_CHECKSUM_CALCULATION: "WHEN_REQUIRED",
+            AWS_ACCESS_KEY_ID: credentials.accessKeyId,
+            AWS_SECRET_ACCESS_KEY: credentials.secretAccessKey,
+          },
+        },
+      );
+    }
+    async putObject({ Key, Body, IfNoneMatch }) {
+      check(IfNoneMatch === "*");
+      await writeFile(file, Body, { mode: 0o600 });
+      try {
+        await this.call(
+          "put-object",
+          Key,
+          "--if-none-match",
+          "*",
+          "--body",
+          file,
+        );
+        created.add(Key);
+        return { $metadata: { httpStatusCode: 200 } };
+      } catch (error) {
+        if (
+          error.stderr?.includes(
+            "(PreconditionFailed) when calling the PutObject",
+          )
+        )
+          throw { $metadata: { httpStatusCode: 412 } };
+        throw error;
+      }
+    }
+    async getObject({ Key }) {
+      try {
+        await this.call("get-object", Key, file);
+      } catch (error) {
+        if (error.stderr?.includes("(NoSuchKey) when calling the GetObject"))
+          throw { name: "NoSuchKey", $metadata: { httpStatusCode: 404 } };
+        throw error;
+      }
+      const data = await readFile(file);
+      return {
+        ContentLength: data.length,
+        Body: { transformToString: async () => data.toString() },
+      };
+    }
+  }
+
+  try {
+    const store = r2Store({ S3, accountId: env.R2_ACCOUNT_ID, credentials });
+    if (!synthetic)
+      return await work(mode === "reader" ? { lookup: store.lookup } : store);
+    let clean = true;
+    try {
+      await work(store);
+      check(created.size === 2);
+    } finally {
+      for (const Key of created) {
+        try {
+          await client.call("delete-object", Key);
+          await client.getObject({ Key });
+          clean = false;
+        } catch (error) {
+          if (error.name !== "NoSuchKey") clean = false;
+        }
+      }
+    }
+
+    check(clean);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}

@@ -1,5 +1,5 @@
-// Disabled until activation. The protected job supplies the audited AWS SDK
-// v3 S3 constructor and a credential restricted to this one private bucket.
+// The protected job supplies an S3-compatible transport and a credential
+// restricted to this one private bucket.
 import { createHash } from "node:crypto";
 import { id } from "./github.mjs";
 
