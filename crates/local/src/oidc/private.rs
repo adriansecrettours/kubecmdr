@@ -41,6 +41,8 @@ mod encrypted {
         keys: Arc<dyn Keychain>,
         profile: Profile,
         home: PathBuf,
+        #[cfg(test)]
+        pub(super) mark: fn(&File) -> std::io::Result<()>,
     }
 
     struct Locked {
@@ -51,6 +53,11 @@ mod encrypted {
         previous: Option<Vec<u8>>,
     }
 
+    fn write_marker(mut lock: &File) -> std::io::Result<()> {
+        lock.write_all(&[1])?;
+        lock.sync_all()
+    }
+
     const VERSION: u8 = 1;
     impl Encrypted {
         pub(in crate::oidc) fn new(profile: Profile, home: &Path, keys: Arc<dyn Keychain>) -> Self {
@@ -58,6 +65,8 @@ mod encrypted {
                 keys,
                 profile,
                 home: home.into(),
+                #[cfg(test)]
+                mark: write_marker,
             }
         }
 
@@ -66,6 +75,15 @@ mod encrypted {
                 .path(&self.home)
                 .with_file_name("oidc")
                 .join(id.to_string())
+        }
+
+        // Publication is the commit point. A failed marker cannot undo it
+        // or put the grant back into the pending-save queue. Retry missing
+        // markers only after authenticating the published envelope.
+        fn mark_committed(&self, lock: &File) {
+            #[cfg(test)]
+            let write_marker = self.mark;
+            let _ = write_marker(lock);
         }
 
         // Lock the stable sibling, never the inode that gets replaced. A byte
@@ -136,6 +154,9 @@ mod encrypted {
             } else {
                 None
             };
+            if !committed && previous.is_some() {
+                self.mark_committed(&lock);
+            }
             Ok(Locked {
                 _dirs: dirs,
                 lock,
@@ -152,7 +173,7 @@ mod encrypted {
         }
 
         pub(in crate::oidc) fn put(&self, id: AccountId, data: &[u8]) -> KResult<()> {
-            let mut current = self.open(id, true)?;
+            let current = self.open(id, true)?;
             let mut nonce = [0; 12];
             SystemRandom::new()
                 .fill(&mut nonce)
@@ -180,11 +201,7 @@ mod encrypted {
             self.keys.before_record_commit()?;
             temp.persist(path).map_err(|_| failure())?;
             if current.previous.is_none() {
-                current
-                    .lock
-                    .write_all(&[1])
-                    .and_then(|_| current.lock.sync_all())
-                    .map_err(|_| failure())?;
+                self.mark_committed(&current.lock);
             }
             Ok(())
         }
@@ -259,6 +276,34 @@ mod tests {
         std::fs::remove_file(records.path(id)).unwrap();
         assert!(records.get(id).is_err());
         assert!(records.put(id, b"replacement").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn private_marker_failure_after_publication() -> KResult<()> {
+        let home = tempfile::tempdir().unwrap();
+        let keys = Arc::new(Fake {
+            limit: Some(32),
+            ..Fake::default()
+        });
+        let id = AccountId::new();
+        let open = || Encrypted::new(Profile::Desktop, home.path(), keys.clone());
+        let mut interrupted = open();
+        interrupted.mark = |_| Err(std::io::Error::other("marker unavailable"));
+        let lock = interrupted.path(id).with_extension("lock");
+        *keys.fail_after.lock().unwrap() = Some(0);
+        assert!(interrupted.put(id, b"rotation").is_err());
+        *keys.fail_after.lock().unwrap() = None;
+        // A retry that publishes the rotation must report success even
+        // when the marker cannot be written.
+        interrupted.put(id, b"rotation")?;
+        assert_eq!(std::fs::metadata(&lock).unwrap().len(), 0);
+        drop(interrupted);
+        assert_eq!(open().get(id)?, b"rotation");
+        assert_eq!(std::fs::metadata(&lock).unwrap().len(), 1);
+        assert_eq!(*keys.writes.lock().unwrap(), 1);
+        std::fs::remove_file(open().path(id)).unwrap();
+        assert!(open().put(id, b"replacement").is_err());
         Ok(())
     }
 
