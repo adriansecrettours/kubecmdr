@@ -1,6 +1,6 @@
 # Connect to Google Kubernetes Engine
 
-On the Mac app or in a [local browser](local-web.md), choose **Application Default Credentials (ADC)** if you already have a compatible [local ADC file](#existing-local-application-default-credentials). Check the displayed path and select **Use ADC**. Otherwise, [set up Google Sign-In](#google-sign-in-on-this-mac). On Windows, [import a desktop client](#google-sign-in-on-windows). In a [hosted browser](hosted.md), use the Google account allowed by your administrator.
+On the Mac app or in a [local browser](local-web.md), choose **Application Default Credentials (ADC)** if you already have a compatible [local ADC file](#existing-local-application-default-credentials). Check the displayed path and select **Use ADC**. Otherwise, [set up Google Sign-In](#google-sign-in-on-this-mac). On Windows, [sign in with Google](#google-sign-in-on-windows). In a [hosted browser](hosted.md), use the Google account allowed by your administrator.
 
 1. Select the account, choose or enter the **Project ID** and click **Find clusters**.
 2. Select a cluster or enter its location and name manually. Choose a reachable endpoint and click **Connect**.
@@ -9,7 +9,9 @@ On the Mac app or in a [local browser](local-web.md), choose **Application Defau
 
 ## Google Sign-In on Windows
 
-The [v0.2.0 Windows builds](windows.md) ship without a built-in Google client. Open **Google Sign-In → Advanced → Import client** and select a [Desktop OAuth client JSON file](#configure-a-desktop-client). Keep the file in place. Choose **Sign in with Google** and complete consent in your browser. You can also connect with a trusted kubeconfig without setting up Google Sign-In.
+In Windows releases with a built-in client, open **Google Sign-In → Sign in with Google** in either the installed or portable app. Complete consent in your browser and return to kubecmdr. If you previously imported a client, select **Advanced → Use built-in client** for future sign-ins. Saved accounts keep their original client.
+
+Older releases (including [v0.2.0](windows.md)), branch previews and local builds may show **No built-in client in this build**. Open **Google Sign-In → Advanced → Import client** and select a [Desktop OAuth client JSON file](#configure-a-desktop-client). Keep the file in place. Choose **Sign in with Google** and complete consent in your browser. You can also connect with a trusted kubeconfig without setting up Google Sign-In.
 
 ## Google Sign-In on this Mac
 
@@ -26,11 +28,12 @@ These steps apply to release maintainers, custom clients and local browser setup
 1. Choose a Google Cloud project for your application. Enable the Cloud Resource Manager and Kubernetes Engine APIs where you will use them.
 2. Configure OAuth consent with an application name, contact address and audience. For an external app in testing, add each intended Google account as a test user. Request only `openid`, `https://www.googleapis.com/auth/userinfo.email`, `https://www.googleapis.com/auth/cloud-platform.read-only`, `https://www.googleapis.com/auth/container.read-only` and `https://www.googleapis.com/auth/monitoring.read`.
 3. Register a [Desktop app OAuth client](https://developers.google.com/identity/protocols/oauth2/native-app). Download its JSON file containing the `installed` client configuration. Keep it outside source control. Desktop clients are public clients.
-4. For Mac distribution, follow the [release controls](../releasing.md#collect-release-evidence) before setting `MACOS_RELEASE_DESKTOP_OAUTH_JSON` in the protected `macos-release` environment. Use the complete Desktop JSON. For local packaging, [pass it to the build command](../../README.md#build-the-mac-app). The installer checks the JSON structure. The compiled app contains the desktop client, so never supply a web client or user token. Keep the client ID stable across releases. Test a new profile, cancellation, consent and restart before distributing.
-5. For a local browser, supply the file path at server startup with `--oauth-client FILE` and keep the file in place.
-6. Start Google Sign-In and choose your account in the system browser. For local web, keep kubecmdr open in its original tab. Grant offline access to allow renewal. Return to kubecmdr after the browser reaches the short-lived callback on `127.0.0.1`. Restart sign-in if five minutes elapse.
+4. For signed Windows releases, use the same Desktop client as macOS. Follow the [Windows release instructions](../releasing.md#collect-release-evidence).
+5. For Mac distribution, follow the [release controls](../releasing.md#collect-release-evidence) before setting `MACOS_RELEASE_DESKTOP_OAUTH_JSON` in the protected `macos-release` environment. Use the complete Desktop JSON. For local packaging, [pass it to the build command](../../README.md#build-the-mac-app). The installer checks the JSON structure. The compiled app contains the desktop client, so never supply a web client or user token. Keep the client ID stable across releases. Test a new profile, cancellation, consent and restart before distributing.
+6. For a local browser, supply the file path at server startup with `--oauth-client FILE` and keep the file in place.
+7. Start Google Sign-In and choose your account in the system browser. For local web, keep kubecmdr open in its original tab. Grant offline access to allow renewal. Return to kubecmdr after the browser reaches the short-lived callback on `127.0.0.1`. Restart sign-in if five minutes elapse.
 
-kubecmdr checks the Google subject through UserInfo and stores the refresh token in the profile's macOS Keychain service. It uses email for display. Access tokens stay in host memory.
+kubecmdr checks the Google subject through UserInfo and stores the refresh token in macOS Keychain or Windows Credential Manager. It uses email for display. Access tokens stay in host memory.
 
 ## Access requirements
 

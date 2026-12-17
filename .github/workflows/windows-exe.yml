@@ -152,6 +152,8 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Sign NSIS payload, installer and portable app
         if: github.ref_type == 'tag'
+        env:
+          KUBECMDR_DESKTOP_OAUTH_JSON: ${{ secrets.WINDOWS_RELEASE_DESKTOP_OAUTH_JSON }}
         run: ./scripts/build-signed-windows.ps1
       - name: Verify startup, installation and removal
         timeout-minutes: 5
