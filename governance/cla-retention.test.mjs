@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { retireEvidence } from "./cla-retention.mjs";
+import { retireEvidence, reconcileRemoval } from "./cla-retention.mjs";
 
 const day = 86400000;
 const now = Date.UTC(2026, 11, 17);
@@ -34,7 +34,12 @@ function fixture(overrides = {}) {
     },
   };
   const run = () => retireEvidence(store, decision, now);
-  return { objects, run, store };
+  return {
+    objects,
+    run,
+    store,
+    reconcile: () => reconcileRemoval(store, decision, now),
+  };
 }
 test("remove only unused or released evidence after review, leaving the block in place", async () => {
   for (const kind of ["unused", "reliance-ended"]) {
@@ -97,4 +102,61 @@ test("the deadline allows earlier removal and flags overdue cleanup", async () =
     const { run } = fixture({ since: now - days * day });
     assert.deepEqual(await run(), { overdue: days > 30 });
   }
+});
+
+test("reconcile lost deletion responses without retrying either operation", async () => {
+  for (const kind of ["unused", "reliance-ended", "marker"]) {
+    const { run, objects, store, reconcile } = fixture({ kind });
+    if (kind === "marker") objects.delete(record);
+    let writes = 0;
+    store.removeIfMatch = async (key) => {
+      writes++;
+      objects.delete(key);
+      throw Error("lost response");
+    };
+    assert.equal(await reconcile(), "unchanged");
+    await assert.rejects(run);
+    assert.equal(await reconcile(), "removed");
+    assert.equal(writes, 1);
+  }
+});
+
+test("reconciliation rejects drift, missing blocks, holds and read failures privately", async () => {
+  for (const kind of ["unused", "marker"]) {
+    for (const fault of ["record", "block", "hold", "read", "race"]) {
+      const { objects, store, reconcile } = fixture({
+        kind,
+        hold: fault === "hold",
+      });
+      if (kind === "marker") objects.delete(record);
+      if (fault === "record") objects.set(record, "restored");
+      if (fault === "block") objects.set(marker, "other");
+      if (fault === "read")
+        store.head = async () => {
+          throw Error("private path");
+        };
+      if (fault === "race") {
+        const head = store.head;
+        let calls = 0;
+        store.head = async (key) => (++calls > 2 ? "other" : head(key));
+      }
+      await assert.rejects(reconcile, {
+        message: "CLA retention review required",
+      });
+    }
+  }
+  const { objects, reconcile } = fixture();
+  objects.clear();
+  await assert.rejects(reconcile);
+});
+
+test("stop before removing evidence if the block changes during preflight", async () => {
+  const { store, objects, run } = fixture();
+  const head = store.head;
+  store.head = async (key) => {
+    if (key === record) objects.set(marker, "replacement");
+    return head(key);
+  };
+  await assert.rejects(run);
+  assert.ok(objects.has(record));
 });
