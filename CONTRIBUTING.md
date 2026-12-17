@@ -1,6 +1,6 @@
 # Contributing to kubecmdr
 
-External merges are on hold pending legal approval of the [draft agreement](CLA.md) and verified contributor coverage. Opening a PR gives no assent. Discuss scope with a maintainer before submitting external work. Use [private reporting](SECURITY.md) for security issues.
+External merges are on hold pending legal approval of the [draft agreement](CLA.md) and verified contributor coverage. Opening a PR gives no assent. Do not post signatures or employer records. See the [CLA review checklist](docs/guides/cla-review.md) for remaining steps. Discuss scope with a maintainer before submitting external work. Use [private reporting](SECURITY.md) for security issues.
 
 ## Start a change
 

@@ -169,3 +169,56 @@ test("historical edits require a verified maintainer reason", () => {
   s.impact.verified = false;
   assert.ok(decide(s).length);
 });
+
+function corporate() {
+  const s = structuredClone(externalApproved);
+  s.identities[1].organizationId = 51;
+  s.cla.receipts[0].organizationId = 51;
+  s.cla.receipts[0].grant = {
+    ...s.cla.receipts[0],
+    representativeId: 52,
+    authorityVerified: true,
+  };
+  return s;
+}
+
+test("company work needs both current assent and a matching company grant", () => {
+  assert.deepEqual(decide(corporate()), []);
+});
+for (const [name, mutate] of Object.entries({
+  conflictingOwner: (s) => (s.identities[1].organizationId = null),
+  missingOwner: (s) => delete s.identities[1].organizationId,
+  unknownOwner: (s) => (s.identities[1].organizationId = 0),
+  wrongHead: (s) => (s.cla.receipts[0].headSha = s.baseSha),
+  wrongBase: (s) => (s.cla.receipts[0].baseSha = s.headSha),
+  wrongRepository: (s) => s.cla.receipts[0].repoId++,
+  wrongFork: (s) => s.cla.receipts[0].sourceRepoId++,
+  wrongPull: (s) => s.cla.receipts[0].prNumber++,
+  futureAssent: (s) => (s.cla.receipts[0].acceptedAt = s.now + 1),
+  missingAssent: (s) => delete s.cla.receipts[0].acceptedAt,
+  expiredCoverage: (s) => (s.cla.receipts[0].expiresAt = s.now),
+  disputed: (s) => (s.cla.receipts[0].disputed = true),
+  ambiguousRevision: (s) =>
+    s.cla.receipts.push({ ...s.cla.receipts[0], revision: "old" }),
+  unpinnedText: (s) => (s.cla.revision = s.cla.receipts[0].revision = "latest"),
+  missingGrant: (s) => delete s.cla.receipts[0].grant,
+  differentCompany: (s) => s.cla.receipts[0].grant.organizationId++,
+  differentEmployee: (s) => s.cla.receipts[0].grant.id++,
+  noRepresentative: (s) => delete s.cla.receipts[0].grant.representativeId,
+  unverifiedAuthority: (s) =>
+    (s.cla.receipts[0].grant.authorityVerified = false),
+  revokedCompany: (s) => (s.cla.receipts[0].grant.revoked = true),
+  staleCompany: (s) => (s.cla.receipts[0].grant.revision = "f".repeat(64)),
+  expiredCompany: (s) => (s.cla.receipts[0].grant.expiresAt = s.now),
+  wrongCompanyScope: (s) => s.cla.receipts[0].grant.prNumber++,
+  uncoveredCoauthor: (s) => {
+    s.externalCoauthors.push(43);
+    s.identities[2].organizationId = 51;
+    s.cla.receipts.push({ ...s.cla.receipts[0], id: 43 });
+  },
+}))
+  test("CLA rejects " + name, () => {
+    const s = corporate();
+    mutate(s);
+    assert.ok(decide(s).some((error) => error.includes("CLA receipt")));
+  });

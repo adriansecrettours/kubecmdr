@@ -56,7 +56,7 @@ function fixture(source = solo) {
       appId: 3,
       issuer: 2,
       maintainerId: 10,
-      claRevision: source.cla.enabled ? "fixture-v1" : null,
+      claRevision: source.cla.enabled ? source.cla.revision : null,
       secret: "fixture",
     },
     now: () => solo.now,
