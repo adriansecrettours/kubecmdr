@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.3.1] - 2026-12-17
+
 - Fixed extraction of Windows build tools under Git Bash. Windows packaging now verifies that both the portable and installed apps open a window before distribution. The v0.3.0 build stopped before signing.
 
 - Prepared Windows x64 installer and portable ZIP distribution with [publisher verification](docs/guides/windows.md#verify-a-signed-release), third-party notices and [layout worker source instructions](docs/open-source-policy.md#fluxcd-graph-intake). macOS packaging remains disabled.
