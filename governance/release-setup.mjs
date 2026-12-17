@@ -116,7 +116,7 @@ export function inspectPublication(
   read,
   policyId,
   releaseId,
-  { laptopOnly = false } = {},
+  { laptopOnly = false, checkWindowsSigning = false } = {},
 ) {
   const { issues, check } = inspectProtections(
     read,
@@ -211,14 +211,42 @@ export function inspectPublication(
         issues.push("Require " + path + " to be manually disabled");
     }
   });
+  if (checkWindowsSigning) inspectWindowsSigning(read, issues, check);
   return issues;
 }
 
 export function inspectSetup(read, policyId, releaseId) {
   const { issues, check } = inspectProtections(read, policyId, releaseId);
+  inspectWindowsSigning(read, issues, check);
+  return issues;
+}
+
+function inspectWindowsSigning(read, issues, check) {
   check("GitHub OIDC subject", () => federation(read(oidc)));
   check("windows-signing", () => {
-    const policy = read(environment).deployment_branch_policy;
+    const settings = read(environment);
+    const policy = settings.deployment_branch_policy;
+    if (settings.can_admins_bypass !== false)
+      issues.push("Disable administrator bypass for windows-signing");
+    const rules = settings.protection_rules.filter(
+      (r) => r.type === "required_reviewers",
+    );
+    const approval = rules[0];
+    if (
+      rules.length !== 1 ||
+      approval.prevent_self_review !== false ||
+      !Array.isArray(approval.reviewers) ||
+      approval.reviewers.length !== 1 ||
+      approval.reviewers[0].type !== "User" ||
+      approval.reviewers[0].reviewer.id !== 152498
+    )
+      issues.push(
+        "Require only the maintainer to approve windows-signing, including own runs",
+      );
+    check("windows-signing secrets", () => {
+      if (read(environment + "/secrets", "secrets").length !== 0)
+        issues.push("Remove stored secrets from windows-signing");
+    });
     if (
       policy?.custom_branch_policies !== true ||
       policy.protected_branches !== false
@@ -246,7 +274,6 @@ export function inspectSetup(read, policyId, releaseId) {
       }
     });
   });
-  return issues;
 }
 
 if (import.meta.main) {
@@ -259,20 +286,30 @@ if (import.meta.main) {
       if (sourceOnly) args.shift();
       const laptopOnly = sourceOnly && args[0] === "--laptop-only";
       if (laptopOnly) args.shift();
+      const checkWindowsSigning =
+        sourceOnly && args[0] === "--check-windows-signing";
+      if (checkWindowsSigning) args.shift();
       if (
         args.length !== 0 &&
         (args.length !== 2 || !args.every((value) => /^[1-9]\d*$/.test(value)))
       )
         throw new Error(
-          "Usage: node governance/release-setup.mjs [--source-only [--laptop-only]] [POLICY_APP_ID RELEASE_APP_ID] or node governance/release-setup.mjs --federation",
+          "Usage: node governance/release-setup.mjs [--source-only [--laptop-only] [--check-windows-signing]] [POLICY_APP_ID RELEASE_APP_ID] or node governance/release-setup.mjs --federation",
         );
       const [policyId, releaseId] = args.map(Number);
       const issues = sourceOnly
-        ? inspectPublication(get, policyId, releaseId, { laptopOnly })
+        ? inspectPublication(get, policyId, releaseId, {
+            laptopOnly,
+            checkWindowsSigning,
+          })
         : inspectSetup(get, policyId, releaseId);
       for (const issue of issues) console.error("- " + issue);
       if (issues.length) process.exitCode = 1;
-      else
+      else {
+        if (checkWindowsSigning)
+          console.log(
+            "Windows signing GitHub settings match. Azure access and signing remain untested. Release tags are locked.",
+          );
         console.log(
           laptopOnly
             ? "Source-only settings match laptop-only mode. Hosted external macOS builds are paused. Verify laptop coverage and live enforcement separately."
@@ -280,6 +317,7 @@ if (import.meta.main) {
               ? "Source-only GitHub settings match. Verify live enforcement and publication clearance separately."
               : "GitHub settings match. Verify App access, OpenAI review and Azure signing separately before release.",
         );
+      }
     }
   } catch (error) {
     console.error(

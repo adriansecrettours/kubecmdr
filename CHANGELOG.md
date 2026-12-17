@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Maintainers can [check Windows signing settings](docs/guides/windows.md#check-signing-while-releases-are-locked) with release tags locked. The validator checks the required reviewer, administrator bypass and absence of stored signing secrets.
+
 - Expanded the [draft contributor agreement](CLA.md) and added [offline checks](docs/guides/cla-review.md) for individual and organization-owned contributions. Assent remains disabled and external merges remain on hold.
 
 - Clarified [which pod references count](README.md#check-configmap-and-secret-usage) toward ConfigMap and Secret usage and how to investigate missing readings.
