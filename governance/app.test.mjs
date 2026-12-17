@@ -5,7 +5,7 @@ import { readCoverage } from "./cla-coverage.mjs";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { reconcile, refresh } from "./app.mjs";
 
-import { solo, externalApproved } from "./fixtures.mjs";
+import { solo, externalApproved, commentFixture } from "./fixtures.mjs";
 
 function digest(name) {
   return createHash("sha256")
@@ -368,12 +368,16 @@ test("signed private coverage is refreshed before and after the App writes succe
   const challenges = new Set();
   const provider = {
     publicKey,
+    effectiveAt: externalApproved.now - 2000,
+    readComment: commentFixture,
     now: c.now,
     agreement: c.config.claRevision,
     async request({ domain, nonce }) {
       challenges.add(nonce);
       const receipts = structuredClone(c.state.receipts);
       delete receipts[0].verified;
+      receipts[0].commentId = 142;
+      receipts[0].acceptancePR = 8;
       const payload = JSON.stringify({
         domain,
         nonce,

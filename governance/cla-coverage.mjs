@@ -1,6 +1,7 @@
 // Offline adapter. Only trusted configuration supplies the key, agreement and
 // clock. The private service must authenticate assent and representative authority.
 import { randomBytes, verify } from "node:crypto";
+import { checkComment } from "./cla-comment.mjs";
 import { revision } from "./github.mjs";
 
 const domain = "kubecmdr/cla-coverage/v1";
@@ -12,7 +13,10 @@ function check(ok) {
 
 // Request a single signed snapshot for the whole revision. Never reuse a
 // response after a failed request or expose service errors in a public check.
-export async function readCoverage(pr, { publicKey, agreement, now, request }) {
+export async function readCoverage(
+  pr,
+  { publicKey, agreement, now, request, effectiveAt, readComment },
+) {
   try {
     check(
       publicKey?.type === "public" && publicKey.asymmetricKeyType === "ed25519",
@@ -86,10 +90,14 @@ export async function readCoverage(pr, { publicKey, agreement, now, request }) {
       record.verified = true;
     }
     for (const receipt of result.receipts) {
-      authenticate(receipt, ["grant"]);
+      authenticate(receipt, ["grant", "commentId", "acceptancePR"]);
       check(
         Number.isSafeInteger(receipt.id) &&
           receipt.id > 0 &&
+          Number.isSafeInteger(receipt.commentId) &&
+          receipt.commentId > 0 &&
+          Number.isSafeInteger(receipt.acceptancePR) &&
+          receipt.acceptancePR > 0 &&
           !ids.has(receipt.id),
       );
       ids.add(receipt.id);
@@ -113,6 +121,25 @@ export async function readCoverage(pr, { publicKey, agreement, now, request }) {
         );
       }
     }
+    for (const receipt of result.receipts) {
+      const evidence = await readComment(
+        receipt.id,
+        agreement,
+        receipt.commentId,
+        receipt.acceptancePR,
+      );
+      checkComment(evidence, receipt, effectiveAt);
+    }
+    const checkedAt = now();
+    check(
+      Number.isSafeInteger(checkedAt) &&
+        checkedAt >= end &&
+        result.receipts.every(
+          (r) =>
+            r.expiresAt > checkedAt &&
+            (!r.grant || r.grant.expiresAt > checkedAt),
+        ),
+    );
     // The policy independently matches each identity, owner and required approval.
     return result.receipts;
   } catch {
