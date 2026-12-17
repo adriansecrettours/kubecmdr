@@ -14,20 +14,45 @@ The [GitHub workflow](../../.github/workflows/openai-policy.yml) verifies [nativ
 
 Follow the [repository review rules](../../AGENTS.md#code-review-rules) when assessing [Codex feedback](https://developers.openai.com/codex/integrations/github/). Check the affected callers and tests against the reviewed commit. Keep credentials and real cluster data out of public comments. Resolving a thread does not replace the required App checks.
 
-Native verification is active. On [PR #69](https://github.com/dadasco/kubecmdr/pull/69), the connector supplied a [separate receipt](https://github.com/dadasco/kubecmdr/pull/69#issuecomment-7788921690) for `225b654b2c` before the [policy check passed](https://github.com/dadasco/kubecmdr/actions/runs/49929664136).
+Keep both `NATIVE_REVIEW_ENABLED=true` and `OPENAI_REVIEW_ENABLED=true`. The latter also runs the policy App. Marking a PR ready alone does not start a review.
 
-1. Keep both `NATIVE_REVIEW_ENABLED=true` and `OPENAI_REVIEW_ENABLED=true`. The latter also runs the policy App.
-2. On the signed head, use one `Review-OpenAI: native` declaration with the usual impact and documentation lines. The App verifies GitHub evidence without falling back to the direct API. The connector has separate usage limits.
-3. Automatic review on ready is off for this repository. Open a draft to get the PR number. With explicit authorization, add `Review-Request: 123` to the same signed commit as the native declaration, substituting the actual PR number. Mark it ready and leave the branch and comments unchanged. The Mac agent posts one public `@codex review` as the maintainer after the private checks pass. GitHub comments target a PR, so a push during delivery could send a different revision. Never run a parallel manual request.
-4. Wait for a separate receipt and all four checks. A summary or reaction alone leaves the PR blocked. Without the request line the agent stays idle. For manual operation pause the agent first and confirm no request was attempted or pending before using separately authorized capacity.
+1. Choose one delivery method before signing. Both require explicit authorization and `Review-OpenAI: native` on the signed head. Only automatic delivery uses `Review-Request`. See the [complete commit message example](../../CONTRIBUTING.md#submit-and-review).
+2. For automatic delivery, mark the PR ready. After the private laptop checks pass, the Mac agent posts one public `@codex review` as the maintainer. Keep the revision and comments stable. GitHub targets the PR, so a push during delivery could send a different revision.
+3. Wait for the [summary and separate receipt](#how-to-verify-a-receipt) and all four App checks on the current commit. If the branch changes, follow [Review after a branch update](review-refresh.md#review-after-a-branch-update).
+
+On [PR #69](https://github.com/dadasco/kubecmdr/pull/69), the connector supplied a [separate receipt](https://github.com/dadasco/kubecmdr/pull/69#issuecomment-7788921690) for `225b654b2c` before the [policy check passed](https://github.com/dadasco/kubecmdr/actions/runs/49929664136).
+
+### Request a review manually
+
+Use this procedure when the Mac cannot deliver a request, for example when the fix for the requester itself is still under review. Start with a signed, authorized head without a `Review-Request` line.
+
+1. Wait for the three [laptop checks](#laptop-check-migration) to pass. Pause the idle [Mac requester](#operate-the-mac-requester). Confirm the ready PR still targets current main and the head matches the authorized SHA.
+2. Check the PR timeline, local log and attempts directory. If any request may already have been sent or is pending, stop. Keep any reservation and wait for evidence.
+3. Reserve the full head SHA by creating its directory in the same owner-only attempts directory the agent uses. Stop if creation fails, including when the directory already exists. Post `@codex review` once as the maintainer. Keep the reservation even on timeout.
+4. Resume the agent on every exit path. Verify the [receipt](#how-to-verify-a-receipt) before relying on the result.
 
 ### Operate the Mac requester
 
-Use one awake Mac with the maintainer’s GitHub CLI login. Pin the requester and its local imports to a verified protected main commit outside PR checkouts. Run Node 26 with `governance/native-request.mjs --send /absolute/private/attempts KEYID` every two minutes under the user login agent `com.dadasco.kubecmdr.native-review`. Supply the 16 uppercase hex digits of the approved signing key ID. Preserve the same owner-only attempts directory across upgrades. Stop with `launchctl bootout gui/$(id -u)/com.dadasco.kubecmdr.native-review` and resume with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.dadasco.kubecmdr.native-review.plist`.
+Use one awake Mac with Node 26 and the maintainer’s GitHub CLI login. The login agent `com.dadasco.kubecmdr.native-review` runs `governance/native-request.mjs --send /absolute/private/attempts KEYID` every two minutes. Supply the 16 uppercase hex digits of the approved signing key ID.
 
-The agent reads GitHub metadata without running PR code. It skips forks, drafts, mismatched signatures, changed main, ambiguous history, comments after the head and timelines over 97 selected events. Check the rules, flags, login, build and signed message if no attempt appears. A directory named for the head reserves the attempt before sending. If delivery is uncertain, inspect the PR and local log. Never clear a reservation or retry that head. Obtain new consent for a fresh signed revision.
+The agent reads GitHub metadata without running PR code. It skips forks, drafts, mismatched signatures, changed main, ambiguous history, comments after the head and timelines over 97 selected events. A directory named for the full head SHA reserves the attempt before sending. Never clear a reservation or retry that head.
 
-Codex can edit an existing summary in place after reviewing another revision. GitHub keeps that comment at its original timeline position. The requester accepts a completed summary updated by the connector when it names a signed commit before the current head, even if that commit follows the comment. A summary for the current head blocks another request. A new review still requires fresh consent and a separate receipt. After upgrading the requester on protected main, update the pinned Mac copy and keep its existing attempts directory.
+Use these commands to pause and resume the agent. Wait until it is idle before stopping it.
+
+| Action | Command |
+| --- | --- |
+| Check state and loaded arguments | `launchctl print gui/$(id -u)/com.dadasco.kubecmdr.native-review` |
+| Pause | `launchctl bootout gui/$(id -u)/com.dadasco.kubecmdr.native-review` |
+| Resume | `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.dadasco.kubecmdr.native-review.plist` |
+
+### Update the pinned Mac copy
+
+Merging a requester fix into main leaves the installed Mac copy unchanged. For example, [PR #72](https://github.com/dadasco/kubecmdr/pull/72) fixed how the requester handles a summary edited in place. GitHub keeps the original comment position even when Codex updates the summary to name a later commit. The requester accepts a completed summary edited by the connector for an earlier signed revision of the PR. A summary for the current head still blocks a duplicate.
+
+1. From a clean checkout of a verified protected main revision containing the fix, run `node --test scripts/native-request.test.mjs`. These tests use synthetic data and send no requests.
+2. Record the paths to the current copy and attempts directory, then [pause the idle agent](#operate-the-mac-requester).
+3. Install the requester and its local imports from that same revision outside PR checkouts. Point the login agent at the new copy. Preserve the signing key ID and the existing owner-only attempts directory, including all reservations.
+4. Resume the agent. Verify the loaded arguments point to the new copy and the original attempts directory. Avoid a live test request.
 
 ### How to verify a receipt
 
