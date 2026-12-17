@@ -112,7 +112,12 @@ function inspectProtections(read, policyId, releaseId, render = desiredRules) {
   return { issues, check };
 }
 
-export function inspectPublication(read, policyId, releaseId) {
+export function inspectPublication(
+  read,
+  policyId,
+  releaseId,
+  { laptopOnly = false } = {},
+) {
   const { issues, check } = inspectProtections(
     read,
     policyId,
@@ -185,7 +190,18 @@ export function inspectPublication(read, policyId, releaseId) {
     ]) {
       const expected = ".github/workflows/" + file + ".yml";
       const entries = workflows.filter((w) => w.path === expected);
-      if (entries.length !== 1 || entries[0].state !== "active")
+      if (laptopOnly === true && file === "quality") {
+        if (
+          entries.length !== 1 ||
+          entries[0].id !== 451626181 ||
+          entries[0].state !== "disabled_manually"
+        )
+          issues.push(
+            "Laptop-only mode requires manually disabled " +
+              expected +
+              " (451626181)",
+          );
+      } else if (entries.length !== 1 || entries[0].state !== "active")
         issues.push("Require active workflow " + expected);
     }
     for (const name of ["macos-dmg", "windows-exe", "versioned"]) {
@@ -241,22 +257,28 @@ if (import.meta.main) {
     } else {
       const sourceOnly = args[0] === "--source-only";
       if (sourceOnly) args.shift();
+      const laptopOnly = sourceOnly && args[0] === "--laptop-only";
+      if (laptopOnly) args.shift();
       if (
         args.length !== 0 &&
         (args.length !== 2 || !args.every((value) => /^[1-9]\d*$/.test(value)))
       )
         throw new Error(
-          "Usage: node governance/release-setup.mjs [--source-only] [POLICY_APP_ID RELEASE_APP_ID] or node governance/release-setup.mjs --federation",
+          "Usage: node governance/release-setup.mjs [--source-only [--laptop-only]] [POLICY_APP_ID RELEASE_APP_ID] or node governance/release-setup.mjs --federation",
         );
-      const inspect = sourceOnly ? inspectPublication : inspectSetup;
-      const issues = inspect(get, ...args.map(Number));
+      const [policyId, releaseId] = args.map(Number);
+      const issues = sourceOnly
+        ? inspectPublication(get, policyId, releaseId, { laptopOnly })
+        : inspectSetup(get, policyId, releaseId);
       for (const issue of issues) console.error("- " + issue);
       if (issues.length) process.exitCode = 1;
       else
         console.log(
-          sourceOnly
-            ? "Source-only GitHub settings match. Verify live enforcement and publication clearance separately."
-            : "GitHub settings match. Verify App access, OpenAI review and Azure signing separately before release.",
+          laptopOnly
+            ? "Source-only settings match laptop-only mode. Hosted external macOS builds are paused. Verify laptop coverage and live enforcement separately."
+            : sourceOnly
+              ? "Source-only GitHub settings match. Verify live enforcement and publication clearance separately."
+              : "GitHub settings match. Verify App access, OpenAI review and Azure signing separately before release.",
         );
     }
   } catch (error) {
