@@ -31,7 +31,7 @@ impl Grant {
     }
 }
 
-fn failure() -> AppError {
+pub(super) fn failure() -> AppError {
     AppError::new(
         "oidcStorage",
         "credentials",
@@ -133,7 +133,7 @@ pub(super) fn snapshot(
 pub(crate) struct Store {
     pub(super) profile: Profile,
     pub(super) home: PathBuf,
-    keychain: Arc<dyn Keychain>,
+    records: super::private::PrivateRecords,
 }
 
 impl Store {
@@ -141,7 +141,7 @@ impl Store {
         Self {
             profile,
             home: home.into(),
-            keychain,
+            records: super::private::PrivateRecords::new(profile, home, keychain),
         }
     }
 
@@ -190,7 +190,7 @@ impl Store {
         let Some(&id) = refs.oidc_accounts.get(&account) else {
             return Ok(None);
         };
-        let bytes = match self.keychain.get(id) {
+        let bytes = match self.records.get(id) {
             Ok(bytes) => bytes,
             Err(e) if e.code == "keychainMissing" => return Ok(None),
             Err(e) => return Err(e),
@@ -253,7 +253,7 @@ impl Store {
     }
 
     fn write(&self, id: AccountId, record: &Record) -> KResult<()> {
-        self.keychain
+        self.records
             .put(id, &serde_json::to_vec(record).map_err(|_| failure())?)
     }
 
@@ -462,6 +462,8 @@ pub(super) mod tests {
     #[derive(Default)]
     pub(crate) struct Fake {
         pub(crate) items: Mutex<HashMap<AccountId, Vec<u8>>>,
+        pub(crate) limit: Option<usize>,
+        pub(crate) writes: Mutex<usize>,
         pub(crate) denied: Mutex<bool>,
         pub(crate) fail_after: Mutex<Option<usize>>,
     }
@@ -478,13 +480,24 @@ pub(super) mod tests {
                 .cloned()
                 .ok_or_else(crate::keychain::missing)
         }
-        fn put(&self, id: AccountId, value: &[u8]) -> KResult<()> {
+        fn before_record_commit(&self) -> KResult<()> {
             if let Some(left) = self.fail_after.lock().unwrap().as_mut() {
                 if *left == 0 {
                     return Err(failure());
                 }
                 *left -= 1;
             }
+            Ok(())
+        }
+        fn put(&self, id: AccountId, value: &[u8]) -> KResult<()> {
+            if self.limit.is_some_and(|max| value.len() > max) {
+                return Err(failure());
+            }
+            #[cfg(target_os = "macos")]
+            if self.limit.is_none() {
+                self.before_record_commit()?;
+            }
+            *self.writes.lock().unwrap() += 1;
             self.items.lock().unwrap().insert(id, value.to_vec());
             Ok(())
         }
@@ -610,6 +623,10 @@ users:
         assert!(store.load(&b).is_err());
         *keys.denied.lock().unwrap() = false;
         keys.items.lock().unwrap().clear();
+        // An encrypted record whose key disappeared is damaged, not absent.
+        #[cfg(windows)]
+        assert!(store.load(&b).is_err());
+        #[cfg(target_os = "macos")]
         assert_eq!(store.load(&b).unwrap().refresh, b.refresh_token);
     }
 
