@@ -329,6 +329,9 @@ users:
     fn setup(extra: &str) -> (tempfile::TempDir, PathBuf, OidcBinding) {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join(".kube/nested/config");
+        #[cfg(windows)]
+        crate::oidc::windows::protected_dir(home.path(), path.parent().unwrap()).unwrap();
+        #[cfg(target_os = "macos")]
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, format!("{SOURCE}{extra}").replace('\n', "\r\n")).unwrap();
         #[cfg(target_os = "macos")]
@@ -355,6 +358,22 @@ users:
             .status()
             .unwrap()
             .success());
+        #[cfg(windows)]
+        let before = {
+            use crate::oidc::windows::permissions;
+            // setup creates a user-only parent. Protect its inherited grant
+            // so replacing with a default sibling would change the DACL.
+            assert!(std::process::Command::new("icacls")
+                .arg(&path)
+                .arg("/inheritance:d")
+                .status()
+                .unwrap()
+                .success());
+            let acl = permissions(&fs::File::open(&path).unwrap()).unwrap();
+            let sibling = tempfile::tempfile_in(path.parent().unwrap()).unwrap();
+            assert!(acl != permissions(&sibling).unwrap());
+            acl
+        };
         #[cfg(target_os = "macos")]
         let before = File::open(&path).unwrap();
         let original = fs::read_to_string(&path).unwrap();
@@ -364,6 +383,10 @@ users:
             .unwrap();
         #[cfg(target_os = "macos")]
         let after = File::open(&path).unwrap();
+        #[cfg(windows)]
+        assert!(
+            before == crate::oidc::windows::permissions(&fs::File::open(&path).unwrap()).unwrap()
+        );
         assert_eq!(
             fs::read_to_string(path).unwrap(),
             original
@@ -635,6 +658,32 @@ users:
         assert_eq!(fs::read(&path).unwrap(), original);
         assert!(encrypted(&path));
         assert_eq!(fs::read_dir(parent).unwrap().count(), 1);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn oidc_file_windows_shares_through_home_and_kube_case_aliases() {
+        let (temp, path, _) = setup("");
+        let home = temp.path().join("Alice");
+        fs::create_dir(&home).unwrap();
+        fs::rename(temp.path().join(".kube"), home.join(".kube")).unwrap();
+        let path = home.join(path.strip_prefix(temp.path()).unwrap());
+        let alias = temp.path().join("ALICE/.KUBE/nested/config");
+        let store = Store::new(Profile::Desktop, &home, Arc::new(Fake::default()));
+        store.set(&path.canonicalize().unwrap(), 0, true).unwrap();
+        for (registered, id) in [(&alias, "first"), (&path, "second")] {
+            let b = OidcBinding::read(registered, "ctx").unwrap().unwrap();
+            let lock = store.lock(&b.key.path).unwrap();
+            let plan = lock.preflight(&b).unwrap();
+            let grant = Grant {
+                id: Some(id.into()),
+                ..pair()
+            };
+            lock.persist(&b, &grant, &plan).unwrap();
+            assert!(fs::read_to_string(&path).unwrap().contains(id));
+        }
+        let traversal = home.join(".kube/nested/../nested/config");
+        assert!(SharedFile::inspect(&home, &traversal).is_err());
     }
 
     #[cfg(windows)]

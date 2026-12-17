@@ -45,32 +45,73 @@ fn snapshot(file: &File, directory: bool) -> KResult<Snapshot> {
     ))
 }
 
+fn pin(path: &Path) -> KResult<File> {
+    let mut opts = File::options();
+    no_follow(&mut opts);
+    opts.read(true).open(path).map_err(|_| unsafe_path())
+}
+
+fn directory_id(file: &File) -> KResult<(u32, u64)> {
+    Ok(identity(&inspect(file, true).map_err(|_| unsafe_path())?))
+}
+
 impl SharedFile {
     pub(crate) fn inspect(home: &Path, path: &Path) -> KResult<Self> {
         let root = home.canonicalize().map_err(|_| unsafe_path())?;
+        if path.components().any(|c| matches!(c, Component::ParentDir)) {
+            return Err(unsafe_path());
+        }
+        // Match the registered spelling to the trusted directories by ID.
+        // Folding names would also accept distinct case-sensitive siblings.
+        let trusted_home = pin(home)?;
+        let home_id = directory_id(&trusted_home)?;
+        let trusted_kube = pin(&home.join(".kube"))?;
+        let expected = [home_id, directory_id(&trusted_kube)?];
+        let depth = path.components().count();
+        let registered_home = [home, root.as_path()]
+            .into_iter()
+            .filter_map(|base| {
+                path.ancestors()
+                    .nth(depth.checked_sub(base.components().count())?)
+            })
+            .find(|candidate| {
+                pin(candidate).and_then(|dir| directory_id(&dir)).ok() == Some(expected[0])
+            })
+            .ok_or_else(unsafe_path)?;
         let relative = path
-            .strip_prefix(home)
-            .or_else(|_| path.strip_prefix(&root))
+            .strip_prefix(registered_home)
             .map_err(|_| unsafe_path())?;
-        if !relative.starts_with(".kube")
-            || relative.components().count() < 2
+        if relative.components().count() < 2
             || relative
                 .components()
                 .any(|c| !matches!(c, Component::Normal(name) if !name.encode_wide().any(|u| u == u16::from(b':'))))
         {
             return Err(unsafe_path());
         }
-        let mut current = home.to_path_buf();
+        let mut current = registered_home.to_path_buf();
         let mut pins = Vec::new();
+        // An alternate prefix must not introduce a junction above home.
+        let ancestors: Vec<_> = registered_home
+            .ancestors()
+            .skip(1)
+            .take_while(|p| p.parent().is_some() && !home.starts_with(p) && !root.starts_with(p))
+            .collect();
+        for ancestor in ancestors.into_iter().rev() {
+            let dir = pin(ancestor)?;
+            directory_id(&dir)?;
+            pins.push(dir);
+        }
         let mut chain = Vec::new();
         for part in std::iter::once(None).chain(relative.parent().unwrap().iter().map(Some)) {
             if let Some(part) = part {
                 current.push(part)
             }
-            let mut opts = File::options();
-            no_follow(&mut opts);
-            let dir = opts.read(true).open(&current).map_err(|_| unsafe_path())?;
-            chain.push(snapshot(&dir, true)?);
+            let dir = pin(&current)?;
+            let entry = snapshot(&dir, true)?;
+            if expected.get(chain.len()).is_some_and(|id| *id != entry.0) {
+                return Err(unsafe_path());
+            }
+            chain.push(entry);
             pins.push(dir);
         }
         // Only directories deny deletion. The original handle keeps its
@@ -86,7 +127,8 @@ impl SharedFile {
             .map_err(|_| unsafe_path())?;
         pins.push(file);
         let path = path.canonicalize().map_err(|_| unsafe_path())?;
-        if !path.starts_with(root.join(".kube")) {
+        let resolved_parent = pin(path.parent().ok_or_else(unsafe_path)?)?;
+        if directory_id(&resolved_parent)? != chain.last().unwrap().0 {
             return Err(unsafe_path());
         }
         Ok(Self {
