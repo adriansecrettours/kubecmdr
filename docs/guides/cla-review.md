@@ -31,7 +31,42 @@ Review the [agreement](../../CLA.md) and [privacy notice](../contributor-privacy
 
 ## Implementation boundary
 
-The [offline comment check](../../governance/cla-comment.mjs) compares normalized original and current evidence. The test harness supplies authenticated data synthetically. In production the adapter would have to verify delivery signatures, deduplicate events, resolve every account, confirm PR scope and supply a fresh read of the original comment. Those integrations are absent. A private eligibility record can support GitHub acceptance without a separate contributor signing portal.
+The [GitHub adapter](../../governance/cla-github.mjs) is exercised with synthetic events. There is no live CLA workflow. The production policy still blocks external work. A contributor comment alone cannot clear an employer grant, establish authorship or authorize a merge.
+
+### GitHub integration
+
+1. Load approved CLA bytes, SHA-256 digest and effective instant from protected configuration. The adapter derives the public sentence. Only show it after adoption, with immutable links to the agreement and privacy notice.
+2. Run only trusted code from protected main. Pass the original [issue_comment event](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issue_comment) from GitHub Actions to `handle`. Its environment checks are safeguards within that job. They cannot authenticate a file supplied by a PR. Never execute a PR checkout, interpolate comments into commands, or log event bodies. Use a separate authenticated delivery check if accepting webhooks outside Actions.
+3. The `eligible` callback must independently establish that this contributor belongs to the pending PR and may confirm this revision. Read permission on the repository or posting a comment does not establish eligibility. The adapter compares the exact sentence and numeric identities with fresh REST and GraphQL data before requesting an atomic insert.
+4. Supply a repository-scoped GitHub API client as `call`. Pass `readComment` to [readCoverage](../../governance/cla-coverage.mjs). Each read checks the original PR, account, repository, comment ID, text, timestamps, visibility and edit history. A missing record, ambiguous response or failed lookup blocks coverage. No public failure message should expose an account ID.
+5. The private store must support conditional `insert`, current `lookup` and idempotent `invalidate` by repository and comment ID. Never overwrite an earlier invalidation. Handle out-of-order delivery without keeping a permanent record of unrelated edits. Keep invalidation markers through the approved replay window and reject stale deliveries after it. Edits, deletions and private disputes must also invalidate affected open checks and trigger a fresh evaluation. A second lookup during verification cannot replace that notification path.
+
+### Private storage rehearsal
+
+The [R2 adapter](../../governance/cla-r2.mjs) supplies the three storage callbacks to the GitHub adapter. Unit tests use an in-memory S3 substitute. Run `node --test governance/cla-r2.test.mjs` without credentials. Live access remains disconnected.
+
+- Keep public access off. Use the [EU jurisdiction endpoint](https://developers.cloudflare.com/r2/reference/data-location/) and Standard storage. Review account-wide credentials, members and Worker bindings before storing personal data. EU bucket placement alone does not settle transfers or processing outside the bucket.
+- Supply the reviewed AWS SDK v3 S3 client from a pinned, protected job. Restrict its credential to this dedicated bucket. Keep the reader separate and read-only. Exclude credentials from PR code, runners executing untrusted code, artifacts and logs. Verify [conditional writes](https://developers.cloudflare.com/r2/api/s3/api/) with synthetic data before collection.
+- Keys use a digest of repository and comment IDs. The acceptance and blocking prefixes are separate. A blocking marker takes precedence over an acceptance. Never expire a marker while the corresponding record can still be read or recreated. Implement approved cleanup for unrelated edits, withdrawn records and replay windows before activation. Do not apply a blanket lifecycle expiry.
+- These checks prevent ordinary duplicate creation. They cannot protect against a privileged storage writer. Test recovery, private dispute handling, access auditing and invalidation of already published checks before enabling the workflow.
+
+### Manual synthetic storage test
+
+The [rehearsal workflow](../../.github/workflows/cla-rehearsal.yml) has no PR or comment trigger. It uses the hosted runner’s AWS CLI to exercise the adapter without installing application dependencies. This tests the storage operations only. The production SDK, receipt issuer, human eligibility and legal acceptance still require separate verification.
+
+1. Before staging secrets, restrict the dedicated `cla-rehearsal` environment to the branch `main` only. Require maintainer approval, permit the maintainer to review their own dispatch and disable administrator bypass. Verify the rules by reading them back. Do not reuse the environment for production.
+2. Use a short-lived [R2 credential](https://developers.cloudflare.com/r2/api/tokens/) with Object Read & Write for the dedicated empty bucket alone. That permission can delete objects. Store the account ID, access key ID and secret access key only in the environment secrets named by the workflow. Do not use repository secrets, issue comments or PR artifacts.
+3. Dispatch once from current protected main, compare the SHA before approving and review the result. The script creates a random prefix under `rehearsal/`, verifies conditional creation, duplicate rejection, readback and invalidation, then removes only objects it successfully created. A failed absence check fails the job.
+4. After success, failure or cancellation, revoke the temporary credential and remove all three environment secrets. Inspect the prefix privately. Interrupted or ambiguous writes can leave objects behind. Never recursively delete a prefix or retry before reconciling the previous attempt.
+
+### Activation handoff
+
+| Owner | Required before collection |
+| --- | --- |
+| Dadasco and counsel | Approve the exact final CLA and privacy notice in writing, record their immutable revisions, set a UTC start time and confirm the private support route. |
+| Privacy lead | Supply controller details, contact and applicable DPO details. Approve recipients, transfers, lawful bases, retention and deletion criteria, backups and rights handling. |
+| Maintainer | Name authorized record custodians and company grant reviewers. Approve private storage and minimum App permissions. Keep employer evidence out of public PRs and workflow logs. |
+| Engineering | Connect the protected event job, private store, eligibility resolver and coverage issuer. Rehearse deletion, withdrawal, lost notifications, recovery and a blocked external merge. Obtain separate approval for live collection and any later change to the external hold. |
 
 ## What the offline checks prove
 
@@ -47,7 +82,7 @@ The proposed process separates a durable agreement from a short-lived coverage r
 
 ## Offline verification rehearsal
 
-Run `node --test governance/cla-coverage.test.mjs governance/decision.test.mjs governance/app.test.mjs`. The [offline adapter](../../governance/cla-coverage.mjs) authenticates a private service’s response using an independently configured Ed25519 public key. The tests generate temporary keys and use synthetic accounts. The service signature authenticates the report. It cannot establish a person’s assent or a representative’s authority by itself.
+Run `node --test governance/cla-github.test.mjs governance/cla-coverage.test.mjs governance/decision.test.mjs governance/app.test.mjs`. The [offline adapter](../../governance/cla-coverage.mjs) authenticates a private service’s response using an independently configured Ed25519 public key. The tests generate temporary keys and use synthetic accounts. The service signature authenticates the report. It cannot establish a person’s assent or a representative’s authority by itself.
 
 Each read sends a fresh challenge, agreement digest and PR revision. The test service signs compact JSON containing the protocol name, challenge, issue time and coverage records. The verifier rejects replay, unexpected record fields, duplicate accounts, wrong revisions and missing organization grants. The adapter then checks original and current GitHub evidence for each account and rechecks expiry. The proposed 60-second limit applies to a coverage response only. The test clocks are synchronized. During a single evaluation the service must return stable coverage records, including expiry times, even as the challenge changes. A mismatch blocks the check.
 

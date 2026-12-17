@@ -22,6 +22,8 @@ A contributor may decline to confirm. Without sufficient evidence Dadasco would 
 
 Subject to review, Dadasco proposes to rely on performance of the agreement or steps you request before entering it for necessary individual participation. For authority checks, fraud prevention and protecting licensing rights, Dadasco proposes legitimate interests after assessing necessity and your rights. Accepting the CLA would not serve as blanket consent to processing. See [GDPR Articles 5, 6, 13 and 14](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/).
 
+Dadasco proposes to store confirmation records in a private Cloudflare R2 bucket restricted to the European Union. Each record would contain the GitHub account, sender, repository, PR and comment identifiers, time, agreement digest and initial status. The storage adapter omits comment text and employer documents. Edits and deletions of PR comments could produce a separate blocking marker even if the original comment was unrelated to the CLA. The marker uses a hash of the repository and comment identifiers. It can still be linked to public activity. A marker prevents reuse of a confirmation and does not erase the original record.
+
 Only authorized Dadasco personnel and approved providers supporting verification, hosting or legal review would receive private records as needed. Employer documents would stay outside PRs, public checks, build logs and AI review prompts. Before activation, identify actual providers, their roles and locations, any transfers outside the EEA, the safeguards relied on and how to obtain a copy.
 
 ## Retention and rights
