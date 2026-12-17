@@ -2,9 +2,28 @@
 
 In **Connections**, choose **Kubeconfig** and select a context from `~/.kube/config`. For another trusted file, use the desktop picker or start [local web](local-web.md#choose-a-connection) with `--kubeconfig FILE`. You can reopen a saved connection the same way as other clusters. Hosted mode has no access to these sources or sign-in controls.
 
+## Check an existing kubeconfig
+
+Find the selected context’s `context.user` and look for the matching name under `users`. In this example the context refers to `example-user`. The example omits credentials.
+
+```yaml
+users:
+  - name: example-user
+    user:
+      auth-provider:
+        name: oidc
+        config:
+          idp-issuer-url: https://issuer.example.org/tenant
+          client-id: example-client
+```
+
+If your file already has this structure, open it as is. Leave **Save refreshed OIDC tokens to kubeconfig** unchecked to keep the file unchanged. An existing `id-token` under `config` can get you connected. Automatic renewal also needs a usable `refresh-token`. If access expires without one, [sign in or reload the file](#renew-or-recover-access).
+
+If you see **Use a static token or client certificate**, check that you’re running a macOS build with native OIDC support. In local web mode, check the server build. A JWT in `user.token` is a static credential. kubecmdr cannot refresh it. If the selected user relies on `exec`, ask your administrator for an OIDC kubeconfig that uses the structure above.
+
 ## Check the registration
 
-Ask your administrator for a trusted kubeconfig whose selected user has `auth-provider.name` set to `oidc`. Its `auth-provider.config` accepts the following fields.
+The `auth-provider.config` block accepts the following fields.
 
 | Field | Purpose |
 | --- | --- |
