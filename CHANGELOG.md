@@ -14,7 +14,7 @@
 
 - [FluxCD graphs](docs/guides/fluxcd.md) group sibling Pods and scaled-down ReplicaSets. Expand a HelmRelease inside its Kustomization or open its graph from the FluxCD tree.
 
-- The [OIDC dependency review](docs/guides/oidc-runtime-review.md) pins the exact Mac graph transition for source development while keeping Mac distribution blocked.
+- The dependency scanner now requires the [approved runtime graph](docs/guides/oidc-runtime-review.md) on all five targets. The temporary Mac OIDC exception has been removed. Mac distribution remains blocked.
 
 - [Direct API reviews](docs/guides/review-operations.md#large-reviews) can now cover larger changes in up to 16 sequential batches and a final cross-file review. All must pass within the 35-minute job timeout. Each head still requires signed disclosure consent.
 
