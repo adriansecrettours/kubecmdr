@@ -2,6 +2,8 @@
 
 External merges are on hold pending legal approval of the [draft agreement](CLA.md) and verified contributor coverage. Opening a PR gives no assent. Do not post signatures or employer records. See the [CLA review checklist](docs/guides/cla-review.md) for remaining steps. Discuss scope with a maintainer before submitting external work. Use [private reporting](SECURITY.md) for security issues.
 
+The proposed [GitHub comment process](CLA.md#proposed-acceptance-on-github) would let each person confirm once per agreement version. Review the [draft contributor privacy notice](docs/contributor-privacy.md) before considering it. Neither document is effective. Do not submit a confirmation or company records.
+
 ## Start a change
 
 Use a repository clone with upstream as `origin`. If contributing through an authorized fork, name the fork remote `fork` and push your topic there. Keep private code within authorized boundaries. Configure Git commit signing with a key registered to your GitHub account and a verified email.

@@ -244,8 +244,14 @@ function inspectWindowsSigning(read, issues, check) {
         "Require only the maintainer to approve windows-signing, including own runs",
       );
     check("windows-signing secrets", () => {
-      if (read(environment + "/secrets", "secrets").length !== 0)
-        issues.push("Remove stored secrets from windows-signing");
+      const keys = read(environment + "/secrets", "secrets");
+      if (
+        keys.length !== 1 ||
+        keys[0].name !== "WINDOWS_RELEASE_DESKTOP_OAUTH_JSON"
+      )
+        issues.push(
+          "Require only WINDOWS_RELEASE_DESKTOP_OAUTH_JSON in windows-signing",
+        );
     });
     if (
       policy?.custom_branch_policies !== true ||

@@ -27,8 +27,19 @@ You confirm that you have authority to grant these rights. Identify each co-auth
 
 If an employer, client or other organization controls any necessary rights, your individual confirmation alone is insufficient. An authorized representative must separately grant the rights above on the organization’s behalf and identify the organization, covered contributors, project, scope of work and applicable dates. Each contributor must identify the capacity in which they contribute. Work outside that scope needs separate clearance. A change in role or authority triggers a new coverage check.
 
-## Proposed verification
+## Proposed acceptance on GitHub
 
-After adoption, contributors would review the exact approved text and explicitly assent through an authenticated private process. A representative would separately confirm authority for organization-owned work. If the terms change, renewed assent would be required. Disputed or withdrawn coverage blocks new merges pending review. This operational hold does not decide the legal effect on previous grants.
+**Draft only. No effective date has been set. Do not post a confirmation now.** The following procedure would apply only after Dadasco publishes the effective agreement and [contributor privacy notice](docs/contributor-privacy.md).
 
-See the [legal review and implementation checklist](docs/guides/cla-review.md) for open decisions. Until approval and live verification, follow the [contribution hold](CONTRIBUTING.md).
+1. Open a pull request in `dadasco/kubecmdr` or participate as an identified contributor on one. Read the version linked by the project’s verified policy App. Check the repository and the agreement’s SHA-256 digest before acting.
+2. From your own GitHub account, post the exact sentence supplied by the App as a new, standalone PR conversation comment. The proposed format is `I agree to the kubecmdr CLA (SHA-256 <digest>).` The App would fill in the 64 lowercase hexadecimal characters. Your account, comment and time of acceptance would be public. Include no names, email addresses, signatures or employer details in the comment.
+3. Each author and co-author must confirm separately. If an organization controls rights, ask for a private channel before submitting its material. Do not post authority documents. Your comment cannot replace the organization’s grant.
+4. Wait for verification and review. If the check blocks your contribution, request private help through the route in the notice. Do not post repeated comments or edit the original.
+
+Your confirmation would cover the contribution identified in that PR if it is still pending, and later contributions you intentionally submit to this repository under the same agreement. It would not apply automatically to earlier merged or closed submissions. You accept only for the rights you control. A new commit or PR requires another coverage check. You confirm again if the agreement changes. Opening a PR, supplying a commit signature, checking a box, reacting to a comment or approving a review does not itself constitute acceptance.
+
+### Corrections and disputes
+
+Report a change of account, ownership or authority, an error, a dispute or a withdrawal privately. Editing or deleting the comment, or losing verifiable coverage, blocks reliance on it for new merges pending review. Removing a comment does not automatically erase existing records or determine the effect on rights already granted.
+
+See the [review checklist](docs/guides/cla-review.md) for unresolved adoption decisions. The [external contribution hold](CONTRIBUTING.md) remains in effect.

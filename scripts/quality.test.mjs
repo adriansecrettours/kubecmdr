@@ -126,10 +126,20 @@ for (const [filename, workflow] of workflows) {
       const signed = job.steps.find(
         (s) => s.run === "./scripts/build-signed-windows.ps1",
       );
+      assert.deepEqual(signed.env, {
+        KUBECMDR_DESKTOP_OAUTH_JSON:
+          "${{ secrets.WINDOWS_RELEASE_DESKTOP_OAUTH_JSON }}",
+      });
+      delete signed.env;
+      const script = readFileSync("scripts/build-signed-windows.ps1", "utf8");
+      assert.match(
+        script,
+        /check-desktop-oauth\.mjs[\s\S]*npm run tauri build/,
+      );
       assert.equal(signed.if, "github.ref_type == 'tag'");
       assert.ok(job.steps.indexOf(login[0]) < job.steps.indexOf(signed));
       assert.match(
-        readFileSync("scripts/build-signed-windows.ps1", "utf8"),
+        script,
         /tauri build -- --runner "\$temp\/audit-runner\.cmd"/,
       );
       delete job.permissions;
