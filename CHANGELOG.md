@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Documented the [Windows OIDC dependency review](docs/guides/oidc-runtime-review.md#windows-oidc-source-review) and limited the source transition to the reviewed inputs. Windows release checks remain in force.
+
 - Expanded the inactive [Dadasco CLA draft](CLA.md) with proposed patent, attribution, support and warranty terms. The offline verifier now rejects company grants made before the agreement takes effect.
 
 - Proposed [GitHub comment confirmation](CLA.md#proposed-acceptance-on-github) and a [contributor privacy notice](docs/contributor-privacy.md). Synthetic checks cover comment edits, deletion and reuse across PRs. No live collection is enabled.
