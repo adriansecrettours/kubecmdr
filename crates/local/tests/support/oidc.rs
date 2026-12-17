@@ -326,20 +326,20 @@ users:
         let status = call(false, info(source)).await;
         assert_eq!(status["share"], false);
         assert!(self.issuer.lock().unwrap().requests.is_empty());
-        self.services.fail_save.store(true, SeqCst);
-        assert_eq!(call(false, connect(source)).await["code"], "oidcUnsaved");
-        assert_eq!(self.grants(), 1);
-        self.services.fail_save.store(false, SeqCst);
-        let retry = json!({"type":"oidcRetrySave","source":source,"context":"team"});
-        assert_eq!(call(false, retry).await["type"], "oidcDone");
-        assert_eq!(self.grants(), 1);
-        assert!(self.cluster.lock().unwrap().requests.is_empty());
         let reply = if two_tabs {
             let (a, b) = tokio::join!(call(false, connect(source)), call(true, connect(source)));
             assert_eq!(b["oidc"], true, "{b}");
             assert_ne!(a["connection"], b["connection"]);
             a
         } else {
+            self.services.fail_save.store(true, SeqCst);
+            assert_eq!(call(false, connect(source)).await["code"], "oidcUnsaved");
+            assert_eq!(self.grants(), 1);
+            self.services.fail_save.store(false, SeqCst);
+            let retry = json!({"type":"oidcRetrySave","source":source,"context":"team"});
+            assert_eq!(call(false, retry).await["type"], "oidcDone");
+            assert_eq!(self.grants(), 1);
+            assert!(self.cluster.lock().unwrap().requests.is_empty());
             call(false, connect(source)).await
         };
         assert_eq!(reply["oidc"], true, "{reply}");
