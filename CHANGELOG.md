@@ -7,6 +7,11 @@
 
 - Added a protected [CLA credential check](docs/guides/cla-review.md#verify-credential-separation) and offline verification of individual and company grants. Collection and external merges remain closed.
 
+## [0.3.3] - 2026-12-18
+
+- Fixed the Windows release workflow so the signing job can receive its protected Google Desktop client. The v0.3.2 tag produced no Windows downloads. This release carries forward Windows x64 OIDC kubeconfig support and built-in Google sign-in from that revision.
+- Local OIDC public-key validation uses rsa 0.10.0. Token verification still includes rsa 0.9.10 through openidconnect. See the [dependency review](docs/guides/oidc-runtime-review.md#direct-rsa-transition). macOS distribution remains on hold.
+
 ## [0.3.2] - 2026-12-17
 
 - Windows x64 now supports [OIDC kubeconfigs](docs/guides/oidc.md) in the desktop app and local web server. Sign in through the browser and renew sessions using private storage. Sharing future refreshes with other tools is optional.

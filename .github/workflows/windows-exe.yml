@@ -8,6 +8,9 @@ on:
         type: boolean
         default: true
   workflow_call:
+    secrets:
+      WINDOWS_RELEASE_DESKTOP_OAUTH_JSON:
+        required: true
     inputs:
       versioned:
         type: boolean

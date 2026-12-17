@@ -193,6 +193,10 @@ for (const [filename, workflow] of workflows) {
         "workflow_dispatch",
       ]);
       assert.equal(checked.on.workflow_call.inputs.versioned.type, "boolean");
+      assert.deepEqual(checked.on.workflow_call.secrets, {
+        WINDOWS_RELEASE_DESKTOP_OAUTH_JSON: { required: true },
+      });
+      delete checked.on.workflow_call.secrets;
       assert.equal(checked.on.workflow_dispatch.inputs.versioned, undefined);
       assert.deepEqual(Object.keys(checked.jobs).sort(), [
         "preview",
@@ -252,6 +256,11 @@ for (const [filename, workflow] of workflows) {
       delete windows.permissions;
       assert.equal(windows.uses, "./.github/workflows/windows-exe.yml");
       assert.equal(windows.with.versioned, true);
+      assert.deepEqual(windows.secrets, {
+        WINDOWS_RELEASE_DESKTOP_OAUTH_JSON:
+          "${{ secrets.WINDOWS_RELEASE_DESKTOP_OAUTH_JSON }}",
+      });
+      delete windows.secrets;
       assert.equal(macos.uses, "./.github/workflows/macos-dmg.yml");
       assert.equal(hosted.uses, "./.github/workflows/dependencies.yml");
     }
