@@ -45,7 +45,7 @@ The twelfth review on 2026-12-14 brought the policy total to 797 records. The [a
 
 The supply tests check registry URLs, versions, license expressions and SHA-512 values against the application lock. Verify the notices for the installed archives, including the supplemental credits in the [attribution catalog](../policy/attributions.json). Keep the original copyright notices and license texts with the desktop and hosted web distributions.
 
-Before distributing the layout worker, verify the [elkjs source revision](https://github.com/kieler/elkjs/tree/4ef2a1def157aab8a5ba6ae0807f888c982f8f7d) and the corresponding Eclipse Layout Kernel sources, including build inputs and any modifications. Include the EPL-2.0 notice and source availability instructions with the artifact. Keep distribution on hold if source or notice coverage is incomplete.
+For the layout worker, [elkjs 0.12.2](https://github.com/kieler/elkjs/releases/tag/0.12.2) identifies ELK 0.12.2 as its base. The installed bundle and license matched [the published elkjs revision](https://github.com/kieler/elkjs/tree/4ef2a1def157aab8a5ba6ae0807f888c982f8f7d) byte for byte. Its Gradle build references 11 plugin source directories present in [the ELK release](https://github.com/eclipse-elk/elk/tree/cd287dc28adc79628ebaaee93d4e47b9e54f4622). The [supplemental notice](../policy/notices/elkjs-EPL-2.0-dc7376799271.txt) records both revisions, build instructions and the ELK notice. Check the delivered THIRD-PARTY-NOTICES.txt for this supplement and the complete EPL-2.0 terms. Recheck source availability and any modifications before distribution. Block release on a mismatch.
 
 ### Cargo inventory restrictions
 

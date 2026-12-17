@@ -47,6 +47,7 @@
     "ce7bc3499fee93d5022ef430d5e4201e79a6d9154f3974e42f41349f0569e09b": "i686-MIT-ce7bc3499fee.txt",
     "cfb1806058da831762bbfd08d2f44da0f4cba49339e0782d8985ed84d42de75e": "AUTHORS-cfb1806058da.txt",
     "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93": "react-compiler-runtime-MIT-da6d3703ed11.txt",
+    "dc7376799271aebcc6b87408fb636bb0dfa20c6866999fe02cd1940b3f048045": "elkjs-EPL-2.0-dc7376799271.txt",
     "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5": "objc2-MIT-e353f37b12ae.txt",
     "e85e1bcad3a915dc7e6f41412bc5bdeba275cadd817896ea0451f2140a93967c": "ca-certificates-copyright-e85e1bcad3a9.txt",
     "eb227437252b2a7a9c1fc342c93ade1f3d7ce38cc6dd754f613db07d53ceff0b": "LICENSE-MIT-eb227437252b.txt",
@@ -3486,7 +3487,13 @@
       "attribution": "Copyright (c) 2017 Kiel University and others.\nCopyright (c) 2021 Kiel University and others.",
       "integrity": "sha512-YC42gyUwsOeKWB/EVTr1abEnNhDEoz+qeLshCBufNW0qrJPcxk+/s1lih4Sbke4BOgjficJGvJ2D9jL/QTC/ew==",
       "license": "EPL-2.0 OR GPL-3.0-or-later",
-      "source": "lib/elk.bundled.js"
+      "source": "lib/elk.bundled.js",
+      "documents": [
+        {
+          "source": "EPL-2.0 source availability and eclipse-elk/elk NOTICE.md at cd287dc28adc79628ebaaee93d4e47b9e54f4622",
+          "sha256": "dc7376799271aebcc6b87408fb636bb0dfa20c6866999fe02cd1940b3f048045"
+        }
+      ]
     },
     "pkg:npm/entities@9.0.0": {
       "attribution": "Copyright (c) Felix Böhm",
