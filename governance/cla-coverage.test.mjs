@@ -114,6 +114,10 @@ for (const [name, change] of Object.entries({
     company(r);
     r.grant.id++;
   },
+  grantBeforeEffectiveDate: (r) => {
+    company(r);
+    r.grant.acceptedAt = externalApproved.now - 2001;
+  },
   expiredGrant: (r) => {
     company(r);
     r.grant.expiresAt = externalApproved.now;

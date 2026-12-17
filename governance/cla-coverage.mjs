@@ -22,6 +22,7 @@ export async function readCoverage(
       publicKey?.type === "public" && publicKey.asymmetricKeyType === "ed25519",
     );
     check(typeof agreement === "string" && /^[0-9a-f]{64}$/.test(agreement));
+    check(Number.isSafeInteger(effectiveAt) && effectiveAt > 0);
     const scope = revision(pr);
     const nonce = randomBytes(32).toString("hex");
     const start = now();
@@ -74,7 +75,7 @@ export async function readCoverage(
       );
       check(
         Number.isSafeInteger(record.acceptedAt) &&
-          record.acceptedAt > 0 &&
+          record.acceptedAt >= effectiveAt &&
           record.acceptedAt <= result.issuedAt,
       );
       check(
