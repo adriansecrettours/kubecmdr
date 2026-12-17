@@ -37,7 +37,7 @@ The [GitHub adapter](../../governance/cla-github.mjs) is exercised with syntheti
 
 1. Load approved CLA bytes, SHA-256 digest and effective instant from protected configuration. The adapter derives the public sentence. Only show it after adoption, with immutable links to the agreement and privacy notice.
 2. Run only trusted code from protected main. Pass the original [issue_comment event](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issue_comment) from GitHub Actions to `handle`. Its environment checks are safeguards within that job. They cannot authenticate a file supplied by a PR. Never execute a PR checkout, interpolate comments into commands, or log event bodies. Use a separate authenticated delivery check if accepting webhooks outside Actions.
-3. The `eligible` callback must independently establish that this contributor belongs to the pending PR and may confirm this revision. Read permission on the repository or posting a comment does not establish eligibility. The adapter compares the exact sentence and numeric identities with fresh REST and GraphQL data before requesting an atomic insert.
+3. For a creation event, verify an open PR targeting main, with the commenter linked by numeric GitHub ID to its submitter, a commit author or a co-author. The adapter checks the complete commit and author lists, primary signatures and co-author counts. It blocks incomplete results, including more than 100 commits or more than 100 authors on one commit. A linked account still requires separate ownership checks. The proposed 15-minute delivery limit applies to new confirmations only. A later edit or deletion must still invalidate coverage. Recheck the PR and all identities at merge time.
 4. Supply a repository-scoped GitHub API client as `call`. Pass `readComment` to [readCoverage](../../governance/cla-coverage.mjs). Each read checks the original PR, account, repository, comment ID, text, timestamps, visibility and edit history. A missing record, ambiguous response or failed lookup blocks coverage. No public failure message should expose an account ID.
 5. The private store must support conditional `insert`, current `lookup` and idempotent `invalidate` by repository and comment ID. Never overwrite an earlier invalidation. Handle out-of-order delivery without keeping a permanent record of unrelated edits. Keep invalidation markers through the approved replay window and reject stale deliveries after it. Edits, deletions and private disputes must also invalidate affected open checks and trigger a fresh evaluation. A second lookup during verification cannot replace that notification path.
 
@@ -58,6 +58,17 @@ The [rehearsal workflow](../../.github/workflows/cla-rehearsal.yml) has no PR or
 2. Use a short-lived [R2 credential](https://developers.cloudflare.com/r2/api/tokens/) with Object Read & Write for the dedicated empty bucket alone. That permission can delete objects. Store the account ID, access key ID and secret access key only in the environment secrets named by the workflow. Do not use repository secrets, issue comments or PR artifacts.
 3. Dispatch once from current protected main, compare the SHA before approving and review the result. The script creates a random prefix under `rehearsal/`, verifies conditional creation, duplicate rejection, readback and invalidation, then removes only objects it successfully created. A failed absence check fails the job.
 4. After success, failure or cancellation, revoke the temporary credential and remove all three environment secrets. Inspect the prefix privately. Interrupted or ambiguous writes can leave objects behind. Never recursively delete a prefix or retry before reconciling the previous attempt.
+
+The [17 December 2026 storage rehearsal](https://github.com/dadasco/kubecmdr/actions/runs/50143665147) passed on protected main. The job verified removal of both synthetic objects. The bucket listing was empty and all three temporary GitHub secrets were removed. This run covered storage operations only.
+
+### Private approval record
+
+Keep the written decision outside the repository. Record the following together for the final revision. Do not sign the draft or use a PR approval as evidence of clearance.
+
+- Record the approving legal and privacy reviewers, their authority, decision date and any conditions. Include immutable commit links and exact SHA-256 digests of the final CLA and privacy notice, plus an effective UTC instant.
+- Confirm the controller details, tested private contact, recipients, safeguards, retention limits, claims periods and deletion tests. Review the [proposed schedule](../contributor-privacy.md#proposed-retention-schedule) against actual GitHub, email, R2 and backup settings.
+- Route organization authority and disputed ownership to the designated Dadasco maintainer privately. Record the verified representative, scope, accounts, dates and decision. Keep unresolved cases blocked.
+- Record approval to begin collection separately from permission to merge external contributions. Neither approval can be inferred from a successful storage test.
 
 ### Activation handoff
 

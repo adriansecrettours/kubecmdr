@@ -1,3 +1,4 @@
+import { participationFixture } from "./fixtures.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -149,26 +150,34 @@ test("GitHub creation and deletion flow through the R2 callbacks", async () => {
     revision,
     effectiveAt: record.createdAt,
     now: () => record.createdAt,
-    eligible: async () => true,
-    call: async (path) =>
-      path === "/graphql"
+    call: async (path, method, payload) =>
+      payload?.variables?.number === 8
         ? {
             data: {
-              node: {
-                id: comment.node_id,
-                body: comment.body,
-                isMinimized: false,
-                lastEditedAt: null,
-                editor: null,
-                author: { __typename: "User", databaseId: 42 },
-                pullRequest: {
-                  number: 8,
-                  repository: { databaseId: record.repoId },
-                },
+              repository: {
+                databaseId: record.repoId,
+                pullRequest: participationFixture(date),
               },
             },
           }
-        : comment,
+        : path === "/graphql"
+          ? {
+              data: {
+                node: {
+                  id: comment.node_id,
+                  body: comment.body,
+                  isMinimized: false,
+                  lastEditedAt: null,
+                  editor: null,
+                  author: { __typename: "User", databaseId: 42 },
+                  pullRequest: {
+                    number: 8,
+                    repository: { databaseId: record.repoId },
+                  },
+                },
+              },
+            }
+          : comment,
   });
   await adapter.handle(env, event);
   assert.deepEqual(await store.lookup(key), { ...record, revision });
