@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a protected [CLA credential check](docs/guides/cla-review.md#verify-credential-separation) and offline verification of individual and company grants. Collection and external merges remain closed.
+
 ## [0.3.2] - 2026-12-17
 
 - Windows x64 now supports [OIDC kubeconfigs](docs/guides/oidc.md) in the desktop app and local web server. Sign in through the browser and renew sessions using private storage. Sharing future refreshes with other tools is optional.

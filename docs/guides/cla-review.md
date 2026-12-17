@@ -39,9 +39,15 @@ Keep the following independent controls in place until activation.
 
 - The workflow condition begins with a literal false value. The [entry point](../../governance/cla-intake.mjs) has no approved document hashes or effective instant. Even a repository variable change cannot start collection. Keep `CLA_COLLECTION_ENABLED` absent or false.
 - Restrict `cla-intake` and `cla-reader` to the branch `main` only. Require maintainer approval and disallow administrator bypass. Configure `CLA_R2_ACCOUNT_ID`, `CLA_R2_ACCESS_KEY_ID` and `CLA_R2_SECRET_ACCESS_KEY` separately in each environment. Use dedicated bucket-only Object Read & Write for intake and Object Read only for the reader. Review Cloudflare permissions at the issuer. Secret names alone cannot prove scope or key separation.
-- The [storage transport](../../governance/cla-storage.mjs) exposes lookup alone in reader mode. No production job currently consumes the reader credential or publishes a CLA pass. Only the manual rehearsal may delete its own synthetic objects. Never use either production credential for a rehearsal.
+- The [storage transport](../../governance/cla-storage.mjs) exposes lookup alone in reader mode. Only the manually approved credential check uses the production reader. No job publishes a CLA pass. Only the manual rehearsal may delete its own synthetic objects. Never use either production credential for a rehearsal.
 - A later protected change must pin the final agreement and notice hashes and the effective UTC instant in milliseconds. Review the activation controls and update their regression tests together. Keep the workflow disabled until approved retention, expiry, ownership checks and revocation of published decisions have been demonstrated. A private reviewer must assess employer authority separately.
 - Approval delays count toward the 15-minute creation window. Reject stale intake and re-evaluate outstanding withdrawals on interruption or when main moves. Keep external merges blocked throughout. Switching off intake is insufficient to revoke existing approvals.
+
+### Verify credential separation
+
+Run [CLA credential separation](../../.github/workflows/cla-credentials.yml) manually from the current protected main after inspecting both environments and Cloudflare permissions. Approve intake first and reader second for the same SHA. Each job calls only [HeadBucket](https://developers.cloudflare.com/r2/api/s3/api/) on the EU endpoint. No object listing, payload reads, writes or deletes are needed. The first job passes run-specific digests of the account and access key ID. The second requires a matching account and a distinct key. Never print these values or enable runner debug logs.
+
+A pass demonstrates two authenticated keys on the same bucket. It cannot detect swapped credentials or prove read-only permissions. Match the private provisioning records to Cloudflare’s [bucket-scoped grants](https://developers.cloudflare.com/r2/api/tokens/) independently before activation. Stop if that mapping is unknown.
 
 ### Collection start and interrupted writes
 
@@ -119,6 +125,12 @@ The proposed process separates a durable agreement from a short-lived coverage r
 5. Recheck before publishing success and on changes to the PR, agreement, ownership or authorization. Invalidate affected checks on expiry, dispute or revocation even without a new push. Keep evidence private. Report only the check outcome and a safe next step publicly.
 
 The [extended rehearsal](https://github.com/dadasco/kubecmdr/actions/runs/50153302949) also passed. Synthetic GitHub events exercised confirmation, signed coverage and withdrawal with live R2 storage. The bucket was empty after cleanup.
+
+## Private coverage issuer
+
+The [issuer](../../governance/cla-issuer.mjs) accepts a challenge from the verifier. Its trusted resolver must independently enumerate every required contributor and supply private custodian decisions for that exact repository, source repository, PR, base, head and agreement. Do not copy decisions from a PR or use a contributor’s claimed affiliation. An explicit individual decision has a null organization and no grant. For company work, the Dadasco reviewer must privately verify the representative, rights holder, covered person, work, dates and authority before recording the separate grant. Reassess after an ownership change. Refuse ambiguous or multiple owners.
+
+The resolver must verify the original PR was pending at acceptance and pin a single expiry for the evaluation, no more than 60 seconds ahead. Return the same expiry for every challenge in that evaluation and fetch current evidence each time. The issuer checks each original confirmation, reads the private snapshot again, and signs only the required fields. Expiry is limited by the individual decision, grant and 60-second response window. A withdrawal, dispute or unavailable snapshot prevents issuance. No employer documents belong in a receipt. Run `node --test governance/cla-issuer.test.mjs governance/cla-r2.test.mjs` with synthetic identities and ephemeral keys. The live resolver, protected signing key, notification and merge enforcement paths remain disconnected.
 
 ## Offline verification rehearsal
 
