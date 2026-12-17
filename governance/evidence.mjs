@@ -245,7 +245,8 @@ export function productionClient(api, config, review) {
           });
         if (!laptop.length) return blocked;
       }
-      if (!pr.ready || external) return blocked;
+      // GitHub returns null for a conflict or while computing mergeability.
+      if (!pr.ready || external || pr.merge === null) return blocked;
       const rows = await pulls();
       verify(
         rows.some(

@@ -65,6 +65,8 @@ The workflow pins [Codex Action v1.15](https://github.com/openai/codex-action/tr
 
 ## Trust boundaries and recovery
 
+If one PR stays blocked while others receive results, [troubleshoot the shared refresh](review-refresh.md). A merge conflict on one PR does not require moving it to draft.
+
 The App records an attempt before sending. One receipt binds all ordered requests to the PR and revisions. Batched digests have a `b1:` prefix. A refresh reuses an exact completed result, including a failure on the final diff. Partial passes never count as a completed review. If the receipt is still in progress or its request digest differs, the refresh leaves it intact and blocks a second attempt on that head. Each direct request has a 90-second timeout and 3,000 output token limit. There is no automatic paid retry after a recorded failure or interruption. A new signed head can incur another charge.
 
 On interruption, missing evidence, unexpected output or configuration drift, freeze merges. Disable new requests, inspect the App checks and Actions run privately and rotate exposed keys. Disabling the job does not revoke prior successes. Restore trusted settings and verify on a fresh signed head before resuming. Never bypass a failed check.
