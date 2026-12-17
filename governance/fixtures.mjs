@@ -109,3 +109,30 @@ export function commentFixture(authorId, revision) {
     current: comment,
   };
 }
+
+export function participationFixture(date) {
+  const actor = (databaseId) => ({ databaseId });
+  const node = (databaseId) => ({ user: actor(databaseId) });
+  const connection = (nodes) => ({
+    nodes,
+    totalCount: nodes.length,
+    pageInfo: { hasNextPage: false },
+  });
+  const commit = {
+    oid: "b".repeat(40),
+    message: "Change\n\nCo-authored-by: Test <test@example.invalid>",
+    author: node(41),
+    authors: connection([node(41), node(42)]),
+    signature: { isValid: true, state: "VALID", signer: actor(41) },
+  };
+  const pr = {
+    number: 8,
+    state: "OPEN",
+    baseRefName: "main",
+    createdAt: date,
+    author: { __typename: "User", databaseId: 40 },
+    headRefOid: commit.oid,
+    commits: connection([{ commit }]),
+  };
+  return pr;
+}

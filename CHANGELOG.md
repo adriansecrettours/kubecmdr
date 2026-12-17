@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added GitHub participant checks and a delivery deadline for new CLA confirmations. Published a [draft retention schedule and privacy contact](docs/contributor-privacy.md). Collection and external merges remain on hold.
+
 - Added [GitHub CLA verification](docs/guides/cla-review.md#github-integration) for synthetic comment events, including checks for edited or deleted confirmations. Added a manual synthetic test for private Cloudflare R2 storage. Live acceptance remains disabled.
 
 - The Mac About window now opens at 800 × 700. The license keeps its monospace font and indentation at every width on Mac and in the browser.
