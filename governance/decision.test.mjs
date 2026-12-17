@@ -222,3 +222,9 @@ for (const [name, mutate] of Object.entries({
     mutate(s);
     assert.ok(decide(s).some((error) => error.includes("CLA receipt")));
   });
+
+test("CLA failure does not identify a contributor in the public reason", () => {
+  const s = structuredClone(externalApproved);
+  s.cla.receipts = [];
+  assert.deepEqual(decide(s), ["Current authorized CLA receipt required."]);
+});

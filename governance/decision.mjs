@@ -157,9 +157,7 @@ function contributionErrors(s) {
       if (!s.approvedBots.includes(id)) errors.push("No approved bot policy.");
     } else {
       if (!covered(s, person))
-        errors.push(
-          "Current authorized CLA receipt required for account " + id,
-        );
+        errors.push("Current authorized CLA receipt required.");
     }
   }
   return errors;
