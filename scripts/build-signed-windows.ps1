@@ -7,6 +7,11 @@ if ($TestThumbprint) {
     }
 } elseif ($env:GITHUB_REF_TYPE -ne 'tag') { throw 'Trusted signing requires a release tag' }
 
+if ($env:GITHUB_REF_TYPE -eq 'tag') {
+    node "$PSScriptRoot/check-desktop-oauth.mjs"
+    if ($LASTEXITCODE -ne 0) { throw 'Invalid Google Desktop OAuth client' }
+}
+
 $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
     Where-Object { [version]$_.Directory.Parent.Name -ge [version]'10.0.22621.0' } |
     Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1

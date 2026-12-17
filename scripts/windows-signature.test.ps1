@@ -67,3 +67,9 @@ $env:GITHUB_REF_TYPE = 'tag'
 Expect-Failure { Assert-ReleaseSignature 'test.exe' $pin } 'self-signed'
 Expect-Failure { & "$PSScriptRoot/build-signed-windows.ps1" -TestThumbprint $pin } 'requires a branch'
 'Preview policy checks passed'
+
+$env:KUBECMDR_DESKTOP_OAUTH_JSON = $null
+Expect-Failure { & "$PSScriptRoot/build-signed-windows.ps1" } 'Invalid Google Desktop OAuth client'
+$env:KUBECMDR_DESKTOP_OAUTH_JSON = '{"installed":{"client_id":"test","client_secret":"example"}}'
+node "$PSScriptRoot/check-desktop-oauth.mjs"
+if ($LASTEXITCODE -ne 0) { throw 'Expected a valid desktop client' }
