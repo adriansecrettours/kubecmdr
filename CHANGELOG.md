@@ -2,29 +2,13 @@
 
 ## Unreleased
 
-- Added a separate [CLA collection start](docs/guides/cla-review.md#collection-start-and-interrupted-writes) and checks for stale or interrupted confirmation writes. Intake stays disabled.
+## [0.3.2] - 2026-12-17
 
-- Dated the [CLA](CLA.md) and [privacy notice](docs/contributor-privacy.md), listed the privacy and DPO contact and added offline retention checks. Collection and external merges remain closed.
-
-- Prepared a [disabled GitHub CLA intake workflow](docs/guides/cla-review.md#production-staging) and extended the private storage rehearsal to check synthetic confirmation, coverage and withdrawal. No contributor action is requested.
-
-- Added GitHub participant checks and a delivery deadline for new CLA confirmations. Published a [draft retention schedule and privacy contact](docs/contributor-privacy.md). Collection and external merges remain on hold.
-
-- Added [GitHub CLA verification](docs/guides/cla-review.md#github-integration) for synthetic comment events, including checks for edited or deleted confirmations. Added a manual synthetic test for private Cloudflare R2 storage. Live acceptance remains disabled.
-
-- The Mac About window now opens at 800 × 700. The license keeps its monospace font and indentation at every width on Mac and in the browser.
-
-- Expanded the inactive [Dadasco CLA draft](CLA.md) with proposed patent, attribution, support and warranty terms. The offline verifier now rejects company grants made before the agreement takes effect.
-
-- Proposed [GitHub comment confirmation](CLA.md#acceptance-on-github) and a [contributor privacy notice](docs/contributor-privacy.md). Synthetic checks cover comment edits, deletion and reuse across PRs. No live collection is enabled.
-
-- Added [offline CLA verification tests](docs/guides/cla-review.md#offline-verification-rehearsal) for individual and company contributions and rechecked expiring approvals after publishing a policy result. External merges remain blocked.
-
-- The next signed Windows installer and portable app include the same Google sign-in client as macOS. Choose **Sign in with Google** without importing a client file. See [sign-in options for older builds](docs/guides/google.md#no-built-in-client-in-this-build).
-
-- Windows x64 source builds now support [OIDC kubeconfigs](docs/guides/oidc.md) in the desktop app and local web server. Use browser sign-in and automatic renewal with private storage or opt into sharing future refreshes with other tools. See [troubleshooting](docs/guides/oidc.md#troubleshoot-a-credential-message) if the app still asks for a static token or certificate. The [reviewed Windows dependency graph](docs/guides/oidc-runtime-review.md#windows-oidc-source-review) is pinned and the temporary source rule has been removed.
-
-- Updated [local OIDC public key validation](docs/guides/oidc-runtime-review.md#direct-rsa-transition) to rsa 0.10.0 and removed the temporary graph exception. macOS, Windows and Linux token verification still depend on rsa 0.9.10 through openidconnect. Mac distribution remains on hold.
+- Windows x64 now supports [OIDC kubeconfigs](docs/guides/oidc.md) in the desktop app and local web server. Sign in through the browser and renew sessions using private storage. Sharing future refreshes with other tools is optional.
+- The signed Windows installer and portable app include a Google sign-in client. Choose **Sign in with Google** without importing a client file. See [help for older builds](docs/guides/google.md#no-built-in-client-in-this-build).
+- Updated [local OIDC public key validation](docs/guides/oidc-runtime-review.md#direct-rsa-transition) to rsa 0.10.0. Token verification still depends on rsa 0.9.10 through openidconnect.
+- The Mac About window now opens at 800 × 700 and keeps the license formatting readable. macOS downloads remain on hold.
+- Published the [CLA](CLA.md) and [contributor privacy notice](docs/contributor-privacy.md). Added [verification and retention safeguards](docs/guides/cla-review.md). Collection and external merges remain closed.
 
 ## [0.3.1] - 2026-12-17
 
