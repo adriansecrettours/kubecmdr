@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { githubAcceptance } from "./cla-github.mjs";
+import { githubAcceptance, requireFreshConfirmation } from "./cla-github.mjs";
 import { withStorage } from "./cla-storage.mjs";
 import { request } from "./installation.mjs";
 
@@ -15,7 +15,9 @@ export function approvedDocuments(policy, terms, notice, time) {
     Number.isSafeInteger(time) &&
       Number.isSafeInteger(policy?.effectiveAt) &&
       policy.effectiveAt > 0 &&
-      policy.effectiveAt <= time,
+      Number.isSafeInteger(policy.collectionAt) &&
+      policy.collectionAt >= policy.effectiveAt &&
+      policy.collectionAt <= time,
   );
   for (const [bytes, hash] of [
     [terms, policy.revision],
@@ -30,12 +32,47 @@ export function approvedDocuments(policy, terms, notice, time) {
         ),
     );
   }
-  return { terms, revision: policy.revision, effectiveAt: policy.effectiveAt };
+  // Use the stricter threshold on both original delivery and later reads.
+  return { terms, revision: policy.revision, effectiveAt: policy.collectionAt };
 }
 
 export function intakeAdapter({ policy, terms, notice, now, call, store }) {
   const documents = approvedDocuments(policy, terms, notice, now());
   return githubAcceptance({ ...store, ...documents, now, call });
+}
+
+async function checkMain(env, call) {
+  const main = await call("/repos/dadasco/kubecmdr/branches/main");
+  requireValid(
+    typeof env.GITHUB_SHA === "string" &&
+      /^[a-f0-9]{40}$/.test(env.GITHUB_SHA) &&
+      main.protected === true &&
+      main.commit.sha === env.GITHUB_SHA &&
+      env.GITHUB_WORKFLOW_SHA === env.GITHUB_SHA,
+  );
+}
+
+// Only compensate a confirmed new insert. A duplicate may be a valid prior
+// confirmation. Ambiguous writes require private reconciliation.
+export function guardCreation(store, env, call, now) {
+  return {
+    ...store,
+    async insert(key, value) {
+      async function current() {
+        await checkMain(env, call);
+        requireFreshConfirmation(now, value.createdAt);
+      }
+      await current();
+      if ((await store.insert(key, value)) !== true) return false;
+      try {
+        await current();
+      } catch {
+        await store.invalidate(key);
+        throw Error("CLA intake unavailable.");
+      }
+      return true;
+    },
+  };
 }
 
 async function intake(env) {
@@ -50,12 +87,7 @@ async function intake(env) {
   );
   const call = (path, method = "GET", body) =>
     request("https://api.github.com" + path, env.GH_TOKEN, method, body);
-  const main = await call("/repos/dadasco/kubecmdr/branches/main");
-  requireValid(
-    main.protected === true &&
-      main.commit.sha === env.GITHUB_SHA &&
-      env.GITHUB_WORKFLOW_SHA === env.GITHUB_SHA,
-  );
+  await checkMain(env, call);
   const terms = await readFile("CLA.md");
   const notice = await readFile("docs/contributor-privacy.md");
   const event = JSON.parse(await readFile(env.GITHUB_EVENT_PATH, "utf8"));
@@ -66,7 +98,7 @@ async function intake(env) {
       notice,
       now: Date.now,
       call,
-      store,
+      store: guardCreation(store, env, call, Date.now),
     });
     await adapter.handle(env, event);
   });

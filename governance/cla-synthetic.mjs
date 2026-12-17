@@ -65,7 +65,8 @@ export async function syntheticRoundTrip(store) {
     notice,
     now,
     policy: {
-      effectiveAt,
+      effectiveAt: effectiveAt - 1000,
+      collectionAt: effectiveAt,
       revision,
       privacy: createHash("sha256").update(notice).digest("hex"),
     },
