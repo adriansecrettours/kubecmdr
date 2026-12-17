@@ -56,7 +56,7 @@ Find the installer and checksum in `target/release/bundle/dmg/`. The app bundle 
 
 ## Connect
 
-On **Connections**, choose a saved cluster or a connection method under **Add cluster**. To use **Kubeconfig**, pick a trusted file or select a context from `~/.kube/config`. Use verified HTTPS with a static bearer token or a client certificate. On macOS, the desktop app and local web server also support [OIDC with automatic refresh](docs/guides/oidc.md). Refreshed tokens stay in Keychain unless you enable sharing for an eligible file under `~/.kube/`. Executable credential plugins are unsupported.
+On **Connections**, choose a saved cluster or a connection method under **Add cluster**. To use **Kubeconfig**, pick a trusted file or select a context from `~/.kube/config`. Use verified HTTPS with a static bearer token or a client certificate. On macOS, the desktop app and local web server also support [OIDC kubeconfigs](docs/guides/oidc.md#check-an-existing-kubeconfig) with automatic refresh when a refresh token is available. Refreshed tokens stay in Keychain unless you enable sharing for an eligible file under `~/.kube/`. Executable credential plugins are unsupported.
 
 For GKE in a configured Mac build, select **Google Sign-In → Sign in with Google** and choose your account in the default browser. You can also use a local authorized-user ADC file. Follow the [Google setup guide](docs/guides/google.md). Keep credential files outside this repository. Missing Google configuration leaves kubeconfig available.
 
