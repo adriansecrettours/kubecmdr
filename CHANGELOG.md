@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Expanded the inactive [Dadasco CLA draft](CLA.md) with proposed patent, attribution, support and warranty terms. The offline verifier now rejects company grants made before the agreement takes effect.
+
 - Proposed [GitHub comment confirmation](CLA.md#proposed-acceptance-on-github) and a [contributor privacy notice](docs/contributor-privacy.md). Synthetic checks cover comment edits, deletion and reuse across PRs. No live collection is enabled.
 
 - Added [offline CLA verification tests](docs/guides/cla-review.md#offline-verification-rehearsal) for individual and company contributions and rechecked expiring approvals after publishing a policy result. External merges remain blocked.
