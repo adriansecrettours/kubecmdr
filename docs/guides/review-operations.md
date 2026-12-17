@@ -1,24 +1,36 @@
 # Review operations
 
-The [GitHub workflow](../../.github/workflows/openai-policy.yml) supports direct [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) and opt-in [Codex reviews](#codex-review). The private review App authenticates GitHub reads and signs checks with a distinct issuer.
+The [GitHub workflow](../../.github/workflows/openai-policy.yml) verifies [native Codex reviews](#native-review-verification) and supports direct [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) and opt-in [Codex reviews](#codex-review). The private review App authenticates GitHub reads and signs checks with a distinct issuer.
 
 ## How approval works
 
-1. Keep the PR in draft while preparing it. After activation and disclosure approval, include the [signed declaration](../../CONTRIBUTING.md#submit-and-review) on every new head. Only ready, same-repository maintainer PRs qualify. External work stays blocked.
-2. Completion of quality, dependency or [review notifications](../../.github/workflows/openai-signal.yml) triggers a refresh. Pushes to main, manual runs on main and a 15-minute schedule also refresh open PRs. Use a manual run after marking a draft ready if CI already finished.
+1. Keep the PR in draft while preparing it. After disclosure approval, include the [signed declaration](../../CONTRIBUTING.md#submit-and-review) on every new head. Only ready, same-repository maintainer PRs qualify. External work stays blocked.
+2. The private laptop job finishes independently of the public policy workflow. [Review notifications](../../.github/workflows/openai-signal.yml), completed public Quality or Dependencies runs, pushes to main and a 15-minute schedule trigger refreshes. After the private job finishes or a draft becomes ready, wait for the next refresh or run `gh workflow run openai-policy.yml --ref main` without inputs. This refresh checks all eligible PRs and can start authorized direct reviews.
 3. The job checks out its trusted main revision. It ignores PR artifacts and never runs PR code. It posts a failing policy check before inspecting current GitHub evidence, including signatures, author, branch freshness, competing heads, objections, threads, pinned workflows and all three CI jobs.
 4. For direct API and Codex Action reviews the job sends paths, modes, complete old and new text of changed files and revision identifiers. It rejects incomplete trees, binary or unsupported content, or over 100 files. The combined old and new records may contain up to 96,000 serialized bytes for Codex or 1,000,000 bytes for a direct API review. Inspect both versions for private data before consenting. Direct requests disable response storage and tools. Provider retention policies still apply. Treat model findings as untrusted and potentially visible to everyone with repository access.
-5. For direct API and Codex Action reviews inspect **OpenAI review** under Checks for blocking findings. Only a complete structured pass for this head can satisfy the review step. The App rechecks PR evidence before and after publishing **kubecmdr-policy**. The [branch rules](branch-protection.md) require the App-issued result and three Actions checks. No human approval is required for the sole maintainer. Existing change requests and unresolved threads still block merging. The App checks the pinned maintainer ID against the PR author and every incoming commit’s author and committer before disclosure. Any co-author trailer or fork blocks review.
+5. For direct API and Codex Action reviews inspect **OpenAI review** under Checks for blocking findings. Only a complete structured pass for this head can satisfy the review step. The App rechecks PR evidence before and after publishing **kubecmdr-policy**. The [branch rules](branch-protection.md) require four checks from the same App on the current head, listed under [laptop checks](#laptop-check-migration). No human approval is required for the sole maintainer. Existing change requests and unresolved threads still block merging. The App checks the pinned maintainer ID against the PR author and every incoming commit’s author and committer before disclosure. Any co-author trailer or fork blocks review.
 
 ## Native review verification
 
-The pilot is off by default. Keep the existing App-issued `kubecmdr-policy` and all three CI checks required on current main with no bypass. Keep the custom reviewer available until the pilot passes live enforcement tests.
+Native verification is active. On [PR #69](https://github.com/dadasco/kubecmdr/pull/69), the connector supplied a [separate receipt](https://github.com/dadasco/kubecmdr/pull/69#issuecomment-7788921690) for `225b654b2c` before the [policy check passed](https://github.com/dadasco/kubecmdr/actions/runs/49929664136). Direct API review remains available by separate consent.
 
-1. After deploying the verifier on protected main, set the repository variable `NATIVE_REVIEW_ENABLED=true` for the pilot. Keep `OPENAI_REVIEW_ENABLED=true` because it also runs the policy App.
-2. On a fresh signed test head, use one `Review-OpenAI: native` declaration with the usual impact and documentation lines. This selects verification of existing GitHub evidence. It never falls back to another provider. Native reviews have their own repository settings and usage limits.
-3. Request `@codex review` for the current head if needed. Inspect the connector summary and receipt on the PR and the separate App check on that commit. The App reads GitHub directly. It requires the pinned bot and integration, a bot-edited v1 summary with the full head SHA and no findings, and one unedited clean receipt. The security review must either have all four fields set to null (unused) or be complete on that same commit with both finding flags false. Partial or unknown results block the check. Automatic reviews can leave a completed summary and a thumbs-up without a receipt. That combination stays blocked. Check for the receipt before requesting another review and obtain authorization for any extra usage. A code or security review command from any commenter, including an edit, must predate the clean receipt. The verifier ignores command examples in the authenticated summary and receipt. The receipt displays ten characters. The App checks its authenticated comment ID against GitHub’s PR timeline. The last full commit ID before the receipt must match both the current head and the connector summary. Any duplicate prefix, rewritten branch, missing commit or incomplete timeline blocks approval. The pilot supports up to 100 combined commit, issue comment and comment deletion events. A deletion must precede the receipt in both timeline order and time. A non-summary comment edited at or after the receipt also blocks approval, even when no review command remains visible. Obtain a fresh authorized review after such an event. If a matching receipt is rejected, compare the summary’s GraphQL `lastEditedAt` and REST `updated_at`. Even a one-second difference blocks verification. The App separately checks that the PR includes current main and that its CI results are current. It rereads both the PR head and main after connector verification and immediately before publishing success. A retargeted PR, ambiguous result, missing editor or changed format blocks verification.
-4. Verify rejection with no review, a stale head, copied comments, findings, unresolved threads and failed CI. Verify success on a clean eligible head, then push another signed change and confirm the old result cannot clear it. Check the ruleset and issuer IDs. Never merge a test PR to demonstrate rejection.
-5. The connector format is observed behavior. In native mode every PR conversation comment creation, edit or deletion requests a refresh regardless of author or text. The notification job runs a fixed command without reading comment bodies. Wait for the refreshed App result before merging after any comment change. During an incident pause merges, disable the pilot, run a fresh policy workflow on protected main and verify affected checks are failing. Changing the variable alone does not revoke previous successes.
+1. Keep both `NATIVE_REVIEW_ENABLED=true` and `OPENAI_REVIEW_ENABLED=true`. The latter also runs the policy App.
+2. On the signed head, use one `Review-OpenAI: native` declaration with the usual impact and documentation lines. The App verifies GitHub evidence without falling back to the direct API. The connector has separate usage limits.
+3. Wait for automatic review to finish. A clean summary and thumbs-up alone leave the PR blocked. If the receipt is missing and no review is pending, obtain authorization for the additional usage and post `@codex review` once as a top-level PR comment. Wait for the receipt and refreshed App checks before merging.
+
+### How to verify a receipt
+
+The App reads GitHub directly. It requires the pinned bot and integration, a bot-edited v1 summary with the full head SHA and no findings, and one unedited clean receipt. The security review must either have all four fields set to null (unused) or be complete on that same commit with both finding flags false. Partial or unknown results block the check.
+
+A code or security review command from any commenter, including an edit, must predate the clean receipt. The verifier ignores command examples in the authenticated summary and receipt. The receipt displays ten characters. The App checks its authenticated comment ID against GitHub’s PR timeline. The last full commit ID before the receipt must match both the current head and the connector summary. Any duplicate prefix, rewritten branch, missing commit or incomplete timeline blocks approval. The verifier supports up to 100 combined commit, issue comment and comment deletion events. A deletion must precede the receipt in both timeline order and time. A non-summary comment edited at or after the receipt also blocks approval, even when no review command remains visible. Obtain a fresh authorized review after such an event.
+
+If a matching receipt is rejected, compare the summary’s GraphQL `lastEditedAt` and REST `updated_at`. Even a one-second difference blocks verification. The App separately checks that the PR includes current main and that its CI results are current. It rereads both the PR head and main after connector verification and immediately before publishing success. A retargeted PR, ambiguous result, missing editor or changed format blocks verification.
+
+### Test and recover verification
+
+Verify rejection with no review, a stale head, copied comments, findings, unresolved threads and failed CI. Verify success on a clean eligible head, then push another signed change and confirm the old result cannot clear it. Check the ruleset and issuer IDs. Never merge a test PR to demonstrate rejection.
+
+The connector format is observed behavior. In native mode every PR conversation comment creation, edit or deletion requests a refresh regardless of author or text. The notification job runs a fixed command without reading comment bodies. Wait for the refreshed App result before merging after any comment change. During an incident pause merges, disable native verification, run a fresh policy workflow on protected main and verify affected checks are failing. Changing the variable alone does not revoke previous successes.
 
 ## Large reviews
 
@@ -59,11 +71,16 @@ On interruption, missing evidence, unexpected output or configuration drift, fre
 
 ## Laptop check migration
 
-Deploy the verifier before changing the public workflows. The original
-workflow pair retains its existing digest, issuer and hosted-runner checks.
-Only the reviewed replacement pair selects private evidence. Once the new
-pair is on main, reverting to hosted evidence or replacing just one file
-blocks approval. Update the verifier first when rotating either pin.
+The [main ruleset](https://github.com/dadasco/kubecmdr/rules/29527607) requires four App-issued checks on a branch up to date with main. There is no bypass.
+
+| Check | What to verify |
+| --- | --- |
+| `laptop/docs-release` | Documentation, formatting, script tests and release structure |
+| `laptop/unit-tests` | Web build, type checking, Vitest and Rust library tests |
+| `laptop/dependencies` | Dependency comparison against protected main, with a full scan when inputs change |
+| `kubecmdr-policy` | Eligible signed commits, current CI evidence and authorized review |
+
+The public policy workflow runs on GitHub. The private controller starts a one-job runner on the Mac. An idle Mac need not show an online runner. Never register the laptop on the public repository.
 
 The App uses a separate installation token scoped to the private build
 repository with Actions and metadata read access. It checks the latest
@@ -79,8 +96,7 @@ The Mac launcher verifies every incoming maintainer commit with GitHub
 and the pinned local signing key before native execution. External work
 runs inside a disposable Linux VM without host shares or credentials.
 Guest results cannot qualify for a maintainer merge. During laptop-only
-operation, disable the external Quality workflow after the replacement
-checks are active. External web builds run inside the guest. Native Mac
+operation, the external Quality workflow is disabled. External web builds run inside the guest. Native Mac
 builds for external changes wait until hosted builds resume. Never run
 external code as the Mac user. External contributions remain on hold.
 To resume external builds, enable Quality without changing the workflow
@@ -97,7 +113,7 @@ verified all three on the same signed revision. The draft still failed policy.
 
 On 16 December 2026 the maintainer verified that the [main ruleset](https://github.com/dadasco/kubecmdr/rules/29527607)
 required all three App results alongside all four prior requirements,
-with no bypass. Recheck live settings before retiring hosted requirements.
+with no bypass. The four App checks above are now the only required contexts.
 
 The private job runs the documentation and release checks, builds the
 web assets, type checks, runs Vitest and the Rust library tests, and checks
@@ -126,9 +142,7 @@ If either the daily scan or PR controller is unavailable, stop merges
 and restore coverage. A passing PR comparison alone cannot establish
 that the daily scan ran.
 
-For cutover, inspect the three App-issued results on the staged switch PR
-and verify the negative cases. Add the App contexts `laptop/docs-release`,
-`laptop/unit-tests` and `laptop/dependencies` before retiring the corresponding
-GitHub Actions contexts. Keep `kubecmdr-policy`, strict current-base checks,
-signature requirements, resolved threads and the PR requirement. Require
-no bypass. Stop on any drift. The AI reviewer remains a separate gate.
+Before changing either public workflow, update the verifier to recognize
+the new pair. A partial replacement or a return to hosted evidence blocks
+approval. Verify the replacement on a signed PR before retiring any
+required check. Keep the independent review gate and stop on rule drift.
