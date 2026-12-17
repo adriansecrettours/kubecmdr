@@ -33,11 +33,12 @@ export async function reconcile(repoId, prNumber, client) {
   return outcome;
 }
 
-async function sweep(repoId, numbers, client) {
+async function sweep(repoId, numbers, client, onStage) {
   if (!id(repoId) || repoId !== client.config.repoId || !numbers.every(id))
     throw Error("Unknown target");
   const batch = [];
   try {
+    onStage?.("Check revocation");
     await serial(writes, repoId, async () => {
       const failures = [];
       for (const prNumber of numbers) {
@@ -61,6 +62,7 @@ async function sweep(repoId, numbers, client) {
       if (failures.length)
         throw new AggregateError(failures, "Incomplete invalidation");
     });
+    onStage?.("PR evaluation");
     const pending = batch.map((item) =>
       serial(reviews, repoId, () => evaluate(item, client)),
     );
@@ -124,9 +126,10 @@ async function evaluate(item, client) {
 }
 
 // Reconcile every open PR from authoritative API reads.
-export async function refresh(repoId, client) {
+export async function refresh(repoId, client, onStage) {
   if (!id(repoId) || repoId !== client.config.repoId)
     throw Error("Unknown installation");
+  onStage?.("PR discovery");
   const open = await pages(client, repoId, null, "open");
-  await sweep(repoId, open, client);
+  await sweep(repoId, open, client, onStage);
 }

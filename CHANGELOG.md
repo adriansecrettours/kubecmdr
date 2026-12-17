@@ -4,7 +4,13 @@
 
 - Maintainers can [check Windows signing settings](docs/guides/windows.md#check-signing-while-releases-are-locked) with release tags locked. The validator checks the required reviewer, administrator bypass and absence of stored signing secrets.
 
+- Expanded the [draft contributor agreement](CLA.md) and added [offline checks](docs/guides/cla-review.md) for individual and organization-owned contributions. Assent remains disabled and external merges remain on hold.
+
 - Clarified [which pod references count](README.md#check-configmap-and-secret-usage) toward ConfigMap and Secret usage and how to investigate missing readings.
+
+- Fixed the [Mac review requester](docs/guides/review-operations.md#operate-the-mac-requester) skipping a newly authorized revision when Codex updated an earlier summary in place. The guide now covers [updating the pinned copy](docs/guides/review-operations.md#update-the-pinned-mac-copy) and [review after a branch update](docs/guides/review-refresh.md#review-after-a-branch-update).
+
+- The [review policy workflow](docs/guides/review-refresh.md#identify-the-failed-stage) now reports which verification stage failed without exposing raw errors. Maintainers can tell when earlier approvals may still be visible.
 
 - The [publication validator](docs/guides/branch-protection.md#check-the-live-settings) can verify the temporary pause on hosted external macOS builds with `--source-only --laptop-only`. The standard check still requires those builds to be enabled.
 

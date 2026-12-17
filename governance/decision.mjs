@@ -156,21 +156,45 @@ function contributionErrors(s) {
     } else if (person.type === "bot") {
       if (!s.approvedBots.includes(id)) errors.push("No approved bot policy.");
     } else {
-      const cla = s.cla;
-      const receipt =
-        Array.isArray(cla?.receipts) &&
-        unique(cla.receipts, (r) => r.id === id && r.revision === cla.revision);
-      if (
-        cla?.enabled !== true ||
-        !text(cla.revision) ||
-        receipt?.verified !== true ||
-        receipt.revoked !== false ||
-        receipt.authorized !== true
-      )
+      if (!covered(s, person))
         errors.push(
           "Current authorized CLA receipt required for account " + id,
         );
     }
   }
   return errors;
+}
+
+// Offline policy only. The trusted adapter must verify the underlying grants
+// and issue fresh coverage for this PR. Never accept contributor-supplied flags.
+function covered(s, person) {
+  const cla = s.cla;
+  if (
+    cla?.enabled !== true ||
+    typeof cla.revision !== "string" ||
+    !/^[a-f0-9]{64}$/.test(cla.revision) ||
+    !Array.isArray(cla.receipts)
+  )
+    return false;
+  const receipt = unique(cla.receipts, (r) => r.id === person.id);
+  const current = (record) =>
+    matches(s, record) &&
+    record.id === person.id &&
+    record.organizationId === person.organizationId &&
+    record.revision === cla.revision &&
+    record.authorized === true &&
+    record.revoked === false &&
+    record.disputed === false &&
+    positive(record.acceptedAt) &&
+    record.acceptedAt <= s.now &&
+    positive(record.expiresAt) &&
+    record.expiresAt > s.now;
+  if (!current(receipt)) return false;
+  if (person.organizationId === null) return receipt.grant === undefined;
+  return (
+    positive(person.organizationId) &&
+    current(receipt.grant) &&
+    positive(receipt.grant.representativeId) &&
+    receipt.grant.authorityVerified === true
+  );
 }
