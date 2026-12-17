@@ -1,8 +1,8 @@
 # Contributing to kubecmdr
 
-External merges are on hold pending legal approval of the [draft agreement](CLA.md) and verified contributor coverage. Opening a PR gives no assent. Do not post signatures or employer records. See the [CLA review checklist](docs/guides/cla-review.md) for remaining steps. Discuss scope with a maintainer before submitting external work. Use [private reporting](SECURITY.md) for security issues.
+External merges are on hold until collection opens under the [agreement](CLA.md) and contributor coverage can be verified. Opening a PR gives no assent. Do not post signatures or employer records. See the [CLA review checklist](docs/guides/cla-review.md) for remaining steps. Discuss scope with a maintainer before submitting external work. Use [private reporting](SECURITY.md) for security issues.
 
-The proposed [GitHub comment process](CLA.md#proposed-acceptance-on-github) would let each person confirm once per agreement version. Review the [draft contributor privacy notice](docs/contributor-privacy.md) before considering it. Neither document is effective. Do not submit a confirmation or company records.
+Once enabled, the [GitHub comment process](CLA.md#acceptance-on-github) will let each person confirm once per agreement version. Review the [contributor privacy notice](docs/contributor-privacy.md) before considering it. Collection is closed. Do not submit a confirmation or company records.
 
 ## Start a change
 

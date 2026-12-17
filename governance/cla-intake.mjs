@@ -27,7 +27,7 @@ export function approvedDocuments(policy, terms, notice, time) {
       Buffer.isBuffer(bytes) &&
         bytes.length > 0 &&
         createHash("sha256").update(bytes).digest("hex") === hash &&
-        !/\bdraft\b|assent is disabled|no effective date/i.test(
+        !/\bdraft\b|assent is disabled|no effective date|collection is closed/i.test(
           bytes.toString(),
         ),
     );

@@ -9,3 +9,4 @@ import "../governance/cla-github.test.mjs";
 import "../governance/cla-r2.test.mjs";
 import "../governance/cla-rehearsal.test.mjs";
 import "../governance/cla-intake.test.mjs";
+import "../governance/cla-retention.test.mjs";

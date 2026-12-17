@@ -1,10 +1,10 @@
 # Contributor agreement review
 
-The [draft CLA](../../CLA.md) is inactive. This checklist is for Dadasco and counsel. No one should collect signatures, employer documents or contributor details through issues, comments, commits or CI logs.
+The [CLA](../../CLA.md) and privacy notice are dated. Collection remains closed. This checklist is for Dadasco and counsel. No one should collect signatures, employer documents or contributor details through issues, comments, commits or CI logs.
 
-## Scope of this proposal
+## Scope
 
-The [Cmdr individual CLA](https://github.com/getcmdr/cmdr/blob/main/CLA.md) informed the topics in this draft. The proposed terms cover kubecmdr alone. They preserve the original Dadasco commercial grant, require separate company authority and exclude automatic coverage of past work. Do not assume a choice of law or equate a GitHub comment with a handwritten signature. [GitHub’s contribution terms](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#6-contributions-under-repository-license) recognize separate agreements but do not establish that a contributor accepted this draft.
+The [Cmdr individual CLA](https://github.com/getcmdr/cmdr/blob/main/CLA.md) informed the topics in this agreement. The terms cover kubecmdr alone. They preserve the original Dadasco commercial grant, require separate company authority and exclude automatic coverage of past work. Do not assume a choice of law or equate a GitHub comment with a handwritten signature. [GitHub’s contribution terms](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#6-contributions-under-repository-license) recognize separate agreements but do not establish that a contributor accepted this agreement.
 
 ## Decisions for counsel
 
@@ -21,7 +21,7 @@ Starting points for counsel include the [Polish copyright statute](https://eli.g
 
 ## Review the proposed GitHub process
 
-Review the [agreement](../../CLA.md) and [privacy notice](../contributor-privacy.md) together. The proposed public action is one new PR conversation comment per person and agreement digest. Merely submitting a PR is insufficient. Neither the template nor a checkbox supplies proof. No App should invite a comment while the drafts are inactive.
+Review the [agreement](../../CLA.md) and [privacy notice](../contributor-privacy.md) together. The proposed public action is one new PR conversation comment per person and agreement digest. Merely submitting a PR is insufficient. Neither the template nor a checkbox supplies proof. No App should invite a comment while collection is closed.
 
 1. Approve an effective UTC instant and the exact published bytes. Record immutable links to both documents. Hash the agreement independently of the PR. The trusted App would show the links, public visibility warning and exact sentence. Never accept a digest selected by the contributor.
 2. Authenticate the GitHub comment creation delivery and check the repository ID, PR, original body, time, actor and author account IDs. Reject replays and comments from issues, bots or Apps. Store the minimum original evidence privately. A current comment alone cannot prove its original contents.
@@ -35,7 +35,7 @@ The [GitHub adapter](../../governance/cla-github.mjs) is exercised with syntheti
 
 ### Production staging
 
-Keep the following independent controls in place while the documents are drafts.
+Keep the following independent controls in place until activation.
 
 - The workflow condition begins with a literal false value. The [entry point](../../governance/cla-intake.mjs) has no approved document hashes or effective instant. Even a repository variable change cannot start collection. Keep `CLA_COLLECTION_ENABLED` absent or false.
 - Restrict `cla-intake` and `cla-reader` to the branch `main` only. Require maintainer approval and disallow administrator bypass. Configure `CLA_R2_ACCOUNT_ID`, `CLA_R2_ACCESS_KEY_ID` and `CLA_R2_SECRET_ACCESS_KEY` separately in each environment. Use dedicated bucket-only Object Read & Write for intake and Object Read only for the reader. Review Cloudflare permissions at the issuer. Secret names alone cannot prove scope or key separation.
@@ -68,7 +68,16 @@ The [R2 adapter](../../governance/cla-r2.mjs) supplies the three storage callbac
 - Keys use a digest of repository and comment IDs. The acceptance and blocking prefixes are separate. A blocking marker takes precedence over an acceptance. Never expire a marker while the corresponding record can still be read or recreated. Implement approved cleanup for unrelated edits, withdrawn records and replay windows before activation. Do not apply a blanket lifecycle expiry.
 - These checks prevent ordinary duplicate creation. They cannot protect against a privileged storage writer. Test recovery, private dispute handling, access auditing and invalidation of already published checks before enabling the workflow.
 
-### Manual synthetic storage test
+### Private retention rehearsal
+
+Run `node --test governance/cla-retention.test.mjs` with synthetic objects. The [maintenance routine](../../governance/cla-retention.mjs) has no production transport. Neither intake nor lookup may delete records.
+
+1. Pause writes, restores and pending deliveries. Revoke affected checks first. A custodian must bind the decision to the exact hashed key and reviewed object versions, rule out holds and other reliance, and verify a blocking marker. Never use a PR or issue as a decision source.
+2. Schedule the 30-day deadline from the last covered unmerged PR closing or the end of reliance, as applicable. Review exceptions privately. Delete as soon as the review permits. The routine reports overdue removal and conditionally deletes only the reviewed acceptance version. Confirm absence and preservation of the original marker. Investigate missed deadlines immediately.
+3. Review a marker separately after at least 24 hours from creation. Confirm the original is absent, delayed creation is impossible and no backup can restore it. Only then remove that marker by version and verify absence. Stop on any uncertainty. Never retry a partial operation without reconciling storage.
+4. Before connecting a real transport, verify exclusive maintenance access, conditional deletion, backup expiry and recovery with synthetic evidence. Keep separate schedules for correspondence, logs, legal holds and employer documents.
+
+## Manual synthetic storage test
 
 The [rehearsal workflow](../../.github/workflows/cla-rehearsal.yml) has no PR or comment trigger. It uses the hosted runner’s AWS CLI to exercise the adapter without installing application dependencies. It feeds synthetic GitHub events and API responses through the document checks and intake adapter, checks a signed test receipt with an ephemeral key, then confirms deletion blocks further coverage. Only the storage calls are live. Production credentials, real GitHub event delivery, the private issuer, ownership decisions and branch enforcement require separate verification.
 
@@ -81,10 +90,10 @@ The [17 December 2026 storage rehearsal](https://github.com/dadasco/kubecmdr/act
 
 ### Private approval record
 
-Keep the written decision outside the repository. Record the following together for the final revision. Do not sign the draft or use a PR approval as evidence of clearance.
+Keep the written decision outside the repository. Record the following together for the final revision. Do not use a PR approval as evidence of clearance.
 
 - Record the approving legal and privacy reviewers, their authority, decision date and any conditions. Include immutable commit links and exact SHA-256 digests of the final CLA and privacy notice, plus an effective UTC instant.
-- Confirm the controller details, tested private contact, recipients, safeguards, retention limits, claims periods and deletion tests. Review the [proposed schedule](../contributor-privacy.md#proposed-retention-schedule) against actual GitHub, email, R2 and backup settings.
+- Confirm the controller details, tested private contact, recipients, safeguards, retention limits, claims periods and deletion tests. Review the [schedule](../contributor-privacy.md#retention-schedule) against actual GitHub, email, R2 and backup settings.
 - Route organization authority and disputed ownership to the designated Dadasco maintainer privately. Record the verified representative, scope, accounts, dates and decision. Keep unresolved cases blocked.
 - Record approval to begin collection separately from permission to merge external contributions. Neither approval can be inferred from a successful storage test.
 
@@ -108,6 +117,8 @@ The proposed process separates a durable agreement from a short-lived coverage r
 3. For each external person, obtain exactly one effective coverage record from a trusted private service. Bind it to the account, owner, agreement digest, target and source repository IDs, PR number, base and head commits. Check the acceptance time and coverage expiry in UTC milliseconds. Reject missing, duplicate, disputed, revoked, unauthorized or expired evidence.
 4. For organization-owned work, require a separate verified grant for that person, organization, revision and PR scope. The service must verify the representative’s authority, underlying scope and dates. GitHub membership or an email domain is insufficient.
 5. Recheck before publishing success and on changes to the PR, agreement, ownership or authorization. Invalidate affected checks on expiry, dispute or revocation even without a new push. Keep evidence private. Report only the check outcome and a safe next step publicly.
+
+The [extended rehearsal](https://github.com/dadasco/kubecmdr/actions/runs/50153302949) also passed. Synthetic GitHub events exercised confirmation, signed coverage and withdrawal with live R2 storage. The bucket was empty after cleanup.
 
 ## Offline verification rehearsal
 

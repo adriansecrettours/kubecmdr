@@ -4,6 +4,8 @@
 
 - Added a separate [CLA collection start](docs/guides/cla-review.md#collection-start-and-interrupted-writes) and checks for stale or interrupted confirmation writes. Intake stays disabled.
 
+- Dated the [CLA](CLA.md) and [privacy notice](docs/contributor-privacy.md), listed the privacy and DPO contact and added offline retention checks. Collection and external merges remain closed.
+
 - Prepared a [disabled GitHub CLA intake workflow](docs/guides/cla-review.md#production-staging) and extended the private storage rehearsal to check synthetic confirmation, coverage and withdrawal. No contributor action is requested.
 
 - Added GitHub participant checks and a delivery deadline for new CLA confirmations. Published a [draft retention schedule and privacy contact](docs/contributor-privacy.md). Collection and external merges remain on hold.
@@ -14,7 +16,7 @@
 
 - Expanded the inactive [Dadasco CLA draft](CLA.md) with proposed patent, attribution, support and warranty terms. The offline verifier now rejects company grants made before the agreement takes effect.
 
-- Proposed [GitHub comment confirmation](CLA.md#proposed-acceptance-on-github) and a [contributor privacy notice](docs/contributor-privacy.md). Synthetic checks cover comment edits, deletion and reuse across PRs. No live collection is enabled.
+- Proposed [GitHub comment confirmation](CLA.md#acceptance-on-github) and a [contributor privacy notice](docs/contributor-privacy.md). Synthetic checks cover comment edits, deletion and reuse across PRs. No live collection is enabled.
 
 - Added [offline CLA verification tests](docs/guides/cla-review.md#offline-verification-rehearsal) for individual and company contributions and rechecked expiring approvals after publishing a policy result. External merges remain blocked.
 
