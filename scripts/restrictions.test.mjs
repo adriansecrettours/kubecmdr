@@ -12,6 +12,7 @@ import {
 import {
   checkGraph,
   graphHash,
+  reviewGraph,
   matchUnits,
   vendorTree,
   desktopPayload,
@@ -181,4 +182,22 @@ test("reject additional desktop source exports, native libraries and invalid che
   assert.throws(preview, /missing/);
   writeFileSync(join(dir, "portable/kubecmdr.exe"), "different");
   assert.throws(scan, /checksum/);
+});
+
+test("every runtime graph needs an exact trusted pin", () => {
+  const pins = JSON.parse(readFileSync("policy/runtime-graphs.json"));
+  const hash = "a".repeat(64);
+  assert.throws(() => reviewGraph("unknown", hash, hash), /unreviewed/);
+  for (const target of targets.keys()) {
+    const pin = pins[target];
+    reviewGraph(target, pin, pin);
+    for (const [expected, actual] of [
+      [undefined, pin],
+      [pin, "0".repeat(64)],
+      [undefined, undefined],
+      ["invalid", "invalid"],
+    ]) {
+      assert.throws(() => reviewGraph(target, expected, actual), /unreviewed/);
+    }
+  }
 });
