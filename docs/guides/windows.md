@@ -107,6 +107,8 @@ For signed releases, test both the installed and portable apps in separate fresh
 
 ## Configure release signing
 
+The v0.3.2 tag did not publish Windows downloads. Its caller omitted the Google Desktop secret mapping, so the build stopped before signing. Preserve that tag. Use the corrected versioned workflow for v0.3.3 and later. The secret name in GitHub is `WINDOWS_RELEASE_DESKTOP_OAUTH_JSON`. The packaging process receives it as `KUBECMDR_DESKTOP_OAUTH_JSON`.
+
 Complete this setup before creating the next version tag. The workflow uses [Microsoft Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/how-to-signing-integrations) with SHA-256 Authenticode and an RFC 3161 timestamp. The signing key stays in Azure.
 
 1. With an approved Azure subscription, register `Microsoft.CodeSigning`, create an [Artifact Signing account](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) and complete organization identity validation in the Azure portal. Create a **Public Trust** certificate profile. Record the regional endpoint and exact certificate subject as Windows displays it.
