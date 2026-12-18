@@ -1,0 +1,179 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import { withStorage } from "./cla-storage.mjs";
+import { custodianSource } from "./cla-custodian.mjs";
+
+const target = {
+  repoId: 1493706001,
+  sourceRepoId: 20,
+  prNumber: 8,
+  baseSha: "a".repeat(40),
+  headSha: "b".repeat(40),
+};
+const policy = { revision: "c".repeat(64), privacy: "d".repeat(64) };
+const now = 1800000000000;
+const digest = (b) => createHash("sha256").update(b).digest("hex");
+function fixture() {
+  const row = {
+    ...target,
+    id: 42,
+    organizationId: null,
+    revision: policy.revision,
+    authorized: true,
+    disputed: false,
+    revoked: false,
+    acceptedAt: now - 50,
+    expiresAt: now + 1000,
+    commentId: 142,
+    acceptancePR: 8,
+    pendingAtAcceptance: true,
+  };
+  const snapshot = {
+    ...target,
+    open: true,
+    complete: true,
+    createdAt: now - 100,
+    validUntil: now + 1000,
+    people: [{ id: 42, organizationId: null }],
+    decisions: [row],
+  };
+  const record = { domain: "kubecmdr/cla-decisions/v1", ...policy, snapshot };
+  const bytes = () => Buffer.from(JSON.stringify(record));
+  const deps = {
+    policy,
+    now: () => now,
+    readObject: async () => bytes(),
+    currentDigest: async () => digest(bytes()),
+  };
+  return {
+    record,
+    snapshot,
+    row,
+    bytes,
+    deps,
+    read: () => custodianSource(deps)(target),
+  };
+}
+test("R2 decision lookup uses a private revision key and read-only credentials", async () => {
+  const f = fixture();
+  const env = {
+    R2_ACCOUNT_ID: "a".repeat(32),
+    R2_ACCESS_KEY_ID: "example",
+    R2_SECRET_ACCESS_KEY: "example-secret",
+    CLA_COVERAGE_SIGNING_KEY: "never-forward",
+  };
+  let calls = 0;
+  const run = async (cmd, args, options) => {
+    calls++;
+    assert.equal(cmd, "aws");
+    assert.equal(args[1], "get-object");
+    assert.match(
+      args[args.indexOf("--key") + 1],
+      /^v1\/decisions\/[a-f0-9]{64}$/,
+    );
+    assert.equal(args[args.indexOf("--range") + 1], "bytes=0-262144");
+    assert.equal(options.env.CLA_COVERAGE_SIGNING_KEY, undefined);
+    await writeFile(args.at(-1), f.bytes());
+  };
+  await withStorage(
+    "reader",
+    env,
+    async (store, readObject) => {
+      assert.deepEqual(Object.keys(store), ["lookup"]);
+      const read = custodianSource({ ...f.deps, readObject });
+      assert.deepEqual(await read(target), f.snapshot);
+      assert.deepEqual(await read(target), f.snapshot);
+    },
+    run,
+  );
+  assert.equal(calls, 2);
+});
+for (const [name, alter] of Object.entries({
+  digest: (f) => (f.deps.currentDigest = async () => "0".repeat(64)),
+  withdrawn: (f) => (f.deps.currentDigest = async () => null),
+  superseded: (f) => {
+    let i = 0;
+    f.deps.currentDigest = async () =>
+      ++i === 1 ? digest(f.bytes()) : "1".repeat(64);
+  },
+  outage: (f) =>
+    (f.deps.readObject = async () => {
+      throw Error("private diagnostic");
+    }),
+  corrupt: (f) => (f.deps.readObject = async () => Buffer.from("invalid")),
+  size: (f) => (f.deps.readObject = async () => Buffer.alloc(262145)),
+  stale: (f) => (f.snapshot.headSha = "f".repeat(40)),
+  privacy: (f) => (f.record.privacy = "e".repeat(64)),
+  terms: (f) => (f.record.revision = "e".repeat(64)),
+  domain: (f) => (f.record.domain = "other"),
+  expired: (f) => (f.snapshot.validUntil = now),
+  closed: (f) => (f.snapshot.open = false),
+  incomplete: (f) => (f.snapshot.complete = false),
+  duplicate: (f) => f.snapshot.people.push(f.snapshot.people[0]),
+  extra: (f) => (f.row.notes = "private diagnostic"),
+  revoked: (f) => (f.row.revoked = true),
+  disputed: (f) => (f.row.disputed = true),
+  missingGrant: (f) =>
+    (f.row.organizationId = f.snapshot.people[0].organizationId = 12),
+}))
+  test("reject " + name + " without exposing private data", async () => {
+    const f = fixture();
+    alter(f);
+    await assert.rejects(f.read(), {
+      message: "Private CLA decision unavailable",
+    });
+  });
+
+test("do not read R2 without an independent current approval", async () => {
+  const f = fixture();
+  let reads = 0;
+  f.deps.currentDigest = async () => null;
+  f.deps.readObject = async () => {
+    reads++;
+    return f.bytes();
+  };
+  await assert.rejects(f.read());
+  assert.equal(reads, 0);
+});
+test("reject a decision expiring while checking the second digest", async () => {
+  const f = fixture();
+  let reads = 0;
+  f.row.expiresAt = now + 5;
+  f.deps.now = () => (reads++ === 0 ? now : now + 5);
+  await assert.rejects(f.read(), {
+    message: "Private CLA decision unavailable",
+  });
+});
+test("even an approved digest cannot authorize ambiguous duplicate keys", async () => {
+  const f = fixture();
+  const body = Buffer.from(
+    f.bytes().toString().replace('"open":true', '"open":false,"open":true'),
+  );
+  f.deps.currentDigest = async () => digest(body);
+  f.deps.readObject = async () => body;
+  await assert.rejects(f.read());
+});
+test("read-only storage refuses arbitrary paths and excess bytes", async () => {
+  const env = {
+    R2_ACCOUNT_ID: "a".repeat(32),
+    R2_ACCESS_KEY_ID: "example",
+    R2_SECRET_ACCESS_KEY: "example-secret",
+  };
+  let calls = 0;
+  await withStorage(
+    "reader",
+    env,
+    async (_, read) => {
+      await assert.rejects(read("../other"));
+      assert.equal(calls, 0);
+      await assert.rejects(read("f".repeat(64)));
+      assert.equal(calls, 1);
+    },
+    async (_, args) => {
+      calls++;
+      await writeFile(args.at(-1), Buffer.alloc(262145));
+    },
+  );
+});

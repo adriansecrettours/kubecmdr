@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a read-only [CLA custodian decision check](docs/guides/cla-review.md#private-custodian-decisions) for private approval records. Collection stays closed.
+
 - Prepared a [private CLA reader and signing check](docs/guides/cla-review.md#verify-the-protected-signing-key). Collection and external merges remain closed.
 
 - Added a read-only [six-check preview and verification plan](docs/guides/branch-protection.md#native-parity-checks) for native Windows and macOS tests. Live protections are unchanged.

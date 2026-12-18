@@ -1,5 +1,6 @@
 // Trusted construction only. Inputs come from reviewed configuration and the
 // protected reader, never a PR, a dispatch parameter or a public artifact.
+import { custodianSource } from "./cla-custodian.mjs";
 import { approvedDocuments } from "./cla-intake.mjs";
 import { githubAcceptance } from "./cla-github.mjs";
 import { coverageResolver, issueCoverage } from "./cla-issuer.mjs";
@@ -17,7 +18,8 @@ export function privateReader(
     notice,
     now,
     call,
-    readDecisions,
+    currentDigest,
+    readObject,
     encodedKey,
     publicPin,
   },
@@ -30,7 +32,8 @@ export function privateReader(
       typeof store.lookup !== "function" ||
       Object.keys(store).length !== 1 ||
       typeof call !== "function" ||
-      typeof readDecisions !== "function"
+      typeof currentDigest !== "function" ||
+      typeof readObject !== "function"
     )
       throw Error();
     const start = now();
@@ -45,11 +48,17 @@ export function privateReader(
     // Bound every challenge to the original evaluation window. Never extend
     // an earlier deadline supplied by the private custodian.
     const deadline = start + 60000;
+    const readSnapshot = custodianSource({
+      policy,
+      now,
+      currentDigest,
+      readObject,
+    });
     const resolve = coverageResolver({
       call,
       now,
       async readDecisions(target) {
-        const current = await readDecisions(target);
+        const current = await readSnapshot(target);
         if (!id(current.validUntil)) throw Error();
         return {
           ...current,
