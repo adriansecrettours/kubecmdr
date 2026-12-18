@@ -121,7 +121,11 @@ where
     };
     let changed = yaml.as_str().replace("replicas: 2", "replicas: 3");
     assert_ne!(changed, yaml.as_str());
-    let Reply::YamlReview { review, rows } = call(Command::ReviewYaml {
+    let Reply::YamlReview {
+        review,
+        rows,
+        local_only: false,
+    } = call(Command::ReviewYaml {
         edit,
         yaml: changed.into(),
     })
@@ -141,7 +145,11 @@ where
             .path
             .ends_with("?dryRun=All&fieldValidation=Strict"));
     }
-    call(Command::ApplyYaml { review }).await
+    call(Command::ApplyYaml {
+        confirm_local: false,
+        review,
+    })
+    .await
 }
 
 pub fn assert_applied(reply: Reply, server: &Server) {

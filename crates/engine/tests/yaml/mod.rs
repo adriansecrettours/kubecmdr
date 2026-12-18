@@ -62,7 +62,12 @@ async fn review(engine: &Engine, owner: SessionId, edit: EditId, draft: &str) ->
         )
         .await
         .unwrap();
-    let Reply::YamlReview { review, rows } = response else {
+    let Reply::YamlReview {
+        review,
+        rows,
+        local_only: false,
+    } = response
+    else {
         panic!("expected a review");
     };
     let rows = serde_json::to_value(rows).unwrap();
@@ -116,6 +121,7 @@ async fn yaml_owner_scope() {
         .await
         .is_err());
     let apply = Command::ApplyYaml {
+        confirm_local: false,
         review: review(&engine, owner, edit, &draft).await,
     };
     assert!(engine.call(other, apply.clone()).await.is_err());
@@ -132,6 +138,7 @@ async fn yaml_review_is_single_use() {
     let object = select(&engine, &p, owner).await;
     let (edit, draft) = begin(&engine, owner, object).await;
     let apply = Command::ApplyYaml {
+        confirm_local: false,
         review: review(&engine, owner, edit, &draft).await,
     };
     assert_eq!(persistent(&trace), 0);
@@ -194,6 +201,7 @@ async fn yaml_expiry() {
     let object = select(&engine, &p, owner).await;
     let (edit, draft) = begin(&engine, owner, object).await;
     let expired_apply = Command::ApplyYaml {
+        confirm_local: false,
         review: review(&engine, owner, edit, &draft).await,
     };
     tokio::time::pause();
@@ -203,7 +211,13 @@ async fn yaml_expiry() {
     tokio::time::resume();
     let fresh = review(&engine, owner, edit, &draft).await;
     assert!(engine
-        .call(owner, Command::ApplyYaml { review: fresh })
+        .call(
+            owner,
+            Command::ApplyYaml {
+                confirm_local: false,
+                review: fresh
+            }
+        )
         .await
         .is_ok());
 }
@@ -248,7 +262,13 @@ async fn yaml_teardown_and_replacement_invalidate_reviews() {
         let count = trace.lock().unwrap().len();
         assert!(
             engine
-                .call(owner, Command::ApplyYaml { review: review_id })
+                .call(
+                    owner,
+                    Command::ApplyYaml {
+                        confirm_local: false,
+                        review: review_id
+                    }
+                )
                 .await
                 .is_err(),
             "{action}"
@@ -292,7 +312,10 @@ async fn yaml_hosted_policy_is_enforced_by_engine() {
         },
         Command::BackToYaml { edit },
         Command::CancelYaml { edit },
-        Command::ApplyYaml { review },
+        Command::ApplyYaml {
+            confirm_local: false,
+            review,
+        },
     ] {
         assert_eq!(
             engine.call(owner, command).await.unwrap_err().code,
@@ -375,7 +398,10 @@ async fn yaml_dropped_apply_releases_reservation_and_consumes_review() {
     let object = select(&engine, &p, owner).await;
     let (edit, draft) = begin(&engine, owner, object).await;
     let review_id = review(&engine, owner, edit, &draft).await;
-    let apply = Command::ApplyYaml { review: review_id };
+    let apply = Command::ApplyYaml {
+        confirm_local: false,
+        review: review_id,
+    };
     timeout(Duration::from_secs(2), async {
         tokio::select! {
             _ = engine.call(owner, apply.clone()) => panic!("Apply should still be reading"),
@@ -419,7 +445,13 @@ async fn yaml_apply_disconnect_preserves_unknown_outcome() {
     let connection = object.view.connection;
     let (edit, draft) = begin(&engine, owner, object).await;
     let review = review(&engine, owner, edit, &draft).await;
-    let apply = engine.call(owner, Command::ApplyYaml { review });
+    let apply = engine.call(
+        owner,
+        Command::ApplyYaml {
+            confirm_local: false,
+            review,
+        },
+    );
     let disconnect = async {
         while trace.lock().unwrap().len() < 7 {
             tokio::task::yield_now().await;
@@ -439,7 +471,13 @@ async fn yaml_apply_disconnect_preserves_unknown_outcome() {
     assert!(!error.retryable);
     assert!(matches!(disconnected, Reply::Disconnected));
     assert!(engine
-        .call(owner, Command::ApplyYaml { review })
+        .call(
+            owner,
+            Command::ApplyYaml {
+                confirm_local: false,
+                review
+            }
+        )
         .await
         .is_err());
     assert_eq!(
@@ -475,7 +513,13 @@ async fn yaml_oversized_review_invalidates_confirmation_without_io() {
     assert_eq!(error.code, "invalid_yaml");
     assert!(!error.retryable);
     assert!(engine
-        .call(owner, Command::ApplyYaml { review })
+        .call(
+            owner,
+            Command::ApplyYaml {
+                confirm_local: false,
+                review
+            }
+        )
         .await
         .is_err());
     assert_eq!(trace.lock().unwrap().len(), request_count);
@@ -527,6 +571,7 @@ async fn yaml_conflict_acceptance_retains_draft_and_requires_fresh_review() {
         .call(
             owner,
             Command::ApplyYaml {
+                confirm_local: false,
                 review: conflict_set
             }
         )
@@ -586,4 +631,29 @@ async fn yaml_conflict_acceptance_retains_draft_and_requires_fresh_review() {
         .unwrap()
         .iter()
         .all(|request| request.method == "GET"));
+}
+
+#[tokio::test]
+async fn yaml_confirmation_mismatch() {
+    let (p, trace) = fixture().await;
+    let engine = Engine::default();
+    let owner = p.register(&engine);
+    let object = select(&engine, &p, owner).await;
+    let (edit, draft) = begin(&engine, owner, object).await;
+    let review = review(&engine, owner, edit, &draft).await;
+    let requests = trace.lock().unwrap().len();
+    for confirm_local in [true, false] {
+        assert!(engine
+            .call(
+                owner,
+                Command::ApplyYaml {
+                    review,
+                    confirm_local
+                }
+            )
+            .await
+            .is_err());
+    }
+    assert_eq!(persistent(&trace), 0);
+    assert_eq!(trace.lock().unwrap().len(), requests);
 }

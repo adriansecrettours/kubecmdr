@@ -28,6 +28,7 @@ pub struct RowDiff {
 
 #[derive(Clone)]
 pub struct Review {
+    local_only: bool,
     marker: Arc<()>,
     draft: Value,
     patch: Value,
@@ -65,6 +66,10 @@ macro_rules! redacted_debug {
 redacted_debug!(RowDiff, Review, Conflicts, Outcome);
 
 impl Review {
+    pub fn local_only(&self) -> bool {
+        self.local_only
+    }
+
     pub fn rows(&self) -> &[RowDiff] {
         &self.rows
     }
@@ -191,6 +196,7 @@ impl Cluster {
                     rows.push(&change, None, true)?;
                 }
                 let review = Review {
+                    local_only: false,
                     marker: edit.marker.clone(),
                     draft,
                     patch,

@@ -412,6 +412,8 @@ pub enum Command {
     },
     ApplyYaml {
         review: ReviewId,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirm_local: bool,
     },
     Logout,
 }
@@ -561,6 +563,8 @@ pub enum Reply {
     },
     YamlReview {
         review: ReviewId,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        local_only: bool,
         rows: Vec<FieldDiff>,
     },
     YamlConflict {

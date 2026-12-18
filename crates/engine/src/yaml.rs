@@ -170,6 +170,7 @@ fn finish_outcome(operation: Operation<'_>, outcome: KResult<Outcome>) -> KResul
             let id = ReviewId::new();
             let reply = Reply::YamlReview {
                 review: id,
+                local_only: review.local_only(),
                 rows: rows(review.rows()),
             };
             let confirmation = Confirmation::Review {
@@ -229,7 +230,10 @@ impl Engine {
             Command::ReviewYaml { edit, yaml } => {
                 self.review_yaml(id, owner, edit, yaml.as_str()).await
             }
-            Command::ApplyYaml { review } => self.apply_yaml(id, owner, review).await,
+            Command::ApplyYaml {
+                review,
+                confirm_local,
+            } => self.apply_yaml(id, owner, review, confirm_local).await,
             Command::AcceptYamlCurrent {
                 edit,
                 conflict_set,
@@ -341,7 +345,13 @@ impl Engine {
         finish_outcome(operation, outcome)
     }
 
-    async fn apply_yaml(&self, id: SessionId, owner: &Owner, review: ReviewId) -> KResult<Reply> {
+    async fn apply_yaml(
+        &self,
+        id: SessionId,
+        owner: &Owner,
+        review: ReviewId,
+        confirm_local: bool,
+    ) -> KResult<Reply> {
         let (cluster, edit, confirmation, operation) = {
             let mut state = owner.state.lock().unwrap();
             let cluster = state.active.clone().ok_or_else(obsolete)?;
@@ -353,7 +363,7 @@ impl Engine {
             else {
                 return Err(stale());
             };
-            if issued.elapsed() >= REVIEW_LIFETIME {
+            if issued.elapsed() >= REVIEW_LIFETIME || review.local_only() != confirm_local {
                 return Err(stale());
             }
             let target = self.sessions.get(id, slot.connection)?;
