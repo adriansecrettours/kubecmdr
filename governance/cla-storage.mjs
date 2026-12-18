@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { suspendAuthorizations } from "./cla-order.mjs";
 import { r2Store } from "./cla-r2.mjs";
 
 function check(ok) {
@@ -68,6 +69,7 @@ export async function withStorage(
     async call(operation, Key, ...args) {
       check(
         /^v1\/(acceptance|blocked)\/[a-f0-9]{64}$/.test(Key) ||
+          (synthetic && /^v1\/order\/[a-f0-9]{64}$/.test(Key)) ||
           ((synthetic || (mode === "reader" && operation === "get-object")) &&
             /^v1\/(decisions|withdrawn)\/[a-f0-9]{64}$/.test(Key)),
       );
@@ -98,7 +100,10 @@ export async function withStorage(
             HOME: dir,
             AWS_REGION: "auto",
             AWS_CLI_ERROR_FORMAT:
-              operation === "get-object" ? "json" : "legacy",
+              operation === "get-object" ||
+              (operation === "put-object" && args.includes("--if-match"))
+                ? "json"
+                : "legacy",
             AWS_MAX_ATTEMPTS: "1",
             AWS_EC2_METADATA_DISABLED: "true",
             AWS_REQUEST_CHECKSUM_CALCULATION: "WHEN_REQUIRED",
@@ -250,6 +255,94 @@ export async function withStorage(
       );
       check(during === withdrawn && created.size === 4);
       check((await decision(digest)) === withdrawn);
+      stage = "Order test failed.";
+      for (const withdrawalFirst of [true, false]) {
+        const binding = randomBytes(32).toString("hex");
+        const Key = "v1/order/" + binding;
+        const open = { binding, status: "open", decision: null };
+        await client.putObject({
+          Key,
+          Body: JSON.stringify(open),
+          IfNoneMatch: "*",
+        });
+        const consumed = {
+          ...open,
+          status: "consumed",
+          decision: randomBytes(32).toString("hex"),
+        };
+        const suspended = { ...open, status: "suspended" };
+        const tags = new Map();
+        async function read() {
+          const file = temporary();
+          try {
+            const reply = await client.call(
+              "get-object",
+              Key,
+              "--range",
+              "bytes=0-2048",
+              file,
+            );
+            const tag = JSON.parse(reply.stdout).ETag;
+            const raw = await readFile(file, "utf8");
+            check(tag === created.get(Key) && raw.length < 2048);
+            const row = JSON.parse(raw);
+            check(JSON.stringify(row) === raw);
+            tags.set(raw, tag);
+            return row;
+          } finally {
+            await rm(file, { force: true });
+          }
+        }
+        async function replace(previous, next) {
+          const tag = tags.get(JSON.stringify(previous));
+          check(tag);
+          const file = temporary();
+          await writeFile(file, JSON.stringify(next), {
+            mode: 0o600,
+            flag: "wx",
+          });
+          try {
+            const reply = await client.call(
+              "put-object",
+              Key,
+              "--if-match",
+              tag,
+              "--body",
+              file,
+            );
+            const updated = JSON.parse(reply.stdout).ETag;
+            check(
+              typeof updated === "string" &&
+                /^"[0-9a-f]{32}"$/.test(updated) &&
+                updated !== tag,
+            );
+            created.set(Key, updated);
+            return true;
+          } catch (error) {
+            if (readErrorCode(error) === "PreconditionFailed") return false;
+            uncertainWrite = true;
+            throw error;
+          } finally {
+            await rm(file, { force: true });
+          }
+        }
+        check(JSON.stringify(await read()) === JSON.stringify(open));
+        if (withdrawalFirst) await suspendAuthorizations({ read, replace });
+        else check(await replace(open, consumed));
+        // Use the original ETag even after the first writer has committed.
+        check(
+          (await replace(open, withdrawalFirst ? consumed : suspended)) ===
+            false,
+        );
+        const winner = withdrawalFirst ? suspended : consumed;
+        check(JSON.stringify(await read()) === JSON.stringify(winner));
+        await suspendAuthorizations({ read, replace });
+        check(
+          JSON.stringify(await read()) ===
+            JSON.stringify({ ...winner, status: "suspended" }),
+        );
+      }
+      check(created.size === 6);
       passed = true;
     } finally {
       const failure = passed ? "Cleanup failed." : stage;

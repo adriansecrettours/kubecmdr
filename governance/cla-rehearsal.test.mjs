@@ -30,7 +30,7 @@ function fixture() {
     assert.equal(cmd, "aws");
     assert.match(
       key,
-      /^rehearsal\/[0-9a-f]{32}\/v1\/(acceptance|blocked|decisions|withdrawn)\/[a-f0-9]{64}$/,
+      /^rehearsal\/[0-9a-f]{32}\/v1\/(acceptance|blocked|decisions|withdrawn|order)\/[a-f0-9]{64}$/,
     );
     assert.equal(args.includes(env.R2_SECRET_ACCESS_KEY), false);
     assert.equal(options.env.AWS_SECRET_ACCESS_KEY, env.R2_SECRET_ACCESS_KEY);
@@ -40,6 +40,24 @@ function fixture() {
       "https://" + env.R2_ACCOUNT_ID + ".eu.r2.cloudflarestorage.com",
     );
     if (op === "put-object") {
+      if (args.includes("--if-match")) {
+        assert.match(key, /\/order\//);
+        assert.equal(options.env.AWS_CLI_ERROR_FORMAT, "json");
+        if (args[args.indexOf("--if-match") + 1] !== etag(objects.get(key)))
+          throw {
+            code: 254,
+            stderr: JSON.stringify(
+              { Code: "PreconditionFailed", Message: "Conflict" },
+              null,
+              4,
+            ),
+          };
+        objects.set(
+          key,
+          await readFile(args[args.indexOf("--body") + 1], "utf8"),
+        );
+        return { stdout: JSON.stringify({ ETag: etag(objects.get(key)) }) };
+      }
       assert.equal(args[args.indexOf("--if-none-match") + 1], "*");
       if (objects.has(key))
         throw {
@@ -62,6 +80,7 @@ function fixture() {
           ),
         };
       await writeFile(args.at(-1), objects.get(key));
+      return { stdout: JSON.stringify({ ETag: etag(objects.get(key)) }) };
     } else if (op === "head-object") {
       return { stdout: JSON.stringify({ ETag: etag(objects.get(key)) }) };
     } else {
@@ -76,11 +95,11 @@ function fixture() {
   }
   return { objects, calls, run };
 }
-test("R2 rehearsal removes only its four created objects and checks absence", async () => {
+test("R2 rehearsal removes only its six created objects and checks absence", async () => {
   const { objects, calls, run } = fixture();
   await rehearse(env, run);
   assert.equal(objects.size, 0);
-  assert.equal(calls.filter(([op]) => op === "delete-object").length, 4);
+  assert.equal(calls.filter(([op]) => op === "delete-object").length, 6);
   assert.equal(calls.at(-1)[0], "get-object");
 });
 test("reject non-main, automatic, repeated and unauthorized runs before access", async () => {
@@ -126,7 +145,7 @@ test("keep the matching block on failed deletion and clean the unrelated pair", 
     }),
     { message: "R2 rehearsal failed" },
   );
-  assert.equal(attempts, 3);
+  assert.equal(attempts, 5);
   assert.equal(objects.size, 2);
 });
 
@@ -396,3 +415,43 @@ for (const [index, [label, code, stderr]] of [
       assert.deepEqual(messages, [label + " No write attempted."]);
     },
   );
+
+test("the order rehearsal must reject a provider accepting a stale conditional write", async () => {
+  const { run, objects } = fixture();
+  let bypassed = false;
+  await assert.rejects(
+    rehearse(env, async (cmd, args, opts) => {
+      const key = args[args.indexOf("--key") + 1];
+      if (args[1] === "put-object" && args.includes("--if-match")) {
+        const pos = args.indexOf("--if-match") + 1;
+        if (args[pos] !== etag(objects.get(key))) {
+          bypassed = true;
+          args[pos] = etag(objects.get(key));
+        }
+      }
+      return run(cmd, args, opts);
+    }),
+  );
+  assert(bypassed);
+  assert.equal(objects.size, 0);
+});
+
+test("unknown conditional write outcome cannot authorize cleanup of a changed object", async () => {
+  const { run, objects } = fixture();
+  const messages = [];
+  await assert.rejects(
+    rehearse(
+      env,
+      async (cmd, args, opts) => {
+        const result = await run(cmd, args, opts);
+        if (args[1] === "put-object" && args.includes("--if-match"))
+          throw Error("lost reply");
+        return result;
+      },
+      (m) => messages.push(m),
+    ),
+  );
+  assert.equal(objects.size, 1);
+  assert.match([...objects.keys()][0], /\/order\//);
+  assert.deepEqual(messages, ["Order test failed. Cleanup unconfirmed."]);
+});

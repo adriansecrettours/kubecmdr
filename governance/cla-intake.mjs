@@ -75,10 +75,17 @@ export function guardCreation(store, env, call, now) {
   };
 }
 
+export function requireIntakeAction(enabled, action) {
+  requireValid(
+    action === "edited" ||
+      action === "deleted" ||
+      (action === "created" && enabled === "true"),
+  );
+}
+
 async function intake(env) {
   requireValid(
     approved &&
-      env.CLA_COLLECTION_ENABLED === "true" &&
       env.GH_TOKEN &&
       env.GITHUB_EVENT_NAME === "issue_comment" &&
       env.GITHUB_REF === "refs/heads/main" &&
@@ -91,6 +98,7 @@ async function intake(env) {
   const terms = await readFile("CLA.md");
   const notice = await readFile("docs/contributor-privacy.md");
   const event = JSON.parse(await readFile(env.GITHUB_EVENT_PATH, "utf8"));
+  requireIntakeAction(env.CLA_COLLECTION_ENABLED, event.action);
   await withStorage("intake", env, async (store) => {
     const adapter = intakeAdapter({
       policy: approved,

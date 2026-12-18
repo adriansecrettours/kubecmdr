@@ -25,7 +25,7 @@ if (import.meta.main) {
   try {
     await rehearse(process.env, undefined, console.error);
     console.log(
-      "Synthetic GitHub confirmation, R2 coverage, decision withdrawal during download and cleanup passed.",
+      "Synthetic GitHub confirmation, R2 coverage, decision withdrawal during download, both conditional write orders and cleanup passed.",
     );
   } catch {
     console.error(

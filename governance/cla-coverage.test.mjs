@@ -1,9 +1,14 @@
+import { suspendAuthorizations } from "./cla-order.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { readCoverage } from "./cla-coverage.mjs";
 import { externalApproved, commentFixture } from "./fixtures.mjs";
-import { recheckExternal, rehearseMerge } from "./cla-recheck.mjs";
+import {
+  recheckExternal,
+  rehearseMerge,
+  rehearseAuthorization,
+} from "./cla-recheck.mjs";
 import { decide } from "./decision.mjs";
 
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
@@ -478,4 +483,208 @@ test("withdrawal during the final challenge beats the commit and any concurrent 
   await assert.rejects(pending);
   assert.equal(challenges, 2);
   assert.equal(gate.state(), "withdrawn");
+});
+
+function orderedAttempt() {
+  const f = attempt();
+  const binding = "e".repeat(64);
+  const deps = {
+    provider: f.provider,
+    read: async () => f.evidence,
+    appId: 3,
+    maintainerId: 10,
+    currentCommit: Object.assign(async () => "a".repeat(40), {
+      binding: () => binding,
+    }),
+  };
+  let row = { binding, status: "open", decision: null };
+  const store = {
+    async read() {
+      return structuredClone(row);
+    },
+    async replace(previous, next) {
+      if (JSON.stringify(previous) !== JSON.stringify(row)) return false;
+      row = structuredClone(next);
+      return true;
+    },
+  };
+  return {
+    store,
+    deps,
+    authorize: (s = store) => rehearseAuthorization(externalApproved, deps, s),
+  };
+}
+
+test("a withdrawal at the conditional write wins despite a green PR and fresh challenges", async () => {
+  const { store, authorize } = orderedAttempt();
+  await assert.rejects(
+    authorize({
+      ...store,
+      async replace(old, next) {
+        await suspendAuthorizations(store);
+        return store.replace(old, next);
+      },
+    }),
+  );
+  assert.equal((await store.read()).status, "suspended");
+  assert.equal((await store.read()).decision, null);
+});
+
+test("authorization first preserves only the winning decision on a racing withdrawal", async () => {
+  const { store, authorize } = orderedAttempt();
+  let first = true;
+  await suspendAuthorizations({
+    ...store,
+    async replace(old, next) {
+      if (first) {
+        first = false;
+        await authorize();
+      }
+      return store.replace(old, next);
+    },
+  });
+  const saved = await store.read();
+  assert.equal(saved.status, "suspended");
+  assert.match(saved.decision, /^[0-9a-f]{64}$/);
+  await suspendAuthorizations(store);
+  assert.deepEqual(await store.read(), saved);
+  await assert.rejects(authorize());
+});
+
+test("two workers cannot consume one approval twice", async () => {
+  const { authorize } = orderedAttempt();
+  const results = await Promise.allSettled([authorize(), authorize()]);
+  assert.equal(results.filter((x) => x.status === "fulfilled").length, 1);
+});
+
+test("lost authorization reply and expiry during storage never permit retry", async () => {
+  for (const lost of [true, false]) {
+    const { store, authorize, deps } = orderedAttempt();
+    await assert.rejects(
+      authorize({
+        ...store,
+        async replace(old, next) {
+          await store.replace(old, next);
+          if (lost) throw Error("private diagnostic");
+          deps.provider.now = () => externalApproved.now + 60000;
+          return true;
+        },
+      }),
+      { message: "Final authorization unavailable" },
+    );
+    assert.equal((await store.read()).status, "consumed");
+    await assert.rejects(authorize());
+  }
+});
+
+test("missing, changed or stale approval slots cannot authorize", async () => {
+  for (const change of [
+    () => null,
+    (x) => ({ ...x, binding: "b".repeat(64) }),
+    (x) => ({ ...x, status: "suspended" }),
+    (x) => ({ ...x, decision: "a".repeat(64) }),
+  ]) {
+    const { store, authorize } = orderedAttempt();
+    await assert.rejects(
+      authorize({
+        ...store,
+        read: async () => change(await store.read()),
+        replace: async () => assert.fail(),
+      }),
+    );
+  }
+});
+
+test("a later withdrawal preserves the one winner even before readback", async () => {
+  const { store, authorize } = orderedAttempt();
+  await authorize({
+    ...store,
+    async replace(old, next) {
+      assert.equal(await store.replace(old, next), true);
+      await suspendAuthorizations(store);
+      return true;
+    },
+  });
+  assert.equal((await store.read()).status, "suspended");
+  await assert.rejects(authorize());
+});
+
+test("a lost suspension response stays blocked and must be reconciled", async () => {
+  const { store, authorize } = orderedAttempt();
+  await assert.rejects(
+    suspendAuthorizations({
+      ...store,
+      async replace(old, next) {
+        await store.replace(old, next);
+        throw Error("private diagnostic");
+      },
+    }),
+    { message: "Suspension unverified" },
+  );
+  await assert.rejects(authorize());
+  await suspendAuthorizations(store);
+});
+
+test("an isolated on-disk conditional write survives a lost reply and restart", async (t) => {
+  // SQLite models one atomic conditional object update. No live storage.
+  const { DatabaseSync } = await import("node:sqlite");
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "cla-order-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, "test.db");
+  const { store, authorize } = orderedAttempt();
+  const seed = new DatabaseSync(file);
+  try {
+    seed.exec("CREATE TABLE slot (id INTEGER PRIMARY KEY, body TEXT NOT NULL)");
+    seed
+      .prepare("INSERT INTO slot VALUES (1, ?)")
+      .run(JSON.stringify(await store.read()));
+  } finally {
+    seed.close();
+  }
+  function connection(work) {
+    const db = new DatabaseSync(file, { open: true, readOnly: false });
+    try {
+      return work(db);
+    } finally {
+      db.close();
+    }
+  }
+  const disk = {
+    async read() {
+      return connection((db) =>
+        JSON.parse(db.prepare("SELECT body FROM slot WHERE id=1").get().body),
+      );
+    },
+    async replace(old, next) {
+      return connection(
+        (db) =>
+          db
+            .prepare("UPDATE slot SET body=? WHERE id=1 AND body=?")
+            .run(JSON.stringify(next), JSON.stringify(old)).changes === 1,
+      );
+    },
+  };
+  const stale = await disk.read();
+  await assert.rejects(
+    authorize({
+      ...disk,
+      async replace(old, next) {
+        assert(await disk.replace(old, next));
+        throw Error("lost reply");
+      },
+    }),
+  );
+  const winner = await disk.read();
+  assert.equal(winner.status, "consumed");
+  assert.equal(
+    await disk.replace(stale, { ...stale, status: "suspended" }),
+    false,
+  );
+  await assert.rejects(orderedAttempt().authorize(disk));
+  await suspendAuthorizations(disk);
+  assert.deepEqual(await disk.read(), { ...winner, status: "suspended" });
+  await assert.rejects(orderedAttempt().authorize(disk));
 });
