@@ -10,7 +10,11 @@ function requireCurrent(ok) {
 
 // read() must independently rebuild trusted policy evidence, including the
 // current App check and any outstanding revocation, on every call.
-export async function recheckExternal(
+export async function recheckExternal(expected, deps) {
+  await evaluate(expected, deps);
+}
+
+async function evaluate(
   expected,
   { provider, read, appId, maintainerId, currentCommit },
 ) {
@@ -65,7 +69,65 @@ export async function recheckExternal(
         isDeepStrictEqual(before, after) &&
         decide({ ...after, now: end }).length === 0,
     );
+    return { after, start, end };
   } catch {
     throw Error("External recheck unavailable");
   }
+}
+
+// Model a single authoritative transaction locally. No callback can publish
+// a ref, and a successful rehearsal produces no transferable merge grant.
+// All invalidations (including branch movement) must enter through withdraw.
+export function rehearseMerge(expected, deps) {
+  const scope = revision(expected);
+  let state = "pending",
+    snapshot;
+  return {
+    state: () => state,
+    withdraw() {
+      requireCurrent(state !== "merged");
+      state = "withdrawn";
+      snapshot = undefined;
+    },
+    async verify() {
+      requireCurrent(state === "pending");
+      state = "checking";
+      try {
+        const result = await evaluate(scope, deps);
+        requireCurrent(state === "checking");
+        const binding = deps.currentCommit.binding();
+        requireCurrent(
+          state === "checking" &&
+            typeof binding === "string" &&
+            /^[a-f0-9]{64}$/.test(binding),
+        );
+        snapshot = { ...result, binding };
+        state = "checked";
+      } finally {
+        if (state === "checking") state = "failed";
+      }
+    },
+    commit() {
+      requireCurrent(state === "checked");
+      const { after, start, end, binding } = snapshot;
+      snapshot = undefined;
+      state = "committing";
+      try {
+        requireCurrent(deps.currentCommit.binding() === binding);
+        const now = deps.provider.now();
+        requireCurrent(
+          id(now) &&
+            now >= end &&
+            now - start < 60000 &&
+            decide({ ...after, now }).length === 0,
+        );
+        // No asynchronous gap or external I/O between the guard and state change.
+        requireCurrent(state === "committing");
+        state = "merged";
+      } catch {
+        if (state === "committing") state = "failed";
+        throw Error("External recheck unavailable");
+      }
+    },
+  };
 }

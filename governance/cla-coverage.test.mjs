@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { readCoverage } from "./cla-coverage.mjs";
 import { externalApproved, commentFixture } from "./fixtures.mjs";
-import { recheckExternal } from "./cla-recheck.mjs";
+import { recheckExternal, rehearseMerge } from "./cla-recheck.mjs";
 import { decide } from "./decision.mjs";
 
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
@@ -357,3 +357,80 @@ for (const fault of ["suspended", "expired", "unavailable"]) {
     },
   );
 }
+
+function boundary(change = () => {}) {
+  const f = attempt();
+  const expected = "a".repeat(40);
+  const currentCommit = Object.assign(async () => expected, {
+    binding: () => "e".repeat(64),
+  });
+  const gate = rehearseMerge(externalApproved, {
+    provider: f.provider,
+    currentCommit,
+    read: async () => f.evidence,
+    appId: 3,
+    maintainerId: 10,
+  });
+  return {
+    gate,
+    f,
+    currentCommit,
+    finish: async () => {
+      await gate.verify();
+      change(gate, f);
+      gate.commit();
+    },
+  };
+}
+test("a withdrawal after the final read wins even if the public check stays green", async () => {
+  const { gate, f, finish } = boundary((g) => g.withdraw());
+  await assert.rejects(finish);
+  assert.equal(f.evidence.policy.conclusion, "success");
+  assert.equal(gate.state(), "withdrawn");
+  assert.throws(() => gate.commit());
+});
+test("refuse an early commit and consume a successful attempt exactly once", async () => {
+  const { gate, finish } = boundary();
+  assert.throws(() => gate.commit());
+  await finish();
+  assert.equal(gate.state(), "merged");
+  assert.throws(() => gate.commit());
+  await assert.rejects(gate.verify());
+  assert.throws(() => gate.withdraw());
+});
+test("withdrawal during the second challenge cannot be lost", async () => {
+  const { gate, f, finish } = boundary();
+  const request = f.provider.request;
+  let count = 0;
+  f.provider.request = async (data) => {
+    if (++count === 2) gate.withdraw();
+    return request(data);
+  };
+  await assert.rejects(finish);
+  assert.equal(count, 2);
+  assert.equal(gate.state(), "withdrawn");
+});
+test("a changed clock or expired grant cannot reuse a verified attempt", async () => {
+  for (const delta of [-1, 500, 60000]) {
+    const { gate, finish, f } = boundary(
+      (_, f) => (f.provider.now = () => externalApproved.now + delta),
+    );
+    f.evidence.state.reviews[0].expiresAt = externalApproved.now + 500;
+    await assert.rejects(finish);
+    assert.throws(() => gate.commit());
+  }
+});
+
+test("withdrawal or a changed binding during the commit cannot be overwritten", async () => {
+  for (const suspend of [true, false]) {
+    const { gate, currentCommit } = boundary();
+    await gate.verify();
+    const saved = currentCommit.binding;
+    currentCommit.binding = () => {
+      if (suspend) gate.withdraw();
+      return suspend ? saved() : "1".repeat(64);
+    };
+    assert.throws(() => gate.commit());
+    assert.equal(gate.state(), suspend ? "withdrawn" : "failed");
+  }
+});

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Replaced per-PR approval files in the offline CLA reader with a single custodian verification key. Added [decision deletion and merge withdrawal tests](docs/guides/cla-review.md#decision-retention-and-merge-withdrawal). Collection and external merges remain closed.
+
 - Added a protected [read-only check for the suspended CLA approval window](docs/guides/cla-review.md#verify-the-suspended-approval-window).
 - Verified [approval withdrawal and expiry in the GitHub rehearsal](docs/guides/cla-review.md#live-withdrawal-rehearsal) and added tests for a failed final lookup.
 - Report the failed stage and cleanup status of [synthetic CLA storage tests](docs/guides/cla-review.md) without disclosing private records.
