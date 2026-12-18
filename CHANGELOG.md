@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed a missing-object check that could stop the CLA storage rehearsal when the AWS CLI added diagnostic prefixes.
+
 - Extended the [private storage rehearsal](docs/guides/cla-review.md#manual-synthetic-storage-test) to withdraw a decision during download and verify object identity before cleanup.
 
 - Replaced per-PR approval files in the offline CLA reader with a single custodian verification key. Added [decision deletion and merge withdrawal tests](docs/guides/cla-review.md#decision-retention-and-merge-withdrawal). Collection and external merges remain closed.
