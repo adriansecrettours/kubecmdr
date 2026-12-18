@@ -92,6 +92,14 @@ export async function syntheticRoundTrip(store) {
                   editor: null,
                   author: { __typename: "User", databaseId: 42 },
                   pullRequest: {
+                    createdAt: date,
+                    state: "OPEN",
+                    closedAt: null,
+                    mergedAt: null,
+                    timelineItems: {
+                      pageInfo: { hasNextPage: false },
+                      nodes: [],
+                    },
                     number: 8,
                     repository: { databaseId: record.repoId },
                   },

@@ -128,6 +128,12 @@ The proposed process separates a durable agreement from a short-lived coverage r
 
 The [extended rehearsal](https://github.com/dadasco/kubecmdr/actions/runs/50153302949) also passed. Synthetic GitHub events exercised confirmation, signed coverage and withdrawal with live R2 storage. The bucket was empty after cleanup.
 
+### Verify the original submission
+
+The [GitHub adapter](../../governance/cla-github.mjs) checks the source PR at intake and on each subsequent read. It replays close, reopen and merge events around the confirmation time and compares the resulting state and timestamps with the current PR. A later merge or closure does not invalidate a confirmation made while the PR was open. Reopening cannot validate a comment posted while closed.
+
+Reject a transition in the same second as confirmation, missing or contradictory history, or a timeline with another page of lifecycle events. Stop and investigate privately if evidence is ambiguous. Never override this check with a PR label or a statement in a comment. Run `node --test governance/cla-github.test.mjs` with synthetic events before any proposed activation.
+
 ## Private coverage issuer
 
 The [issuer](../../governance/cla-issuer.mjs) accepts a challenge from the verifier. Its trusted resolver must independently enumerate every required contributor and supply private custodian decisions for that exact repository, source repository, PR, base, head and agreement. Do not copy decisions from a PR or use a contributor’s claimed affiliation. An explicit individual decision has a null organization and no grant. For company work, the Dadasco reviewer must privately verify the representative, rights holder, covered person, work, dates and authority before recording the separate grant. Reassess after an ownership change. Refuse ambiguous or multiple owners.

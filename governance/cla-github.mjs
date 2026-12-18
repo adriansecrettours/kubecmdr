@@ -12,7 +12,13 @@ const query = `query($id:ID!){
   node(id:$id){... on IssueComment{
     id body isMinimized lastEditedAt editor{__typename}
     author{__typename ... on User{databaseId}}
-    pullRequest{number repository{databaseId}}
+    pullRequest{number repository{databaseId}
+      createdAt state mergedAt closedAt
+      timelineItems(first:100,itemTypes:[CLOSED_EVENT,REOPENED_EVENT,MERGED_EVENT]){
+        pageInfo{hasNextPage}
+        nodes{__typename ... on ClosedEvent{createdAt} ... on ReopenedEvent{createdAt} ... on MergedEvent{createdAt}}
+      }
+    }
   }}
 }`;
 function unavailable() {
@@ -20,6 +26,61 @@ function unavailable() {
 }
 function requireMatch(ok) {
   if (!ok) throw unavailable();
+}
+
+// A reopened PR can be open at delivery but closed at confirmation.
+function pendingAt(pr, acceptedAt, now) {
+  function timestamp(value) {
+    const time = Date.parse(value);
+    requireMatch(
+      id(time) &&
+        time <= now &&
+        new Date(time).toISOString().replace(".000", "") === value,
+    );
+    return time;
+  }
+  let previous = timestamp(pr.createdAt);
+  requireMatch(previous <= acceptedAt);
+  // GitHub's filtered timeline totalCount also includes unrelated events.
+  const history = pr.timelineItems;
+  requireMatch(
+    history.pageInfo.hasNextPage === false &&
+      Array.isArray(history.nodes) &&
+      history.nodes.length <= 100,
+  );
+  let closed = null;
+  let merged = null;
+  let pending = true;
+  for (const event of history.nodes) {
+    const time = timestamp(event.createdAt);
+    requireMatch(time >= previous && time !== acceptedAt);
+    previous = time;
+    if (event.__typename === "ReopenedEvent") {
+      requireMatch(closed !== null && merged === null);
+      closed = null;
+    } else if (event.__typename === "ClosedEvent") {
+      requireMatch(closed === null && (merged === null || merged === time));
+      closed = time;
+    } else {
+      requireMatch(
+        event.__typename === "MergedEvent" &&
+          merged === null &&
+          (closed === null || closed === time),
+      );
+      merged = time;
+    }
+    if (time < acceptedAt) pending = closed === null && merged === null;
+  }
+  requireMatch(
+    pending && pr.state === (merged ? "MERGED" : closed ? "CLOSED" : "OPEN"),
+  );
+  requireMatch(
+    (pr.mergedAt === null ? null : timestamp(pr.mergedAt)) === merged,
+  );
+  requireMatch(
+    (pr.closedAt === null ? null : timestamp(pr.closedAt)) ===
+      (closed ?? merged),
+  );
 }
 
 // Fail closed if GitHub cannot return the complete contributor set.
@@ -181,6 +242,7 @@ export function githubAcceptance({
       variables: { id: live.node_id },
     });
     const node = result.data.node;
+    pendingAt(node.pullRequest, current.createdAt, now());
     requireMatch(
       !result.errors &&
         node.id === record.nodeId &&
