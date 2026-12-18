@@ -178,7 +178,7 @@ test("reject pre-adoption comments and expiry during GitHub lookup", async () =>
   });
 });
 
-function attempt(change) {
+function attempt(change, currentCommit = async () => "a".repeat(40)) {
   const state = structuredClone(externalApproved);
   const provider = service(change);
   const evidence = {
@@ -195,6 +195,7 @@ function attempt(change) {
     run: () =>
       recheckExternal(externalApproved, {
         provider,
+        currentCommit,
         read,
         appId: 3,
         maintainerId: 10,
@@ -271,6 +272,7 @@ test("a company grant expiring during the final policy read stops the rehearsal"
   await assert.rejects(
     recheckExternal(externalApproved, {
       provider: f.provider,
+      currentCommit: async () => "a".repeat(40),
       read,
       appId: 3,
       maintainerId: 10,
@@ -278,4 +280,38 @@ test("a company grant expiring during the final policy read stops the rehearsal"
     { message: "External recheck unavailable" },
   );
   assert.equal(reads, 2);
+});
+
+test("a missed withdrawal notification cannot reuse a green result in the recheck", async () => {
+  for (const at of [1, 2, 3]) {
+    let calls = 0;
+    const f = attempt(undefined, async () =>
+      ++calls === at ? null : "a".repeat(40),
+    );
+    await assert.rejects(f.run(), { message: "External recheck unavailable" });
+    assert.equal(calls, at);
+    assert.equal(f.evidence.policy.conclusion, "success");
+  }
+});
+
+test("renewing the same private tip between challenges cannot reuse an old green check", async () => {
+  const { approvalWindow, approvalValue } = await import("./cla-window.mjs");
+  const expected = "a".repeat(40);
+  const now = () => externalApproved.now;
+  let value = approvalValue(expected, now());
+  const currentCommit = approvalWindow({
+    expected,
+    now,
+    get: async () => ({
+      name: "CLA_APPROVAL_WINDOW",
+      updated_at: new Date(now()).toISOString(),
+      value,
+    }),
+  });
+  let count = 0;
+  const f = attempt(() => {
+    if (++count === 2) value = approvalValue(expected, now());
+  }, currentCommit);
+  await assert.rejects(f.run(), { message: "External recheck unavailable" });
+  assert.equal(count, 2);
 });

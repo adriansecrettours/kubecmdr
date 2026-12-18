@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Rehearsed [GitHub approval expiry and withdrawal](docs/guides/cla-review.md#proposed-github-approval-window) during CLA rechecks. Live collection stays closed.
 - Prepared a manual [private approval access check](docs/guides/cla-review.md#verify-private-approval-access) without opening CLA collection.
 - Added a read-only [CLA custodian decision check](docs/guides/cla-review.md#private-custodian-decisions) with [independent GitHub approval verification](docs/guides/cla-review.md#independent-github-approval-lookup). Collection stays closed.
 

@@ -12,7 +12,7 @@ function requireCurrent(ok) {
 // current App check and any outstanding revocation, on every call.
 export async function recheckExternal(
   expected,
-  { provider, read, appId, maintainerId },
+  { provider, read, appId, maintainerId, currentCommit },
 ) {
   try {
     const scope = revision(expected);
@@ -42,15 +42,21 @@ export async function recheckExternal(
       delete state.now;
       return state;
     }
+    // Share the same independent window with the custodian lookup. A
+    // previously green App result cannot substitute for a fresh observation.
+    const tip = await currentCommit();
+    requireCurrent(typeof tip === "string" && /^[a-f0-9]{40}$/.test(tip));
     const before = await current();
     const first = await readCoverage(scope, provider);
     const afterFirst = provider.now();
     requireCurrent(id(afterFirst) && afterFirst >= start);
     before.cla.receipts = first;
     requireCurrent(decide({ ...before, now: afterFirst }).length === 0);
+    requireCurrent((await currentCommit()) === tip);
     const second = await readCoverage(scope, provider);
     const after = await current();
     after.cla.receipts = second;
+    requireCurrent((await currentCommit()) === tip);
     const end = provider.now();
     requireCurrent(
       id(end) &&
