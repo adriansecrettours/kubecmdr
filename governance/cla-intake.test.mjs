@@ -79,6 +79,10 @@ test("reader exposes only lookup and production storage never runs rehearsal cle
     const key = args[args.indexOf("--key") + 1];
     assert.match(key, /^v1\/(acceptance|blocked)\/[a-f0-9]{64}$/);
     calls.push(args[1]);
+    if (args[1] === "get-object" && key.startsWith("v1/blocked/")) {
+      const { writeFile } = await import("node:fs/promises");
+      return writeFile(args.at(-1), '{"active":false}');
+    }
     if (args[1] === "get-object")
       throw {
         stderr:
@@ -101,7 +105,7 @@ test("reader exposes only lookup and production storage never runs rehearsal cle
     run,
   );
   await assert.rejects(withStorage("unknown", env, async () => {}, run));
-  assert.deepEqual(calls, ["get-object", "put-object"]);
+  assert.deepEqual(calls, ["get-object", "put-object", "get-object"]);
 });
 
 test("pin a separate collection start no earlier than the terms", () => {

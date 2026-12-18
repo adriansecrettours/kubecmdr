@@ -15,7 +15,7 @@ export async function withStorage(mode, env, work, run = promisify(execFile)) {
   const synthetic = mode === "rehearsal";
   check(synthetic || mode === "intake" || mode === "reader");
   const dir = await mkdtemp(join(tmpdir(), "cla-test-"));
-  const file = join(dir, "body");
+  const temporary = () => join(dir, randomBytes(16).toString("hex"));
   const prefix = synthetic
     ? "rehearsal/" + randomBytes(16).toString("hex") + "/"
     : "";
@@ -73,7 +73,8 @@ export async function withStorage(mode, env, work, run = promisify(execFile)) {
     }
     async putObject({ Key, Body, IfNoneMatch }) {
       check(IfNoneMatch === "*");
-      await writeFile(file, Body, { mode: 0o600 });
+      const file = temporary();
+      await writeFile(file, Body, { mode: 0o600, flag: "wx" });
       try {
         await this.call(
           "put-object",
@@ -93,21 +94,26 @@ export async function withStorage(mode, env, work, run = promisify(execFile)) {
         )
           throw { $metadata: { httpStatusCode: 412 } };
         throw error;
+      } finally {
+        await rm(file, { force: true });
       }
     }
     async getObject({ Key }) {
+      const file = temporary();
       try {
-        await this.call("get-object", Key, file);
+        await this.call("get-object", Key, "--range", "bytes=0-2048", file);
+        const data = await readFile(file);
+        return {
+          ContentLength: data.length,
+          Body: { transformToString: async () => data.toString() },
+        };
       } catch (error) {
         if (error.stderr?.includes("(NoSuchKey) when calling the GetObject"))
           throw { name: "NoSuchKey", $metadata: { httpStatusCode: 404 } };
         throw error;
+      } finally {
+        await rm(file, { force: true });
       }
-      const data = await readFile(file);
-      return {
-        ContentLength: data.length,
-        Body: { transformToString: async () => data.toString() },
-      };
     }
   }
 
@@ -117,7 +123,7 @@ export async function withStorage(mode, env, work, run = promisify(execFile)) {
       // Separate capability. Never expose a bucket listing or arbitrary key.
       return await work({ lookup: store.lookup }, async (digest) => {
         check(typeof digest === "string" && /^[a-f0-9]{64}$/.test(digest));
-        const path = join(dir, randomBytes(16).toString("hex"));
+        const path = temporary();
         try {
           await client.call(
             "get-object",

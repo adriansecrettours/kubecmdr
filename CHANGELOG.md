@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verify [CLA withdrawal markers](docs/guides/cla-review.md) after writes and isolate concurrent R2 operations. Collection remains closed.
+
 - Prepared a manual [private approval access check](docs/guides/cla-review.md#verify-private-approval-access) without opening CLA collection.
 - Added a read-only [CLA custodian decision check](docs/guides/cla-review.md#private-custodian-decisions) with [independent GitHub approval verification](docs/guides/cla-review.md#independent-github-approval-lookup). Collection stays closed.
 
