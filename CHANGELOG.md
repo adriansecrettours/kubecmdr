@@ -3,12 +3,13 @@
 ## Unreleased
 
 - Prepared a manual [private approval access check](docs/guides/cla-review.md#verify-private-approval-access) without opening CLA collection.
+- Added a read-only [CLA custodian decision check](docs/guides/cla-review.md#private-custodian-decisions) with [independent GitHub approval verification](docs/guides/cla-review.md#independent-github-approval-lookup). Collection stays closed.
 
 - Prepared a [private CLA reader and signing check](docs/guides/cla-review.md#verify-the-protected-signing-key). Collection and external merges remain closed.
 
 - Added a read-only [six-check preview and verification plan](docs/guides/branch-protection.md#native-parity-checks) for native Windows and macOS tests. Live protections are unchanged.
 
-- Proposed [international transfer safeguards](docs/contributor-privacy.md#where-your-information-would-be-processed) for contributor records. Collection remains closed.
+- Confirmed [international transfer safeguards](docs/contributor-privacy.md#where-your-information-would-be-processed) for contributor records. Collection remains closed.
 - Added an offline [PR history check](docs/guides/cla-review.md#verify-the-original-submission) for CLA confirmations on closed and reopened submissions. Collection remains closed.
 - Native CI tests now reuse [dependency downloads and Rust compiler outputs](CONTRIBUTING.md#native-test-caches). Windows and macOS release checks run overlapping suites together.
 - Added a read-only [recovery check](docs/guides/cla-review.md) for interrupted CLA record removals.

@@ -148,7 +148,41 @@ export async function syntheticRoundTrip(store) {
     acceptedAt: record.createdAt,
     expiresAt: now() + 60000,
   };
-  let disputed = false;
+  // Simulate the independent custodian and storage in memory. The manual
+  // storage rehearsal still creates only an acceptance and its block marker.
+  const snapshot = {
+    ...scope,
+    complete: true,
+    validUntil: now() + 60000,
+    open: true,
+    createdAt: record.createdAt,
+    people: [{ id: 42, organizationId: 7 }],
+    decisions: [
+      {
+        ...decision,
+        commentId: 101,
+        pendingAtAcceptance: true,
+        acceptancePR: 8,
+        grant: {
+          ...decision,
+          disputed: false,
+          authorityVerified: true,
+          representativeId: 81,
+        },
+      },
+    ],
+  };
+  const bytes = () =>
+    Buffer.from(
+      JSON.stringify({
+        domain: "kubecmdr/cla-decisions/v1",
+        revision,
+        privacy: policy.privacy,
+        snapshot,
+      }),
+    );
+  const approve = () => createHash("sha256").update(bytes()).digest("hex");
+  let approvedDigest = approve();
   const provider = {
     publicKey,
     agreement: revision,
@@ -168,28 +202,8 @@ export async function syntheticRoundTrip(store) {
       publicPin: publicKey
         .export({ format: "der", type: "spki" })
         .toString("base64"),
-      readDecisions: async () => ({
-        ...scope,
-        complete: true,
-        validUntil: now() + 60000,
-        open: true,
-        createdAt: record.createdAt,
-        people: [{ id: 42, organizationId: 7 }],
-        decisions: [
-          {
-            ...decision,
-            commentId: 101,
-            pendingAtAcceptance: true,
-            acceptancePR: 8,
-            grant: {
-              ...decision,
-              disputed,
-              authorityVerified: true,
-              representativeId: 81,
-            },
-          },
-        ],
-      }),
+      currentDigest: async () => approvedDigest,
+      readObject: async () => bytes(),
     }),
   };
   const receipts = await readCoverage(scope, provider);
@@ -200,11 +214,20 @@ export async function syntheticRoundTrip(store) {
     message: "CLA coverage unavailable",
   });
   pr.author.databaseId = user.id;
-  disputed = true;
+  approvedDigest = null;
   await assert.rejects(readCoverage(scope, provider), {
     message: "CLA coverage unavailable",
   });
-  disputed = false;
+  snapshot.decisions[0].grant.disputed = true;
+  approvedDigest = approve();
+  await assert.rejects(readCoverage(scope, provider), {
+    message: "CLA coverage unavailable",
+  });
+  snapshot.decisions[0].grant.disputed = false;
+  await assert.rejects(readCoverage(scope, provider), {
+    message: "CLA coverage unavailable",
+  });
+  approvedDigest = approve();
   assert.equal((await readCoverage(scope, provider))[0].verified, true);
   await adapter.handle(env, { ...event, action: "deleted" });
   assert.equal(await store.lookup(key), null);
