@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Documented the [isolated merge rehearsal](docs/guides/cla-review.md#isolated-merge-authority-rehearsal) and added an offline check for unexpected exceptions to the proposed merge rules. Live branch protection is unchanged.
+
 - Added [CLA authorization and withdrawal ordering tests](docs/guides/cla-review.md#ordering-withdrawals-and-final-authorization) and separated pauses in new confirmations from withdrawal handling. Collection and external merges remain closed.
 
 - Bound CLA proofs to the recovery cutoff and approval update time. The policy App now attempts to revoke both PR heads when a push overlaps a successful check write. External merges remain closed.
