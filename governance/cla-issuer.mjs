@@ -3,11 +3,53 @@
 import { sign } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { id, matches, revision } from "./github.mjs";
+import { participants } from "./cla-github.mjs";
 import { checkComment } from "./cla-comment.mjs";
 
 function check(value) {
   if (!value) throw Error("CLA issuance unavailable");
 }
+// Only the protected reader supplies both adapters. The custodian supplies
+// ownership and grants, never the authoritative set of participants.
+export function coverageResolver(sources) {
+  return async (query) => {
+    try {
+      const scope = revision(query);
+      check(scope.repoId === 1493706001 && scope.baseSha !== scope.headSha);
+      const current = await participants(
+        sources.call,
+        scope.prNumber,
+        sources.now(),
+      );
+      const accounts = current.contributors;
+      check(
+        current.isDraft === false &&
+          current.sourceRepoId === scope.sourceRepoId &&
+          current.baseSha === scope.baseSha &&
+          current.headSha === scope.headSha &&
+          accounts.size <= 100 &&
+          !accounts.has(152498),
+      ); // The sole maintainer must be an independent reviewer.
+      const snapshot = structuredClone(
+        await sources.readDecisions({ ...scope }),
+      );
+      check(
+        matches(scope, snapshot) &&
+          snapshot.createdAt === current.createdAt &&
+          snapshot.complete === true &&
+          snapshot.open === true &&
+          Array.isArray(snapshot.people) &&
+          snapshot.people.length === accounts.size,
+      );
+      for (const person of snapshot.people) check(accounts.delete(person.id));
+      check(accounts.size === 0);
+      return snapshot;
+    } catch {
+      throw Error("CLA issuance unavailable");
+    }
+  };
+}
+
 export async function issueCoverage(
   query,
   {
