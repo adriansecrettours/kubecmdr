@@ -109,3 +109,62 @@ test("GitHub confirmation, signed coverage and withdrawal flow through R2", asyn
   const { store } = fixture();
   await syntheticRoundTrip(store);
 });
+
+test("restoring acceptance bytes cannot override a withdrawal marker", async () => {
+  const { objects, store } = fixture();
+  await store.insert(key, record);
+  const [[path, body]] = objects;
+  await store.invalidate(key);
+  objects.delete(path);
+  objects.set(path, body);
+  assert.equal(await store.lookup(key), null);
+  assert.equal(await store.insert(key, record), false);
+});
+test("do not acknowledge missing or corrupt withdrawal markers", async () => {
+  for (const marker of [null, '{"active":true}']) {
+    const { objects, options, store } = fixture();
+    options.S3.prototype.putObject = async ({ Key }) => {
+      if (marker !== null) objects.set(Key, marker);
+      return { $metadata: { httpStatusCode: 200 } };
+    };
+    await assert.rejects(store.invalidate(key), {
+      message: "CLA storage unavailable",
+    });
+  }
+});
+test("a retry after a lost withdrawal response checks the original marker", async () => {
+  const { options, store } = fixture();
+  const write = options.S3.prototype.putObject;
+  await store.insert(key, record);
+  options.S3.prototype.putObject = async function (args) {
+    await write.call(this, args);
+    throw Error("transport interrupted");
+  };
+  await assert.rejects(store.invalidate(key), {
+    message: "CLA storage unavailable",
+  });
+  assert.equal(await store.lookup(key), null);
+  await store.invalidate(key);
+});
+test("concurrent marker writes cannot share an AWS CLI body path", async () => {
+  const { withStorage } = await import("./cla-storage.mjs");
+  const { writeFile } = await import("node:fs/promises");
+  const files = new Set();
+  const run = async (cmd, args) => {
+    const file = args.at(-1);
+    files.add(file);
+    if (args[1] === "get-object") await writeFile(file, '{"active":false}');
+  };
+  await withStorage(
+    "intake",
+    {
+      R2_ACCOUNT_ID: accountId,
+      R2_ACCESS_KEY_ID: "example",
+      R2_SECRET_ACCESS_KEY: "example",
+    },
+    async (store) =>
+      Promise.all([store.invalidate(key), store.invalidate("1493706001/102")]),
+    run,
+  );
+  assert.equal(files.size, 4);
+});
