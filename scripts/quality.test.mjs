@@ -55,7 +55,12 @@ for (const [filename, workflow] of workflows) {
       delete job.steps[2].env;
     }
     if (
-      ["cla-signing.yml", "cla-access.yml", "cla-window.yml"].includes(filename)
+      [
+        "cla-signing.yml",
+        "cla-access.yml",
+        "cla-window.yml",
+        "cla-recovery.yml",
+      ].includes(filename)
     ) {
       assert.deepEqual(checked.on, { workflow_dispatch: null });
       assert.deepEqual(Object.keys(checked.jobs), ["verify"]);
@@ -66,6 +71,28 @@ for (const [filename, workflow] of workflows) {
         job.if,
         "github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'",
       );
+      if (filename === "cla-recovery.yml") {
+        assert.equal(job.steps.length, 7);
+        const windowStep = {
+          run: "node governance/cla-recovery-probe.mjs window",
+          env: {
+            CLA_WINDOW_IDS: "${{ secrets.CLA_WINDOW_IDS }}",
+            CLA_WINDOW_APP_KEY: "${{ secrets.CLA_WINDOW_APP_KEY }}",
+          },
+        };
+        assert.deepEqual(job.steps.slice(3, 6), [
+          windowStep,
+          {
+            run: "node governance/cla-recovery-probe.mjs custodian",
+            env: {
+              CLA_APPROVAL_APP_KEY: "${{ secrets.CLA_APPROVAL_APP_KEY }}",
+              CLA_APPROVAL_IDS: "${{ secrets.CLA_APPROVAL_IDS }}",
+            },
+          },
+          windowStep,
+        ]);
+        job.steps.splice(4, 2);
+      }
       assert.equal(job.steps.length, 5);
       assert.deepEqual(job.steps[0].with, {
         ref: "${{ github.sha }}",
@@ -78,9 +105,12 @@ for (const [filename, workflow] of workflows) {
         });
       assert.deepEqual(
         job.steps[3],
-        filename === "cla-window.yml"
+        ["cla-window.yml", "cla-recovery.yml"].includes(filename)
           ? {
-              run: "node governance/cla-window-probe.mjs",
+              run:
+                filename === "cla-window.yml"
+                  ? "node governance/cla-window-probe.mjs"
+                  : "node governance/cla-recovery-probe.mjs window",
               env: {
                 CLA_WINDOW_IDS: "${{ secrets.CLA_WINDOW_IDS }}",
                 CLA_WINDOW_APP_KEY: "${{ secrets.CLA_WINDOW_APP_KEY }}",
@@ -401,6 +431,7 @@ for (const [filename, workflow] of workflows) {
       "cla-signing.yml",
       "cla-access.yml",
       "cla-window.yml",
+      "cla-recovery.yml",
     ].includes(filename)
   ) {
     test(workflow.name + " does not upload artifacts", () => {

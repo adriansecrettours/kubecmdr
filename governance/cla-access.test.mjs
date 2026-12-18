@@ -1,7 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { generateKeyPairSync } from "node:crypto";
-import { probeAccess, probeWindow } from "./cla-access.mjs";
+import { createHash, generateKeyPairSync } from "node:crypto";
+import {
+  probeRecovery,
+  verifyRecoveryCutoff,
+  probeAccess,
+  probeWindow,
+} from "./cla-access.mjs";
 const env = {
   CLA_APPROVAL_IDS: "11:22:33",
   CLA_APPROVAL_APP_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 })
@@ -155,4 +160,80 @@ test("never substitute the private contents reader or allow environment writes",
     await assert.rejects(probeWindow(windowEnv, m.send));
     assert.ok(!m.calls.includes("POST"));
   }
+});
+
+test("bind the cutoff and both update times to an independently pinned suspension", () => {
+  const w = {
+    name: "CLA_APPROVAL_WINDOW",
+    value: "suspended",
+    updated_at: "2026-01-01T00:00:00Z",
+  };
+  const c = {
+    name: "CLA_RECOVERY_CUTOFF",
+    value: "2026-01-02T00:00:00.000Z",
+    updated_at: "2026-01-02T00:00:01Z",
+  };
+  const now = Date.parse(c.updated_at);
+  const anchor = createHash("sha256")
+    .update(
+      JSON.stringify([
+        "kubecmdr/cla-recovery/v1",
+        w.updated_at,
+        c.value,
+        c.updated_at,
+      ]),
+    )
+    .digest("hex");
+  verifyRecoveryCutoff(w, c, anchor, now);
+  for (const args of [
+    [w, { ...c, value: "2026-01-01T00:00:00.000Z" }],
+    [w, { ...c, updated_at: w.updated_at }],
+    [{ ...w, updated_at: c.updated_at }, c],
+    [{ ...w, value: "active" }, c],
+    [w, { ...c, value: "invalid" }],
+  ])
+    assert.throws(() => verifyRecoveryCutoff(...args, anchor, now));
+  assert.throws(() => verifyRecoveryCutoff(w, c, anchor, Date.parse(c.value)));
+});
+
+for (const mode of ["window", "custodian"]) {
+  test(
+    "reject unpinned " + mode + " data and revoke the scoped token",
+    async () => {
+      const window = mode === "window",
+        m = mock(window);
+      let queried = false;
+      await assert.rejects(
+        probeRecovery(window ? windowEnv : env, mode, async (url, o) => {
+          if (
+            url.endsWith(window ? "/variables/CLA_RECOVERY_CUTOFF" : "/graphql")
+          ) {
+            queried = true;
+            assert.equal(o.cache, "no-store");
+            assert.equal(o.headers.Authorization, "Bearer synthetic");
+            if (!window)
+              assert.deepEqual(JSON.parse(o.body).variables, {
+                path: "custodian.pub",
+              });
+            return Response.json(
+              window
+                ? {
+                    name: "CLA_RECOVERY_CUTOFF",
+                    value: "2026-01-01T00:00:00.000Z",
+                  }
+                : { errors: [{}] },
+            );
+          }
+          return m.send(url, o);
+        }),
+      );
+      assert(queried);
+      assert.equal(m.calls.at(-1), "DELETE");
+    },
+  );
+}
+test("do not mint a token for an unknown recovery mode", async () => {
+  const m = mock();
+  await assert.rejects(probeRecovery(env, "other", m.send));
+  assert.deepEqual(m.calls, []);
 });
