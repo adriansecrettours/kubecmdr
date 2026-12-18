@@ -75,19 +75,20 @@ jobs:
       - run: npm run typecheck
       - run: npm test -- --run
       - run: node scripts/ci-tool.mjs sccache
-      - run: node scripts/parity.mjs --workspace
-        env: &workspace
+      - name: Run native suites with one compiler cache server
+        shell: bash
+        env:
           RUSTC_WRAPPER: sccache
           SCCACHE_DIR: ${{ runner.temp }}/rust-objects
           SCCACHE_CACHE_SIZE: 800M
-      - run: node scripts/parity.mjs --workspace --private-store
-        env: *workspace
-      - name: Exercise authenticated hosted streams with the tested server
         run: |
+          set -e
+          sccache --start-server
+          node scripts/parity.mjs --workspace
+          node scripts/parity.mjs --workspace --private-store
           export PATH="$(brew --prefix openssl@3)/bin:$PATH"
           node scripts/check-image.mjs --stream-only --workspace
-        env: *workspace
-      - run: sccache --stop-server
+          sccache --stop-server
       - name: Report macOS distribution holds
         id: distribution
         run: |
@@ -126,14 +127,18 @@ jobs:
       - run: ./scripts/private-temp.ps1
       - run: npm test -- --run
       - run: node scripts/ci-tool.mjs sccache
-      - run: node scripts/parity.mjs --windows
-        env: &windows_tests
+      - name: Run native suites with one compiler cache server
+        shell: bash
+        env:
           RUSTC_WRAPPER: sccache
           SCCACHE_DIR: ${{ runner.temp }}/rust-objects
           SCCACHE_CACHE_SIZE: 800M
-      - run: node scripts/parity.mjs --windows --private-store
-        env: *windows_tests
-      - run: sccache --stop-server
+        run: |
+          set -e
+          sccache --start-server
+          node scripts/parity.mjs --windows
+          node scripts/parity.mjs --windows --private-store
+          sccache --stop-server
 
   hosted:
     needs: metadata

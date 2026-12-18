@@ -47,7 +47,16 @@ for (const [platform, runner, release] of [
         assert.equal(job["runs-on"], runner);
         const commands = job.steps
           .filter((s) => !s.if && !s["continue-on-error"])
-          .map((s) => s.run);
+          .flatMap((s) => s.run?.trim().split("\n") ?? []);
+        const native = job.steps.find((s) => s.env?.RUSTC_WRAPPER);
+        assert.equal(native.shell, "bash");
+        assert.deepEqual(native.run.trim().split("\n").slice(0, 4), [
+          "set -e",
+          "sccache --start-server",
+          "node scripts/parity.mjs" + mode,
+          "node scripts/parity.mjs" + mode + " --private-store",
+        ]);
+        assert.ok(native.run.trim().endsWith("sccache --stop-server"));
         for (const command of [
           "npm ci",
           "npm run build:desktop",
@@ -75,7 +84,7 @@ for (const [platform, runner, release] of [
             secure >= 0 &&
               secure <
                 job.steps.findIndex((s) =>
-                  /^(cargo test|node scripts\/parity)/.test(s.run),
+                  /^(cargo test|node scripts\/parity)/m.test(s.run),
                 ),
           );
         }

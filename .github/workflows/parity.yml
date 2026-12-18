@@ -49,14 +49,18 @@ jobs:
       - run: npm run build:web
       - run: npm test -- --run
       - run: node scripts/ci-tool.mjs sccache
-      - run: node scripts/parity.mjs
-        env: &parity_macos
+      - name: Run native suites with one compiler cache server
+        shell: bash
+        env:
           RUSTC_WRAPPER: sccache
           SCCACHE_DIR: ${{ runner.temp }}/rust-objects
           SCCACHE_CACHE_SIZE: 800M
-      - run: node scripts/parity.mjs --private-store
-        env: *parity_macos
-      - run: sccache --stop-server
+        run: |
+          set -e
+          sccache --start-server
+          node scripts/parity.mjs
+          node scripts/parity.mjs --private-store
+          sccache --stop-server
 
   parity-windows:
     if: github.event.pull_request.head.repo.id == github.repository_id && github.event.pull_request.user.id == 152498
@@ -85,11 +89,15 @@ jobs:
       - run: ./scripts/private-temp.ps1
       - run: npm test -- --run
       - run: node scripts/ci-tool.mjs sccache
-      - run: node scripts/parity.mjs
-        env: &parity_windows
+      - name: Run native suites with one compiler cache server
+        shell: bash
+        env:
           RUSTC_WRAPPER: sccache
           SCCACHE_DIR: ${{ runner.temp }}/rust-objects
           SCCACHE_CACHE_SIZE: 800M
-      - run: node scripts/parity.mjs --private-store
-        env: *parity_windows
-      - run: sccache --stop-server
+        run: |
+          set -e
+          sccache --start-server
+          node scripts/parity.mjs
+          node scripts/parity.mjs --private-store
+          sccache --stop-server
