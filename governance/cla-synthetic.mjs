@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { intakeAdapter } from "./cla-intake.mjs";
 import { participationFixture } from "./fixtures.mjs";
-import { coverageResolver, issueCoverage } from "./cla-issuer.mjs";
+import { privateReader } from "./cla-reader.mjs";
 import { readCoverage } from "./cla-coverage.mjs";
 
 export async function syntheticRoundTrip(store) {
@@ -116,17 +116,18 @@ export async function syntheticRoundTrip(store) {
             },
           }
         : comment;
+  const policy = {
+    effectiveAt: effectiveAt - 1000,
+    collectionAt: effectiveAt,
+    revision,
+    privacy: createHash("sha256").update(notice).digest("hex"),
+  };
   const adapter = intakeAdapter({
     store,
     terms,
     notice,
     now,
-    policy: {
-      effectiveAt: effectiveAt - 1000,
-      collectionAt: effectiveAt,
-      revision,
-      privacy: createHash("sha256").update(notice).digest("hex"),
-    },
+    policy,
     call,
   });
 
@@ -154,41 +155,42 @@ export async function syntheticRoundTrip(store) {
     effectiveAt,
     now,
     readComment: adapter.readComment,
-    request: (query) =>
-      issueCoverage(query, {
-        privateKey,
-        agreement: revision,
-        effectiveAt,
-        collectionAt: effectiveAt,
-        now,
-        readComment: adapter.readComment,
-        resolve: coverageResolver({
-          call,
-          now,
-          readDecisions: async () => ({
-            ...scope,
-            complete: true,
-            validUntil: now() + 60000,
-            open: true,
-            createdAt: record.createdAt,
-            people: [{ id: 42, organizationId: 7 }],
-            decisions: [
-              {
-                ...decision,
-                commentId: 101,
-                pendingAtAcceptance: true,
-                acceptancePR: 8,
-                grant: {
-                  ...decision,
-                  disputed,
-                  authorityVerified: true,
-                  representativeId: 81,
-                },
-              },
-            ],
-          }),
-        }),
+    ...privateReader(scope, {
+      store: { lookup: store.lookup },
+      policy,
+      terms,
+      notice,
+      now,
+      call,
+      encodedKey: privateKey
+        .export({ format: "der", type: "pkcs8" })
+        .toString("base64"),
+      publicPin: publicKey
+        .export({ format: "der", type: "spki" })
+        .toString("base64"),
+      readDecisions: async () => ({
+        ...scope,
+        complete: true,
+        validUntil: now() + 60000,
+        open: true,
+        createdAt: record.createdAt,
+        people: [{ id: 42, organizationId: 7 }],
+        decisions: [
+          {
+            ...decision,
+            commentId: 101,
+            pendingAtAcceptance: true,
+            acceptancePR: 8,
+            grant: {
+              ...decision,
+              disputed,
+              authorityVerified: true,
+              representativeId: 81,
+            },
+          },
+        ],
       }),
+    }),
   };
   const receipts = await readCoverage(scope, provider);
   assert.equal(receipts[0].verified, true);
