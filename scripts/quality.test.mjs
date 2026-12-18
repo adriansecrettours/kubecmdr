@@ -495,13 +495,13 @@ test("one complete suite gates both versioned packages before signing", () => {
     "npm run test:scripts",
     "npm run build:desktop",
     "npm test -- --run",
-    "cargo test --workspace --locked",
-    "node scripts/check-image.mjs --stream-only",
+    "node scripts/parity.mjs --workspace",
+    "node scripts/check-image.mjs --stream-only --workspace",
   ])
     assert.ok(commands.includes(cmd), cmd);
   assert.match(
     JSON.stringify(release["windows-tests"]),
-    /cargo test --locked -p kubecmdr-desktop/,
+    /node scripts\/parity\.mjs --windows/,
   );
   for (const id of ["workspace", "windows-tests", "hosted"]) {
     assert.equal(release[id].needs, "metadata");
@@ -523,7 +523,7 @@ test("builds web assets before consumers in clean runners", () => {
         for (const command of step.run?.split("\n") ?? []) {
           if (command.includes("npm run build:web")) built = true;
           if (
-            /npm test|npm run typecheck|scripts\/check-image\.mjs --stream-only|cargo test --workspace/.test(
+            /npm test|npm run typecheck|scripts\/check-image\.mjs --stream-only|cargo test --workspace|node scripts\/parity\.mjs/.test(
               command,
             )
           )
@@ -672,4 +672,52 @@ test("macOS fails before installing tools and accessing packaging credentials", 
   );
   assert.equal(result.status, 1);
   assert.match(result.stderr, /macOS distribution blocked/);
+});
+
+test("only native test jobs cache downloads and compiler objects", () => {
+  for (const [file, workflow] of workflows) {
+    for (const [name, job] of Object.entries(workflow.jobs)) {
+      const steps = job.steps ?? [];
+      const caches = steps.filter((s) => s.uses?.startsWith("actions/cache"));
+      const native =
+        file === "parity.yml" ||
+        (file === "versioned.yml" &&
+          ["workspace", "windows-tests"].includes(name));
+      if (!native) {
+        assert.equal(caches.length, 0);
+        assert.doesNotMatch(JSON.stringify(job), /RUSTC_WRAPPER|SCCACHE_DIR/);
+        continue;
+      }
+      assert.equal(caches.length, 1);
+      const cache = caches[0];
+      assert.deepEqual(cache.with.path.trim().split("\n"), [
+        "${{ runner.temp }}/npm-downloads/_cacache",
+        "~/.cargo/registry/cache",
+        "${{ runner.temp }}/rust-objects",
+      ]);
+      assert.equal(cache.with["restore-keys"], undefined);
+      for (const field of [
+        "github.job",
+        "runner.os",
+        "runner.arch",
+        "steps.rust.outputs.version",
+        "Cargo.lock",
+        "package-lock.json",
+        "scripts/ci-tool.mjs",
+      ])
+        assert.ok(cache.with.key.includes(field));
+      const install = steps.find((s) => s.run === "npm ci");
+      assert.ok(steps.indexOf(cache) < steps.indexOf(install));
+      assert.equal(
+        install.env.npm_config_cache,
+        "${{ runner.temp }}/npm-downloads",
+      );
+      for (const step of steps.filter((s) =>
+        /scripts\/(parity|check-image)\.mjs/.test(s.run),
+      )) {
+        assert.equal(step.env.RUSTC_WRAPPER, "sccache");
+        assert.equal(step.env.SCCACHE_DIR, "${{ runner.temp }}/rust-objects");
+      }
+    }
+  }
 });
