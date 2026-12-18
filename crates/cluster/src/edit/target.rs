@@ -1,3 +1,4 @@
+use super::ReviewMode;
 use kubecmdr_core::{AppError, KResult, Kind, ObjectRef};
 use serde_json::Value;
 
@@ -44,7 +45,10 @@ fn known_builtin(kind: &Kind) -> bool {
 }
 
 impl Cluster {
-    pub(crate) async fn edit_target(&self, object: &ObjectRef) -> KResult<(Kind, Value)> {
+    pub(super) async fn edit_target(
+        &self,
+        object: &ObjectRef,
+    ) -> KResult<(Kind, Value, ReviewMode)> {
         // Selection validates the catalog and object path and excludes Secrets and subresources.
         let kind = self.selected(object)?;
         if !self.supports_edit_verbs(kind.id) {
@@ -52,7 +56,9 @@ impl Cluster {
                 "Kubernetes discovery must advertise both get and patch for this resource.",
             ));
         }
-        if !known_builtin(&kind) {
+        let mode = if known_builtin(&kind) {
+            ReviewMode::Server
+        } else {
             if kind.group.is_empty() {
                 return Err(edit_unavailable(
                     "Editing this core resource is unavailable.",
@@ -61,20 +67,22 @@ impl Cluster {
             let unverified = || {
                 edit_unavailable("Could not verify local API handling. Editing this resource requires access to its APIService.")
             };
-            let service = self
-                .edit_json(Read::ApiService(&kind.group, &kind.version))
-                .await
-                .map_err(|_| unverified())?;
-            if service["apiVersion"] != "apiregistration.k8s.io/v1"
-                || service["kind"] != "APIService"
-                || service["metadata"]["name"] != format!("{}.{}", kind.version, kind.group)
-                || service["spec"]["group"] != kind.group
-                || service["spec"]["version"] != kind.version
-                || !service["spec"]["service"].is_null()
-            {
-                return Err(unverified());
+            match self.edit_api_service(&kind.group, &kind.version).await {
+                Ok(None) if kind.namespaced => ReviewMode::Local,
+                Ok(Some(service))
+                    if service["apiVersion"] == "apiregistration.k8s.io/v1"
+                        && service["kind"] == "APIService"
+                        && service["metadata"]["name"]
+                            == format!("{}.{}", kind.version, kind.group)
+                        && service["spec"]["group"] == kind.group
+                        && service["spec"]["version"] == kind.version
+                        && service["spec"]["service"].is_null() =>
+                {
+                    ReviewMode::Server
+                }
+                _ => return Err(unverified()),
             }
-        }
+        };
         let current = self
             .edit_json(Read::Object(
                 &kind,
@@ -83,7 +91,7 @@ impl Cluster {
             ))
             .await?;
         verify_target(&kind, object, &current)?;
-        Ok((kind, current))
+        Ok((kind, current, mode))
     }
 }
 

@@ -657,3 +657,115 @@ async fn yaml_confirmation_mismatch() {
     assert_eq!(persistent(&trace), 0);
     assert_eq!(trace.lock().unwrap().len(), requests);
 }
+
+#[tokio::test]
+async fn local_consent_required() {
+    const WIDGET: &str = "/apis/example.org/v1/namespaces/prod/widgets/api";
+    let server = support::Server::start(|request| {
+        let widget = |body: &str| {
+            let mut value: Value = serde_json::from_str(body).unwrap();
+            value["kind"] = json!("Widget");
+            value["apiVersion"] = json!("example.org/v1");
+            value
+        };
+        let reply = match request.path.as_str() {
+            "/api/v1" => json!({"resources":[]}),
+            "/apis" => {
+                json!({"groups":[{"name":"example.org","preferredVersion":{"version":"v1"}}]})
+            }
+            "/apis/example.org/v1" => json!({"resources":[{
+                "name":"widgets","kind":"Widget","namespaced":true,"verbs":["list","get","patch"]
+            }]}),
+            "/apis/apiregistration.k8s.io/v1/apiservices/v1.example.org" => {
+                return Some((403, String::new()))
+            }
+            WIDGET => widget(LIVE),
+            path if path.starts_with(WIDGET) => widget(CHANGED),
+            _ => panic!(),
+        };
+        Some((200, reply.to_string()))
+    })
+    .await;
+    let trace = server.trace;
+    let p = Fake(
+        server.endpoint,
+        server.ca,
+        AccountId::new(),
+        Arc::default(),
+        None,
+    );
+    let engine = Engine::default();
+    let owner = p.register(&engine);
+    let Reply::Connected { connection, .. } = engine.call(owner, p.connect()).await.unwrap() else {
+        panic!()
+    };
+    let Reply::Kinds { kinds, .. } = engine
+        .call(owner, Command::Kinds { connection })
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    let object = ObjectRef {
+        view: View {
+            connection,
+            resource: kinds[0].id,
+            namespace: Some("prod".into()),
+            generation: 9,
+        },
+        namespace: Some("prod".into()),
+        name: "api".into(),
+        uid: "old".into(),
+    };
+    let (edit, draft) = begin(&engine, owner, object).await;
+    let fresh = || async {
+        let Reply::YamlReview {
+            review,
+            local_only: true,
+            ..
+        } = engine
+            .call(
+                owner,
+                Command::ReviewYaml {
+                    edit,
+                    yaml: draft.clone().into(),
+                },
+            )
+            .await
+            .unwrap()
+        else {
+            panic!()
+        };
+        review
+    };
+    let confirm = |review| Command::ApplyYaml {
+        review,
+        confirm_local: true,
+    };
+    let review = fresh().await;
+    let omitted = serde_json::from_value(json!({"type":"applyYaml","review":review})).unwrap();
+    assert!(engine.call(owner, omitted).await.is_err());
+    assert!(engine.call(owner, confirm(review)).await.is_err());
+    assert_eq!(persistent(&trace), 0);
+    let expired = fresh().await;
+    tokio::time::pause();
+    tokio::time::advance(std::time::Duration::from_secs(300)).await;
+    assert!(engine.call(owner, confirm(expired)).await.is_err());
+    tokio::time::resume();
+    let valid = fresh().await;
+    assert_eq!(persistent(&trace), 0);
+    assert!(matches!(
+        engine.call(owner, confirm(valid)).await.unwrap(),
+        Reply::YamlResult { written: true, .. }
+    ));
+    assert_eq!(persistent(&trace), 1);
+    assert_eq!(
+        trace
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.method == "PATCH")
+            .count(),
+        1
+    );
+}

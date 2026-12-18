@@ -12,7 +12,7 @@ use super::{
     delta::{self, Conflict, Delta},
     document,
     target::verify_target,
-    Edit,
+    Edit, ReviewMode,
 };
 
 const MAX_REVIEW_BYTES: usize = 4 * 1024 * 1024;
@@ -28,7 +28,7 @@ pub struct RowDiff {
 
 #[derive(Clone)]
 pub struct Review {
-    local_only: bool,
+    mode: ReviewMode,
     marker: Arc<()>,
     draft: Value,
     patch: Value,
@@ -67,7 +67,7 @@ redacted_debug!(RowDiff, Review, Conflicts, Outcome);
 
 impl Review {
     pub fn local_only(&self) -> bool {
-        self.local_only
+        self.mode == ReviewMode::Local
     }
 
     pub fn rows(&self) -> &[RowDiff] {
@@ -111,9 +111,9 @@ impl Edit {
 impl Cluster {
     pub async fn review_yaml(&self, edit: &Edit, draft: &str) -> KResult<Outcome> {
         self.check_edit(edit)?;
-        let (kind, current) = self.edit_target(&edit.object).await?;
+        let (kind, current, mode) = self.edit_target(&edit.object).await?;
         let draft = document::parse(&edit.base, draft)?;
-        self.evaluate(edit, &kind, current, draft, None).await
+        self.evaluate(edit, &kind, mode, current, draft, None).await
     }
 
     pub async fn apply_yaml(&self, edit: &Edit, review: Review) -> KResult<Outcome> {
@@ -121,9 +121,16 @@ impl Cluster {
         if !Arc::ptr_eq(&edit.marker, &review.marker) {
             return Err(stale_review());
         }
-        let (kind, current) = self.edit_target(&edit.object).await?;
-        self.evaluate(edit, &kind, current, review.draft.clone(), Some(review))
-            .await
+        let (kind, current, mode) = self.edit_target(&edit.object).await?;
+        self.evaluate(
+            edit,
+            &kind,
+            mode,
+            current,
+            review.draft.clone(),
+            Some(review),
+        )
+        .await
     }
 
     fn check_edit(&self, edit: &Edit) -> KResult<()> {
@@ -137,6 +144,7 @@ impl Cluster {
         &self,
         edit: &Edit,
         kind: &Kind,
+        mode: ReviewMode,
         current: Value,
         draft: Value,
         previous: Option<Review>,
@@ -166,44 +174,53 @@ impl Cluster {
         }
         let patch = delta::operations(&merge.changes, &edit.object.uid, version)?;
         let preview = match previous {
-            Some(review) if review.patch == patch => review,
+            Some(review) if review.mode == mode && review.patch == patch => review,
             previous => {
-                // Admission can undo an edit that the live object already satisfies.
-                let intent = delta::reconcile(&edit.base, &draft, &edit.base)?;
-                let dry_run = self.send_edit(edit, &patch, version, true).await?;
-                verify_target(kind, &edit.object, &dry_run)?;
-                let projected = document::project(&dry_run)?;
                 let mut expected = live;
                 for change in &merge.changes {
                     set_at(&mut expected, &change.path, change.after.clone())?;
                 }
-                for change in &intent.changes {
-                    if !matches_intent(&expected, &projected, &change.path) {
-                        rows.push(change, projected.pointer(&change.path), true)?;
+                let (projected, server_changes) = if mode == ReviewMode::Local {
+                    (expected, Vec::new())
+                } else {
+                    // Admission can undo an edit that the live object already satisfies.
+                    let intent = delta::reconcile(&edit.base, &draft, &edit.base)?;
+                    let dry_run = self.send_edit(edit, &patch, version, true).await?;
+                    verify_target(kind, &edit.object, &dry_run)?;
+                    let projected = document::project(&dry_run)?;
+                    for change in &intent.changes {
+                        if !matches_intent(&expected, &projected, &change.path) {
+                            rows.push(change, projected.pointer(&change.path), true)?;
+                        }
                     }
-                }
-                if !rows.items.is_empty() {
-                    return Ok(Outcome::Blocked(Conflicts {
-                        marker: edit.marker.clone(),
-                        resolvable: None,
-                        rows: rows.items,
-                    }));
-                }
+                    if !rows.items.is_empty() {
+                        return Ok(Outcome::Blocked(Conflicts {
+                            marker: edit.marker.clone(),
+                            resolvable: None,
+                            rows: rows.items,
+                        }));
+                    }
+                    let changes = delta::reconcile(&expected, &projected, &expected)?.changes;
+                    (projected, changes)
+                };
                 for change in &merge.changes {
                     rows.push(change, None, false)?;
                 }
-                for change in delta::reconcile(&expected, &projected, &expected)?.changes {
+                for change in server_changes {
                     rows.push(&change, None, true)?;
                 }
                 let review = Review {
-                    local_only: false,
+                    mode,
                     marker: edit.marker.clone(),
                     draft,
                     patch,
                     projected,
                     rows: rows.items,
                 };
-                if !previous.is_some_and(|earlier| earlier.rows == review.rows) {
+                if mode == ReviewMode::Local
+                    || !previous
+                        .is_some_and(|earlier| earlier.mode == mode && earlier.rows == review.rows)
+                {
                     return Ok(Outcome::Ready(review));
                 }
                 review
@@ -230,7 +247,7 @@ impl Cluster {
             Ok(value) => Ok(value),
             Err(PatchError::Failed(error)) => Err(error),
             Err(PatchError::Rejected(409 | 422)) => {
-                let (_, latest) = self.edit_target(&edit.object).await?;
+                let (_, latest, _) = self.edit_target(&edit.object).await?;
                 if latest["metadata"]["resourceVersion"] == version {
                     Err(edit_error(
                         "invalidFields",
@@ -242,7 +259,11 @@ impl Cluster {
             }
             Err(PatchError::Rejected(400 | 415)) => Err(edit_error(
                 "invalidFields",
-                "Kubernetes rejected the YAML patch or does not support strict dry runs.",
+                if dry_run {
+                    "Kubernetes rejected the YAML patch or does not support strict dry runs."
+                } else {
+                    "Kubernetes rejected the YAML patch. Check the draft."
+                },
             )),
             Err(PatchError::Rejected(status)) => Err(failure(status)),
         }
