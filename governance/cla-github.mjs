@@ -28,7 +28,7 @@ const participationQuery = `query($number:Int!){
  repository(owner:"dadasco",name:"kubecmdr"){
    databaseId
    pullRequest(number:$number){
-     number createdAt state baseRefName headRefOid
+     number createdAt state isDraft baseRefName baseRefOid headRefOid headRepository{databaseId}
      author{__typename ... on User{databaseId}}
      commits(first:100){totalCount pageInfo{hasNextPage} nodes{commit{
        oid message author{user{databaseId}}
@@ -47,7 +47,7 @@ function complete(connection) {
   );
   return connection.nodes;
 }
-async function participates(call, { prNumber, authorId, createdAt }) {
+export async function participants(call, prNumber, asOf) {
   const result = await call("/graphql", "POST", {
     query: participationQuery,
     variables: { number: prNumber },
@@ -60,7 +60,9 @@ async function participates(call, { prNumber, authorId, createdAt }) {
       pr.number === prNumber &&
       pr.state === "OPEN" &&
       pr.baseRefName === "main" &&
-      Date.parse(pr.createdAt) <= createdAt &&
+      id(asOf) &&
+      id(Date.parse(pr.createdAt)) &&
+      Date.parse(pr.createdAt) <= asOf &&
       pr.author.__typename === "User" &&
       id(pr.author.databaseId),
   );
@@ -88,7 +90,15 @@ async function participates(call, { prNumber, authorId, createdAt }) {
     );
     for (const account of authors) contributors.add(account);
   }
-  return commits.has(pr.headRefOid) && contributors.has(authorId);
+  requireMatch(commits.has(pr.headRefOid));
+  return {
+    contributors,
+    createdAt: Date.parse(pr.createdAt),
+    baseSha: pr.baseRefOid,
+    headSha: pr.headRefOid,
+    sourceRepoId: pr.headRepository?.databaseId,
+    isDraft: pr.isDraft,
+  };
 }
 export function requireFreshConfirmation(now, createdAt) {
   const time = now();
@@ -255,7 +265,9 @@ export function githubAcceptance({
         );
         requireFreshConfirmation(now, createdAt);
         requireMatch(
-          await participates(call, { prNumber, authorId, createdAt }),
+          (await participants(call, prNumber, createdAt)).contributors.has(
+            authorId,
+          ),
         );
         const record = {
           repoId,
