@@ -4,6 +4,7 @@
 
 - Report the failed stage and cleanup status of [synthetic CLA storage tests](docs/guides/cla-review.md) without disclosing private records.
 
+- Rehearsed [GitHub approval expiry and withdrawal](docs/guides/cla-review.md#proposed-github-approval-window) during CLA rechecks. Live collection stays closed.
 - Verify [CLA withdrawal markers](docs/guides/cla-review.md) after writes and isolate concurrent R2 operations. Collection remains closed.
 
 - Prepared a manual [private approval access check](docs/guides/cla-review.md#verify-private-approval-access) without opening CLA collection.
