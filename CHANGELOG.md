@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Extended the [private storage rehearsal](docs/guides/cla-review.md#manual-synthetic-storage-test) to withdraw a decision during download and verify object identity before cleanup.
+
 - Replaced per-PR approval files in the offline CLA reader with a single custodian verification key. Added [decision deletion and merge withdrawal tests](docs/guides/cla-review.md#decision-retention-and-merge-withdrawal). Collection and external merges remain closed.
 
 - Added a protected [read-only check for the suspended CLA approval window](docs/guides/cla-review.md#verify-the-suspended-approval-window).

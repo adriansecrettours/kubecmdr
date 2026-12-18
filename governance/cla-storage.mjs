@@ -25,7 +25,7 @@ export async function withStorage(
   const prefix = synthetic
     ? "rehearsal/" + randomBytes(16).toString("hex") + "/"
     : "";
-  const created = new Set();
+  const created = new Map();
   let stage = "Verification failed.";
   let uncertainWrite = false;
   const credentials = {
@@ -33,6 +33,17 @@ export async function withStorage(
     secretAccessKey: env.R2_SECRET_ACCESS_KEY,
   };
   // Use the runner's installed AWS CLI. Never install packages in the secret step.
+  function missing(error) {
+    return (
+      error.code === 254 &&
+      !error.signal &&
+      !error.killed &&
+      typeof error.stderr === "string" &&
+      /^An error occurred \(NoSuchKey\) when calling the GetObject operation: [^\r\n]+$/.test(
+        error.stderr.trim(),
+      )
+    );
+  }
   let client;
   class S3 {
     constructor({ endpoint }) {
@@ -42,14 +53,15 @@ export async function withStorage(
     async call(operation, Key, ...args) {
       check(
         /^v1\/(acceptance|blocked)\/[a-f0-9]{64}$/.test(Key) ||
-          (mode === "reader" &&
-            operation === "get-object" &&
+          ((synthetic || (mode === "reader" && operation === "get-object")) &&
             /^v1\/(decisions|withdrawn)\/[a-f0-9]{64}$/.test(Key)),
       );
       check(
         operation === "get-object" ||
           (operation === "put-object" && mode !== "reader") ||
-          (operation === "delete-object" && synthetic && created.has(Key)),
+          (["head-object", "delete-object"].includes(operation) &&
+            synthetic &&
+            created.has(Key)),
       );
       return run(
         "aws",
@@ -84,7 +96,7 @@ export async function withStorage(
       const file = temporary();
       await writeFile(file, Body, { mode: 0o600, flag: "wx" });
       try {
-        await this.call(
+        const result = await this.call(
           "put-object",
           Key,
           "--if-none-match",
@@ -92,7 +104,11 @@ export async function withStorage(
           "--body",
           file,
         );
-        created.add(Key);
+        if (synthetic) {
+          const tag = JSON.parse(result.stdout).ETag;
+          check(typeof tag === "string" && /^"[0-9a-f]{32}"$/.test(tag));
+          created.set(Key, tag);
+        }
         return { $metadata: { httpStatusCode: 200 } };
       } catch (error) {
         if (
@@ -122,7 +138,11 @@ export async function withStorage(
           Body: { transformToString: async () => data.toString() },
         };
       } catch (error) {
-        if (error.stderr?.includes("(NoSuchKey) when calling the GetObject"))
+        if (
+          synthetic
+            ? missing(error)
+            : error.stderr?.includes("(NoSuchKey) when calling the GetObject")
+        )
           throw { name: "NoSuchKey", $metadata: { httpStatusCode: 404 } };
         stage = "Read failed.";
         throw error;
@@ -134,68 +154,100 @@ export async function withStorage(
 
   try {
     const store = r2Store({ S3, accountId: env.R2_ACCOUNT_ID, credentials });
-    if (mode === "reader") {
-      async function requireUnblocked(digest) {
-        const path = temporary();
-        try {
-          await client.call(
-            "get-object",
-            "v1/withdrawn/" + digest,
-            "--range",
-            "bytes=0-0",
-            path,
-          );
-        } catch (error) {
-          if (
-            error.code === 254 &&
-            !error.signal &&
-            !error.killed &&
-            typeof error.stderr === "string" &&
-            /^An error occurred \(NoSuchKey\) when calling the GetObject operation: [^\r\n]+$/.test(
-              error.stderr.trim(),
-            )
-          )
-            return;
-        } finally {
-          await rm(path, { force: true });
-        }
-        throw Error("CLA storage unavailable");
+    const withdrawn = Symbol("withdrawn");
+    async function marker(digest) {
+      const path = temporary();
+      try {
+        await client.call(
+          "get-object",
+          "v1/withdrawn/" + digest,
+          "--range",
+          "bytes=0-0",
+          path,
+        );
+      } catch (error) {
+        if (missing(error)) return;
+        throw error;
+      } finally {
+        await rm(path, { force: true });
       }
-      // Separate capability. Never expose a bucket listing or arbitrary key.
-      return await work({ lookup: store.lookup }, async (digest) => {
-        check(typeof digest === "string" && /^[a-f0-9]{64}$/.test(digest));
-        const path = temporary();
-        try {
-          await requireUnblocked(digest);
-          await client.call(
-            "get-object",
-            "v1/decisions/" + digest,
-            "--range",
-            "bytes=0-262144",
-            path,
-          );
-          const data = await readFile(path);
-          check(data.length <= 262144);
-          await requireUnblocked(digest);
-          return data;
-        } catch {
-          throw Error("CLA storage unavailable");
-        } finally {
-          await rm(path, { force: true });
-        }
-      });
+      return withdrawn;
     }
+    // Separate capability. Never expose a bucket listing or arbitrary key.
+    async function decision(digest, afterRead) {
+      check(typeof digest === "string" && /^[a-f0-9]{64}$/.test(digest));
+      const path = temporary();
+      try {
+        if ((await marker(digest)) === withdrawn) {
+          check(synthetic);
+          return withdrawn;
+        }
+        await client.call(
+          "get-object",
+          "v1/decisions/" + digest,
+          "--range",
+          "bytes=0-262144",
+          path,
+        );
+        const data = await readFile(path);
+        check(data.length <= 262144);
+        if (afterRead) await afterRead();
+        if ((await marker(digest)) === withdrawn) {
+          check(synthetic);
+          return withdrawn;
+        }
+        return data;
+      } catch {
+        throw Error("CLA storage unavailable");
+      } finally {
+        await rm(path, { force: true });
+      }
+    }
+    if (mode === "reader")
+      return await work({ lookup: store.lookup }, (digest) => decision(digest));
     if (!synthetic) return await work(store);
     let clean = true;
     let passed = false;
     try {
       await work(store);
-      passed = created.size === 2;
+      check(created.size === 2);
+      stage = "Decision test failed.";
+      const digest = randomBytes(32).toString("hex");
+      const body = JSON.stringify({ synthetic: true, digest });
+      const write = (kind, Body) =>
+        client.putObject({
+          Key: "v1/" + kind + "/" + digest,
+          Body,
+          IfNoneMatch: "*",
+        });
+      await write("decisions", body);
+      const initial = await decision(digest);
+      check(Buffer.isBuffer(initial) && initial.equals(Buffer.from(body)));
+      // Change the real marker after the download but before the final guard.
+      const during = await decision(digest, () =>
+        write("withdrawn", '{"withdrawn":true}'),
+      );
+      check(during === withdrawn && created.size === 4);
+      check((await decision(digest)) === withdrawn);
+      passed = true;
     } finally {
       const failure = passed ? "Cleanup failed." : stage;
-      for (const Key of created) {
+      const absent = new Set();
+      for (const [Key, tag] of created) {
+        const protectedKey = Key.replace("/withdrawn/", "/decisions/").replace(
+          "/blocked/",
+          "/acceptance/",
+        );
+        if (protectedKey !== Key && !absent.has(protectedKey)) {
+          clean = false;
+          continue;
+        }
         try {
-          await client.call("delete-object", Key);
+          // A separate read catches substitution even if the storage service
+          // ignores conditional deletes. Keep other writers paused throughout.
+          const current = await client.call("head-object", Key);
+          check(JSON.parse(current.stdout).ETag === tag);
+          await client.call("delete-object", Key, "--if-match", tag);
         } catch {
           clean = false;
           continue;
@@ -205,6 +257,7 @@ export async function withStorage(
           clean = false;
         } catch (error) {
           if (error.name !== "NoSuchKey") clean = false;
+          else absent.add(Key);
         }
       }
       if (!passed || !clean || uncertainWrite) {
