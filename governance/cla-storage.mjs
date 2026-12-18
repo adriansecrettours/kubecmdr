@@ -40,7 +40,7 @@ export async function withStorage(
       !error.signal &&
       !error.killed &&
       typeof error.stderr === "string" &&
-      /^An error occurred \(NoSuchKey\) when calling the GetObject operation: [^\r\n]+$/.test(
+      /^(?:aws: \[ERROR\]: )?An error occurred \(NoSuchKey\) when calling the GetObject operation: [^\r\n]+$/.test(
         error.stderr.trim(),
       )
     );
@@ -148,7 +148,14 @@ export async function withStorage(
             : error.stderr?.includes("(NoSuchKey) when calling the GetObject")
         )
           throw { name: "NoSuchKey", $metadata: { httpStatusCode: 404 } };
-        stage = "Read failed.";
+        stage =
+          synthetic &&
+          error.code === 254 &&
+          /^(?:aws: \[ERROR\]: )?An error occurred \((?:AccessDenied|SignatureDoesNotMatch|InvalidAccessKeyId)\) when calling the GetObject operation: [^\r\n]+$/.test(
+            typeof error.stderr === "string" ? error.stderr.trim() : "",
+          )
+            ? "Read denied."
+            : "Read failed.";
         throw error;
       } finally {
         await rm(file, { force: true });
