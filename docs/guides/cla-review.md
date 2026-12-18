@@ -55,6 +55,8 @@ Pin two UTC millisecond timestamps alongside both hashes in protected code. `eff
 
 The production entry point checks the protected main revision, workflow revision and 15-minute delivery window immediately before and after a new insert. If the second check fails, it attempts to block only that newly inserted record. A duplicate cannot authorize replacing or invalidating the original. These checks do not make GitHub and R2 atomic.
 
+The R2 adapter reads the blocking marker back after each withdrawal, including retries. A missing, malformed or unreadable marker prevents acknowledgment. Any existing marker blocks use of a restored confirmation. Each concurrent operation uses its own temporary file. Run `node --test governance/cla-r2.test.mjs governance/cla-intake.test.mjs` with synthetic records. Do not remove markers while a replay or backup restoration remains possible.
+
 After an interrupted write, missing withdrawal or failed invalidation, pause reliance and reconcile the exact record and marker privately. Check GitHub history and all affected decisions before resuming. Never infer absence from a timeout. Test these paths with `node --test governance/cla-intake.test.mjs`.
 
 ### GitHub integration

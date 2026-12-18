@@ -90,7 +90,11 @@ export function r2Store({ S3, accountId, credentials }) {
       );
     },
     async invalidate(key) {
-      await create("v1/blocked/" + digest(key), '{"active":false}');
+      const path = "v1/blocked/" + digest(key);
+      const marker = '{"active":false}';
+      await create(path, marker);
+      // A conditional conflict can also mean a prior attempt succeeded.
+      requireValid((await read(path)) === marker);
     },
     async lookup(key) {
       const suffix = digest(key);
