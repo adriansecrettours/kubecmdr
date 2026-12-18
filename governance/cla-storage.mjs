@@ -44,7 +44,7 @@ export async function withStorage(
         /^v1\/(acceptance|blocked)\/[a-f0-9]{64}$/.test(Key) ||
           (mode === "reader" &&
             operation === "get-object" &&
-            /^v1\/decisions\/[a-f0-9]{64}$/.test(Key)),
+            /^v1\/(decisions|withdrawn)\/[a-f0-9]{64}$/.test(Key)),
       );
       check(
         operation === "get-object" ||
@@ -135,11 +135,38 @@ export async function withStorage(
   try {
     const store = r2Store({ S3, accountId: env.R2_ACCOUNT_ID, credentials });
     if (mode === "reader") {
+      async function requireUnblocked(digest) {
+        const path = temporary();
+        try {
+          await client.call(
+            "get-object",
+            "v1/withdrawn/" + digest,
+            "--range",
+            "bytes=0-0",
+            path,
+          );
+        } catch (error) {
+          if (
+            error.code === 254 &&
+            !error.signal &&
+            !error.killed &&
+            typeof error.stderr === "string" &&
+            /^An error occurred \(NoSuchKey\) when calling the GetObject operation: [^\r\n]+$/.test(
+              error.stderr.trim(),
+            )
+          )
+            return;
+        } finally {
+          await rm(path, { force: true });
+        }
+        throw Error("CLA storage unavailable");
+      }
       // Separate capability. Never expose a bucket listing or arbitrary key.
       return await work({ lookup: store.lookup }, async (digest) => {
         check(typeof digest === "string" && /^[a-f0-9]{64}$/.test(digest));
         const path = temporary();
         try {
+          await requireUnblocked(digest);
           await client.call(
             "get-object",
             "v1/decisions/" + digest,
@@ -149,6 +176,7 @@ export async function withStorage(
           );
           const data = await readFile(path);
           check(data.length <= 262144);
+          await requireUnblocked(digest);
           return data;
         } catch {
           throw Error("CLA storage unavailable");

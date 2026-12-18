@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { withStorage } from "./cla-storage.mjs";
-import { githubApprovals } from "./cla-approvals.mjs";
+import { githubApprovals, approvalMessage } from "./cla-approvals.mjs";
 import { custodianSource } from "./cla-custodian.mjs";
 
 const target = {
@@ -69,6 +69,15 @@ test("R2 decision lookup uses a private revision key and read-only credentials",
   const run = async (cmd, args, options) => {
     calls++;
     assert.equal(cmd, "aws");
+    assert.equal(options.env.CLA_COVERAGE_SIGNING_KEY, undefined);
+    if (calls % 3 !== 2) {
+      assert.match(
+        args[args.indexOf("--key") + 1],
+        /^v1\/withdrawn\/[a-f0-9]{64}$/,
+      );
+      assert.equal(args[args.indexOf("--range") + 1], "bytes=0-0");
+      throw missing();
+    }
     assert.equal(args[1], "get-object");
     assert.match(
       args[args.indexOf("--key") + 1],
@@ -89,7 +98,7 @@ test("R2 decision lookup uses a private revision key and read-only credentials",
     },
     run,
   );
-  assert.equal(calls, 2);
+  assert.equal(calls, 6);
 });
 for (const [name, alter] of Object.entries({
   digest: (f) => (f.deps.currentDigest = async () => "0".repeat(64)),
@@ -170,10 +179,11 @@ test("read-only storage refuses arbitrary paths and excess bytes", async () => {
       await assert.rejects(read("../other"));
       assert.equal(calls, 0);
       await assert.rejects(read("f".repeat(64)));
-      assert.equal(calls, 1);
+      assert.equal(calls, 2);
     },
     async (_, args) => {
       calls++;
+      if (args.includes("v1/withdrawn/" + "f".repeat(64))) throw missing();
       await writeFile(args.at(-1), Buffer.alloc(262145));
     },
   );
@@ -187,7 +197,12 @@ test("a withdrawn approval blocks the old R2 record even after a branch rollback
   let pin = approved;
   let tip = approved;
   let reads = 0;
-  const text = digest(f.bytes()) + "\n";
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const publicPin = publicKey
+    .export({ format: "der", type: "spki" })
+    .toString("base64");
+  const text = publicPin + "\n";
+  const windowId = "1".repeat(64);
   const readObject = f.deps.readObject;
   f.deps.readObject = async (key) => {
     reads++;
@@ -196,8 +211,9 @@ test("a withdrawn approval blocks the old R2 record even after a branch rollback
   f.deps.currentDigest = githubApprovals({
     repositoryId: 77,
     keyId,
-    currentCommit: async () => pin,
-    call: async (path, method, { variables }) => {
+    pin: publicPin,
+    currentCommit: Object.assign(async () => pin, { binding: () => windowId }),
+    readProof: async (key) => {
       const lookup = digest(
         JSON.stringify({
           domain: "kubecmdr/cla-decisions/v1",
@@ -209,7 +225,15 @@ test("a withdrawn approval blocks the old R2 record even after a branch rollback
           ...policy,
         }),
       );
-      assert.equal(variables.path, "v1/" + lookup + ".sha256");
+      assert.equal(key, lookup);
+      const d = digest(f.bytes());
+      return {
+        digest: d,
+        signature: sign(null, approvalMessage(key, d, windowId), privateKey),
+      };
+    },
+    call: async (path, method, { variables }) => {
+      assert.equal(variables.path, "custodian.pub");
       const file =
         tip === approved
           ? {
@@ -217,7 +241,7 @@ test("a withdrawn approval blocks the old R2 record even after a branch rollback
               type: "blob",
               object: {
                 __typename: "Blob",
-                byteSize: 65,
+                byteSize: 61,
                 isTruncated: false,
                 isBinary: false,
                 text,
@@ -227,6 +251,7 @@ test("a withdrawn approval blocks the old R2 record even after a branch rollback
       const commit = {
         __typename: "Commit",
         oid: tip,
+        tree: { entries: [{ name: "custodian.pub" }] },
         author: { user: { databaseId: 152498 } },
         signature: {
           __typename: "GpgSignature",
@@ -262,3 +287,50 @@ test("a withdrawn approval blocks the old R2 record even after a branch rollback
   await assert.rejects(f.read());
   assert.equal(reads, 1);
 });
+
+function missing() {
+  return {
+    code: 254,
+    stderr:
+      "An error occurred (NoSuchKey) when calling the GetObject operation: The specified key does not exist.\n",
+  };
+}
+for (const mode of ["clear", "blocked", "during", "denied", "ambiguous"]) {
+  test(
+    "check the private decision block before and after each R2 read: " + mode,
+    async () => {
+      const key = "2".repeat(64),
+        calls = [];
+      const read = () =>
+        withStorage(
+          "reader",
+          {
+            R2_ACCOUNT_ID: "a".repeat(32),
+            R2_ACCESS_KEY_ID: "example",
+            R2_SECRET_ACCESS_KEY: "example-secret",
+          },
+          (_, get) => get(key),
+          async (_, args) => {
+            assert.equal(args[1], "get-object");
+            const path = args[args.indexOf("--key") + 1];
+            calls.push(path);
+            if (path === "v1/withdrawn/" + key) {
+              if (mode === "denied") throw Error("private diagnostic");
+              if (mode === "ambiguous") throw { ...missing(), code: 1 };
+              if (
+                mode === "blocked" ||
+                (mode === "during" && calls.length === 3)
+              )
+                return writeFile(args.at(-1), "{}");
+              throw missing();
+            }
+            assert.equal(path, "v1/decisions/" + key);
+            await writeFile(args.at(-1), "{}");
+          },
+        );
+      if (mode === "clear") assert.equal((await read()).toString(), "{}");
+      else await assert.rejects(read, { message: "CLA storage unavailable" });
+      assert.equal(calls.length, ["clear", "during"].includes(mode) ? 3 : 1);
+    },
+  );
+}

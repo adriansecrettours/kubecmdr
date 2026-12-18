@@ -27,7 +27,7 @@ export function approvalWindow({ expected, now, get }) {
     last = 0,
     failed = false,
     busy = false;
-  return async function currentCommit() {
+  async function currentCommit() {
     try {
       check(!failed && !busy);
       busy = true;
@@ -62,5 +62,24 @@ export function approvalWindow({ expected, now, get }) {
       failed = true;
       throw Error("CLA approval window unavailable");
     }
+  }
+  // This identifier only binds a proof. Always re-read the live window
+  // before and after consuming it, even when the private tip is unchanged.
+  currentCommit.binding = () => {
+    const time = now();
+    if (
+      failed ||
+      busy ||
+      !pinned ||
+      !id(time) ||
+      time < last ||
+      time - Number(pinned.split(".")[1]) >= 60000
+    ) {
+      failed = true;
+      check(false);
+    }
+    last = time;
+    return createHash("sha256").update(pinned).digest("hex");
   };
+  return currentCommit;
 }

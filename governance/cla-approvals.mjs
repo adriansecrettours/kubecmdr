@@ -1,3 +1,5 @@
+import { createPublicKey, verify } from "node:crypto";
+import { coveragePin } from "./cla-signing.mjs";
 import { id } from "./github.mjs";
 
 // Read the file through the same commit whose signature is checked. Never
@@ -7,6 +9,7 @@ const query = `query($path:String!){
   databaseId name visibility isFork isArchived isDisabled
   owner{__typename ...on Organization{databaseId}}
   defaultBranchRef{name target{__typename ...on Commit{
+    tree{entries{name}}
     oid author{user{databaseId}}
     signature{__typename state isValid signer{databaseId} ...on GpgSignature{keyId}}
     file(path:$path){mode type object{__typename ...on Blob{byteSize isTruncated isBinary text}}}
@@ -17,9 +20,25 @@ function check(value) {
   if (!value) throw Error("CLA approval unavailable");
 }
 
-// Trusted construction only. currentCommit must independently look up the
-// approved tip, never derive it from the private repository or R2.
-export function githubApprovals({ repositoryId, keyId, currentCommit, call }) {
+// Bind the independent decision to both the scoped lookup and the exact window.
+export function approvalMessage(key, digest, windowId) {
+  for (const field of [key, digest, windowId])
+    check(typeof field === "string" && /^[a-f0-9]{64}$/.test(field));
+  return Buffer.from(
+    JSON.stringify(["kubecmdr/cla-approval/v2", key, digest, windowId]),
+  );
+}
+
+// Git holds only the custodian verification key. The detached proof travels
+// privately and is valid only for the current independently verified window.
+export function githubApprovals({
+  repositoryId,
+  keyId,
+  currentCommit,
+  call,
+  pin,
+  readProof,
+}) {
   return async (key) => {
     try {
       check(
@@ -33,7 +52,7 @@ export function githubApprovals({ repositoryId, keyId, currentCommit, call }) {
       check(typeof pinned === "string" && /^[a-f0-9]{40}$/.test(pinned));
       const result = await call("/graphql", "POST", {
         query,
-        variables: { path: "v1/" + key + ".sha256" },
+        variables: { path: "custodian.pub" },
       });
       check(!result.errors);
       const repo = result.data.repository;
@@ -53,6 +72,9 @@ export function githubApprovals({ repositoryId, keyId, currentCommit, call }) {
       check(
         commit.__typename === "Commit" &&
           commit.oid === pinned &&
+          Array.isArray(commit.tree.entries) &&
+          commit.tree.entries.length === 1 &&
+          commit.tree.entries[0].name === "custodian.pub" &&
           commit.author.user.databaseId === 152498 &&
           signature.__typename === "GpgSignature" &&
           signature.isValid === true &&
@@ -65,14 +87,36 @@ export function githubApprovals({ repositoryId, keyId, currentCommit, call }) {
       const blob = file.object;
       check(
         blob.__typename === "Blob" &&
-          blob.byteSize === 65 &&
+          blob.byteSize === 61 &&
           blob.isBinary === false &&
           blob.isTruncated === false &&
-          typeof blob.text === "string" &&
-          /^[a-f0-9]{64}\n$/.test(blob.text),
+          typeof pin === "string" &&
+          pin !== coveragePin &&
+          pin.length === 60 &&
+          blob.text === pin + "\n",
       );
-      const digest = blob.text.slice(0, 64);
-      check((await currentCommit()) === pinned);
+      const publicKey = createPublicKey({
+        key: Buffer.from(pin, "base64"),
+        format: "der",
+        type: "spki",
+      });
+      check(
+        publicKey.asymmetricKeyType === "ed25519" &&
+          publicKey
+            .export({ format: "der", type: "spki" })
+            .toString("base64") === pin,
+      );
+      const binding = currentCommit.binding();
+      const { digest, signature: proof } = await readProof(key);
+      check(
+        Buffer.isBuffer(proof) &&
+          proof.length === 64 &&
+          verify(null, approvalMessage(key, digest, binding), publicKey, proof),
+      );
+      check(
+        (await currentCommit()) === pinned &&
+          currentCommit.binding() === binding,
+      );
       return digest;
     } catch {
       throw Error("CLA approval unavailable");

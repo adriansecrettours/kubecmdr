@@ -165,13 +165,22 @@ The production digest lookup and custodian publication path remain disconnected.
 
 The [GitHub adapter](../../governance/cla-approvals.mjs) can supply `currentDigest` in a trusted process. Its tests use synthetic responses. No workflow connects it to live decisions.
 
-- Reserve a dedicated private Dadasco repository named `kubecmdr-cla-approvals` for hashes alone. Keep Actions disabled there. Audit inherited organization permissions, installed Apps, collaborators and retention before storing any data. Hashes can be linked to individuals. Never commit R2 envelopes, contact details, grant evidence or tokens.
-- Allow a separate credential to read only that repository’s metadata and contents. Pin its numeric repository ID and the authorized maintainer’s GPG key ID outside contributor control. Use an authenticated GraphQL client that rejects redirects and redacts errors. Never run this lookup with the public PR token.
-- At `v1/<lookup-key>.sha256`, require a regular file containing exactly 64 lowercase SHA-256 hex digits and one LF. Require a verified maintainer-authored and maintainer-signed commit on the default branch `main`. A GitHub-generated merge signature cannot satisfy this check.
-- Before a change, suspend issuance and clear the independently trusted commit ID. Verify the full tree and record the approved commit through a separate protected channel. The `currentCommit` callback must read that live value before and after each GitHub lookup. Never take it from the approvals repository, R2, a cached job variable or a PR. Fail closed if that channel is unavailable.
-- For withdrawal, clear that independent ID first, invalidate prior coverage, remove the digest in a new signed revision and review the remaining tree before approving the new ID. Removing a file leaves Git history intact. Decide retention and erasure for that history before activation. A rollback of both the branch and its independent approval is outside the protection of this check.
+- Keep a single file named `custodian.pub` at the root of private `dadasco/kubecmdr-cla-approvals`. Use a regular file containing the canonical 60-character base64 Ed25519 SPKI and one LF. Only rotate the key for operational reasons. Never commit a contributor identifier, decision, signature over a decision, lookup hash or PR-specific path, even temporarily. Keep Actions off. Review inherited access and every historical tree before use. A deletion commit leaves its parent readable.
+- Independently pin the repository ID, maintainer GPG key ID and public verification key. Keep the corresponding private key with the custodian, separate from the coverage signer, Apps, R2 and workflow runners. Require the exact signed default branch tip, a verified maintainer author and signer, and a single root entry. Use a scoped reader with Contents and Metadata read, no redirects and redacted errors.
+- With issuance suspended, review the entire private tree. Verify the tip independently. For a fresh [window](#proposed-github-approval-window), the custodian independently verifies the decision and signs the bytes from `approvalMessage`. The inputs are the scoped lookup hash, the exact decision object's SHA-256 and the SHA-256 of the full fresh window value. Provide the digest and 64-byte signature privately through `readProof` for that evaluation only. Never log or persist the proof. Recheck the window around each lookup. Renewing a window requires a new signature even if the private tip is unchanged.
+- Withdraw by stopping issuance and merges, suspending the window and blocking the decision. Discard transient proofs. Do not rotate Git history to signal a withdrawal. The old digest-file format is rejected. Test lost, altered and replayed proofs and recovery from backup with synthetic decisions before deployment.
 
-Run `node --test governance/cla-approvals.test.mjs governance/cla-custodian.test.mjs` to simulate withdrawal and rollback. Before live use, repeat with synthetic data under protected conditions and prove a stale green check cannot authorize a merge.
+### Decision retention and merge withdrawal
+
+The read-only transport checks the decision block before and after each download. A block, malformed response or access failure stops the read. Only an unambiguous missing object permits it to continue. Test the exact CLI response with synthetic records before activation.
+
+Under the retention procedure, freeze writers and restores. Require the exact version of a private block at `v1/withdrawn/<key>` before removing a matching decision at `v1/decisions/<key>`. Use `decision-unused` or `decision-reliance-ended` with the reviewed dates, versions and hold status. Reconcile uncertain deletion before retry. Use `decision-marker` only after a day, proof of record absence, backup clearance and replay closure. The offline helper has no live deletion rights. An old backup must never restore a withdrawn decision to service.
+
+The [merge rehearsal](../../governance/cla-recheck.mjs) consumes a single attempt after two fresh coverage challenges. It tests a withdrawal during verification, after the last remote read and at the simulated update. A previous green check remains insufficient. The model requires a single authority to order every withdrawal, dispute and change of revision against the update. A failed or consumed attempt cannot be reused.
+
+The [GitHub merge endpoint](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request) can match the head SHA. It cannot atomically compare the approval window or the decision block in R2. Never insert an asynchronous GitHub request in place of the simulated state change and claim the same guarantee. Keep external merges blocked pending a verified production boundary, including the case where a withdrawal arrives while the merge request is in flight.
+
+Run `node --test governance/cla-*.test.mjs`. No workflow connects these offline adapters to contributor data or permits a merge.
 
 ## Private coverage issuer
 
@@ -275,8 +284,8 @@ retention review before storing any real data.
    and credential separation before granting access.
 4. To withdraw, stop merges and issuance, replace the value with `suspended`
    and confirm readback before invalidating prior successes. Keep the hold
-   through failed updates, outages and delayed notifications. Remove the
-   digest in a signed commit, check the tree and confirm invalidation for
+   through failed updates, outages and delayed notifications. Block the
+   decision privately, discard pending proofs and confirm invalidation for
    every affected PR before authorizing a fresh evaluation.
 
 Run `node --test governance/cla-window.test.mjs governance/cla-coverage.test.mjs`.

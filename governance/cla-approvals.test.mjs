@@ -1,11 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { githubApprovals } from "./cla-approvals.mjs";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { githubApprovals, approvalMessage } from "./cla-approvals.mjs";
 const key = "a".repeat(64),
   digest = "b".repeat(64),
   oid = "c".repeat(40);
 const keyId = "1234567890ABCDEF";
+const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+const pin = publicKey
+  .export({ format: "der", type: "spki" })
+  .toString("base64");
+const windowId = "e".repeat(64);
 function fixture() {
+  const proof = {
+    digest,
+    signature: sign(null, approvalMessage(key, digest, windowId), privateKey),
+  };
+
   const signature = {
     __typename: "GpgSignature",
     state: "VALID",
@@ -15,14 +26,15 @@ function fixture() {
   };
   const blob = {
     __typename: "Blob",
-    byteSize: 65,
+    byteSize: 61,
     isTruncated: false,
     isBinary: false,
-    text: digest + "\n",
+    text: pin + "\n",
   };
   const commit = {
     __typename: "Commit",
     oid,
+    tree: { entries: [{ name: "custodian.pub" }] },
     author: { user: { databaseId: 152498 } },
     signature,
     file: { mode: 33188, type: "blob", object: blob },
@@ -42,17 +54,20 @@ function fixture() {
   const options = {
     repositoryId: 77,
     keyId,
-    currentCommit: async () => oid,
+    currentCommit: Object.assign(async () => oid, { binding: () => windowId }),
+    pin,
+    readProof: async () => proof,
     call: async (path, method, payload) => {
       reads++;
       assert.equal(path, "/graphql");
       assert.equal(method, "POST");
-      assert.deepEqual(payload.variables, { path: "v1/" + key + ".sha256" });
+      assert.deepEqual(payload.variables, { path: "custodian.pub" });
       assert.match(payload.query, /file\(path:\s*\$path\)/);
       return response;
     },
   };
   return {
+    proof,
     options,
     repo,
     commit,
@@ -72,6 +87,17 @@ test("read only signed approval digests and never cache a revoked result", async
   assert.equal(f.reads(), 2);
 });
 for (const [label, alter] of Object.entries({
+  legacyDigest: (f) => {
+    f.blob.text = digest + "\n";
+    f.blob.byteSize = 65;
+  },
+  wrongPin: (f) => (f.options.pin = "A".repeat(60)),
+  substitutedDigest: (f) => (f.proof.digest = "d".repeat(64)),
+  badSignature: (f) => (f.proof.signature[5] ^= 1),
+  renewedWindow: (f) =>
+    (f.options.currentCommit.binding = () => "1".repeat(64)),
+  lostProof: (f) => (f.options.readProof = async () => null),
+  unrelatedGitFile: (f) => f.commit.tree.entries.push({ name: "v1" }),
   wrongRepository: (f) => f.repo.databaseId++,
   wrongOrganization: (f) => f.repo.owner.databaseId++,
   public: (f) => (f.repo.visibility = "PUBLIC"),
@@ -83,7 +109,10 @@ for (const [label, alter] of Object.entries({
   unpinned: (f) => (f.options.currentCommit = async () => null),
   withdrawn: (f) => {
     let i = 0;
-    f.options.currentCommit = async () => (++i === 1 ? oid : null);
+    f.options.currentCommit = Object.assign(
+      async () => (++i === 1 ? oid : null),
+      { binding: () => windowId },
+    );
   },
   otherAuthor: (f) => f.commit.author.user.databaseId++,
   wrongSigner: (f) => f.signature.signer.databaseId++,
@@ -111,4 +140,51 @@ test("reject untrusted path before access", async () => {
   const f = fixture();
   await assert.rejects(githubApprovals(f.options)("../CLA.md"));
   assert.equal(f.reads(), 0);
+});
+
+test("a known digest cannot authorize another lookup or survive proof deletion", async () => {
+  const f = fixture();
+  const read = githubApprovals(f.options);
+  await assert.rejects(read("d".repeat(64)));
+  assert.equal(await read(key), digest);
+  f.proof.signature.fill(0);
+  await assert.rejects(read(key));
+});
+
+test("a detached proof requires the same live window on both sides of the lookup", async () => {
+  const { approvalValue, approvalWindow } = await import("./cla-window.mjs");
+  const { createHash } = await import("node:crypto");
+  const now = 1800000000000;
+  const f = fixture();
+  let value = approvalValue(oid, now);
+  const reader = () =>
+    approvalWindow({
+      expected: oid,
+      now: () => now,
+      get: async () => ({
+        name: "CLA_APPROVAL_WINDOW",
+        value,
+        updated_at: new Date(now).toISOString(),
+      }),
+    });
+  function issue() {
+    const binding = createHash("sha256").update(value).digest("hex");
+    f.proof.signature = sign(
+      null,
+      approvalMessage(key, digest, binding),
+      privateKey,
+    );
+  }
+  issue();
+  f.options.currentCommit = reader();
+  assert.equal(await f.read(), digest);
+  value = approvalValue(oid, now);
+  f.options.currentCommit = reader();
+  await assert.rejects(f.read());
+  issue();
+  f.options.readProof = async () => {
+    value = "suspended";
+    return f.proof;
+  };
+  await assert.rejects(f.read());
 });

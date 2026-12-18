@@ -160,3 +160,34 @@ test("stop before removing evidence if the block changes during preflight", asyn
   await assert.rejects(run);
   assert.ok(objects.has(record));
 });
+
+test("decision deletion cannot target acceptance or erase its independent block", async () => {
+  const target = "v1/decisions/" + digest,
+    block = "v1/withdrawn/" + digest;
+  const f = fixture({ kind: "decision-unused" });
+  f.objects.set(target, "original");
+  await assert.rejects(f.run);
+  assert.ok(f.objects.has(record));
+  f.objects.set(block, "block");
+  await f.run();
+  assert.deepEqual([...f.objects.keys()], [record, marker, block]);
+  assert.equal(await f.reconcile(), "removed");
+  f.objects.set(target, "restored");
+  await assert.rejects(f.reconcile);
+});
+test("a decision marker survives restores and outstanding backup copies", async () => {
+  for (const mode of ["restored", "backup", "cleared"]) {
+    const f = fixture({
+      kind: "decision-marker",
+      backupsCleared: mode !== "backup",
+    });
+    const block = "v1/withdrawn/" + digest;
+    f.objects.set(block, "block");
+    if (mode === "restored")
+      f.objects.set("v1/decisions/" + digest, "restored");
+    if (mode === "cleared") await f.run();
+    else await assert.rejects(f.run);
+    assert.equal(f.objects.has(block), mode !== "cleared");
+    assert.ok(f.objects.has(marker));
+  }
+});

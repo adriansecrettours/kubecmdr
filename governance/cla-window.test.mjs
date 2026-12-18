@@ -92,3 +92,24 @@ test("overlapping reads fail closed for both callers", async () => {
     ["rejected", "rejected"],
   );
 });
+
+test("proof bindings distinguish renewed windows and fail closed after withdrawal", async () => {
+  const f = fixture(),
+    g = fixture();
+  assert.throws(() => fixture().read.binding());
+  await f.read();
+  await g.read();
+  assert.notEqual(f.read.binding(), g.read.binding());
+  f.value = "suspended";
+  await assert.rejects(f.read());
+  assert.throws(() => f.read.binding());
+});
+
+test("a locally held binding cannot outlive its original window", async () => {
+  const f = fixture();
+  await f.read();
+  f.time += 60000;
+  assert.throws(() => f.read.binding());
+  f.time = start;
+  await assert.rejects(f.read());
+});
