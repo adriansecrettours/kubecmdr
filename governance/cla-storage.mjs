@@ -11,7 +11,13 @@ function check(ok) {
   if (!ok) throw Error("CLA storage unavailable");
 }
 
-export async function withStorage(mode, env, work, run = promisify(execFile)) {
+export async function withStorage(
+  mode,
+  env,
+  work,
+  run = promisify(execFile),
+  report = () => {},
+) {
   const synthetic = mode === "rehearsal";
   check(synthetic || mode === "intake" || mode === "reader");
   const dir = await mkdtemp(join(tmpdir(), "cla-test-"));
@@ -20,6 +26,8 @@ export async function withStorage(mode, env, work, run = promisify(execFile)) {
     ? "rehearsal/" + randomBytes(16).toString("hex") + "/"
     : "";
   const created = new Set();
+  let stage = "Verification failed.";
+  let uncertainWrite = false;
   const credentials = {
     accessKeyId: env.R2_ACCESS_KEY_ID,
     secretAccessKey: env.R2_SECRET_ACCESS_KEY,
@@ -93,6 +101,12 @@ export async function withStorage(mode, env, work, run = promisify(execFile)) {
           )
         )
           throw { $metadata: { httpStatusCode: 412 } };
+        uncertainWrite = true;
+        stage = error.stderr?.includes(
+          "(AccessDenied) when calling the PutObject",
+        )
+          ? "Write denied."
+          : "Write failed.";
         throw error;
       } finally {
         await rm(file, { force: true });
@@ -110,6 +124,7 @@ export async function withStorage(mode, env, work, run = promisify(execFile)) {
       } catch (error) {
         if (error.stderr?.includes("(NoSuchKey) when calling the GetObject"))
           throw { name: "NoSuchKey", $metadata: { httpStatusCode: 404 } };
+        stage = "Read failed.";
         throw error;
       } finally {
         await rm(file, { force: true });
@@ -144,22 +159,38 @@ export async function withStorage(mode, env, work, run = promisify(execFile)) {
     }
     if (!synthetic) return await work(store);
     let clean = true;
+    let passed = false;
     try {
       await work(store);
-      check(created.size === 2);
+      passed = created.size === 2;
     } finally {
+      const failure = passed ? "Cleanup failed." : stage;
       for (const Key of created) {
         try {
           await client.call("delete-object", Key);
+        } catch {
+          clean = false;
+          continue;
+        }
+        try {
           await client.getObject({ Key });
           clean = false;
         } catch (error) {
           if (error.name !== "NoSuchKey") clean = false;
         }
       }
+      if (!passed || !clean || uncertainWrite) {
+        const confirmed = clean && !uncertainWrite && created.size > 0;
+        report(
+          failure +
+            (confirmed
+              ? " Created objects verified absent."
+              : " Cleanup unconfirmed."),
+        );
+      }
     }
 
-    check(clean);
+    check(passed && clean && !uncertainWrite);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
