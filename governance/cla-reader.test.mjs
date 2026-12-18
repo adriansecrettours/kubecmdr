@@ -29,7 +29,8 @@ function fixture() {
     call: async () => {
       throw Error("private diagnostic");
     },
-    readDecisions: async () => null,
+    currentDigest: async () => null,
+    readObject: async () => null,
     encodedKey: privateKey
       .export({ format: "der", type: "pkcs8" })
       .toString("base64"),
@@ -46,7 +47,8 @@ for (const [name, change] of Object.entries({
   privacy: (f) => (f.notice = Buffer.from("different")),
   signer: (f) => (f.publicPin = "wrong"),
   write: (f) => (f.store.insert = () => {}),
-  noCustodian: (f) => delete f.readDecisions,
+  noObject: (f) => delete f.readObject,
+  noCustodian: (f) => delete f.currentDigest,
 }))
   test("reject private reader setup: " + name, () => {
     const f = fixture();

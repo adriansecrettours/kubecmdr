@@ -32,7 +32,12 @@ export async function withStorage(mode, env, work, run = promisify(execFile)) {
       this.endpoint = endpoint;
     }
     async call(operation, Key, ...args) {
-      check(/^v1\/(acceptance|blocked)\/[a-f0-9]{64}$/.test(Key));
+      check(
+        /^v1\/(acceptance|blocked)\/[a-f0-9]{64}$/.test(Key) ||
+          (mode === "reader" &&
+            operation === "get-object" &&
+            /^v1\/decisions\/[a-f0-9]{64}$/.test(Key)),
+      );
       check(
         operation === "get-object" ||
           (operation === "put-object" && mode !== "reader") ||
@@ -108,8 +113,30 @@ export async function withStorage(mode, env, work, run = promisify(execFile)) {
 
   try {
     const store = r2Store({ S3, accountId: env.R2_ACCOUNT_ID, credentials });
-    if (!synthetic)
-      return await work(mode === "reader" ? { lookup: store.lookup } : store);
+    if (mode === "reader") {
+      // Separate capability. Never expose a bucket listing or arbitrary key.
+      return await work({ lookup: store.lookup }, async (digest) => {
+        check(typeof digest === "string" && /^[a-f0-9]{64}$/.test(digest));
+        const path = join(dir, randomBytes(16).toString("hex"));
+        try {
+          await client.call(
+            "get-object",
+            "v1/decisions/" + digest,
+            "--range",
+            "bytes=0-262144",
+            path,
+          );
+          const data = await readFile(path);
+          check(data.length <= 262144);
+          return data;
+        } catch {
+          throw Error("CLA storage unavailable");
+        } finally {
+          await rm(path, { force: true });
+        }
+      });
+    }
+    if (!synthetic) return await work(store);
     let clean = true;
     try {
       await work(store);
