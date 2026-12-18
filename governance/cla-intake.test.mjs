@@ -85,8 +85,12 @@ test("reader exposes only lookup and production storage never runs rehearsal cle
     }
     if (args[1] === "get-object")
       throw {
-        stderr:
-          "An error occurred (NoSuchKey) when calling the GetObject operation",
+        code: 254,
+        stderr: JSON.stringify(
+          { Code: "NoSuchKey", Message: "The specified key does not exist." },
+          null,
+          4,
+        ),
       };
   };
   await withStorage(
