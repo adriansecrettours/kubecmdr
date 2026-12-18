@@ -308,3 +308,40 @@ test("an ambiguous absence response retains the decision block", async () => {
   assert.equal(objects.size, 1);
   assert.ok([...objects.keys()][0].includes("/withdrawn/"));
 });
+
+test("the runner requests the exact AWS CLI error format for missing objects", async () => {
+  const { run, objects } = fixture();
+  await rehearse(env, async (cmd, args, opts) => {
+    try {
+      return await run(cmd, args, opts);
+    } catch (error) {
+      if (error.code === 254 && opts.env.AWS_CLI_ERROR_FORMAT !== "legacy")
+        error.stderr = "aws: [ERROR]: " + error.stderr;
+      throw error;
+    }
+  });
+  assert.equal(objects.size, 0);
+});
+
+test("unexpected CLI output cannot authorize a write on the first read", async () => {
+  const { calls, run } = fixture();
+  const messages = [];
+  await assert.rejects(
+    rehearse(
+      env,
+      async (cmd, args, opts) => {
+        try {
+          return await run(cmd, args, opts);
+        } catch (error) {
+          throw { code: 254, stderr: "unexpected diagnostic\n" + error.stderr };
+        }
+      },
+      (message) => messages.push(message),
+    ),
+  );
+  assert.deepEqual(messages, ["Read failed. No write attempted."]);
+  assert.deepEqual(
+    calls.map(([op]) => op),
+    ["get-object"],
+  );
+});

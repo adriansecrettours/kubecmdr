@@ -27,6 +27,7 @@ export async function withStorage(
     : "";
   const created = new Map();
   let stage = "Verification failed.";
+  let attemptedWrite = false;
   let uncertainWrite = false;
   const credentials = {
     accessKeyId: env.R2_ACCESS_KEY_ID,
@@ -82,6 +83,8 @@ export async function withStorage(
             PATH: process.env.PATH,
             HOME: dir,
             AWS_REGION: "auto",
+            // Keep the exact missing-key parser independent of enhanced CLI output.
+            AWS_CLI_ERROR_FORMAT: "legacy",
             AWS_MAX_ATTEMPTS: "1",
             AWS_EC2_METADATA_DISABLED: "true",
             AWS_REQUEST_CHECKSUM_CALCULATION: "WHEN_REQUIRED",
@@ -96,6 +99,7 @@ export async function withStorage(
       const file = temporary();
       await writeFile(file, Body, { mode: 0o600, flag: "wx" });
       try {
+        attemptedWrite = true;
         const result = await this.call(
           "put-object",
           Key,
@@ -264,9 +268,11 @@ export async function withStorage(
         const confirmed = clean && !uncertainWrite && created.size > 0;
         report(
           failure +
-            (confirmed
-              ? " Created objects verified absent."
-              : " Cleanup unconfirmed."),
+            (!attemptedWrite
+              ? " No write attempted."
+              : confirmed
+                ? " Created objects verified absent."
+                : " Cleanup unconfirmed."),
         );
       }
     }
