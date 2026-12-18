@@ -18,3 +18,4 @@ import "../governance/cla-reader.test.mjs";
 import "../governance/cla-access.test.mjs";
 import "../governance/cla-custodian.test.mjs";
 import "../governance/cla-approvals.test.mjs";
+import "../governance/cla-window.test.mjs";

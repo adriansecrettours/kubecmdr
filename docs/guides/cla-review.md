@@ -215,3 +215,45 @@ files or R2 objects. A scoped token cannot prove the installation has no other
 selected repositories. Check that selection in GitHub before each approval.
 On failure, keep coverage closed and investigate any token that may still be
 valid. Success does not enable collection or authorize any contribution.
+
+## Proposed GitHub approval window
+
+This design is offline. No variable, additional credential or live merge path
+has been provisioned. The [window reader](../../governance/cla-window.mjs)
+would use GitHub for independent approval tracking. Confirmation records stay
+in the EU-restricted R2 bucket under the [retention schedule](../contributor-privacy.md#retention-schedule).
+Keep employer documents out of Git. Treat even linkable hashes as subject to
+retention review before storing any real data.
+
+1. With issuance suspended, the custodian verifies the entire signed private
+   tree and independently records the expected tip. The private branch alone
+   cannot establish that an earlier approval is still valid.
+2. Once a trusted job is ready, a single authorized operator would generate
+   a fresh value with `approvalValue` and publish it as `CLA_APPROVAL_WINDOW`
+   in the public project's protected `cla-reader` environment. It contains
+   a time, random nonce and hash binding both to the approved tip. Treat
+   variable values as visible. Never include a raw tip, account or record.
+   Never reuse a value. The hash does not authenticate its writer.
+3. For each evaluation create one `approvalWindow` using the independently
+   verified tip, a trusted clock and a separate, authenticated REST client.
+   Use its same `currentCommit` callback for both `githubApprovals` and
+   `recheckExternal`. Fetch the [environment variable](https://docs.github.com/en/rest/actions/variables#get-an-environment-variable)
+   directly every time. Reject redirects, errors and cached responses.
+   A job-start copy cannot detect a withdrawal. The proposed client needs
+   Environments read on kubecmdr. Keep the existing private App restricted
+   to the approvals repository. Verify all writers, inherited administration
+   and credential separation before granting access.
+4. To withdraw, stop merges and issuance, replace the value with `suspended`
+   and confirm readback before invalidating prior successes. Keep the hold
+   through failed updates, outages and delayed notifications. Remove the
+   digest in a signed commit, check the tree and confirm invalidation for
+   every affected PR before authorizing a fresh evaluation.
+
+Run `node --test governance/cla-window.test.mjs governance/cla-coverage.test.mjs`.
+A changed value or update time, missing approval, clock rollback or expiry
+closes the evaluation. The proposed 60 seconds start when the value is issued.
+A writer could restore the same value within the timestamp resolution.
+Polling cannot detect every such replay or close the interval after the last
+read. Test propagation, concurrent writes and revocation with a synthetic
+repository before any rollout. Keep external merges blocked until the sole
+merge path can enforce a withdrawal even when a green check persists.
