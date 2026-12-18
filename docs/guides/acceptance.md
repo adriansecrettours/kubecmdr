@@ -1,5 +1,9 @@
 # kubecmdr acceptance record
 
+## Desktop top bar
+
+Open Connections on Windows and macOS. Check that the logo starts 12 px from the left on Windows and clears the window controls on macOS (92 px from the left). Drag the window by the logo and check that the top bar buttons still respond.
+
 ## Native OIDC
 
 Use the [OIDC setup guide](oidc.md) for trusted files. Run the host scenarios on both macOS and Windows x64 with the web and desktop bundles built, using local loopback listeners and temporary homes.

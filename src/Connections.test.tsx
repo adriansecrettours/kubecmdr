@@ -1,11 +1,33 @@
 import "@testing-library/jest-dom/vitest";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Mode, ResultOf } from "./host";
+import { readFileSync } from "node:fs";
 import { App } from "./App";
 import { fixtureHost } from "./fixtureHost.test-support";
 afterEach(cleanup);
+
+test.each([
+  ["desktop", "Win32", "12px"],
+  ["desktop", "MacIntel", "92px"],
+  ["localWeb", "MacIntel", "12px"],
+  ["hosted", "MacIntel", "12px"],
+] as const)("reserves space for window controls in %s on %s", async (mode, platform, padding) => {
+  const mock = vi.spyOn(Navigator.prototype, "platform", "get").mockReturnValue(platform);
+  const style = document.createElement("style");
+  // jsdom cannot resolve custom properties in shorthand padding.
+  style.textContent = readFileSync("src/app.css", "utf8").replaceAll("var(--inset)", "12px");
+  document.head.append(style);
+  try {
+    render(<App host={fixtureHost(mode)} />);
+    await screen.findByRole("heading", { name: "Connections" });
+    expect(getComputedStyle(screen.getByRole("banner")).paddingLeft).toBe(padding);
+  } finally {
+    style.remove();
+    mock.mockRestore();
+  }
+});
 
 test.each(["desktop", "localWeb", "hosted"] as const)(
   "opens the kubecmdr license from the %s Connections footer",

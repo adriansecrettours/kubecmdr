@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed the extra space to the left of the logo in the Windows desktop app. The top bar now uses the standard 12 px inset.
 - Proposed [international transfer safeguards](docs/contributor-privacy.md#where-your-information-would-be-processed) for contributor records. Collection remains closed.
 - Native CI tests now reuse [dependency downloads and Rust compiler outputs](CONTRIBUTING.md#native-test-caches). Windows and macOS release checks run overlapping suites together.
 - Added a read-only [recovery check](docs/guides/cla-review.md) for interrupted CLA record removals.
