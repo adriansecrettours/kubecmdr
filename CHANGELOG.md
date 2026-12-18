@@ -11,6 +11,7 @@
 - Native CI tests now reuse [dependency downloads and Rust compiler outputs](CONTRIBUTING.md#native-test-caches). Windows and macOS release checks run overlapping suites together.
 - Added a read-only [recovery check](docs/guides/cla-review.md) for interrupted CLA record removals.
 
+- Added an offline [CLA recheck](docs/guides/cla-review.md#recheck-after-a-successful-check) for stale approvals, withdrawals and failed invalidation after a successful policy check.
 - Added a protected [CLA credential check](docs/guides/cla-review.md#verify-credential-separation) and offline verification of individual and company grants. Collection and external merges remain closed.
 - Added an offline [CLA participant check](docs/guides/cla-review.md#private-coverage-issuer) for missing authors, co-authors and company decisions. Collection stays closed.
 

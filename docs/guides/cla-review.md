@@ -162,6 +162,12 @@ Each read sends a fresh challenge, agreement digest and PR revision. The test se
 
 The App checks the full decision again after writing success. If coverage changes or expires during publication it attempts to invalidate that success. This cannot guarantee atomic enforcement between GitHub and an external service. Before activation, demonstrate how a merge is prevented during a failed invalidation, after a check expires or when notice of withdrawal is delayed.
 
+### Recheck after a successful check
+
+Run `node --test governance/cla-coverage.test.mjs` to rehearse a withdrawal after a successful policy check. The [offline recheck](../../governance/cla-recheck.mjs) starts with an independently pinned PR revision, App ID and maintainer ID. A trusted reader must supply current policy evidence and explicit confirmation that no invalidation is pending. The rehearsal discards cached receipts, requests two fresh signed responses, then reads policy evidence again. It rejects a changed revision, missing approval, expired company grant, stale App result or unavailable service.
+
+The rehearsal has no GitHub write access and issues no merge token. Before activation, identify and restrict every route that could merge a PR using an earlier green result. Require fresh evidence at the merge boundary. Rehearse a missed withdrawal notification and a failed check update while the old result remains green. Verify that neither the UI nor the API can merge, then restore healthy delivery and verify a new decision. Keep external merges closed if the interval between verification and merge cannot be controlled.
+
 ## Before opening external contributions
 
 - Obtain written legal and privacy approval. Publish the approved terms, effective date, privacy notice and private support route. Limit stored evidence to the approved purpose and retention period.
