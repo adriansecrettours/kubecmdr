@@ -128,6 +128,8 @@ The proposed process separates a durable agreement from a short-lived coverage r
 
 The [extended rehearsal](https://github.com/dadasco/kubecmdr/actions/runs/50153302949) also passed. Synthetic GitHub events exercised confirmation, signed coverage and withdrawal with live R2 storage. The bucket was empty after cleanup.
 
+The current synthetic round trip also exercises the participant resolver. It adds an uncovered submitter, disputes the company grant, restores the synthetic evidence and then withdraws confirmation. Each gap must block a fresh receipt. Run `node --test governance/cla-r2.test.mjs governance/cla-rehearsal.test.mjs` locally with in-memory storage. The earlier live rehearsal predates these checks.
+
 ### Verify the original submission
 
 The [GitHub adapter](../../governance/cla-github.mjs) checks the source PR at intake and on each subsequent read. It replays close, reopen and merge events around the confirmation time and compares the resulting state and timestamps with the current PR. A later merge or closure does not invalidate a confirmation made while the PR was open. Reopening cannot validate a comment posted while closed.
