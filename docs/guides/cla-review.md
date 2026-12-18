@@ -193,6 +193,34 @@ Run `node --test governance/cla-coverage.test.mjs` to rehearse a withdrawal afte
 
 The rehearsal has no GitHub write access and issues no merge token. Before activation, identify and restrict every route that could merge a PR using an earlier green result. Require fresh evidence at the merge boundary. Rehearse a missed withdrawal notification and a failed check update while the old result remains green. Verify that neither the UI nor the API can merge, then restore healthy delivery and verify a new decision. Keep external merges closed if the interval between verification and merge cannot be controlled.
 
+### Live withdrawal rehearsal
+
+On 18 December 2026, [synthetic PR #7](https://github.com/dadasco/kubecmdr-policy-rehearsal/pull/7)
+used a disposable base and one required synthetic commit status. GitHub reported
+the PR blocked without that status and clean after a successful evaluation.
+The operator then restricted updates to the test base with no bypass. During
+the second signed challenge, the operator suspended the live approval variable.
+The recheck rejected the decision while the status still showed success.
+GitHub reported the PR blocked and denied the merge API request with HTTP 405.
+
+A fresh evaluation recovered after a new authorization. A separate live test
+confirmed both existing and new readers refused an unchanged value after
+the 60-second deadline. The operator invalidated the synthetic status, closed
+the PR without merging, removed the temporary rule, branches and variable,
+and verified the original lab main commit.
+
+The test used GitHub CLI access to a lab environment, synthetic evidence and
+an ephemeral signing key. It exercised the verifier on a live variable and
+the GitHub API on a locked branch. The branch restriction was in place
+before withdrawal. GitHub did not monitor the variable or revoke the status.
+This leaves the following production checks open.
+
+- Verify a separately scoped read-only installation with no variable writes.
+- Test the UI and API under production-equivalent rules, including a failed
+  status update, delayed notification and withdrawal after the final read.
+- Demonstrate that only a trusted merger can write and that its own merge
+  cannot race a withdrawal. Keep external merges closed in the meantime.
+
 ## Before opening external contributions
 
 - Obtain written legal and privacy approval. Publish the approved terms, effective date, privacy notice and private support route. Limit stored evidence to the approved purpose and retention period.
@@ -218,8 +246,8 @@ valid. Success does not enable collection or authorize any contribution.
 
 ## Proposed GitHub approval window
 
-This design is offline. No variable, additional credential or live merge path
-has been provisioned. The [window reader](../../governance/cla-window.mjs)
+The design has been rehearsed in a [synthetic repository](#live-withdrawal-rehearsal).
+Production approval reads and merge enforcement remain disconnected. The [window reader](../../governance/cla-window.mjs)
 would use GitHub for independent approval tracking. Confirmation records stay
 in the EU-restricted R2 bucket under the [retention schedule](../contributor-privacy.md#retention-schedule).
 Keep employer documents out of Git. Treat even linkable hashes as subject to
