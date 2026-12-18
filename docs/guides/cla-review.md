@@ -128,6 +128,14 @@ The proposed process separates a durable agreement from a short-lived coverage r
 
 The [extended rehearsal](https://github.com/dadasco/kubecmdr/actions/runs/50153302949) also passed. Synthetic GitHub events exercised confirmation, signed coverage and withdrawal with live R2 storage. The bucket was empty after cleanup.
 
+The current synthetic round trip also exercises the participant resolver. It adds an uncovered submitter, disputes the company grant, restores the synthetic evidence and then withdraws confirmation. Each gap must block a fresh receipt. Run `node --test governance/cla-r2.test.mjs governance/cla-rehearsal.test.mjs` locally with in-memory storage. The earlier live rehearsal predates these checks.
+
+### Verify the original submission
+
+The [GitHub adapter](../../governance/cla-github.mjs) checks the source PR at intake and on each subsequent read. It replays close, reopen and merge events around the confirmation time and compares the resulting state and timestamps with the current PR. A later merge or closure does not invalidate a confirmation made while the PR was open. Reopening cannot validate a comment posted while closed.
+
+Reject a transition in the same second as confirmation, missing or contradictory history, or a timeline with another page of lifecycle events. Stop and investigate privately if evidence is ambiguous. Never override this check with a PR label or a statement in a comment. Run `node --test governance/cla-github.test.mjs` with synthetic events before any proposed activation.
+
 ## Verify the protected signing key
 
 Keep intake closed. Use a dedicated Ed25519 key for coverage only. Stage its canonical base64 PKCS#8 DER as `CLA_COVERAGE_SIGNING_KEY` in the protected `cla-reader` environment. Pin its base64 SPKI public key in [the signing check](../../governance/cla-signing.mjs) through a separately reviewed change. A missing pin disables the deployed probe. Never use an App key, contributor key, PR input or repository-wide secret.

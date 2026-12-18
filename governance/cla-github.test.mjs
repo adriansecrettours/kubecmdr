@@ -53,7 +53,15 @@ function fixture() {
     lastEditedAt: null,
     editor: null,
     author: { __typename: "User", databaseId: 42 },
-    pullRequest: { number: 8, repository: { databaseId: repoId } },
+    pullRequest: {
+      createdAt: date,
+      state: "OPEN",
+      closedAt: null,
+      mergedAt: null,
+      timelineItems: { pageInfo: { hasNextPage: false }, nodes: [] },
+      number: 8,
+      repository: { databaseId: repoId },
+    },
   };
   const records = new Map();
   const options = {
@@ -320,4 +328,67 @@ test("do not persist a confirmation that went stale during a GitHub read", async
   };
   await assert.rejects(githubAcceptance(options).handle(env, event));
   assert.equal(records.size, 0);
+});
+
+const instant = (seconds) =>
+  new Date(acceptedAt + seconds * 1000).toISOString().replace(".000", "");
+const closed = { __typename: "ClosedEvent", createdAt: instant(-10) };
+const reopened = { __typename: "ReopenedEvent", createdAt: instant(-5) };
+const merged = { __typename: "MergedEvent", createdAt: instant(5) };
+const end = { __typename: "ClosedEvent", createdAt: instant(5) };
+function lifecycle(pr, events, state = "OPEN") {
+  Object.assign(pr, {
+    createdAt: instant(-20),
+    state,
+    mergedAt: state === "MERGED" ? instant(5) : null,
+    closedAt: state === "OPEN" ? null : instant(5),
+    timelineItems: { pageInfo: { hasNextPage: false }, nodes: events },
+  });
+}
+test("a later merge does not erase confirmation while open", async () => {
+  const { options, node, event } = fixture();
+  const a = githubAcceptance(options);
+  await a.handle(env, event);
+  options.now = () => acceptedAt + 10000;
+  lifecycle(node.pullRequest, [closed, reopened, merged, end], "MERGED");
+  await githubAcceptance(options).readComment(42, revision, 101, 8);
+});
+for (const [label, change] of Object.entries({
+  closedAtConfirmation: (p) =>
+    lifecycle(p, [closed, { ...reopened, createdAt: instant(1) }]),
+  sameSecond: (p) => lifecycle(p, [closed, { ...reopened, createdAt: date }]),
+  truncated: (p) => (p.timelineItems.pageInfo.hasNextPage = true),
+  missingClose: (p) => lifecycle(p, [], "CLOSED"),
+  missingReopen: (p) => lifecycle(p, [closed]),
+  unknown: (p) =>
+    lifecycle(p, [{ __typename: "Other", createdAt: instant(-2) }]),
+  reordered: (p) =>
+    lifecycle(p, [closed, { ...reopened, createdAt: instant(-15) }]),
+  missingHistory: (p) => delete p.timelineItems,
+  mergedEarly: (p) =>
+    lifecycle(p, [{ ...merged, createdAt: instant(-1) }], "MERGED"),
+  future: (p) =>
+    lifecycle(p, [{ ...closed, createdAt: instant(20) }], "CLOSED"),
+})) {
+  test(
+    "reject confirmation with " + label + " lifecycle evidence",
+    async () => {
+      const { options, event, node, records } = fixture();
+      lifecycle(node.pullRequest, []);
+      change(node.pullRequest);
+      options.now = () => acceptedAt + 10000;
+      await assert.rejects(githubAcceptance(options).handle(env, event));
+      assert.equal(records.size, 0);
+    },
+  );
+}
+
+test("later reads reject newly discovered closure at confirmation", async () => {
+  const { options, node, event } = fixture();
+  await githubAcceptance(options).handle(env, event);
+  options.now = () => acceptedAt + 10000;
+  lifecycle(node.pullRequest, [closed, { ...reopened, createdAt: instant(2) }]);
+  await assert.rejects(
+    githubAcceptance(options).readComment(42, revision, 101, 8),
+  );
 });
