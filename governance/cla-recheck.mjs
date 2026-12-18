@@ -1,4 +1,6 @@
+import { slot } from "./cla-order.mjs";
 // Offline rehearsal only. No merge capability, reusable grant or live caller.
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { readCoverage } from "./cla-coverage.mjs";
 import { decide } from "./decision.mjs";
@@ -141,4 +143,55 @@ export function rehearseMerge(expected, deps) {
       }
     },
   };
+}
+
+// Simulate only. Nothing here issues a GitHub merge or a reusable grant.
+export async function rehearseAuthorization(expected, deps, store) {
+  try {
+    const scope = revision(expected);
+    const prior = slot(await store.read());
+    requireCurrent(prior.status === "open");
+    const first = await evaluate(scope, deps);
+    requireCurrent(deps.currentCommit.binding() === prior.binding);
+    const final = await evaluate(scope, deps);
+    requireCurrent(
+      first.tip === final.tip &&
+        first.end <= final.start &&
+        isDeepStrictEqual(first.after, final.after),
+    );
+    const decision = createHash("sha256")
+      .update(
+        JSON.stringify([
+          "kubecmdr/cla-order/v1",
+          scope,
+          first.after.cla.revision,
+          first.tip,
+          prior.binding,
+        ]),
+      )
+      .digest("hex");
+    const next = { ...prior, status: "consumed", decision };
+    function valid(last) {
+      const now = deps.provider.now();
+      requireCurrent(
+        id(now) &&
+          now >= last &&
+          now - first.start < 60000 &&
+          decide({ ...final.after, now }).length === 0 &&
+          deps.currentCommit.binding() === prior.binding,
+      );
+      return now;
+    }
+    const time = valid(final.end);
+    requireCurrent((await store.replace(prior, next)) === true);
+    const observed = slot(await store.read());
+    // A later suspension never erases this committed attempt. The original
+    // worker alone can observe success. A restarted worker cannot replay it.
+    requireCurrent(
+      observed.binding === prior.binding && observed.decision === decision,
+    );
+    valid(time);
+  } catch {
+    throw Error("Final authorization unavailable");
+  }
 }

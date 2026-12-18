@@ -241,3 +241,14 @@ test("guard the creation write and block a receipt when main moves during storag
     );
   }
 });
+
+test("pausing collection blocks new submissions but leaves withdrawal processing available", async () => {
+  const { requireIntakeAction } = await import("./cla-intake.mjs");
+  for (const flag of [undefined, "false", "TRUE", "true"]) {
+    for (const action of ["edited", "deleted"])
+      requireIntakeAction(flag, action);
+    if (flag === "true") requireIntakeAction(flag, "created");
+    else assert.throws(() => requireIntakeAction(flag, "created"));
+    assert.throws(() => requireIntakeAction(flag, "unknown"));
+  }
+});

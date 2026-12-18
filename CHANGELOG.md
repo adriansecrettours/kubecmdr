@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added [CLA authorization and withdrawal ordering tests](docs/guides/cla-review.md#ordering-withdrawals-and-final-authorization) and separated pauses in new confirmations from withdrawal handling. Collection and external merges remain closed.
+
 - Bound CLA proofs to the recovery cutoff and approval update time. The policy App now attempts to revoke both PR heads when a push overlaps a successful check write. External merges remain closed.
 
 - Added a [protected recovery check](docs/guides/cla-review.md#verify-recovery-while-suspended) for the custodian verification key and the independent cutoff while CLA issuance is suspended.
