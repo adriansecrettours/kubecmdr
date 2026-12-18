@@ -1,0 +1,99 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
+import { probeAccess } from "./cla-access.mjs";
+const env = {
+  CLA_APPROVAL_IDS: "11:22:33",
+  CLA_APPROVAL_APP_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 })
+    .privateKey,
+};
+const owner = { id: 206176390 };
+function mock() {
+  const common = {
+    permissions: { metadata: "read", contents: "read" },
+    events: [],
+  };
+  const app = { ...common, id: 11, slug: "kubecmdr-cla-reader", owner };
+  const installation = {
+    ...common,
+    id: 22,
+    app_id: 11,
+    account: owner,
+    target_type: "Organization",
+    repository_selection: "selected",
+    suspended_at: null,
+  };
+  const grant = { permissions: { ...common.permissions }, token: "synthetic" };
+  const repo = { id: 33, owner, private: true, archived: false, fork: false };
+  const result = { total_count: 1, repositories: [repo] };
+  const routes = [
+    ["GET", "/app", app],
+    ["GET", "/app/installations", [installation]],
+    ["POST", "/app/installations/22/access_tokens", grant],
+    ["GET", "/installation/repositories", result],
+    ["DELETE", "/installation/token", null],
+  ];
+  const calls = [];
+  async function send(url, options) {
+    const route = routes.find(
+      ([method, path]) =>
+        options.method === method && url === "https://api.github.com" + path,
+    );
+    assert.ok(route);
+    assert.equal(options.redirect, "error");
+    calls.push(options.method);
+    if (options.method === "POST")
+      assert.deepEqual(JSON.parse(options.body), {
+        repository_ids: [33],
+        permissions: { metadata: "read", contents: "read" },
+      });
+    if (route === routes[3] || route === routes[4])
+      assert.equal(options.headers.Authorization, "Bearer synthetic");
+    return route[2] === null
+      ? new Response(null, { status: 204 })
+      : Response.json(route[2]);
+  }
+  return { app, installation, grant, repo, result, send, calls };
+}
+test("mint and revoke a single-repository read token without reading records", async () => {
+  const m = mock();
+  await probeAccess(env, m.send);
+  assert.deepEqual(m.calls, ["GET", "GET", "POST", "GET", "DELETE"]);
+});
+test("reject installation drift before requesting credentials", async () => {
+  for (const change of [
+    (m) => (m.app.permissions.checks = "write"),
+    (m) => m.app.events.push("push"),
+    (m) => (m.installation.repository_selection = "all"),
+    (m) => (m.installation.suspended_at = "today"),
+    (m) => m.installation.id++,
+  ]) {
+    const m = mock();
+    change(m);
+    await assert.rejects(probeAccess(env, m.send));
+    assert.ok(!m.calls.includes("POST"));
+  }
+});
+test("reject scope drift and revoke even on failed verification", async () => {
+  for (const change of [
+    (m) => (m.grant.permissions.contents = "write"),
+    (m) => (m.repo.private = false),
+    (m) => m.result.total_count++,
+    (m) => m.repo.id++,
+  ]) {
+    const m = mock();
+    change(m);
+    await assert.rejects(probeAccess(env, m.send));
+    assert.equal(m.calls.at(-1), "DELETE");
+  }
+});
+test("a failed revocation fails the probe", async () => {
+  const m = mock();
+  await assert.rejects(
+    probeAccess(env, (url, o) =>
+      o.method === "DELETE"
+        ? new Response(null, { status: 403 })
+        : m.send(url, o),
+    ),
+  );
+});

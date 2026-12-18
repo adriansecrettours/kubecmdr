@@ -197,3 +197,19 @@ The rehearsal has no GitHub write access and issues no merge token. Before activ
 - Implement authenticated acceptance, private record storage, trusted reads, revocation notifications and expiry handling. Never trust a PR-provided approval flag or digest. The offline checks assume the service authenticated each record.
 - Rehearse with synthetic accounts and a separate test environment. Test identity changes, attempted replay, co-authors, expired employer authority, stale approvals, outages and withdrawal during review. Verify that no stale success survives.
 - Review external runner isolation, independent maintainer approval, automated review and [branch protection](branch-protection.md) together. Require separate authorization and a protected PR before changing the live hold. A CLA alone cannot authorize a merge.
+
+## Verify private approval access
+
+Before dispatching CLA approval access verification, check that the private reader
+App has no webhooks and is installed only on the private approvals repository.
+Record the App, installation and repository IDs independently. Store those decimal
+IDs in that order separated by colons in `CLA_APPROVAL_IDS` and the dedicated PEM
+in `CLA_APPROVAL_APP_KEY` in the protected `cla-reader` environment.
+
+Approve only a first attempt from current main. The probe checks the App and
+installation, requests a token scoped to one repository with read-only Contents
+and Metadata, verifies its repository listing and revokes it. It reads no approval
+files or R2 objects. A scoped token cannot prove the installation has no other
+selected repositories. Check that selection in GitHub before each approval.
+On failure, keep coverage closed and investigate any token that may still be
+valid. Success does not enable collection or authorize any contribution.
