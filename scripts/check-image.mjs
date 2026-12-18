@@ -225,7 +225,7 @@ async function testProxy(dir, upstreamPort, streamCheck) {
   }
 }
 
-async function checkHostedStream(dir) {
+async function checkHostedStream(dir, workspace = false) {
   const cert = read(join(dir, "cert.pem"));
   const { changes } = JSON.parse(read("fixtures/parity.json"));
   const [snapshot, upsert, deleted] = changes;
@@ -287,8 +287,7 @@ async function checkHostedStream(dir) {
     [
       "test",
       "--locked",
-      "-p",
-      "kubecmdr-server",
+      ...(workspace ? ["--workspace"] : ["-p", "kubecmdr-server"]),
       "--lib",
       "image::hosted_stream",
       "--",
@@ -449,7 +448,10 @@ else if (process.argv[2] === "--image-only")
 else if (process.argv[2] === "--stream-only") {
   const dir = mkdtempSync(join(tmpdir(), "kubecmdr-stream-"));
   try {
-    await checkHostedStream(certificate(dir));
+    await checkHostedStream(
+      certificate(dir),
+      process.argv.includes("--workspace"),
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

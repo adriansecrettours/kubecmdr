@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parse } from "yaml";
-import { verifyResults } from "./parity.mjs";
+import { testArgs, verifyPrivateStore, verifyResults } from "./parity.mjs";
 
 test("each native host scenario must explicitly pass", () => {
   const lines = [
@@ -37,9 +37,12 @@ for (const [platform, runner, release] of [
   test(
     platform + " runs the shared suites on maintainer PRs and releases",
     () => {
-      for (const job of [
-        jobs("parity")["parity-" + platform],
-        jobs("versioned")[release],
+      for (const [job, mode] of [
+        [jobs("parity")["parity-" + platform], ""],
+        [
+          jobs("versioned")[release],
+          platform === "macos" ? " --workspace" : " --windows",
+        ],
       ]) {
         assert.equal(job["runs-on"], runner);
         const commands = job.steps
@@ -52,8 +55,10 @@ for (const [platform, runner, release] of [
           "node scripts/ci-tool.mjs wasm-bindgen",
           "npm run build:web",
           "npm test -- --run",
-          "node scripts/parity.mjs",
-          "cargo test --locked -p kubecmdr-local --lib private_native_round_trip -- --ignored",
+          "node scripts/ci-tool.mjs sccache",
+          "node scripts/parity.mjs" + mode,
+          "node scripts/parity.mjs" + mode + " --private-store",
+          "sccache --stop-server",
         ]) {
           const pos = commands.indexOf(command);
           assert.ok(pos >= 0, command);
@@ -78,3 +83,56 @@ for (const [platform, runner, release] of [
     },
   );
 }
+
+test("release suites retain workspace coverage and the Windows package union", () => {
+  const workspace = testArgs("--workspace");
+  assert.deepEqual(workspace.slice(0, 4), [
+    "test",
+    "--locked",
+    "--no-fail-fast",
+    "--workspace",
+  ]);
+  assert.ok(!workspace.includes("--lib") && !workspace.includes("--tests"));
+  const windows = testArgs("--windows");
+  assert.deepEqual(
+    windows.filter((x) => x.startsWith("kubecmdr-")).sort(),
+    ["cluster", "core", "desktop", "engine", "google", "local", "server"].map(
+      (x) => "kubecmdr-" + x,
+    ),
+  );
+  assert.ok(!windows.includes("--lib") && !windows.includes("--tests"));
+  assert.throws(() => testArgs("--unknown"));
+});
+
+test("private store test keeps the same package graph and runs ignored tests", () => {
+  for (const mode of [undefined, "--windows", "--workspace"]) {
+    const args = testArgs(mode, true);
+    const base = testArgs(mode);
+    assert.deepEqual(
+      args.slice(0, args.indexOf("--lib")),
+      base.slice(0, base.indexOf(mode ? "--" : "--lib")),
+    );
+    assert.deepEqual(args.slice(-8), [
+      "--lib",
+      "private_native_round_trip",
+      "--",
+      "--ignored",
+      "--format",
+      "pretty",
+      "--color",
+      "never",
+    ]);
+  }
+});
+
+test("a missing or ignored private store test blocks parity", () => {
+  const line = "test oidc::private::private_native_round_trip ... ok";
+  verifyPrivateStore(line + "\r\n");
+  for (const bad of [
+    "running 0 tests",
+    line.replace("ok", "ignored"),
+    line.replace("oidc", "other"),
+    line + "ay",
+  ])
+    assert.throws(() => verifyPrivateStore(bad));
+});

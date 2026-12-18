@@ -13,31 +13,52 @@ export function verifyResults(output) {
   }
 }
 
-if (import.meta.main) {
-  const result = spawn(
-    "cargo",
-    [
-      "test",
-      "--locked",
-      "--no-fail-fast",
-      "-p",
-      "kubecmdr-local",
-      "-p",
-      "kubecmdr-desktop",
-      "-p",
-      "kubecmdr-server",
+// Keep the package selection stable between regular and ignored tests.
+// A narrower selection can change feature resolution and rebuild dependencies.
+export function testArgs(mode, privateStore = false) {
+  const packages = ["local", "desktop", "server"];
+  if (mode === "--windows")
+    packages.push("engine", "cluster", "google", "core");
+  else if (mode !== undefined && mode !== "--workspace")
+    throw Error("Unknown native test suite");
+  const selection =
+    mode === "--workspace"
+      ? ["--workspace"]
+      : packages.flatMap((name) => ["-p", "kubecmdr-" + name]);
+  const args = ["test", "--locked", "--no-fail-fast", ...selection];
+  if (privateStore)
+    return [
+      ...args,
       "--lib",
-      "--tests",
+      "private_native_round_trip",
       "--",
+      "--ignored",
       "--format",
       "pretty",
       "--color",
       "never",
-    ],
-    {
-      stdio: ["ignore", "pipe", "inherit"],
-    },
-  );
+    ];
+  if (!mode) args.push("--lib", "--tests");
+  return [...args, "--", "--format", "pretty", "--color", "never"];
+}
+
+export function verifyPrivateStore(output) {
+  if (
+    !/^test oidc::private::private_native_round_trip \.\.\. ok\r?$/m.test(
+      output,
+    )
+  )
+    throw Error("Missing private store test");
+}
+
+if (import.meta.main) {
+  const [mode] = process.argv
+    .slice(2)
+    .filter((arg) => arg !== "--private-store");
+  const privateStore = process.argv.includes("--private-store");
+  const result = spawn("cargo", testArgs(mode, privateStore), {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
   const closed = new Promise((resolve, reject) => {
     result.once("error", reject);
     result.once("close", resolve);
@@ -50,5 +71,6 @@ if (import.meta.main) {
   });
   const status = await closed;
   if (status !== 0) process.exitCode = status ?? 1;
+  else if (privateStore) verifyPrivateStore(output);
   else verifyResults(output);
 }

@@ -40,3 +40,13 @@ test("Windows extraction uses the ZIP-capable system tar without a drive in the 
     cwd: "/tmp/tool",
   });
 });
+
+test("native Rust compiler caches use pinned archives", () => {
+  for (const platform of ["darwin-arm64", "win32-x64"]) {
+    const pin = release("sccache", platform);
+    assert.match(pin.digest, /^[0-9a-f]{64}$/);
+    assert.match(pin.member, /^sccache-v0\.21\.0-.*\/sccache(\.exe)?$/);
+    assert.ok(pin.url.endsWith(pin.member.split("/")[0] + ".tar.gz"));
+  }
+  assert.throws(() => release("sccache", "linux-x64"));
+});

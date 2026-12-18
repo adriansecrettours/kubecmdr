@@ -30,7 +30,31 @@ const wasm = {
     "844d23f1b56097549b936dd2e0d561fadebc1e8c9e985d5068b6b919654104ad",
   ],
 };
+const compilerCache = {
+  "darwin-arm64": [
+    "aarch64-apple-darwin",
+    "64d017986906adbec6cadbae46d3c43ede9ce9a330c5a79fc4f00aaa80abecb1",
+  ],
+  "win32-x64": [
+    "x86_64-pc-windows-msvc",
+    "70c0123db19dca4599c572908846b974c4e1a24525e34a311ce2c6476504ca22",
+  ],
+};
 export function release(tool, platform) {
+  if (tool === "sccache" && Object.hasOwn(compilerCache, platform)) {
+    const [target, digest] = compilerCache[platform];
+    const base = "sccache-v0.21.0-" + target;
+    const exe = platform === "win32-x64" ? "sccache.exe" : "sccache";
+    return {
+      url:
+        "https://github.com/mozilla/sccache/releases/download/v0.21.0/" +
+        base +
+        ".tar.gz",
+      digest,
+      member: base + "/" + exe,
+      exe,
+    };
+  }
   if (tool === "wasm-bindgen" && Object.hasOwn(wasm, platform)) {
     const [target, digest] = wasm[platform];
     const base = "wasm-bindgen-0.2.130-" + target;

@@ -26,14 +26,37 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - &rust_version
+        name: Identify Rust toolchain
+        id: rust
+        shell: bash
+        run: echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - &native_cache
+        name: Cache native test downloads and Rust compiler outputs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ${{ runner.temp }}/npm-downloads/_cacache
+            ~/.cargo/registry/cache
+            ${{ runner.temp }}/rust-objects
+          key: native-v1-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock', 'package-lock.json', 'scripts/ci-tool.mjs') }}
       - run: npm ci
+        env:
+          npm_config_cache: ${{ runner.temp }}/npm-downloads
       - run: npm run build:desktop
       - run: rustup target add wasm32-unknown-unknown
       - run: node scripts/ci-tool.mjs wasm-bindgen
       - run: npm run build:web
       - run: npm test -- --run
+      - run: node scripts/ci-tool.mjs sccache
       - run: node scripts/parity.mjs
-      - run: cargo test --locked -p kubecmdr-local --lib private_native_round_trip -- --ignored
+        env: &parity_macos
+          RUSTC_WRAPPER: sccache
+          SCCACHE_DIR: ${{ runner.temp }}/rust-objects
+          SCCACHE_CACHE_SIZE: 800M
+      - run: node scripts/parity.mjs --private-store
+        env: *parity_macos
+      - run: sccache --stop-server
 
   parity-windows:
     if: github.event.pull_request.head.repo.id == github.repository_id && github.event.pull_request.user.id == 152498
@@ -50,12 +73,23 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - *rust_version
+      - *native_cache
       - run: npm ci
+        env:
+          npm_config_cache: ${{ runner.temp }}/npm-downloads
       - run: npm run build:desktop
       - run: rustup target add wasm32-unknown-unknown
       - run: node scripts/ci-tool.mjs wasm-bindgen
       - run: npm run build:web
       - run: ./scripts/private-temp.ps1
       - run: npm test -- --run
+      - run: node scripts/ci-tool.mjs sccache
       - run: node scripts/parity.mjs
-      - run: cargo test --locked -p kubecmdr-local --lib private_native_round_trip -- --ignored
+        env: &parity_windows
+          RUSTC_WRAPPER: sccache
+          SCCACHE_DIR: ${{ runner.temp }}/rust-objects
+          SCCACHE_CACHE_SIZE: 800M
+      - run: node scripts/parity.mjs --private-store
+        env: *parity_windows
+      - run: sccache --stop-server
