@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Fixed a missing-object check that could stop the CLA storage rehearsal when the AWS CLI added diagnostic prefixes.
+- Fixed a missing-object check that could stop the CLA storage rehearsal when the AWS CLI added diagnostic prefixes. Documented how to retain protected test secrets between approved runs.
 
 - Extended the [private storage rehearsal](docs/guides/cla-review.md#manual-synthetic-storage-test) to withdraw a decision during download and verify object identity before cleanup.
 
