@@ -2,11 +2,14 @@
 
 ## Unreleased
 
+- Added a read-only [six-check preview and verification plan](docs/guides/branch-protection.md#native-parity-checks) for native Windows and macOS tests. Live protections are unchanged.
+
 - Proposed [international transfer safeguards](docs/contributor-privacy.md#where-your-information-would-be-processed) for contributor records. Collection remains closed.
 - Native CI tests now reuse [dependency downloads and Rust compiler outputs](CONTRIBUTING.md#native-test-caches). Windows and macOS release checks run overlapping suites together.
 - Added a read-only [recovery check](docs/guides/cla-review.md) for interrupted CLA record removals.
 
 - Added a protected [CLA credential check](docs/guides/cla-review.md#verify-credential-separation) and offline verification of individual and company grants. Collection and external merges remain closed.
+- Added an offline [CLA participant check](docs/guides/cla-review.md#private-coverage-issuer) for missing authors, co-authors and company decisions. Collection stays closed.
 
 ## [0.3.3] - 2026-12-18
 
