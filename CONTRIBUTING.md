@@ -60,6 +60,12 @@ Every new or changed feature must work equivalently on Windows and macOS, includ
 
 On each native system run `npm run build:desktop`, `npm run build:web`, `npm test -- --run` and `node scripts/parity.mjs` after setup. Use a private user temp directory for Windows fixtures. The script runs local, desktop and server tests and checks for successful desktop, two-tab, revocation and profile isolation scenarios. Require both [native checks](docs/guides/branch-protection.md#native-parity-checks) on the current revision before merging, alongside all existing requirements.
 
+### Native test caches
+
+The hosted macOS and Windows test jobs restore npm downloads, Cargo crate archives and up to 800 MB of local [sccache](https://github.com/mozilla/sccache) compiler output per cache. The key includes the job, operating system, architecture, Rust version, lockfiles and pinned tool installer. [GitHub limits cache access by ref](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache). Expect a cold first run on a new PR or tag. Later runs on that PR or tag can reuse a successful save. Check the cache step and the Rust hit counts in the final compiler statistics before comparing timings.
+
+The jobs still run `npm ci`, locked Cargo commands and every test. They exclude the full Cargo target directory, installed tools, npm logs, credentials and packaged binaries. Treat cache contents as public. Never put private inputs in these jobs. To investigate suspect results, change the `native-v1` key prefix in both workflows on a fresh branch and compare a cold run. Signing and distribution jobs do not restore these caches.
+
 ## Submit and review
 
 Update relevant guides and release notes alongside the change. Review [third-party intake](docs/open-source-policy.md) for new dependencies. Stage only intended paths, inspect `git diff --cached` and commit with `git commit -S`. Verify with `git log -1 --show-signature`. Run `git fetch origin main:refs/remotes/origin/main` again and integrate updates with `git merge --no-ff -S origin/main` on the topic. Rerun checks. Push only the topic with `git push -u origin HEAD` (or `git push -u fork HEAD` for a fork) and open a PR against main using the [template](.github/pull_request_template.md).

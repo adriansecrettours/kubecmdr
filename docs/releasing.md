@@ -26,11 +26,11 @@ For automatic draft creation, configure the Actions secret `RELEASE_PR_TOKEN` wi
 
 The [Versioned build workflow](../.github/workflows/versioned.yml) starts on a `v*` tag push. It checks the version and changelog, then verifies that GitHub reports a signed annotated tag pointing directly at the checked-out commit. A new tag push must match current main. A manual rebuild retains the original main ancestry check. A version bump in a PR still uses the normal unit checks. After tag validation, three jobs run in parallel.
 
-- The macOS runner checks the frontend, full Rust workspace and authenticated hosted stream. The stream check reuses the server test build.
-- The Windows runner runs native tests, including integration tests.
+- The macOS runner checks the frontend, full Rust workspace and authenticated hosted stream. Run `node scripts/parity.mjs --workspace` to check the four required native scenarios in the full workspace output. The stream check uses `node scripts/check-image.mjs --stream-only --workspace` to retain the same Cargo package selection.
+- The Windows runner runs `node scripts/parity.mjs --windows` for the combined desktop, local, server, engine, cluster, Google and core suites, including integration tests.
 - The hosted job builds and scans the image and exercises its HTTPS endpoints, regardless of which files changed.
 
-All three must pass before packaging or signing. The Windows and macOS workflows then verify the actual deliverables independently. A macOS distribution hold is recorded in the run summary and prevents the DMG job from starting. Windows remains eligible. For a manual Windows tag rebuild, select **Versioned build** and the existing tag. Branch previews retain their own smoke checks and artifact scans.
+Both native jobs repeat their package selection with `--private-store` on a disposable runner. This separately exercises the ignored credential-store test and requires an explicit pass. The [native test caches](../CONTRIBUTING.md#native-test-caches) never supply signing inputs. All three jobs must pass before packaging or signing. The Windows and macOS workflows then verify the actual deliverables independently. A macOS distribution hold is recorded in the run summary and prevents the DMG job from starting. Windows remains eligible. For a manual Windows tag rebuild, select **Versioned build** and the existing tag. Branch previews retain their own smoke checks and artifact scans.
 
 ## Collect release evidence
 
