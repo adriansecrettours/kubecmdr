@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import {
   desiredRules,
+  nativeParityRules,
   sourceRules,
   drift,
   repositorySettings,
@@ -116,13 +117,20 @@ export function inspectPublication(
   read,
   policyId,
   releaseId,
-  { laptopOnly = false, checkWindowsSigning = false } = {},
+  {
+    laptopOnly = false,
+    checkWindowsSigning = false,
+    nativeParity = false,
+  } = {},
 ) {
   const { issues, check } = inspectProtections(
     read,
     policyId,
     releaseId,
-    sourceRules,
+    nativeParity
+      ? (policy, release) =>
+          nativeParityRules(policy, release, { sourceOnly: true })
+      : sourceRules,
   );
   const env = "environments/openai-policy";
   check("OpenAI policy environment", () => {
@@ -215,8 +223,18 @@ export function inspectPublication(
   return issues;
 }
 
-export function inspectSetup(read, policyId, releaseId) {
-  const { issues, check } = inspectProtections(read, policyId, releaseId);
+export function inspectSetup(
+  read,
+  policyId,
+  releaseId,
+  { nativeParity = false } = {},
+) {
+  const { issues, check } = inspectProtections(
+    read,
+    policyId,
+    releaseId,
+    nativeParity ? nativeParityRules : desiredRules,
+  );
   inspectWindowsSigning(read, issues, check);
   return issues;
 }
@@ -290,6 +308,8 @@ if (import.meta.main) {
     } else {
       const sourceOnly = args[0] === "--source-only";
       if (sourceOnly) args.shift();
+      const nativeParity = args[0] === "--native-parity";
+      if (nativeParity) args.shift();
       const laptopOnly = sourceOnly && args[0] === "--laptop-only";
       if (laptopOnly) args.shift();
       const checkWindowsSigning =
@@ -300,15 +320,16 @@ if (import.meta.main) {
         (args.length !== 2 || !args.every((value) => /^[1-9]\d*$/.test(value)))
       )
         throw new Error(
-          "Usage: node governance/release-setup.mjs [--source-only [--laptop-only] [--check-windows-signing]] [POLICY_APP_ID RELEASE_APP_ID] or node governance/release-setup.mjs --federation",
+          "Usage: node governance/release-setup.mjs [--source-only] [--native-parity] [--laptop-only] [--check-windows-signing] [POLICY_APP_ID RELEASE_APP_ID] or node governance/release-setup.mjs --federation",
         );
       const [policyId, releaseId] = args.map(Number);
       const issues = sourceOnly
         ? inspectPublication(get, policyId, releaseId, {
+            nativeParity,
             laptopOnly,
             checkWindowsSigning,
           })
-        : inspectSetup(get, policyId, releaseId);
+        : inspectSetup(get, policyId, releaseId, { nativeParity });
       for (const issue of issues) console.error("- " + issue);
       if (issues.length) process.exitCode = 1;
       else {
