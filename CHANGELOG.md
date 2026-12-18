@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Proposed [international transfer safeguards](docs/contributor-privacy.md#where-your-information-would-be-processed) for contributor records. Collection remains closed.
 - Native CI tests now reuse [dependency downloads and Rust compiler outputs](CONTRIBUTING.md#native-test-caches). Windows and macOS release checks run overlapping suites together.
 - Added a read-only [recovery check](docs/guides/cla-review.md) for interrupted CLA record removals.
 
