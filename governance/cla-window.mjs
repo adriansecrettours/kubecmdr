@@ -87,7 +87,13 @@ export function approvalWindow({ expected, now, get, recoveryCutoff }) {
       check(false);
     }
     last = time;
-    return createHash("sha256").update(pinned).digest("hex");
+    // A fresh reader must also reject a signature from a rewritten window
+    // or a different recovery epoch, even if the raw value is identical.
+    return createHash("sha256")
+      .update(
+        JSON.stringify(["kubecmdr/cla-binding/v2", pinned, updated, cutoff]),
+      )
+      .digest("hex");
   };
   return currentCommit;
 }

@@ -499,3 +499,47 @@ for (const [label, change] of Object.entries({
     await assert.rejects(unlock()(target, options), unavailable);
   });
 }
+
+test("a restored encrypted signer and replayed window cannot reuse proof after a rewrite or a different cutoff", async () => {
+  const { options, unlock, pem, pass, pin, state, window, pair, checks } =
+    signing();
+  const original = await unlock()(target, options);
+  const backup = Buffer.from(pem);
+  const verifyProof = async (proof) => {
+    options.currentCommit = window();
+    await options.currentCommit();
+    return verify(
+      null,
+      approvalMessage(
+        state.lookup,
+        proof.digest,
+        options.currentCommit.binding(),
+      ),
+      pair.publicKey,
+      proof.signature,
+    );
+  };
+  assert(await verifyProof(original));
+  state.floor--;
+  assert.equal(await verifyProof(original), false);
+  state.floor++;
+  state.time += 100;
+  assert.equal(await verifyProof(original), false);
+  state.floor = state.time;
+  state.time++;
+  options.currentCommit = window();
+  await assert.rejects(
+    unlockCustodian(backup, Buffer.from(pass), pin)(target, options),
+    unavailable,
+  );
+  state.value = approvalValue("a".repeat(40), state.time);
+  options.currentCommit = window();
+  const restored = await unlockCustodian(
+    backup,
+    Buffer.from(pass),
+    pin,
+  )(target, options);
+  assert(await verifyProof(restored));
+  assert.equal(await verifyProof(original), false);
+  assert.equal(checks.length, 2);
+});

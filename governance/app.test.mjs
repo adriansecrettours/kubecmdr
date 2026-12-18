@@ -403,3 +403,55 @@ test("signed private coverage is refreshed before and after the App writes succe
   await assert.rejects(refresh(1, c), /CLA coverage unavailable/);
   assert.equal(c.events.at(-1).conclusion, "failure");
 });
+
+for (const outage of [false, true])
+  test(
+    "withdrawal during publication revokes both heads even if the old write fails: " +
+      outage,
+    async () => {
+      const c = fixture(externalApproved);
+      const publish = c.publish;
+      const old = c.state.headSha;
+      const replacement = "f".repeat(40);
+      c.publish = async (check) => {
+        const result = await publish(check);
+        if (check.conclusion === "success") {
+          c.state.receipts[0].revoked = true;
+          c.state.headSha = replacement;
+        } else if (outage && c.events.length === 3) throw Error("offline");
+        return result;
+      };
+      const run = reconcile(1, 13, c);
+      if (outage) await assert.rejects(run);
+      else await run;
+      assert.deepEqual(
+        c.events.map((e) => [e.headSha, e.conclusion]),
+        [
+          [old, "failure"],
+          [old, "success"],
+          [old, "failure"],
+          [replacement, "failure"],
+        ],
+      );
+    },
+  );
+
+test("an ambiguous success write still revokes a replacement head", async () => {
+  const c = fixture(externalApproved);
+  const publish = c.publish;
+  const replacement = "e".repeat(40);
+  c.publish = async (check) => {
+    const result = await publish(check);
+    if (check.conclusion === "success") {
+      c.state.headSha = replacement;
+      throw Error("lost reply");
+    }
+    return result;
+  };
+  await assert.rejects(
+    reconcile(1, 13, c),
+    /publication could not be verified/,
+  );
+  assert.equal(c.events.at(-1).headSha, replacement);
+  assert.equal(c.events.at(-1).conclusion, "failure");
+});
