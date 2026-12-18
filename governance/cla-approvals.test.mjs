@@ -169,7 +169,9 @@ test("a detached proof requires the same live window on both sides of the lookup
       }),
     });
   function issue() {
-    const binding = createHash("sha256").update(value).digest("hex");
+    const binding = createHash("sha256")
+      .update(JSON.stringify(["kubecmdr/cla-binding/v2", value, now, 1]))
+      .digest("hex");
     f.proof.signature = sign(
       null,
       approvalMessage(key, digest, binding),
