@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { readCoverage } from "./cla-coverage.mjs";
 import { externalApproved, commentFixture } from "./fixtures.mjs";
+import { recheckExternal } from "./cla-recheck.mjs";
 import { decide } from "./decision.mjs";
 
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
@@ -175,4 +176,106 @@ test("reject pre-adoption comments and expiry during GitHub lookup", async () =>
       return commentFixture(...args);
     },
   });
+});
+
+function attempt(change) {
+  const state = structuredClone(externalApproved);
+  const provider = service(change);
+  const evidence = {
+    state,
+    open: true,
+    draft: false,
+    policy: { ...state.automated, name: "kubecmdr-policy", appId: 3 },
+    invalidationPending: false,
+  };
+  const read = async () => evidence;
+  return {
+    provider,
+    evidence,
+    run: () =>
+      recheckExternal(externalApproved, {
+        provider,
+        read,
+        appId: 3,
+        maintainerId: 10,
+      }),
+  };
+}
+test("a previous green result requires two new challenges and stable policy evidence", async () => {
+  const nonces = new Set();
+  const f = attempt((_, reply) => nonces.add(reply.nonce));
+  f.evidence.state.cla.receipts = [];
+  await f.run();
+  assert.equal(nonces.size, 2);
+});
+for (const [label, mutate] of Object.entries({
+  withdrawal: (r) => (r.revoked = true),
+  dispute: (r) => (r.disputed = true),
+  expiry: (r) => (r.expiresAt = externalApproved.now),
+  changedCoverage: (r) => r.expiresAt--,
+  wrongBase: (r) => (r.baseSha = "c".repeat(40)),
+  outage: () => {
+    throw Error("private diagnostic");
+  },
+}))
+  test(
+    "green check cannot mask " + label + " during the final challenge",
+    async () => {
+      let count = 0;
+      const f = attempt((r) => {
+        if (++count === 2) mutate(r);
+      });
+      await assert.rejects(f.run(), {
+        message: "External recheck unavailable",
+      });
+      assert.equal(count, 2);
+    },
+  );
+for (const [label, alter] of Object.entries({
+  approval: (e) => (e.state.reviews = []),
+  invalidation: (e) => (e.invalidationPending = true),
+  ambiguous: (e) => delete e.invalidationPending,
+  closed: (e) => (e.open = false),
+  draft: (e) => (e.draft = true),
+  disabled: (e) => (e.state.cla.enabled = false),
+  stale: (e) => (e.state.headSha = "d".repeat(40)),
+  policy: (e) => (e.policy.conclusion = "skipped"),
+  issuer: (e) => e.policy.appId++,
+  context: (e) => (e.policy.name = "other"),
+  staleCheck: (e) => (e.policy.headSha = "d".repeat(40)),
+  unverified: (e) => (e.policy.verified = false),
+  maintainer: (e) => e.state.maintainerId++,
+
+  change: (e) => (e.state.impact.documentation = "Changed"),
+}))
+  test("reject " + label + " on final policy read", async () => {
+    let count = 0;
+    const f = attempt(() => {
+      if (++count === 2) alter(f.evidence);
+    });
+    await assert.rejects(f.run(), { message: "External recheck unavailable" });
+    assert.equal(count, 2);
+  });
+
+test("a company grant expiring during the final policy read stops the rehearsal", async () => {
+  const f = attempt((r) => {
+    company(r);
+    r.grant.expiresAt = externalApproved.now + 500;
+  });
+  f.evidence.state.identities.find((i) => i.id === 42).organizationId = 51;
+  let reads = 0;
+  const read = async () => {
+    if (++reads === 2) f.provider.now = () => externalApproved.now + 500;
+    return f.evidence;
+  };
+  await assert.rejects(
+    recheckExternal(externalApproved, {
+      provider: f.provider,
+      read,
+      appId: 3,
+      maintainerId: 10,
+    }),
+    { message: "External recheck unavailable" },
+  );
+  assert.equal(reads, 2);
 });
