@@ -61,6 +61,7 @@ test("reject other revisions before private lookups and suppress provider errors
     throw Error("private diagnostic");
   };
   const reader = privateReader(scope, f);
+  assert.deepEqual(Object.keys(reader), ["request"]);
   const challenge = {
     ...scope,
     revision: f.policy.revision,

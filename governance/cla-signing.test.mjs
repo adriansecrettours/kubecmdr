@@ -43,3 +43,7 @@ test("reject swapped, missing, noncanonical or non-Ed25519 keys", () => {
       message: "CLA signing unavailable",
     });
 });
+
+test("protected probe rejects a valid key from the synthetic rehearsal", () => {
+  assert.throws(() => probeSigner(env), { message: "CLA signing unavailable" });
+});

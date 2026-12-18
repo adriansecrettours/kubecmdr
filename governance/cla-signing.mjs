@@ -7,7 +7,8 @@ import {
 } from "node:crypto";
 
 // Pin only the public SPKI. A missing pin disables all protected use.
-export const coveragePin = null;
+export const coveragePin =
+  "MCowBQYDK2VwAyEAVNfI+9jyVGthdgf/UWz7bjyKwKtfQ4JbmUqSuBx/dYs=";
 
 function requireValid(value) {
   if (!value) throw Error("CLA signing unavailable");

@@ -67,7 +67,6 @@ export function privateReader(
       resolve,
     };
     return Object.freeze({
-      readComment,
       async request(challenge) {
         try {
           const query = structuredClone(challenge);
