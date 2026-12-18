@@ -315,3 +315,45 @@ test("renewing the same private tip between challenges cannot reuse an old green
   await assert.rejects(f.run(), { message: "External recheck unavailable" });
   assert.equal(count, 2);
 });
+
+for (const fault of ["suspended", "expired", "unavailable"]) {
+  test(
+    "a stale green check cannot survive a final window read that is " + fault,
+    async () => {
+      const { approvalWindow, approvalValue } =
+        await import("./cla-window.mjs");
+      const expected = "a".repeat(40);
+      const issued = externalApproved.now;
+      let time = issued;
+      const value = approvalValue(expected, issued);
+      let phase = 0,
+        reads = 0;
+      const currentCommit = approvalWindow({
+        expected,
+        now: () => time,
+        get: async () => {
+          reads++;
+          if (phase === 2) {
+            if (fault === "expired") time = issued + 60000;
+            if (fault === "unavailable") throw Error("private diagnostic");
+          }
+          return {
+            name: "CLA_APPROVAL_WINDOW",
+            updated_at: new Date(issued).toISOString(),
+            value: phase === 2 && fault === "suspended" ? "suspended" : value,
+          };
+        },
+      });
+      const f = attempt(() => {
+        phase++;
+      }, currentCommit);
+      await assert.rejects(f.run(), {
+        message: "External recheck unavailable",
+      });
+      assert.equal(phase, 2);
+      assert.equal(reads, 3);
+      assert.equal(f.evidence.policy.conclusion, "success");
+      assert.equal(f.evidence.invalidationPending, false);
+    },
+  );
+}
