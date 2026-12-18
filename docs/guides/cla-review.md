@@ -187,6 +187,17 @@ The [local signer](../../governance/cla-local-signer.mjs) is an offline adapter.
 
 The signer expects authenticated private callbacks for the reference digest, independent reconfirmations and current window. No production transport, cutoff source or automatic restore procedure is enabled by these tests.
 
+### Verify recovery while suspended
+
+The manual [CLA recovery verification](../../.github/workflows/cla-recovery.yml) compares live GitHub data against two independently prepared SHA-256 commitments on protected main. No R2, coverage signer or local private key is supplied. Run once after independently verifying both App installations and the offline record. Approve only the exact main revision in the protected reader environment.
+
+- The window App checks a suspended value and the recovery cutoff twice before and twice after the private read. Its pin covers the window update time, the exact UTC cutoff with milliseconds and the cutoff update time, in that order.
+- The private App reads the sole public key twice from the same signed default tip. Its pin covers the numeric repository ID, full tip SHA, signing key ID and canonical base64 public key without its newline.
+- To reproduce the pins privately, hash the UTF-8 bytes of compact JSON arrays. Prepend the string `kubecmdr/cla-recovery/v1` or `kubecmdr/cla-custodian/v1` respectively. Never publish the inputs. Verify each input against the independent record before changing either commitment.
+- Each step requests a separate read-only token and checks its revocation. An unexpected result or interrupted run requires investigation. Confirm token expiry or revocation before retrying. Keep issuance suspended.
+
+Any rotation or recovery requires reviewing new commitments in a protected PR. The probe checks snapshots only. It cannot guarantee that no change occurred between reads, prove that the local private key is recoverable or authorize a contribution.
+
 ### Decision retention and merge withdrawal
 
 The read-only transport checks the decision block before and after each download. A block, malformed response or access failure stops the read. Only an unambiguous missing object permits it to continue. Test the exact CLI response with synthetic records before activation.

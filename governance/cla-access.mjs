@@ -1,4 +1,5 @@
-import { sign } from "node:crypto";
+import { verifyCustodianPin } from "./cla-approvals.mjs";
+import { createHash, sign } from "node:crypto";
 import { request, requireEvidence as check } from "./installation.mjs";
 
 const root = "https://api.github.com";
@@ -18,7 +19,31 @@ export function probeAccess(env, send = fetch) {
 export function probeWindow(env, send = fetch) {
   return probe(env.CLA_WINDOW_APP_KEY, env.CLA_WINDOW_IDS, send, true);
 }
-async function probe(key, ids, send, window) {
+// Exact commissioning pins. Rotation or recovery requires independent review.
+const treePin =
+  "684507d36d85bbee87ec60926ca317cff2f30b983128341d956010474e1525dd";
+const suspendedPin =
+  "6577f09b9e9efd6161ebb45898fdc127ba89f80b09433d343d2be4e9660eca40";
+
+export async function probeRecovery(env, mode, send = fetch) {
+  check(mode === "custodian" || mode === "window");
+  if (mode === "custodian")
+    return probe(
+      env.CLA_APPROVAL_APP_KEY,
+      env.CLA_APPROVAL_IDS,
+      send,
+      false,
+      treePin,
+    );
+  return probe(
+    env.CLA_WINDOW_APP_KEY,
+    env.CLA_WINDOW_IDS,
+    send,
+    true,
+    suspendedPin,
+  );
+}
+async function probe(key, ids, send, window, anchor) {
   const slug = window ? "kubecmdr-cla-window" : "kubecmdr-cla-reader";
   const permission = window ? "environments" : "contents";
   check(/^\d+:\d+:\d+$/.test(ids));
@@ -92,27 +117,36 @@ async function probe(key, ids, send, window) {
         target.fork === false &&
         target.archived === false,
     );
+    const fresh = (path, options) =>
+      send(path, {
+        ...options,
+        cache: "no-store",
+        headers: { ...options.headers, "Cache-Control": "no-cache" },
+      });
     if (window) {
-      const name = "CLA_APPROVAL_WINDOW";
-      const url =
-        root +
-        "/repos/dadasco/kubecmdr/environments/cla-reader/variables/" +
-        name;
+      const variable = async (name) => {
+        const url =
+          root +
+          "/repos/dadasco/kubecmdr/environments/cla-reader/variables/" +
+          name;
+        const result = await request(url, token, "GET", undefined, fresh);
+        check(result.name === name);
+        return result;
+      };
       for (let i = 0; i < 2; i++) {
-        const result = await request(
-          url,
-          token,
-          "GET",
-          undefined,
-          (path, options) =>
-            send(path, {
-              ...options,
-              cache: "no-store",
-              headers: { ...options.headers, "Cache-Control": "no-cache" },
-            }),
-        );
-        check(result.name === name && result.value === "suspended");
+        const w = await variable("CLA_APPROVAL_WINDOW");
+        check(w.value === "suspended");
+        if (anchor) {
+          const c = await variable("CLA_RECOVERY_CUTOFF");
+          verifyRecoveryCutoff(w, c, anchor, Date.now());
+        }
       }
+    } else if (anchor) {
+      const call = (path, method, body) => {
+        check(path === "/graphql" && method === "POST");
+        return request(root + path, token, method, body, fresh);
+      };
+      for (let i = 0; i < 2; i++) await verifyCustodianPin(call, repo, anchor);
     }
   } finally {
     const revoked = await send(root + "/installation/token", {
@@ -136,4 +170,26 @@ if (import.meta.main) {
     console.error("CLA reader access could not be verified.");
     process.exitCode = 1;
   }
+}
+
+export function verifyRecoveryCutoff(w, c, anchor, now) {
+  check(
+    w.name === "CLA_APPROVAL_WINDOW" &&
+      w.value === "suspended" &&
+      c.name === "CLA_RECOVERY_CUTOFF",
+  );
+  const cutoff = Date.parse(c.value);
+  check(
+    Number.isSafeInteger(cutoff) &&
+      cutoff > 0 &&
+      cutoff < now &&
+      new Date(cutoff).toISOString() === c.value,
+  );
+  const bytes = JSON.stringify([
+    "kubecmdr/cla-recovery/v1",
+    w.updated_at,
+    c.value,
+    c.updated_at,
+  ]);
+  check(createHash("sha256").update(bytes).digest("hex") === anchor);
 }

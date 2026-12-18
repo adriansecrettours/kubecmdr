@@ -189,3 +189,25 @@ test("a detached proof requires the same live window on both sides of the lookup
   };
   await assert.rejects(f.read());
 });
+
+test("bind the verified public key to the approved signed tree without reading proofs", async () => {
+  const { verifyCustodianPin } = await import("./cla-approvals.mjs");
+  const { createHash } = await import("node:crypto");
+  const hash = createHash("sha256")
+    .update(JSON.stringify(["kubecmdr/cla-custodian/v1", 77, oid, keyId, pin]))
+    .digest("hex");
+  const probe = (f) => verifyCustodianPin(f.options.call, 77, hash);
+  await probe(fixture());
+  for (const mutate of [
+    (f) => (f.signature.isValid = false),
+    (f) => (f.commit.oid = "d".repeat(40)),
+    (f) => (f.signature.keyId = "B".repeat(16)),
+    (f) => (f.blob.text = "A".repeat(60) + "\n"),
+    (f) => (f.repo.visibility = "PUBLIC"),
+    (f) => f.commit.tree.entries.push({ name: "extra" }),
+  ]) {
+    const f = fixture();
+    mutate(f);
+    await assert.rejects(probe(f));
+  }
+});
