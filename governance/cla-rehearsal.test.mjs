@@ -111,3 +111,72 @@ test("report failed cleanup and still remove the other synthetic object", async 
   assert.equal(attempts, 2);
   assert.equal(objects.size, 1);
 });
+
+test("failed write reports only fixed labels and never assumes cleanup", async () => {
+  const { run } = fixture();
+  const messages = [];
+  await assert.rejects(
+    rehearse(
+      env,
+      async (cmd, args, opts) => {
+        if (args[1] === "put-object")
+          throw {
+            stderr:
+              "(AccessDenied) when calling the PutObject operation private diagnostic",
+          };
+        return run(cmd, args, opts);
+      },
+      (m) => messages.push(m),
+    ),
+  );
+  assert.deepEqual(messages, ["Write denied. Cleanup unconfirmed."]);
+});
+test("report cleanup separately from an interrupted read", async () => {
+  const { run, objects } = fixture();
+  const messages = [];
+  await assert.rejects(
+    rehearse(
+      env,
+      async (cmd, args, opts) => {
+        if (objects.size && args[1] === "get-object")
+          throw Error("private diagnostic");
+        return run(cmd, args, opts);
+      },
+      (m) => messages.push(m),
+    ),
+  );
+  assert.deepEqual(messages, ["Read failed. Created objects verified absent."]);
+});
+test("a failed deletion cannot produce a clean report", async () => {
+  const { run } = fixture();
+  const messages = [];
+  await assert.rejects(
+    rehearse(
+      env,
+      async (cmd, args, opts) => {
+        if (args[1] === "delete-object") throw Error("private diagnostic");
+        return run(cmd, args, opts);
+      },
+      (m) => messages.push(m),
+    ),
+  );
+  assert.deepEqual(messages, ["Cleanup failed. Cleanup unconfirmed."]);
+});
+test("an ambiguous marker write stays unconfirmed after acceptance cleanup", async () => {
+  const { run, objects } = fixture();
+  const messages = [];
+  await assert.rejects(
+    rehearse(
+      env,
+      async (cmd, args, opts) => {
+        const result = await run(cmd, args, opts);
+        if (args[1] === "put-object" && objects.size === 2)
+          throw Error("secret transport detail");
+        return result;
+      },
+      (m) => messages.push(m),
+    ),
+  );
+  assert.equal(objects.size, 1);
+  assert.deepEqual(messages, ["Write failed. Cleanup unconfirmed."]);
+});

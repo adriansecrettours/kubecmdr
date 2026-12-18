@@ -96,6 +96,8 @@ The [rehearsal workflow](../../.github/workflows/cla-rehearsal.yml) has no PR or
 3. Dispatch once from current protected main, compare the SHA before approving and review the result. The script creates a random prefix under `rehearsal/`, verifies conditional creation, duplicate rejection, readback and invalidation, then removes only objects it successfully created. A failed absence check fails the job.
 4. After success, failure or cancellation, revoke the temporary credential and remove all three environment secrets. Inspect the prefix privately. Interrupted or ambiguous writes can leave objects behind. Never recursively delete a prefix or retry before reconciling the previous attempt.
 
+On failure, the synthetic test reports a fixed stage and cleanup status when available. “Created objects verified absent” covers only acknowledged creations. A denied or interrupted write, missing report or failed cleanup requires private inspection. Confirm the temporary token has Object Read & Write on the dedicated EU bucket. Never copy provider errors, key names or credentials to public logs.
+
 The [17 December 2026 storage rehearsal](https://github.com/dadasco/kubecmdr/actions/runs/50143665147) passed on protected main. The job verified removal of both synthetic objects. The bucket listing was empty and all three temporary GitHub secrets were removed. This run covered storage operations only.
 
 ### Private approval record
@@ -130,7 +132,7 @@ The proposed process separates a durable agreement from a short-lived coverage r
 
 The [extended rehearsal](https://github.com/dadasco/kubecmdr/actions/runs/50153302949) also passed. Synthetic GitHub events exercised confirmation, signed coverage and withdrawal with live R2 storage. The bucket was empty after cleanup.
 
-The current synthetic round trip also exercises the participant resolver. It adds an uncovered submitter, disputes the company grant, restores the synthetic evidence and then withdraws confirmation. Each gap must block a fresh receipt. Run `node --test governance/cla-r2.test.mjs governance/cla-rehearsal.test.mjs` locally with in-memory storage. The earlier live rehearsal predates these checks.
+The current synthetic round trip also exercises the participant resolver. It adds an uncovered submitter, disputes the company grant, restores the synthetic evidence and then withdraws confirmation. Each gap must block a fresh receipt. Run `node --test governance/cla-r2.test.mjs governance/cla-rehearsal.test.mjs` locally with in-memory storage. The [18 December 2026 rehearsal](https://github.com/dadasco/kubecmdr/actions/runs/50345296834) passed these checks on [protected main](https://github.com/dadasco/kubecmdr/commit/ac5e965bdaccd323944563f198573cd8f8e4c053). The test used live R2 for confirmation and withdrawal, synthetic GitHub events, an ephemeral signer and in-memory custodian decisions. It did not exercise the live approval window or a merge. The workflow verified that both objects were gone. Cloudflare showed an empty bucket and GitHub showed no remaining rehearsal secrets.
 
 ### Verify the original submission
 
@@ -193,6 +195,34 @@ Run `node --test governance/cla-coverage.test.mjs` to rehearse a withdrawal afte
 
 The rehearsal has no GitHub write access and issues no merge token. Before activation, identify and restrict every route that could merge a PR using an earlier green result. Require fresh evidence at the merge boundary. Rehearse a missed withdrawal notification and a failed check update while the old result remains green. Verify that neither the UI nor the API can merge, then restore healthy delivery and verify a new decision. Keep external merges closed if the interval between verification and merge cannot be controlled.
 
+### Live withdrawal rehearsal
+
+On 18 December 2026, [synthetic PR #7](https://github.com/dadasco/kubecmdr-policy-rehearsal/pull/7)
+used a disposable base and one required synthetic commit status. GitHub reported
+the PR blocked without that status and clean after a successful evaluation.
+The operator then restricted updates to the test base with no bypass. During
+the second signed challenge, the operator suspended the live approval variable.
+The recheck rejected the decision while the status still showed success.
+GitHub reported the PR blocked and denied the merge API request with HTTP 405.
+
+A fresh evaluation recovered after a new authorization. A separate live test
+confirmed both existing and new readers refused an unchanged value after
+the 60-second deadline. The operator invalidated the synthetic status, closed
+the PR without merging, removed the temporary rule, branches and variable,
+and verified the original lab main commit.
+
+The test used GitHub CLI access to a lab environment, synthetic evidence and
+an ephemeral signing key. It exercised the verifier on a live variable and
+the GitHub API on a locked branch. The branch restriction was in place
+before withdrawal. GitHub did not monitor the variable or revoke the status.
+This leaves the following production checks open.
+
+- Verify a separately scoped read-only installation with no variable writes.
+- Test the UI and API under production-equivalent rules, including a failed
+  status update, delayed notification and withdrawal after the final read.
+- Demonstrate that only a trusted merger can write and that its own merge
+  cannot race a withdrawal. Keep external merges closed in the meantime.
+
 ## Before opening external contributions
 
 - Obtain written legal and privacy approval. Publish the approved terms, effective date, privacy notice and private support route. Limit stored evidence to the approved purpose and retention period.
@@ -218,8 +248,8 @@ valid. Success does not enable collection or authorize any contribution.
 
 ## Proposed GitHub approval window
 
-This design is offline. No variable, additional credential or live merge path
-has been provisioned. The [window reader](../../governance/cla-window.mjs)
+The design has been rehearsed in a [synthetic repository](#live-withdrawal-rehearsal).
+Production approval reads and merge enforcement remain disconnected. The [window reader](../../governance/cla-window.mjs)
 would use GitHub for independent approval tracking. Confirmation records stay
 in the EU-restricted R2 bucket under the [retention schedule](../contributor-privacy.md#retention-schedule).
 Keep employer documents out of Git. Treat even linkable hashes as subject to
