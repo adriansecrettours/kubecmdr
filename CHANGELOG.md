@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added [local YAML review](docs/guides/yaml-editing.md#local-review-only) for eligible namespaced resources such as KafkaConnector when the specific APIService lookup returns HTTP 403. Routing is unknown and **Apply without preview** sends a live change the server may reject or modify. Review again if the mode or local patch changes. Check the current object after an uncertain result.
+
 - Added a read-only [six-check preview and verification plan](docs/guides/branch-protection.md#native-parity-checks) for native Windows and macOS tests. Live protections are unchanged.
 
 - Proposed [international transfer safeguards](docs/contributor-privacy.md#where-your-information-would-be-processed) for contributor records. Collection remains closed.

@@ -271,6 +271,8 @@ export function YamlEditor({
   const [draft, setDraft] = useState("");
   const search = useTextSearch(draft);
   const [preview, setPreview] = useState<Preview>();
+  const localOnly =
+    preview?.type === "yamlReview" && preview.localOnly === true;
   const [pending, setPending] = useState<Pending>();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -592,7 +594,11 @@ export function YamlEditor({
         submittedReview.current = review;
         return request(
           target.host,
-          { type: "applyYaml", review },
+          {
+            type: "applyYaml",
+            review,
+            ...(localOnly && { confirmLocal: true as const }),
+          },
           "yamlResult",
           "yamlReview",
           "yamlConflict",
@@ -702,6 +708,18 @@ export function YamlEditor({
                     : " · Cluster-wide"}{" "}
                   on {target.cluster}
                 </p>
+                {localOnly && (
+                  <div
+                    className="yaml-review-warning"
+                    role="alert"
+                    key={preview.review}
+                  >
+                    <strong>Local review only.</strong> kubecmdr could not
+                    verify which server handles this API. Applying sends a live
+                    change without a server preview. The server may reject or
+                    modify it.
+                  </div>
+                )}
                 <fieldset disabled={!!pending || unavailable}>
                   <YamlReview
                     rows={preview.rows}
@@ -738,7 +756,11 @@ export function YamlEditor({
                     : !canReview
                 }
               >
-                {preview ? "Apply" : "Review changes"}
+                {localOnly
+                  ? "Apply without preview"
+                  : preview
+                    ? "Apply"
+                    : "Review changes"}
               </button>
             </div>
           </footer>
