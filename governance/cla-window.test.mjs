@@ -7,11 +7,13 @@ const unavailable = { message: "CLA approval window unavailable" };
 function fixture() {
   const state = {
     time: start,
+    cutoff: start - 1,
     updated: start,
     value: approvalValue(tip, start),
     reads: 0,
   };
   state.read = approvalWindow({
+    recoveryCutoff: async () => state.cutoff,
     expected: tip,
     now: () => state.time,
     async get(path) {
@@ -69,6 +71,7 @@ test("block if a read crosses expiry or fails and never leak the cause", async (
   for (const failure of [false, true]) {
     let time = start;
     const read = approvalWindow({
+      recoveryCutoff: async () => 1,
       expected: tip,
       now: () => time,
       get: async () => {
@@ -112,4 +115,37 @@ test("a locally held binding cannot outlive its original window", async () => {
   assert.throws(() => f.read.binding());
   f.time = start;
   await assert.rejects(f.read());
+});
+
+test("recovery requires a new window issued strictly after the independent cutoff", async () => {
+  for (const cutoff of [undefined, 0, start, start + 1]) {
+    const f = fixture();
+    f.cutoff = cutoff;
+    await assert.rejects(f.read(), unavailable);
+  }
+  const f = fixture();
+  await f.read();
+  f.cutoff = start;
+  await assert.rejects(f.read(), unavailable);
+  f.cutoff = start - 1;
+  await assert.rejects(f.read(), unavailable);
+  assert.throws(() => f.read.binding(), unavailable);
+});
+
+test("recovery starting during a live window read blocks the old value", async () => {
+  let cutoff = start - 1;
+  const read = approvalWindow({
+    expected: tip,
+    now: () => start,
+    recoveryCutoff: async () => cutoff,
+    get: async () => {
+      cutoff = start;
+      return {
+        name: "CLA_APPROVAL_WINDOW",
+        value: approvalValue(tip, start),
+        updated_at: new Date(start).toISOString(),
+      };
+    },
+  });
+  await assert.rejects(read(), unavailable);
 });

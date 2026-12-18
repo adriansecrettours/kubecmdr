@@ -69,7 +69,7 @@ async function evaluate(
         isDeepStrictEqual(before, after) &&
         decide({ ...after, now: end }).length === 0,
     );
-    return { after, start, end };
+    return { after, start, end, tip };
   } catch {
     throw Error("External recheck unavailable");
   }
@@ -107,17 +107,28 @@ export function rehearseMerge(expected, deps) {
         if (state === "checking") state = "failed";
       }
     },
-    commit() {
+    async commit() {
       requireCurrent(state === "checked");
-      const { after, start, end, binding } = snapshot;
+      const { after, start, end, binding, tip } = snapshot;
       snapshot = undefined;
       state = "committing";
       try {
         requireCurrent(deps.currentCommit.binding() === binding);
+        // Repeat the independent reads after the wait for commit. A missed
+        // signal must not turn a previously valid snapshot into authority.
+        requireCurrent(state === "committing");
+        const fresh = await evaluate(scope, deps);
+        requireCurrent(
+          state === "committing" &&
+            fresh.start >= end &&
+            fresh.tip === tip &&
+            isDeepStrictEqual(fresh.after, after) &&
+            deps.currentCommit.binding() === binding,
+        );
         const now = deps.provider.now();
         requireCurrent(
           id(now) &&
-            now >= end &&
+            now >= fresh.end &&
             now - start < 60000 &&
             decide({ ...after, now }).length === 0,
         );

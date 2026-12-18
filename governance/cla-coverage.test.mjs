@@ -300,6 +300,7 @@ test("renewing the same private tip between challenges cannot reuse an old green
   const now = () => externalApproved.now;
   let value = approvalValue(expected, now());
   const currentCommit = approvalWindow({
+    recoveryCutoff: async () => 1,
     expected,
     now,
     get: async () => ({
@@ -329,6 +330,7 @@ for (const fault of ["suspended", "expired", "unavailable"]) {
       let phase = 0,
         reads = 0;
       const currentCommit = approvalWindow({
+        recoveryCutoff: async () => 1,
         expected,
         now: () => time,
         get: async () => {
@@ -378,7 +380,7 @@ function boundary(change = () => {}) {
     finish: async () => {
       await gate.verify();
       change(gate, f);
-      gate.commit();
+      await gate.commit();
     },
   };
 }
@@ -387,14 +389,14 @@ test("a withdrawal after the final read wins even if the public check stays gree
   await assert.rejects(finish);
   assert.equal(f.evidence.policy.conclusion, "success");
   assert.equal(gate.state(), "withdrawn");
-  assert.throws(() => gate.commit());
+  await assert.rejects(gate.commit());
 });
 test("refuse an early commit and consume a successful attempt exactly once", async () => {
   const { gate, finish } = boundary();
-  assert.throws(() => gate.commit());
+  await assert.rejects(gate.commit());
   await finish();
   assert.equal(gate.state(), "merged");
-  assert.throws(() => gate.commit());
+  await assert.rejects(gate.commit());
   await assert.rejects(gate.verify());
   assert.throws(() => gate.withdraw());
 });
@@ -417,7 +419,7 @@ test("a changed clock or expired grant cannot reuse a verified attempt", async (
     );
     f.evidence.state.reviews[0].expiresAt = externalApproved.now + 500;
     await assert.rejects(finish);
-    assert.throws(() => gate.commit());
+    await assert.rejects(gate.commit());
   }
 });
 
@@ -430,7 +432,50 @@ test("withdrawal or a changed binding during the commit cannot be overwritten", 
       if (suspend) gate.withdraw();
       return suspend ? saved() : "1".repeat(64);
     };
-    assert.throws(() => gate.commit());
+    await assert.rejects(gate.commit());
     assert.equal(gate.state(), suspend ? "withdrawn" : "failed");
   }
+});
+
+test("commit rechecks missed changes after a green preflight", async () => {
+  for (const change of [
+    (f) => {
+      f.evidence.invalidationPending = true;
+    },
+    (f) => {
+      f.evidence.policy.conclusion = "failure";
+    },
+    (f) => {
+      f.evidence.state.headSha = "9".repeat(40);
+    },
+    (f) => {
+      f.provider.request = async () => {
+        throw Error("withdrawn");
+      };
+    },
+    (f) => {
+      f.provider.readComment = async () => null;
+    },
+  ]) {
+    const { gate, f } = boundary();
+    await gate.verify();
+    change(f);
+    await assert.rejects(async () => gate.commit());
+    assert.equal(gate.state(), "failed");
+  }
+});
+test("withdrawal during the final challenge beats the commit and any concurrent retry", async () => {
+  const { gate, f } = boundary();
+  await gate.verify();
+  const saved = f.provider.request;
+  let challenges = 0;
+  f.provider.request = async (q) => {
+    if (++challenges === 2) gate.withdraw();
+    return saved(q);
+  };
+  const pending = gate.commit();
+  await assert.rejects(async () => gate.commit());
+  await assert.rejects(pending);
+  assert.equal(challenges, 2);
+  assert.equal(gate.state(), "withdrawn");
 });
