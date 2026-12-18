@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { desiredRules, nativeParityRules } from "./rules.mjs";
+import { desiredRules, nativeParityRules, sourceRules } from "./rules.mjs";
 import {
   inspectPublication,
   inspectSetup,
@@ -206,6 +206,21 @@ test("source publication checks protection and packaging without reading signing
   assert.match(source(10, 20).join(), /Release tag creation.*bypass_actors/);
   data["rulesets/2"].bypass_actors = [];
   assert.deepEqual(source(10, 20), []);
+  const preview = () => source(10, 20, { nativeParity: true });
+  assert.match(preview().join(), /required_status_checks/);
+  const proposed = nativeParityRules(10, 20, { sourceOnly: true });
+  assert.deepEqual(proposed.creation, sourceRules(10, 20).creation);
+  assert.deepEqual(proposed.immutable, sourceRules(10, 20).immutable);
+  const baseline = data["rulesets/1"];
+  data["rulesets/1"] = proposed.main;
+  assert.deepEqual(preview(), []);
+  data["rulesets/2"].bypass_actors = desiredRules(
+    10,
+    20,
+  ).creation.bypass_actors;
+  assert.match(preview().join(), /Release tag creation.*bypass_actors/);
+  data["rulesets/2"].bypass_actors = [];
+  data["rulesets/1"] = baseline;
   const rehearsal = () =>
     inspectPublication(read, 10, 20, {
       laptopOnly: true,

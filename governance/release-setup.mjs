@@ -117,13 +117,20 @@ export function inspectPublication(
   read,
   policyId,
   releaseId,
-  { laptopOnly = false, checkWindowsSigning = false } = {},
+  {
+    laptopOnly = false,
+    checkWindowsSigning = false,
+    nativeParity = false,
+  } = {},
 ) {
   const { issues, check } = inspectProtections(
     read,
     policyId,
     releaseId,
-    sourceRules,
+    nativeParity
+      ? (policy, release) =>
+          nativeParityRules(policy, release, { sourceOnly: true })
+      : sourceRules,
   );
   const env = "environments/openai-policy";
   check("OpenAI policy environment", () => {
@@ -300,8 +307,9 @@ if (import.meta.main) {
       console.log(JSON.stringify(federation(get(oidc)), null, 2));
     } else {
       const sourceOnly = args[0] === "--source-only";
+      if (sourceOnly) args.shift();
       const nativeParity = args[0] === "--native-parity";
-      if (sourceOnly || nativeParity) args.shift();
+      if (nativeParity) args.shift();
       const laptopOnly = sourceOnly && args[0] === "--laptop-only";
       if (laptopOnly) args.shift();
       const checkWindowsSigning =
@@ -312,11 +320,12 @@ if (import.meta.main) {
         (args.length !== 2 || !args.every((value) => /^[1-9]\d*$/.test(value)))
       )
         throw new Error(
-          "Usage: node governance/release-setup.mjs [--native-parity | --source-only [--laptop-only] [--check-windows-signing]] [POLICY_APP_ID RELEASE_APP_ID] or node governance/release-setup.mjs --federation",
+          "Usage: node governance/release-setup.mjs [--source-only] [--native-parity] [--laptop-only] [--check-windows-signing] [POLICY_APP_ID RELEASE_APP_ID] or node governance/release-setup.mjs --federation",
         );
       const [policyId, releaseId] = args.map(Number);
       const issues = sourceOnly
         ? inspectPublication(get, policyId, releaseId, {
+            nativeParity,
             laptopOnly,
             checkWindowsSigning,
           })

@@ -110,8 +110,14 @@ export function drift(expected, actual) {
 }
 
 // Preview only. Keep the active four-check baseline until a coordinated rollout.
-export function nativeParityRules(policyId, releaseId) {
-  const rules = desiredRules(policyId, releaseId);
+export function nativeParityRules(
+  policyId,
+  releaseId,
+  { sourceOnly = false } = {},
+) {
+  const rules = sourceOnly
+    ? sourceRules(policyId, releaseId)
+    : desiredRules(policyId, releaseId);
   const checks = rules.main.rules.find(
     (rule) => rule.type === "required_status_checks",
   ).parameters.required_status_checks;
@@ -124,13 +130,14 @@ export function nativeParityRules(policyId, releaseId) {
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const sourceOnly = args[0] === "--source-only";
+  if (sourceOnly) args.shift();
   const native = args[0] === "--native-parity";
-  if (sourceOnly || native) args.shift();
+  if (native) args.shift();
   if (args.length !== 2) throw Error("Expected policy and release App IDs");
-  const render = sourceOnly
-    ? sourceRules
-    : native
-      ? nativeParityRules
-      : desiredRules;
-  console.log(JSON.stringify(render(...args.map(Number)), null, 2));
+  const [policyId, releaseId] = args.map(Number);
+  const render = sourceOnly ? sourceRules : desiredRules;
+  const rules = native
+    ? nativeParityRules(policyId, releaseId, { sourceOnly })
+    : render(policyId, releaseId);
+  console.log(JSON.stringify(rules, null, 2));
 }
