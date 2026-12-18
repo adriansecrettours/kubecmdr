@@ -309,14 +309,15 @@ test("an ambiguous absence response retains the decision block", async () => {
   assert.ok([...objects.keys()][0].includes("/withdrawn/"));
 });
 
-test("the runner requests the exact AWS CLI error format for missing objects", async () => {
+test("AWS CLI 2.42.5 prefixes missing-key diagnostics even in legacy mode", async () => {
   const { run, objects } = fixture();
   await rehearse(env, async (cmd, args, opts) => {
     try {
       return await run(cmd, args, opts);
     } catch (error) {
-      if (error.code === 254 && opts.env.AWS_CLI_ERROR_FORMAT !== "legacy")
-        error.stderr = "aws: [ERROR]: " + error.stderr;
+      assert.equal(opts.env.AWS_CLI_ERROR_FORMAT, "legacy");
+      if (error.code === 254)
+        error.stderr = "\naws: [ERROR]: " + error.stderr + "\n";
       throw error;
     }
   });
@@ -345,3 +346,45 @@ test("unexpected CLI output cannot authorize a write on the first read", async (
     ["get-object"],
   );
 });
+
+for (const [index, [label, code, stderr]] of [
+  [
+    "Read denied.",
+    254,
+    "aws: [ERROR]: An error occurred (AccessDenied) when calling the GetObject operation: private",
+  ],
+  [
+    "Read failed.",
+    1,
+    "aws: [ERROR]: An error occurred (NoSuchKey) when calling the GetObject operation: private",
+  ],
+  [
+    "Read failed.",
+    254,
+    "aws: [ERROR]: An error occurred (NoSuchKey) when calling the GetObject operation: private\nmore",
+  ],
+  [
+    "Read failed.",
+    254,
+    "aws: [ERROR]: An error occurred (NoSuchKey) when calling the PutObject operation: private",
+  ],
+].entries())
+  test(
+    "reject unexpected or denied AWS reads without disclosing details " + index,
+    async () => {
+      const messages = [],
+        calls = [];
+      await assert.rejects(
+        rehearse(
+          env,
+          async (_, args) => {
+            calls.push(args[1]);
+            throw { code, stderr };
+          },
+          (m) => messages.push(m),
+        ),
+      );
+      assert.deepEqual(calls, ["get-object"]);
+      assert.deepEqual(messages, [label + " No write attempted."]);
+    },
+  );
