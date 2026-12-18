@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { desiredRules } from "./rules.mjs";
+import { desiredRules, nativeParityRules } from "./rules.mjs";
 import {
   inspectPublication,
   inspectSetup,
@@ -341,4 +341,29 @@ test("source publication checks the repository independently of signing claims",
       /repository identity/,
     );
   }
+});
+
+test("native preview adds only two Actions checks and detects missing or misbound checks", () => {
+  const { data, read } = fixture();
+  const preview = () => inspectSetup(read, 10, 20, { nativeParity: true });
+  assert.match(preview().join(), /required_status_checks/);
+  const proposal = nativeParityRules(10, 20);
+  const expected = desiredRules(10, 20);
+  expected.main.rules
+    .find((r) => r.type === "required_status_checks")
+    .parameters.required_status_checks.push(
+      { context: "parity-macos", integration_id: 15368 },
+      { context: "parity-windows", integration_id: 15368 },
+    );
+  assert.deepEqual(proposal, expected);
+  data["rulesets/1"] = proposal.main;
+  assert.deepEqual(preview(), []);
+  assert.match(inspectSetup(read, 10, 20).join(), /required_status_checks/);
+  const checks = proposal.main.rules.find(
+    (r) => r.type === "required_status_checks",
+  ).parameters.required_status_checks;
+  checks.at(-1).integration_id = 10;
+  assert.match(preview().join(), /integration_id/);
+  checks.pop();
+  assert.match(preview().join(), /required_status_checks/);
 });

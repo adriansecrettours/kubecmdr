@@ -109,11 +109,28 @@ export function drift(expected, actual) {
   return issues;
 }
 
+// Preview only. Keep the active four-check baseline until a coordinated rollout.
+export function nativeParityRules(policyId, releaseId) {
+  const rules = desiredRules(policyId, releaseId);
+  const checks = rules.main.rules.find(
+    (rule) => rule.type === "required_status_checks",
+  ).parameters.required_status_checks;
+  for (const context of ["parity-macos", "parity-windows"]) {
+    checks.push({ context, integration_id: 15368 });
+  }
+  return rules;
+}
+
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const sourceOnly = args[0] === "--source-only";
-  if (sourceOnly) args.shift();
+  const native = args[0] === "--native-parity";
+  if (sourceOnly || native) args.shift();
   if (args.length !== 2) throw Error("Expected policy and release App IDs");
-  const render = sourceOnly ? sourceRules : desiredRules;
+  const render = sourceOnly
+    ? sourceRules
+    : native
+      ? nativeParityRules
+      : desiredRules;
   console.log(JSON.stringify(render(...args.map(Number)), null, 2));
 }
