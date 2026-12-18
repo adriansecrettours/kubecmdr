@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { withStorage } from "./cla-storage.mjs";
+import { githubApprovals } from "./cla-approvals.mjs";
 import { custodianSource } from "./cla-custodian.mjs";
 
 const target = {
@@ -176,4 +177,88 @@ test("read-only storage refuses arbitrary paths and excess bytes", async () => {
       await writeFile(args.at(-1), Buffer.alloc(262145));
     },
   );
+});
+
+test("a withdrawn approval blocks the old R2 record even after a branch rollback", async () => {
+  const f = fixture();
+  const keyId = "1234567890ABCDEF";
+  const approved = "f".repeat(40);
+  const withdrawn = "e".repeat(40);
+  let pin = approved;
+  let tip = approved;
+  let reads = 0;
+  const text = digest(f.bytes()) + "\n";
+  const readObject = f.deps.readObject;
+  f.deps.readObject = async (key) => {
+    reads++;
+    return readObject(key);
+  };
+  f.deps.currentDigest = githubApprovals({
+    repositoryId: 77,
+    keyId,
+    currentCommit: async () => pin,
+    call: async (path, method, { variables }) => {
+      const lookup = digest(
+        JSON.stringify({
+          domain: "kubecmdr/cla-decisions/v1",
+          repoId: target.repoId,
+          sourceRepoId: target.sourceRepoId,
+          prNumber: target.prNumber,
+          headSha: target.headSha,
+          baseSha: target.baseSha,
+          ...policy,
+        }),
+      );
+      assert.equal(variables.path, "v1/" + lookup + ".sha256");
+      const file =
+        tip === approved
+          ? {
+              mode: 33188,
+              type: "blob",
+              object: {
+                __typename: "Blob",
+                byteSize: 65,
+                isTruncated: false,
+                isBinary: false,
+                text,
+              },
+            }
+          : null;
+      const commit = {
+        __typename: "Commit",
+        oid: tip,
+        author: { user: { databaseId: 152498 } },
+        signature: {
+          __typename: "GpgSignature",
+          state: "VALID",
+          isValid: true,
+          keyId,
+          signer: { databaseId: 152498 },
+        },
+        file,
+      };
+      return {
+        data: {
+          repository: {
+            databaseId: 77,
+            owner: { __typename: "Organization", databaseId: 206176390 },
+            name: "kubecmdr-cla-approvals",
+            visibility: "PRIVATE",
+            isArchived: false,
+            isFork: false,
+            isDisabled: false,
+            defaultBranchRef: { name: "main", target: commit },
+          },
+        },
+      };
+    },
+  });
+  assert.deepEqual(await f.read(), f.snapshot);
+  pin = null;
+  await assert.rejects(f.read());
+  tip = pin = withdrawn;
+  await assert.rejects(f.read());
+  tip = approved;
+  await assert.rejects(f.read());
+  assert.equal(reads, 1);
 });

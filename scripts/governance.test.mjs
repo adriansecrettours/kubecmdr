@@ -16,3 +16,4 @@ import "../governance/parity-proof.test.mjs";
 import "../governance/cla-signing.test.mjs";
 import "../governance/cla-reader.test.mjs";
 import "../governance/cla-custodian.test.mjs";
+import "../governance/cla-approvals.test.mjs";

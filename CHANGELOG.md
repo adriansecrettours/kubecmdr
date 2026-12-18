@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added a read-only [CLA custodian decision check](docs/guides/cla-review.md#private-custodian-decisions) for private approval records. Collection stays closed.
+- Added a read-only [CLA custodian decision check](docs/guides/cla-review.md#private-custodian-decisions) with [independent GitHub approval verification](docs/guides/cla-review.md#independent-github-approval-lookup). Collection stays closed.
 
 - Prepared a [private CLA reader and signing check](docs/guides/cla-review.md#verify-the-protected-signing-key). Collection and external merges remain closed.
 

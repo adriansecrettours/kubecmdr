@@ -157,6 +157,18 @@ The [decision adapter](../../governance/cla-custodian.mjs) is staged for offline
 
 The production digest lookup and custodian publication path remain disconnected. Before connecting them, verify independent access controls, retention and deletion for decision objects, fail-closed recovery from a stale or restored copy and rejection during a concurrent withdrawal. Keep all identifiers, object keys, digests and approval evidence out of public logs.
 
+### Independent GitHub approval lookup
+
+The [GitHub adapter](../../governance/cla-approvals.mjs) can supply `currentDigest` in a trusted process. Its tests use synthetic responses. No workflow connects it to live decisions.
+
+- Reserve a dedicated private Dadasco repository named `kubecmdr-cla-approvals` for hashes alone. Keep Actions disabled there. Audit inherited organization permissions, installed Apps, collaborators and retention before storing any data. Hashes can be linked to individuals. Never commit R2 envelopes, contact details, grant evidence or tokens.
+- Allow a separate credential to read only that repository’s metadata and contents. Pin its numeric repository ID and the authorized maintainer’s GPG key ID outside contributor control. Use an authenticated GraphQL client that rejects redirects and redacts errors. Never run this lookup with the public PR token.
+- At `v1/<lookup-key>.sha256`, require a regular file containing exactly 64 lowercase SHA-256 hex digits and one LF. Require a verified maintainer-authored and maintainer-signed commit on the default branch `main`. A GitHub-generated merge signature cannot satisfy this check.
+- Before a change, suspend issuance and clear the independently trusted commit ID. Verify the full tree and record the approved commit through a separate protected channel. The `currentCommit` callback must read that live value before and after each GitHub lookup. Never take it from the approvals repository, R2, a cached job variable or a PR. Fail closed if that channel is unavailable.
+- For withdrawal, clear that independent ID first, invalidate prior coverage, remove the digest in a new signed revision and review the remaining tree before approving the new ID. Removing a file leaves Git history intact. Decide retention and erasure for that history before activation. A rollback of both the branch and its independent approval is outside the protection of this check.
+
+Run `node --test governance/cla-approvals.test.mjs governance/cla-custodian.test.mjs` to simulate withdrawal and rollback. Before live use, repeat with synthetic data under protected conditions and prove a stale green check cannot authorize a merge.
+
 ## Private coverage issuer
 
 The [issuer](../../governance/cla-issuer.mjs) accepts a challenge from the verifier. Its trusted resolver must independently enumerate every required contributor and supply private custodian decisions for that exact repository, source repository, PR, base, head and agreement. Do not copy decisions from a PR or use a contributor’s claimed affiliation. An explicit individual decision has a null organization and no grant. For company work, the Dadasco reviewer must privately verify the representative, rights holder, covered person, work, dates and authority before recording the separate grant. Reassess after an ownership change. Refuse ambiguous or multiple owners.
