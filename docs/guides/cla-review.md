@@ -287,3 +287,26 @@ Polling cannot detect every such replay or close the interval after the last
 read. Test propagation, concurrent writes and revocation with a synthetic
 repository before any rollout. Keep external merges blocked until the sole
 merge path can enforce a withdrawal even when a green check persists.
+
+## Verify the suspended approval window
+
+Keep the private approval reader separate. The proposed `kubecmdr-cla-window`
+App belongs to Dadasco and has only Environments read and mandatory Metadata
+read on kubecmdr. Check the selected repository, disabled webhook and absence
+of other grants before staging credentials. Environments read can expose
+settings for other environments in this repository. Never put personal data
+or credentials in a variable.
+
+1. With collection and external merges closed, set `CLA_APPROVAL_WINDOW`
+   to the literal value `suspended` in the protected `cla-reader` environment.
+   Do not replace an active decision to run this test.
+2. Stage the dedicated PEM as `CLA_WINDOW_APP_KEY` and the decimal App,
+   installation and repository IDs separated by colons as `CLA_WINDOW_IDS`
+   in that environment. Require main only, maintainer review and no admin bypass.
+3. Dispatch [CLA window verification](../../.github/workflows/cla-window.yml)
+   from current protected main. Verify the SHA before approving the first
+   attempt. The job checks the issuer, permissions and token scope, reads the
+   suspended value twice without caching and revokes its token. It reads no R2
+   data and cannot grant approval. A failed revocation requires investigation.
+4. Keep the window suspended. This probe does not test a live contributor
+   decision, issue a coverage receipt or remove the external hold.

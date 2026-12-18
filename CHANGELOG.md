@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a protected [read-only check for the suspended CLA approval window](docs/guides/cla-review.md#verify-the-suspended-approval-window).
 - Verified [approval withdrawal and expiry in the GitHub rehearsal](docs/guides/cla-review.md#live-withdrawal-rehearsal) and added tests for a failed final lookup.
 - Report the failed stage and cleanup status of [synthetic CLA storage tests](docs/guides/cla-review.md) without disclosing private records.
 
