@@ -31,7 +31,21 @@ Read back repository details and each full ruleset by ID with administration acc
 
 Require successful `parity-macos` and `parity-windows` results from the [Native parity workflow](../../.github/workflows/parity.yml) for the current revision of every eligible same-repository maintainer PR. Verify both jobs actually ran. A skipped job, missing result or disabled workflow blocks merge. Keep all existing App and laptop requirements. Both native suites must also pass in the versioned build before packaging.
 
-These extra required checks need a separately authorized administrator rollout. Native parity runs independently of the Quality workflow, which stays disabled during laptop-only operation. The current rules generator and drift checks do not include the two new contexts. Keep merges frozen until the rules, verification tooling and live main ruleset are updated together. Verify the observed check names and GitHub Actions issuer, then test missing, stale and failed results before resuming.
+These extra required checks need a separately authorized administrator rollout. Native parity runs independently of the Quality workflow, which stays disabled during laptop-only operation. The default comparison still expects four App checks. Preview the proposed six checks with these read-only commands. Verify the policy and release App IDs against their registrations first.
+
+```sh
+node governance/rules.mjs --native-parity 6214250 6214253
+node governance/release-setup.mjs 6214250 6214253
+node governance/release-setup.mjs --native-parity 6214250 6214253
+node governance/parity-proof.mjs "$PR" "$BASE_SHA" "$HEAD_SHA" "$RUN_ID"
+```
+
+Choose the baseline before comparing. The examples above assume release App tag creation is already authorized. For a source-only deployment, use `--source-only` on both tools for the baseline and `--source-only --native-parity` for the preview. Keep any existing `--laptop-only` or `--check-windows-signing` options after those flags on the setup check. The source-only preview must retain an empty tag-creation bypass list. Stop on any difference in release authority.
+
+1. Before rollout, expect a clean default comparison and only a required-check list difference in the preview. Compare both rendered lists. The proposal adds only the two native contexts bound to GitHub Actions (15368). Keep strict updates, signatures, no bypass, the four App contexts and both tag protections.
+2. While the PR is open, independently record the current main and signed PR revisions. Capture the [native evidence](../../governance/parity-proof.mjs) before merging or deleting a branch. GitHub may omit the PR association later. Require both successful jobs from the same attempt, workflow and check suite. Recheck refs and review threads immediately before merging. This diagnostic cannot authorize a merge or establish that a workflow's contents are trusted.
+3. Before activation, protect the workflow definition and require the trusted policy App to reject missing, skipped, neutral, failed, stale, spoofed or mixed-attempt results. Exercise those failures and a clean pass on an authorized rehearsal repository. A matching check name alone cannot establish that tests ran. Keep external merges blocked. Forks currently skip native jobs and need a separate isolated test path and review policy.
+4. Obtain separate administrator approval. Freeze merges and releases, save the current settings privately, update the default comparison and live rules together, then verify readback and repeat positive and negative probes. On drift or incomplete evidence, retain the freeze, investigate and require approval for recovery. Never weaken a check to unblock a PR.
 
 Require equivalent Windows and macOS functionality for every new or changed feature. Each difference needs explicit maintainer agreement in advance. Record its scope and approval in the PR and review evidence. An exception never waives either test run.
 
