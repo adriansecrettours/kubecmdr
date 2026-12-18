@@ -21,8 +21,9 @@ export function approvalValue(verifiedTip, issued) {
 
 // Construct once per evaluation and share across both coverage challenges.
 // A failure permanently closes this instance, even after service recovery.
-export function approvalWindow({ expected, now, get }) {
-  let pinned,
+export function approvalWindow({ expected, now, get, recoveryCutoff }) {
+  let cutoff,
+    pinned,
     updated,
     last = 0,
     failed = false,
@@ -33,7 +34,13 @@ export function approvalWindow({ expected, now, get }) {
       busy = true;
       const start = now();
       check(id(start) && start >= last);
+      // Outside the restored store. During recovery the source must refuse
+      // reads, then return a strictly newer floor before signing resumes.
+      const floor = await recoveryCutoff();
+      cutoff ??= floor;
+      check(id(floor) && floor === cutoff && floor < start);
       const result = await get(path);
+      check((await recoveryCutoff()) === cutoff);
       const end = now();
       check(!failed && id(end) && end >= start && result.name === name);
       const raw = result.value;
@@ -50,6 +57,7 @@ export function approvalWindow({ expected, now, get }) {
         typeof nonce === "string" &&
           /^[a-f0-9]{64}$/.test(nonce) &&
           raw === value(expected, issued, nonce) &&
+          issued > cutoff &&
           issued <= start &&
           end - issued < 60000,
       );

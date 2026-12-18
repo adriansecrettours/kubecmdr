@@ -1,6 +1,8 @@
+import { approvalWindow, approvalValue } from "./cla-window.mjs";
+import { unlockCustodian } from "./cla-local-signer.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, verify } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { withStorage } from "./cla-storage.mjs";
 import { githubApprovals, approvalMessage } from "./cla-approvals.mjs";
@@ -190,19 +192,16 @@ test("read-only storage refuses arbitrary paths and excess bytes", async () => {
 });
 
 test("a withdrawn approval blocks the old R2 record even after a branch rollback", async () => {
-  const f = fixture();
+  const context = signing();
+  const { f, options, unlock, pin: publicPin, expected: approved } = context;
+  const proof = await unlock()(target, options);
   const keyId = "1234567890ABCDEF";
-  const approved = "f".repeat(40);
   const withdrawn = "e".repeat(40);
   let pin = approved;
   let tip = approved;
   let reads = 0;
-  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-  const publicPin = publicKey
-    .export({ format: "der", type: "spki" })
-    .toString("base64");
   const text = publicPin + "\n";
-  const windowId = "1".repeat(64);
+  const windowId = options.currentCommit.binding();
   const readObject = f.deps.readObject;
   f.deps.readObject = async (key) => {
     reads++;
@@ -226,11 +225,8 @@ test("a withdrawn approval blocks the old R2 record even after a branch rollback
         }),
       );
       assert.equal(key, lookup);
-      const d = digest(f.bytes());
-      return {
-        digest: d,
-        signature: sign(null, approvalMessage(key, d, windowId), privateKey),
-      };
+      assert.equal(proof.digest, digest(f.bytes()));
+      return proof;
     },
     call: async (path, method, { variables }) => {
       assert.equal(variables.path, "custodian.pub");
@@ -336,4 +332,170 @@ for (const mode of ["clear", "blocked", "during", "denied", "ambiguous"]) {
       assert.equal(calls.length, ["clear", "during"].includes(mode) ? 3 : 1);
     },
   );
+}
+
+function signing() {
+  const f = fixture();
+  const pair = generateKeyPairSync("ed25519");
+  const pin = pair.publicKey
+    .export({ format: "der", type: "spki" })
+    .toString("base64");
+  const pass = Buffer.from("synthetic disposable key");
+  const pem = pair.privateKey.export({
+    format: "pem",
+    type: "pkcs8",
+    cipher: "aes-256-cbc",
+    passphrase: pass,
+  });
+  const unlock = () =>
+    unlockCustodian(Buffer.from(pem), Buffer.from(pass), pin);
+  const expected = "a".repeat(40);
+  const state = {
+    floor: now - 5,
+    time: now,
+    active: true,
+    value: approvalValue(expected, now),
+  };
+  const window = () =>
+    approvalWindow({
+      expected,
+      now: () => state.time,
+      recoveryCutoff: async () => state.floor,
+      get: async () => ({
+        name: "CLA_APPROVAL_WINDOW",
+        updated_at: new Date(state.time).toISOString(),
+        value: state.value,
+      }),
+    });
+  const checks = [];
+  const options = {
+    policy,
+    now: () => state.time,
+    currentCommit: window(),
+    reviewed: f.bytes(),
+    currentDigest: async (key) => {
+      state.lookup = key;
+      return state.active ? digest(f.bytes()) : null;
+    },
+    confirm: async ({ kind, binding, account }) => {
+      checks.push([kind, account]);
+      return {
+        kind,
+        binding,
+        record: structuredClone(kind === "company" ? f.row.grant : f.row),
+      };
+    },
+  };
+  return {
+    f,
+    options,
+    checks,
+    state,
+    unlock,
+    pair,
+    pin,
+    pem,
+    pass,
+    expected,
+    window,
+  };
+}
+const unavailable = { message: "CLA custodian signing unavailable" };
+test("unlock only a matching encrypted key and consume the passphrase even on failure", () => {
+  const { pem, pass, pin, pair } = signing();
+  for (const [input, secret, pub] of [
+    [pem, Buffer.from("wrong"), pin],
+    [pem, Buffer.from(pass), "bad"],
+    [
+      pair.privateKey.export({ format: "pem", type: "pkcs8" }),
+      Buffer.from(pass),
+      pin,
+    ],
+  ]) {
+    assert.throws(
+      () => unlockCustodian(Buffer.from(input), secret, pub),
+      unavailable,
+    );
+    assert.ok(secret.every((v) => v === 0));
+  }
+  unlockCustodian(Buffer.from(pem), pass, pin);
+  assert.ok(pass.every((v) => v === 0));
+});
+test("restored bytes cannot reuse earlier decisions or an earlier approval window", async () => {
+  const { state, options, unlock, pair, checks, expected, window } = signing();
+  const once = unlock();
+  const old = await once(target, options);
+  await assert.rejects(once(target, options), unavailable);
+  state.floor = now + 1;
+  state.time = now + 2;
+  options.currentCommit = window();
+  await assert.rejects(unlock()(target, options), unavailable);
+  state.value = approvalValue(expected, state.time);
+  options.currentCommit = window();
+  const renewed = await unlock()(target, options);
+  const message = approvalMessage(
+    state.lookup,
+    renewed.digest,
+    options.currentCommit.binding(),
+  );
+  assert(!verify(null, message, pair.publicKey, old.signature));
+  assert(verify(null, message, pair.publicKey, renewed.signature));
+  assert.deepEqual(checks, [
+    ["individual", 42],
+    ["individual", 42],
+  ]);
+});
+test("company authority requires separate confirmation for this exact grant", async () => {
+  const { f, options, unlock, checks } = signing();
+  f.row.organizationId = f.snapshot.people[0].organizationId = 27;
+  const { commentId, acceptancePR, pendingAtAcceptance, ...grant } = f.row;
+  f.row.grant = { ...grant, authorityVerified: true, representativeId: 56 };
+  options.reviewed = f.bytes();
+  await unlock()(target, options);
+  assert.deepEqual(checks, [
+    ["individual", 42],
+    ["company", 42],
+  ]);
+  const confirm = options.confirm;
+  options.confirm = async (q) => {
+    const result = await confirm(q);
+    if (q.kind === "company") result.record.representativeId++;
+    return result;
+  };
+  await assert.rejects(unlock()(target, options), unavailable);
+});
+for (const [label, change] of Object.entries({
+  outage: () => {
+    throw Error("private diagnostic");
+  },
+  withdrawal: ({ state }) => {
+    state.active = false;
+  },
+  restore: ({ state }) => {
+    state.floor = now;
+  },
+  expired: ({ state }) => {
+    state.time += 1000;
+  },
+  suspension: ({ state }) => {
+    state.value = "suspended";
+  },
+  stale: (_, proof) => {
+    proof.binding = "0".repeat(64);
+  },
+  disputed: (_, proof) => {
+    proof.record.disputed = true;
+  },
+})) {
+  test("discard a custodian signature on " + label, async () => {
+    const context = signing();
+    const { options, unlock } = context;
+    const confirm = options.confirm;
+    options.confirm = async (q) => {
+      const proof = await confirm(q);
+      change(context, proof);
+      return proof;
+    };
+    await assert.rejects(unlock()(target, options), unavailable);
+  });
 }

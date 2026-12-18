@@ -159,6 +159,7 @@ test("a detached proof requires the same live window on both sides of the lookup
   let value = approvalValue(oid, now);
   const reader = () =>
     approvalWindow({
+      recoveryCutoff: async () => 1,
       expected: oid,
       now: () => now,
       get: async () => ({
