@@ -3,22 +3,30 @@ import { request, requireEvidence as check } from "./installation.mjs";
 
 const root = "https://api.github.com";
 const owner = 206176390;
-const slug = "kubecmdr-cla-reader";
-function readOnly(p) {
+
+function readOnly(p, permission) {
   return (
-    p.contents === "read" &&
+    p[permission] === "read" &&
     p.metadata === "read" &&
     Object.keys(p).length === 2
   );
 }
 
-export async function probeAccess(env, send = fetch) {
-  const { CLA_APPROVAL_APP_KEY: key, CLA_APPROVAL_IDS: ids } = env;
+export function probeAccess(env, send = fetch) {
+  return probe(env.CLA_APPROVAL_APP_KEY, env.CLA_APPROVAL_IDS, send, false);
+}
+export function probeWindow(env, send = fetch) {
+  return probe(env.CLA_WINDOW_APP_KEY, env.CLA_WINDOW_IDS, send, true);
+}
+async function probe(key, ids, send, window) {
+  const slug = window ? "kubecmdr-cla-window" : "kubecmdr-cla-reader";
+  const permission = window ? "environments" : "contents";
   check(/^\d+:\d+:\d+$/.test(ids));
   const [app, installation, repo] = ids.split(":").map(Number);
   check(
     [app, installation, repo].every((n) => Number.isSafeInteger(n) && n > 0),
   );
+  if (window) check(repo === 1493706001);
   const now = Math.floor(Date.now() / 1000);
   const encode = (obj) =>
     Buffer.from(JSON.stringify(obj)).toString("base64url");
@@ -36,7 +44,7 @@ export async function probeAccess(env, send = fetch) {
     registration.id === app &&
       registration.slug === slug &&
       registration.owner.id === owner &&
-      readOnly(registration.permissions) &&
+      readOnly(registration.permissions, permission) &&
       registration.events.length === 0,
   );
   const path = "/app/installations";
@@ -50,7 +58,7 @@ export async function probeAccess(env, send = fetch) {
       entry.target_type === "Organization" &&
       entry.repository_selection === "selected" &&
       entry.suspended_at === null &&
-      readOnly(entry.permissions) &&
+      readOnly(entry.permissions, permission) &&
       entry.events.length === 0,
   );
   const grant = await request(
@@ -59,14 +67,14 @@ export async function probeAccess(env, send = fetch) {
     "POST",
     {
       repository_ids: [repo],
-      permissions: { contents: "read", metadata: "read" },
+      permissions: { [permission]: "read", metadata: "read" },
     },
     send,
   );
   const token = grant.token;
   check(typeof token === "string" && token.length > 0);
   try {
-    check(readOnly(grant.permissions));
+    check(readOnly(grant.permissions, permission));
     const result = await request(
       root + "/installation/repositories",
       token,
@@ -80,10 +88,32 @@ export async function probeAccess(env, send = fetch) {
         result.repositories.length === 1 &&
         target.id === repo &&
         target.owner.id === owner &&
-        target.private === true &&
+        target.private === !window &&
         target.fork === false &&
         target.archived === false,
     );
+    if (window) {
+      const name = "CLA_APPROVAL_WINDOW";
+      const url =
+        root +
+        "/repos/dadasco/kubecmdr/environments/cla-reader/variables/" +
+        name;
+      for (let i = 0; i < 2; i++) {
+        const result = await request(
+          url,
+          token,
+          "GET",
+          undefined,
+          (path, options) =>
+            send(path, {
+              ...options,
+              cache: "no-store",
+              headers: { ...options.headers, "Cache-Control": "no-cache" },
+            }),
+        );
+        check(result.name === name && result.value === "suspended");
+      }
+    }
   } finally {
     const revoked = await send(root + "/installation/token", {
       method: "DELETE",

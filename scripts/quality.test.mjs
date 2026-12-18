@@ -54,7 +54,9 @@ for (const [filename, workflow] of workflows) {
       });
       delete job.steps[2].env;
     }
-    if (["cla-signing.yml", "cla-access.yml"].includes(filename)) {
+    if (
+      ["cla-signing.yml", "cla-access.yml", "cla-window.yml"].includes(filename)
+    ) {
       assert.deepEqual(checked.on, { workflow_dispatch: null });
       assert.deepEqual(Object.keys(checked.jobs), ["verify"]);
       const job = checked.jobs.verify;
@@ -76,21 +78,29 @@ for (const [filename, workflow] of workflows) {
         });
       assert.deepEqual(
         job.steps[3],
-        filename === "cla-access.yml"
+        filename === "cla-window.yml"
           ? {
-              run: "node governance/cla-access.mjs",
+              run: "node governance/cla-window-probe.mjs",
               env: {
-                CLA_APPROVAL_APP_KEY: "${{ secrets.CLA_APPROVAL_APP_KEY }}",
-                CLA_APPROVAL_IDS: "${{ secrets.CLA_APPROVAL_IDS }}",
+                CLA_WINDOW_IDS: "${{ secrets.CLA_WINDOW_IDS }}",
+                CLA_WINDOW_APP_KEY: "${{ secrets.CLA_WINDOW_APP_KEY }}",
               },
             }
-          : {
-              run: "node governance/cla-signing.mjs",
-              env: {
-                CLA_COVERAGE_SIGNING_KEY:
-                  "${{ secrets.CLA_COVERAGE_SIGNING_KEY }}",
+          : filename === "cla-access.yml"
+            ? {
+                run: "node governance/cla-access.mjs",
+                env: {
+                  CLA_APPROVAL_APP_KEY: "${{ secrets.CLA_APPROVAL_APP_KEY }}",
+                  CLA_APPROVAL_IDS: "${{ secrets.CLA_APPROVAL_IDS }}",
+                },
+              }
+            : {
+                run: "node governance/cla-signing.mjs",
+                env: {
+                  CLA_COVERAGE_SIGNING_KEY:
+                    "${{ secrets.CLA_COVERAGE_SIGNING_KEY }}",
+                },
               },
-            },
       );
       delete job.steps[3].env;
     }
@@ -390,6 +400,7 @@ for (const [filename, workflow] of workflows) {
       "cla-credentials.yml",
       "cla-signing.yml",
       "cla-access.yml",
+      "cla-window.yml",
     ].includes(filename)
   ) {
     test(workflow.name + " does not upload artifacts", () => {

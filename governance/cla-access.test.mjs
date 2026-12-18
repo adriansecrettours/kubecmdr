@@ -1,19 +1,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { probeAccess } from "./cla-access.mjs";
+import { probeAccess, probeWindow } from "./cla-access.mjs";
 const env = {
   CLA_APPROVAL_IDS: "11:22:33",
   CLA_APPROVAL_APP_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 })
     .privateKey,
 };
 const owner = { id: 206176390 };
-function mock() {
+function mock(window = false) {
+  const permission = window ? "environments" : "contents";
+  const repoId = window ? 1493706001 : 33;
   const common = {
-    permissions: { metadata: "read", contents: "read" },
+    permissions: { metadata: "read", [permission]: "read" },
     events: [],
   };
-  const app = { ...common, id: 11, slug: "kubecmdr-cla-reader", owner };
+  const app = {
+    ...common,
+    id: 11,
+    slug: window ? "kubecmdr-cla-window" : "kubecmdr-cla-reader",
+    owner,
+  };
   const installation = {
     ...common,
     id: 22,
@@ -24,7 +31,13 @@ function mock() {
     suspended_at: null,
   };
   const grant = { permissions: { ...common.permissions }, token: "synthetic" };
-  const repo = { id: 33, owner, private: true, archived: false, fork: false };
+  const repo = {
+    id: repoId,
+    owner,
+    private: !window,
+    archived: false,
+    fork: false,
+  };
   const result = { total_count: 1, repositories: [repo] };
   const routes = [
     ["GET", "/app", app],
@@ -33,6 +46,13 @@ function mock() {
     ["GET", "/installation/repositories", result],
     ["DELETE", "/installation/token", null],
   ];
+  const variable = { name: "CLA_APPROVAL_WINDOW", value: "suspended" };
+  if (window)
+    routes.push([
+      "GET",
+      "/repos/dadasco/kubecmdr/environments/cla-reader/variables/CLA_APPROVAL_WINDOW",
+      variable,
+    ]);
   const calls = [];
   async function send(url, options) {
     const route = routes.find(
@@ -44,16 +64,16 @@ function mock() {
     calls.push(options.method);
     if (options.method === "POST")
       assert.deepEqual(JSON.parse(options.body), {
-        repository_ids: [33],
-        permissions: { metadata: "read", contents: "read" },
+        repository_ids: [repoId],
+        permissions: { metadata: "read", [permission]: "read" },
       });
-    if (route === routes[3] || route === routes[4])
+    if (routes.indexOf(route) >= 3)
       assert.equal(options.headers.Authorization, "Bearer synthetic");
     return route[2] === null
       ? new Response(null, { status: 204 })
       : Response.json(route[2]);
   }
-  return { app, installation, grant, repo, result, send, calls };
+  return { variable, app, installation, grant, repo, result, send, calls };
 }
 test("mint and revoke a single-repository read token without reading records", async () => {
   const m = mock();
@@ -96,4 +116,43 @@ test("a failed revocation fails the probe", async () => {
         : m.send(url, o),
     ),
   );
+});
+const windowEnv = {
+  CLA_WINDOW_IDS: "11:22:1493706001",
+  CLA_WINDOW_APP_KEY: env.CLA_APPROVAL_APP_KEY,
+};
+test("read only the suspended window twice and revoke the environment token", async () => {
+  const m = mock(true);
+  await probeWindow(windowEnv, m.send);
+  assert.deepEqual(m.calls, [
+    "GET",
+    "GET",
+    "POST",
+    "GET",
+    "GET",
+    "GET",
+    "DELETE",
+  ]);
+});
+test("reject a changed window during verification and revoke", async () => {
+  const m = mock(true);
+  await assert.rejects(
+    probeWindow(windowEnv, async (...args) => {
+      if (m.calls.length === 5) m.variable.value = "active";
+      return m.send(...args);
+    }),
+  );
+  assert.equal(m.calls.at(-1), "DELETE");
+});
+test("never substitute the private contents reader or allow environment writes", async () => {
+  for (const change of [
+    (m) => (m.app.slug = "kubecmdr-cla-reader"),
+    (m) => (m.installation.permissions.environments = "write"),
+    (m) => (m.app.permissions.contents = "read"),
+  ]) {
+    const m = mock(true);
+    change(m);
+    await assert.rejects(probeWindow(windowEnv, m.send));
+    assert.ok(!m.calls.includes("POST"));
+  }
 });

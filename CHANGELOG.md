@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a protected [read-only check for the suspended CLA approval window](docs/guides/cla-review.md#verify-the-suspended-approval-window).
+
 - Rehearsed [GitHub approval expiry and withdrawal](docs/guides/cla-review.md#proposed-github-approval-window) during CLA rechecks. Live collection stays closed.
 - Verify [CLA withdrawal markers](docs/guides/cla-review.md) after writes and isolate concurrent R2 operations. Collection remains closed.
 
