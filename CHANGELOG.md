@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Updated the CLA storage rehearsal to recognize the AWS CLI legacy error prefix and distinguish access failures from missing objects. Documented how to retain protected test secrets between approved runs.
+- Updated CLA storage reads to use structured AWS CLI errors so retry counts cannot obscure missing objects. Documented how to retain protected test secrets between approved runs.
 
 - Extended the [private storage rehearsal](docs/guides/cla-review.md#manual-synthetic-storage-test) to withdraw a decision during download and verify object identity before cleanup.
 

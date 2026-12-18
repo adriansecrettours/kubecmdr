@@ -55,8 +55,11 @@ function fixture() {
       if (!objects.has(key))
         throw {
           code: 254,
-          stderr:
-            "An error occurred (NoSuchKey) when calling the GetObject operation: The specified key does not exist.",
+          stderr: JSON.stringify(
+            { Code: "NoSuchKey", Message: "The specified key does not exist." },
+            null,
+            4,
+          ),
         };
       await writeFile(args.at(-1), objects.get(key));
     } else if (op === "head-object") {
@@ -309,17 +312,14 @@ test("an ambiguous absence response retains the decision block", async () => {
   assert.ok([...objects.keys()][0].includes("/withdrawn/"));
 });
 
-test("AWS CLI 2.42.5 prefixes missing-key diagnostics even in legacy mode", async () => {
+test("use structured GET errors with retries disabled", async () => {
   const { run, objects } = fixture();
   await rehearse(env, async (cmd, args, opts) => {
-    try {
-      return await run(cmd, args, opts);
-    } catch (error) {
-      assert.equal(opts.env.AWS_CLI_ERROR_FORMAT, "legacy");
-      if (error.code === 254)
-        error.stderr = "\naws: [ERROR]: " + error.stderr + "\n";
-      throw error;
+    if (args[1] === "get-object") {
+      assert.equal(opts.env.AWS_CLI_ERROR_FORMAT, "json");
+      assert.equal(opts.env.AWS_MAX_ATTEMPTS, "1");
     }
+    return run(cmd, args, opts);
   });
   assert.equal(objects.size, 0);
 });
@@ -347,26 +347,34 @@ test("unexpected CLI output cannot authorize a write on the first read", async (
   );
 });
 
+const absent = JSON.stringify(
+  { Code: "NoSuchKey", Message: "private" },
+  null,
+  4,
+);
 for (const [index, [label, code, stderr]] of [
   [
     "Read denied.",
     254,
-    "aws: [ERROR]: An error occurred (AccessDenied) when calling the GetObject operation: private",
+    JSON.stringify({ Code: "AccessDenied", Message: "private" }, null, 4),
   ],
+  ["Read failed.", 1, absent],
+  ["Read failed.", 254, absent + "\\nmore"],
   [
     "Read failed.",
-    1,
-    "aws: [ERROR]: An error occurred (NoSuchKey) when calling the GetObject operation: private",
+    254,
+    absent.replace('"Code":', '"Code": "AccessDenied",\\n    "Code":'),
   ],
   [
     "Read failed.",
     254,
-    "aws: [ERROR]: An error occurred (NoSuchKey) when calling the GetObject operation: private\nmore",
+    JSON.stringify({ Code: "AccessDenied", Message: "NoSuchKey" }, null, 4) +
+      " trailing",
   ],
   [
     "Read failed.",
     254,
-    "aws: [ERROR]: An error occurred (NoSuchKey) when calling the PutObject operation: private",
+    "aws: [ERROR]: An error occurred (NoSuchKey) when calling the GetObject operation (reached max retries: 0): private",
   ],
 ].entries())
   test(

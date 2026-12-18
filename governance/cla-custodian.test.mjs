@@ -291,8 +291,11 @@ test("a withdrawn approval blocks the old R2 record even after a branch rollback
 function missing() {
   return {
     code: 254,
-    stderr:
-      "An error occurred (NoSuchKey) when calling the GetObject operation: The specified key does not exist.\n",
+    stderr: JSON.stringify(
+      { Code: "NoSuchKey", Message: "The specified key does not exist." },
+      null,
+      4,
+    ),
   };
 }
 for (const mode of ["clear", "blocked", "during", "denied", "ambiguous"]) {

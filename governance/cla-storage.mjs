@@ -34,16 +34,30 @@ export async function withStorage(
     secretAccessKey: env.R2_SECRET_ACCESS_KEY,
   };
   // Use the runner's installed AWS CLI. Never install packages in the secret step.
-  function missing(error) {
-    return (
-      error.code === 254 &&
-      !error.signal &&
-      !error.killed &&
-      typeof error.stderr === "string" &&
-      /^(?:aws: \[ERROR\]: )?An error occurred \(NoSuchKey\) when calling the GetObject operation: [^\r\n]+$/.test(
-        error.stderr.trim(),
+  function readErrorCode(error) {
+    if (
+      error?.code !== 254 ||
+      error.signal ||
+      error.killed ||
+      typeof error.stderr !== "string" ||
+      error.stderr.length > 8192
+    )
+      return;
+    try {
+      const raw = error.stderr.trim();
+      const value = JSON.parse(raw);
+      // The CLI emits indented JSON. Round-trip to reject duplicate fields.
+      if (
+        typeof value?.Code === "string" &&
+        typeof value.Message === "string" &&
+        value.Message.length &&
+        Object.keys(value).length === 2 &&
+        JSON.stringify(value, null, 4) === raw
       )
-    );
+        return value.Code;
+    } catch {
+      // Unrecognized diagnostics never prove absence.
+    }
   }
   let client;
   class S3 {
@@ -83,8 +97,8 @@ export async function withStorage(
             PATH: process.env.PATH,
             HOME: dir,
             AWS_REGION: "auto",
-            // Keep the exact missing-key parser independent of enhanced CLI output.
-            AWS_CLI_ERROR_FORMAT: "legacy",
+            AWS_CLI_ERROR_FORMAT:
+              operation === "get-object" ? "json" : "legacy",
             AWS_MAX_ATTEMPTS: "1",
             AWS_EC2_METADATA_DISABLED: "true",
             AWS_REQUEST_CHECKSUM_CALCULATION: "WHEN_REQUIRED",
@@ -142,20 +156,16 @@ export async function withStorage(
           Body: { transformToString: async () => data.toString() },
         };
       } catch (error) {
-        if (
-          synthetic
-            ? missing(error)
-            : error.stderr?.includes("(NoSuchKey) when calling the GetObject")
-        )
+        const code = readErrorCode(error);
+        if (code === "NoSuchKey")
           throw { name: "NoSuchKey", $metadata: { httpStatusCode: 404 } };
-        stage =
-          synthetic &&
-          error.code === 254 &&
-          /^(?:aws: \[ERROR\]: )?An error occurred \((?:AccessDenied|SignatureDoesNotMatch|InvalidAccessKeyId)\) when calling the GetObject operation: [^\r\n]+$/.test(
-            typeof error.stderr === "string" ? error.stderr.trim() : "",
-          )
-            ? "Read denied."
-            : "Read failed.";
+        stage = [
+          "AccessDenied",
+          "SignatureDoesNotMatch",
+          "InvalidAccessKeyId",
+        ].includes(code)
+          ? "Read denied."
+          : "Read failed.";
         throw error;
       } finally {
         await rm(file, { force: true });
@@ -177,7 +187,7 @@ export async function withStorage(
           path,
         );
       } catch (error) {
-        if (missing(error)) return;
+        if (readErrorCode(error) === "NoSuchKey") return;
         throw error;
       } finally {
         await rm(path, { force: true });
