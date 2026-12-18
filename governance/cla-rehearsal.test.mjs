@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { rehearse } from "./cla-rehearsal.mjs";
 
 const env = {
@@ -14,6 +15,11 @@ const env = {
   R2_SECRET_ACCESS_KEY: "example-secret",
 };
 
+function etag(body) {
+  return (
+    '"' + createHash("sha256").update(body).digest("hex").slice(0, 32) + '"'
+  );
+}
 function fixture() {
   const objects = new Map();
   const calls = [];
@@ -24,7 +30,7 @@ function fixture() {
     assert.equal(cmd, "aws");
     assert.match(
       key,
-      /^rehearsal\/[0-9a-f]{32}\/v1\/(acceptance|blocked)\/[a-f0-9]{64}$/,
+      /^rehearsal\/[0-9a-f]{32}\/v1\/(acceptance|blocked|decisions|withdrawn)\/[a-f0-9]{64}$/,
     );
     assert.equal(args.includes(env.R2_SECRET_ACCESS_KEY), false);
     assert.equal(options.env.AWS_SECRET_ACCESS_KEY, env.R2_SECRET_ACCESS_KEY);
@@ -44,25 +50,34 @@ function fixture() {
         key,
         await readFile(args[args.indexOf("--body") + 1], "utf8"),
       );
+      return { stdout: JSON.stringify({ ETag: etag(objects.get(key)) }) };
     } else if (op === "get-object") {
       if (!objects.has(key))
         throw {
+          code: 254,
           stderr:
-            "An error occurred (NoSuchKey) when calling the GetObject operation",
+            "An error occurred (NoSuchKey) when calling the GetObject operation: The specified key does not exist.",
         };
       await writeFile(args.at(-1), objects.get(key));
+    } else if (op === "head-object") {
+      return { stdout: JSON.stringify({ ETag: etag(objects.get(key)) }) };
     } else {
       assert.equal(op, "delete-object");
+      assert.ok(args.includes("--if-match"));
+      assert.equal(
+        args[args.indexOf("--if-match") + 1],
+        etag(objects.get(key)),
+      );
       assert.equal(objects.delete(key), true);
     }
   }
   return { objects, calls, run };
 }
-test("R2 rehearsal removes only its two created objects and checks absence", async () => {
+test("R2 rehearsal removes only its four created objects and checks absence", async () => {
   const { objects, calls, run } = fixture();
   await rehearse(env, run);
   assert.equal(objects.size, 0);
-  assert.equal(calls.filter(([op]) => op === "delete-object").length, 2);
+  assert.equal(calls.filter(([op]) => op === "delete-object").length, 4);
   assert.equal(calls.at(-1)[0], "get-object");
 });
 test("reject non-main, automatic, repeated and unauthorized runs before access", async () => {
@@ -97,7 +112,7 @@ test("do not remove a preexisting object when the first create collides", async 
   );
   assert.ok(!calls.some(([op]) => op === "delete-object"));
 });
-test("report failed cleanup and still remove the other synthetic object", async () => {
+test("keep the matching block on failed deletion and clean the unrelated pair", async () => {
   const { objects, run } = fixture();
   let attempts = 0;
   await assert.rejects(
@@ -108,8 +123,8 @@ test("report failed cleanup and still remove the other synthetic object", async 
     }),
     { message: "R2 rehearsal failed" },
   );
-  assert.equal(attempts, 2);
-  assert.equal(objects.size, 1);
+  assert.equal(attempts, 3);
+  assert.equal(objects.size, 2);
 });
 
 test("failed write reports only fixed labels and never assumes cleanup", async () => {
@@ -179,4 +194,117 @@ test("an ambiguous marker write stays unconfirmed after acceptance cleanup", asy
   );
   assert.equal(objects.size, 1);
   assert.deepEqual(messages, ["Write failed. Cleanup unconfirmed."]);
+});
+
+test("withdraw during a decision read, then deny a second download", async () => {
+  const { calls, run } = fixture();
+  await rehearse(env, run);
+  assert.equal(new Set(calls.map(([, key]) => key.split("/")[1])).size, 1);
+  const activity = calls
+    .filter(([, key]) => /\/(decisions|withdrawn)\//.test(key))
+    .map(([op, key]) => op.split("-")[0] + " " + key.split("/")[3]);
+  assert.deepEqual(activity, [
+    "put decisions",
+    "get withdrawn",
+    "get decisions",
+    "get withdrawn",
+    "get withdrawn",
+    "get decisions",
+    "put withdrawn",
+    "get withdrawn",
+    "get withdrawn",
+    "head decisions",
+    "delete decisions",
+    "get decisions",
+    "head withdrawn",
+    "delete withdrawn",
+    "get withdrawn",
+  ]);
+});
+test("a marker read outage is not evidence that withdrawal worked", async () => {
+  const { run, objects } = fixture();
+  let interrupted = false;
+  await assert.rejects(
+    rehearse(env, async (cmd, args, opts) => {
+      const k = args[args.indexOf("--key") + 1];
+      if (
+        args[1] === "get-object" &&
+        k.includes("/withdrawn/") &&
+        objects.has(k) &&
+        !interrupted
+      ) {
+        interrupted = true;
+        throw Error("unavailable");
+      }
+      return run(cmd, args, opts);
+    }),
+  );
+  assert.ok(interrupted);
+  assert.equal(objects.size, 0);
+});
+test("a replacement decision survives and retains its withdrawal marker", async () => {
+  const { objects, run } = fixture();
+  const messages = [];
+  await assert.rejects(
+    rehearse(
+      env,
+      async (cmd, args, opts) => {
+        const k = args[args.indexOf("--key") + 1];
+        if (args[1] === "delete-object" && k.includes("/decisions/"))
+          objects.set(k, "replacement");
+        return run(cmd, args, opts);
+      },
+      (m) => messages.push(m),
+    ),
+  );
+  assert.equal(objects.size, 2);
+  assert.ok([...objects.keys()].some((k) => k.includes("/withdrawn/")));
+  assert.deepEqual(messages, ["Cleanup failed. Cleanup unconfirmed."]);
+});
+test("an unconfirmed write without an ETag is never deleted", async () => {
+  const { objects, run, calls } = fixture();
+  await assert.rejects(
+    rehearse(env, async (...args) => {
+      const result = await run(...args);
+      if (args[1][1] === "put-object") return { stdout: "{}" };
+      return result;
+    }),
+  );
+  assert.equal(objects.size, 1);
+  assert.ok(!calls.some(([op]) => op === "delete-object"));
+});
+
+test("a changed tag stops cleanup before sending a delete request", async () => {
+  const { objects, calls, run } = fixture();
+  await assert.rejects(
+    rehearse(env, async (cmd, args, opts) => {
+      const k = args[args.indexOf("--key") + 1];
+      if (args[1] === "head-object" && k.includes("/decisions/"))
+        objects.set(k, "replacement");
+      return run(cmd, args, opts);
+    }),
+  );
+  assert.equal(objects.size, 2);
+  assert.ok(
+    !calls.some(
+      ([op, key]) => op === "delete-object" && key.includes("/decisions/"),
+    ),
+  );
+});
+test("an ambiguous absence response retains the decision block", async () => {
+  const { objects, run } = fixture();
+  let removed = false;
+  await assert.rejects(
+    rehearse(env, async (cmd, args, opts) => {
+      const k = args[args.indexOf("--key") + 1];
+      if (k.includes("/decisions/")) {
+        if (args[1] === "delete-object") removed = true;
+        if (removed && args[1] === "get-object")
+          throw { code: 1, stderr: "(NoSuchKey) when calling the GetObject" };
+      }
+      return run(cmd, args, opts);
+    }),
+  );
+  assert.equal(objects.size, 1);
+  assert.ok([...objects.keys()][0].includes("/withdrawn/"));
 });

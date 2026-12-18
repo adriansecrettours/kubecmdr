@@ -148,8 +148,8 @@ export async function syntheticRoundTrip(store) {
     acceptedAt: record.createdAt,
     expiresAt: now() + 60000,
   };
-  // Simulate the independent custodian and storage in memory. The manual
-  // storage rehearsal still creates only an acceptance and its block marker.
+  // Model the custodian here. The manual rehearsal separately exercises
+  // a decision download and a concurrent withdrawal in its isolated prefix.
   const snapshot = {
     ...scope,
     complete: true,
