@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { readCoverage } from "./cla-coverage.mjs";
-import { issueCoverage } from "./cla-issuer.mjs";
-import { commentFixture } from "./fixtures.mjs";
+import { issueCoverage, coverageResolver } from "./cla-issuer.mjs";
+import { commentFixture, participationFixture } from "./fixtures.mjs";
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 const scope = {
   repoId: 1493706001,
@@ -110,5 +110,92 @@ for (const [name, alter] of Object.entries({
   test("issuer refuses " + name, async () => {
     const f = fixture();
     alter(f);
+    await assert.rejects(f.read(), /CLA coverage unavailable/);
+  });
+
+function joined() {
+  const f = fixture();
+  const pr = participationFixture(new Date(f.snapshot.createdAt).toISOString());
+  Object.assign(pr, {
+    baseRefOid: scope.baseSha,
+    headRepository: { databaseId: scope.sourceRepoId },
+    isDraft: false,
+  });
+  for (const id of [40, 41]) {
+    f.snapshot.people.push({ id, organizationId: null });
+    const row = { ...f.person, id, commentId: 100 + id, organizationId: null };
+    delete row.grant;
+    f.snapshot.decisions.push(row);
+  }
+  const sources = {
+    now,
+    call: async (path, method, { query, variables }) => {
+      assert.equal(path, "/graphql");
+      assert.equal(method, "POST");
+      assert.deepEqual(variables, { number: 8 });
+      for (const field of [
+        "baseRefOid",
+        "headRepository",
+        "isDraft",
+        "authors(first:100)",
+      ])
+        assert.ok(query.includes(field));
+      return {
+        data: { repository: { databaseId: scope.repoId, pullRequest: pr } },
+      };
+    },
+    readDecisions: async () => structuredClone(f.snapshot),
+  };
+  f.deps.resolve = coverageResolver(sources);
+  return { ...f, pr, sources };
+}
+
+test("join all GitHub contributors with independent ownership and grant records", async () => {
+  const f = joined();
+  const rows = await f.read();
+  assert.deepEqual(rows.map((r) => r.id).sort(), [40, 41, 42]);
+  assert.equal(rows.find((r) => r.id === 42).grant.verified, true);
+});
+for (const [label, change] of Object.entries({
+  missingCoauthor: (f) => {
+    f.snapshot.people.shift();
+    f.snapshot.decisions.shift();
+  },
+  missingSubmitter: (f) => {
+    f.snapshot.people.splice(1, 1);
+    f.snapshot.decisions.splice(1, 1);
+  },
+  missingAuthor: (f) => {
+    f.snapshot.people.pop();
+    f.snapshot.decisions.pop();
+  },
+  staleBase: (f) => (f.pr.baseRefOid = "c".repeat(40)),
+  source: (f) => f.pr.headRepository.databaseId++,
+  draft: (f) => (f.pr.isDraft = true),
+  incomplete: (f) => (f.pr.commits.pageInfo.hasNextPage = true),
+  unresolved: (f) =>
+    (f.pr.commits.nodes[0].commit.authors.nodes[1].user = null),
+  signer: (f) => (f.pr.commits.nodes[0].commit.signature.isValid = false),
+  reviewerConflict: (f) => {
+    f.pr.author.databaseId = 152498;
+    f.snapshot.people.find((p) => p.id === 40).id = 152498;
+    f.snapshot.decisions.find((p) => p.id === 40).id = 152498;
+  },
+  lateSubmission: (f) => (f.pr.createdAt = new Date(now()).toISOString()),
+  outage: (f) =>
+    (f.sources.readDecisions = async () => {
+      throw Error("private evidence");
+    }),
+  changedDuringRead: (f) => {
+    const read = f.sources.readDecisions;
+    f.sources.readDecisions = async () => {
+      f.pr.state = "CLOSED";
+      return read();
+    };
+  },
+}))
+  test("participant resolver blocks " + label, async () => {
+    const f = joined();
+    change(f);
     await assert.rejects(f.read(), /CLA coverage unavailable/);
   });
