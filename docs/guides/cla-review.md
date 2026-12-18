@@ -128,6 +128,16 @@ The proposed process separates a durable agreement from a short-lived coverage r
 
 The [extended rehearsal](https://github.com/dadasco/kubecmdr/actions/runs/50153302949) also passed. Synthetic GitHub events exercised confirmation, signed coverage and withdrawal with live R2 storage. The bucket was empty after cleanup.
 
+## Verify the protected signing key
+
+Keep intake closed. Use a dedicated Ed25519 key for coverage only. Stage its canonical base64 PKCS#8 DER as `CLA_COVERAGE_SIGNING_KEY` in the protected `cla-reader` environment. Pin its base64 SPKI public key in [the signing check](../../governance/cla-signing.mjs) through a separately reviewed change. A missing pin disables the deployed probe. Never use an App key, contributor key, PR input or repository-wide secret.
+
+1. Verify the environment still allows only the branch `main`, requires the designated maintainer and disables administrator bypass. Compare its deployment SHA with current main and inspect the exact workflow and script before approval.
+2. Run [CLA signing key verification](../../.github/workflows/cla-signing.yml) manually as the maintainer. Approve only a fresh dispatch for that SHA. The hosted job checks the branch before and after signing a random, domain-separated challenge. It receives no R2 credentials, publishes no signature or artifact and cannot certify contributor coverage.
+3. On failure keep issuance disconnected. Investigate privately and use a new dispatch after remediation. On suspected compromise stop approvals, remove the affected credential, invalidate outstanding coverage, rotate the key and review the new public pin before repeating verification.
+
+The [private reader](../../governance/cla-reader.mjs) has no production entry point. Its trusted caller must pin the PR revision, document bytes and approved dates, and supply only the lookup capability from reader-mode storage. The custodian supplies current decisions through a private authenticated channel. The reader limits all challenges to one 60-second window and honors earlier expiry. Never pass an untrusted key pin, source code, decisions or policy from the PR. Keep signed responses private. Test offline with `node --test governance/cla-signing.test.mjs governance/cla-reader.test.mjs`.
+
 ## Private coverage issuer
 
 The [issuer](../../governance/cla-issuer.mjs) accepts a challenge from the verifier. Its trusted resolver must independently enumerate every required contributor and supply private custodian decisions for that exact repository, source repository, PR, base, head and agreement. Do not copy decisions from a PR or use a contributor’s claimed affiliation. An explicit individual decision has a null organization and no grant. For company work, the Dadasco reviewer must privately verify the representative, rights holder, covered person, work, dates and authority before recording the separate grant. Reassess after an ownership change. Refuse ambiguous or multiple owners.

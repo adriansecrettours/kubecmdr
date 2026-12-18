@@ -1,0 +1,32 @@
+name: CLA signing key verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    environment: cla-reader
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: test "$(gh api repos/dadasco/kubecmdr/commits/main --jq .sha)" = "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: node governance/cla-signing.mjs
+        env:
+          CLA_COVERAGE_SIGNING_KEY: ${{ secrets.CLA_COVERAGE_SIGNING_KEY }}
+      - run: test "$(gh api repos/dadasco/kubecmdr/commits/main --jq .sha)" = "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -54,6 +54,34 @@ for (const [filename, workflow] of workflows) {
       });
       delete job.steps[2].env;
     }
+    if (filename === "cla-signing.yml") {
+      assert.deepEqual(checked.on, { workflow_dispatch: null });
+      assert.deepEqual(Object.keys(checked.jobs), ["verify"]);
+      const job = checked.jobs.verify;
+      assert.equal(job.environment, "cla-reader");
+      assert.equal(job["runs-on"], "ubuntu-24.04");
+      assert.equal(
+        job.if,
+        "github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'",
+      );
+      assert.equal(job.steps.length, 5);
+      assert.deepEqual(job.steps[0].with, {
+        ref: "${{ github.sha }}",
+        "persist-credentials": false,
+      });
+      for (const index of [2, 4])
+        assert.deepEqual(job.steps[index], {
+          run: 'test "$(gh api repos/dadasco/kubecmdr/commits/main --jq .sha)" = "$GITHUB_SHA"',
+          env: { GH_TOKEN: "${{ github.token }}" },
+        });
+      assert.deepEqual(job.steps[3], {
+        run: "node governance/cla-signing.mjs",
+        env: {
+          CLA_COVERAGE_SIGNING_KEY: "${{ secrets.CLA_COVERAGE_SIGNING_KEY }}",
+        },
+      });
+      delete job.steps[3].env;
+    }
     if (filename === "cla-credentials.yml") {
       assert.deepEqual(checked.on, { workflow_dispatch: null });
       assert.deepEqual(Object.keys(checked.jobs), ["intake", "reader"]);
@@ -344,7 +372,12 @@ for (const [filename, workflow] of workflows) {
       );
     });
   } else if (
-    ["cla.yml", "cla-rehearsal.yml", "cla-credentials.yml"].includes(filename)
+    [
+      "cla.yml",
+      "cla-rehearsal.yml",
+      "cla-credentials.yml",
+      "cla-signing.yml",
+    ].includes(filename)
   ) {
     test(workflow.name + " does not upload artifacts", () => {
       assert.doesNotMatch(JSON.stringify(workflow), /upload-artifact/);

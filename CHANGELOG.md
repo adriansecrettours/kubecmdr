@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Prepared a [private CLA reader and signing check](docs/guides/cla-review.md#verify-the-protected-signing-key). Collection and external merges remain closed.
+
 - Added a read-only [six-check preview and verification plan](docs/guides/branch-protection.md#native-parity-checks) for native Windows and macOS tests. Live protections are unchanged.
 
 - Proposed [international transfer safeguards](docs/contributor-privacy.md#where-your-information-would-be-processed) for contributor records. Collection remains closed.
