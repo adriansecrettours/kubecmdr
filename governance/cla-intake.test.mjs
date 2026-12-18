@@ -46,8 +46,16 @@ test("require both approved document hashes and the effective instant", () => {
       ),
     );
   }
-  for (const path of ["CLA.md", "docs/contributor-privacy.md"]) {
+  // Freeze the closed texts for comparison. These hashes cannot enable intake.
+  const closedTexts = {
+    "CLA.md":
+      "c1eb0ec859edc8adff7b5a7d1fece319ef5e727f4fb1b4a70f9d66f121e7650d",
+    "docs/contributor-privacy.md":
+      "bb43bc6917e427fe72548b8f63966859a71b6473ee5f155e03084d134b43f158",
+  };
+  for (const [path, expected] of Object.entries(closedTexts)) {
     const closed = readFileSync(path);
+    assert.equal(digest(closed), expected, path);
     assert.throws(() =>
       approvedDocuments(
         { ...approval, revision: digest(closed), privacy: digest(closed) },
