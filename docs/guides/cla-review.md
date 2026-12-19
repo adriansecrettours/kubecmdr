@@ -1,6 +1,6 @@
 # Contributor agreement review
 
-Dadasco approved the revised [CLA](../../CLA.md) and [privacy notice](../contributor-privacy.md). The [activation record](../cla-activation.md) lists their exact digests. Collection remains closed and neither start time has been set. This checklist is for Dadasco and counsel. No one should collect signatures, employer documents or contributor details through issues, comments, commits or CI logs.
+Dadasco approved the [CLA](../../CLA.md). The revised [privacy notice](../contributor-privacy.md) awaits approval. The [activation record](../cla-activation.md) lists their exact digests. Collection remains closed and neither start time has been set. This checklist is for Dadasco and counsel. No one should collect signatures, employer documents or contributor details through issues, comments, commits or CI logs.
 
 ## Scope
 
@@ -308,6 +308,12 @@ If a merge response is lost, stop submissions and preserve the original authoriz
 - `merged` means the supplied evidence matches a consumed decision. It does not authenticate the evidence, verify job execution or reopen the window.
 
 Every result is read-only. Complete the independent check of actual job results, outstanding disputes, withdrawal markers and recovery state before considering a new authorization.
+
+## Verify backup and log retention
+
+Inventory exports and backups that Dadasco controls, including copies hosted by providers. Check their deletion deadlines and keep withdrawal markers until replay is impossible. Test a restore in isolation. If evidence is incomplete, block reuse and require fresh confirmation and independent verification.
+
+[R2 deletion visibility](https://developers.cloudflare.com/r2/reference/consistency/) cannot establish when all [redundant copies](https://developers.cloudflare.com/r2/reference/durability/) expire. Record provider responses and the applicable terms privately. Escalate unresolved deletion requests. Check [Actions log and artifact retention](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository) before enabling intake. Verify the 90-day repository setting and review older runs and artifact overrides separately. Verify that operational logs Dadasco keeps outside Actions meet the 30-day deadline. Keep private content out of logs and artifacts. Reassess the notice if provider terms or retention settings change.
 
 ## Before opening external contributions
 
