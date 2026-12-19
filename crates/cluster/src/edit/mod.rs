@@ -47,7 +47,7 @@ impl Edit {
 
 impl Cluster {
     pub async fn begin_yaml(&self, object: &ObjectRef) -> KResult<Edit> {
-        let (_, raw, _) = self.edit_target(object).await?;
+        let raw = self.edit_target(object).await?.current;
         let base = document::project(&raw)?;
         let yaml = document::encode(&base)?;
         Ok(Edit {

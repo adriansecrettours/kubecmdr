@@ -189,9 +189,16 @@ test("requires a new click for each local review", async () => {
   const input = await screen.findByRole("textbox", { name: "Deployment YAML" });
   fireEvent.change(input, { target: { value: draft } });
   await user.click(review());
+  const timestamp = /kubecmdr\.io\/last-edited-at/;
+  expect(screen.getByText(timestamp)).toHaveTextContent(
+    "Kubernetes API server time",
+  );
   const primary = screen.getByRole("button", { name: "Apply" });
   await user.click(primary);
   expect(localApply()).toBe(primary);
+  expect(screen.getByText(timestamp)).toHaveTextContent(
+    "Kubernetes API server time",
+  );
   expect(screen.getByRole("alert")).toHaveTextContent(
     "Local review only. kubecmdr could not verify which server handles this API. Applying sends a live change without a server preview. The server may reject or modify it.",
   );
@@ -213,6 +220,7 @@ test("requires a new click for each local review", async () => {
     [{ type: "applyYaml", review: "server-4" }],
   ]);
   expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+  expect(screen.queryByText(timestamp)).toBeNull();
 });
 
 test("clears local approval on Back and on conflict", async () => {
