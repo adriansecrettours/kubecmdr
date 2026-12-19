@@ -392,3 +392,96 @@ test("later reads reject newly discovered closure at confirmation", async () => 
     githubAcceptance(options).readComment(42, revision, 101, 8),
   );
 });
+
+test("production intake joins policy App output to an eligible fork, verifies once and permits withdrawal without an invitation", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { approved } = await import("./cla-activation.mjs");
+  const { intakeAdapter } = await import("./cla-intake.mjs");
+  const { reviewClient } = await import("./native.mjs");
+  const { revision: scope } = await import("./github.mjs");
+  const { event, node, current, options, records } = fixture();
+  const fork = { id: 123 },
+    base = { id: repoId };
+  const config = {
+    repoId,
+    maintainerId: 152498,
+    organizationId: 206176390,
+    issuer: 15368,
+    appId: 6214250,
+    releaseId: 6214253,
+    installationId: 7,
+    trustedBase: "a".repeat(40),
+    collection: true,
+  };
+  const rows = [];
+  const api = async (path, method, payload) => {
+    if (path === "pulls/8")
+      return {
+        number: 8,
+        state: "open",
+        draft: false,
+        user: { id: 42 },
+        created_at: date,
+        base: { ref: "main", sha: config.trustedBase, repo: base },
+        head: { ref: "topic", repo: fork, sha: "b".repeat(40) },
+      };
+    if (path.startsWith("commits/"))
+      return { total_count: rows.length, check_runs: rows };
+    if (method === "POST" && path === "check-runs")
+      rows.push({
+        ...payload,
+        completed_at: date,
+        id: 1,
+        app: { id: config.appId },
+      });
+    else if (method === "PATCH" && path === "check-runs/1")
+      Object.assign(rows[0], payload, { completed_at: date });
+    else assert.fail(path);
+    return rows[0];
+  };
+  const client = reviewClient(api, config, {});
+  const pr = await client.read(repoId, 8);
+  const publish = () =>
+    client.publish({
+      ...scope(pr),
+      name: "kubecmdr-policy",
+      appId: config.appId,
+      conclusion: "failure",
+    });
+  await publish();
+  assert.equal(rows[0].conclusion, "failure");
+  const adapter = intakeAdapter({
+    policy: approved,
+    terms: readFileSync("CLA.md"),
+    notice: readFileSync("docs/contributor-privacy.md"),
+    now: options.now,
+    store: options,
+    call: async (path, method, payload) => {
+      if (path.includes("/check-runs?"))
+        return { total_count: rows.length, check_runs: rows };
+      const response = await options.call(path, method, payload);
+      if (payload?.variables?.number === 8)
+        Object.assign(response.data.repository.pullRequest, {
+          baseRefOid: config.trustedBase,
+          headRepository: { databaseId: fork.id },
+          isDraft: false,
+        });
+      return response;
+    },
+  });
+  assert.ok(rows[0].output.summary.includes(adapter.sentence));
+  event.comment.body = current.body = node.body = adapter.sentence;
+  config.collection = false;
+  await publish();
+  await assert.rejects(adapter.handle(env, event));
+  assert.equal(records.size, 0);
+  config.collection = true;
+  await publish();
+  await adapter.handle(env, event);
+  assert.equal(records.size, 1);
+  config.collection = false;
+  await publish();
+  await adapter.handle(env, { ...event, action: "deleted" });
+  assert.equal(records.get(repoId + "/101").active, false);
+  assert.equal(rows[0].conclusion, "failure");
+});

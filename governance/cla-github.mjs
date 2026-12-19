@@ -1,4 +1,4 @@
-// Disabled in production. Only a trusted default-branch issue_comment job
+// Only a trusted default-branch issue_comment job
 // may supply the original creation event. Never use PR files or artifacts.
 import { createHash } from "node:crypto";
 import { id } from "./github.mjs";
@@ -180,6 +180,7 @@ export function githubAcceptance({
   insert,
   lookup,
   invalidate,
+  invitation,
 }) {
   requireMatch(
     Buffer.isBuffer(terms) &&
@@ -326,11 +327,19 @@ export function githubAcceptance({
           issue.number,
         );
         requireFreshConfirmation(now, createdAt);
-        requireMatch(
-          (await participants(call, prNumber, createdAt)).contributors.has(
-            authorId,
-          ),
-        );
+        const current = await participants(call, prNumber, createdAt);
+        requireMatch(current.contributors.has(authorId));
+        if (invitation)
+          await invitation(
+            {
+              ...current,
+              repoId,
+              prNumber,
+              ready: current.isDraft === false,
+              base: "main",
+            },
+            createdAt,
+          );
         const record = {
           repoId,
           revision,

@@ -1,6 +1,6 @@
 # Contributor agreement review
 
-Dadasco approved the [CLA](../../CLA.md) and revised [privacy notice](../contributor-privacy.md). The [activation record](../cla-activation.md) lists their exact digests. Collection remains closed and neither start time has been set. This checklist is for Dadasco and counsel. No one should collect signatures, employer documents or contributor details through issues, comments, commits or CI logs.
+Dadasco approved the [CLA](../../CLA.md) and revised [privacy notice](../contributor-privacy.md). The [activation record](../cla-activation.md) lists their exact digests. The scheduled effective and collection instants are both 19 December 2026 at 23:00 UTC. Require a current App invitation as well as the published start time. This checklist is for Dadasco and counsel. No one should collect signatures, employer documents or contributor details through issues, comments, commits or CI logs.
 
 ## Scope
 
@@ -19,11 +19,11 @@ The [Cmdr individual CLA](https://github.com/getcmdr/cmdr/blob/main/CLA.md) info
 
 Starting points for counsel include the [Polish copyright statute](https://eli.gov.pl/eli/DU/2025/24) and [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/) Articles 5, 6, 13 and 32. Record counsel’s decision and the approved text privately before publishing an effective revision.
 
-## Review the proposed GitHub process
+## Review the GitHub process
 
-Review the [agreement](../../CLA.md) and [privacy notice](../contributor-privacy.md) together. The proposed public action is one new PR conversation comment per person and agreement digest. Merely submitting a PR is insufficient. Neither the template nor a checkbox supplies proof. No App should invite a comment while collection is closed.
+Review the [agreement](../../CLA.md) and [privacy notice](../contributor-privacy.md) together. The public action is one new PR conversation comment per person and agreement digest. Merely submitting a PR is insufficient. Neither the template nor a checkbox supplies proof. No App should invite a comment while collection is closed.
 
-1. Approve an effective UTC instant and the exact published bytes. Record immutable links to both documents. Hash the agreement independently of the PR. The trusted App would show the links, public visibility warning and exact sentence. Never accept a digest selected by the contributor.
+1. Approve an effective UTC instant and the exact published bytes. Record immutable links to both documents. Hash the agreement independently of the PR. The trusted App shows the links, public visibility warning and exact sentence. Never accept a digest selected by the contributor.
 2. Authenticate the GitHub comment creation delivery and check the repository ID, PR, original body, time, actor and author account IDs. Reject replays and comments from issues, bots or Apps. Store the minimum original evidence privately. A current comment alone cannot prove its original contents.
 3. On each check, read the [original comment from GitHub](https://docs.github.com/en/rest/issues/comments) and verify its edit history. Require positive evidence that it is unedited. Never map an unavailable history to an unedited comment. Block deleted, edited, transferred or unreadable records. Never treat a matching display name or email as an account ID.
 4. For later submissions, use the same confirmation only within its approved scope. The private issuer must confirm that the original PR was pending at acceptance or the submission came later. Never revive coverage for an earlier closed or merged submission. Collect separate authority evidence privately for organization-owned work. Check that the representative’s grant and each individual confirmation were made on or after the approved effective instant.
@@ -31,16 +31,18 @@ Review the [agreement](../../CLA.md) and [privacy notice](../contributor-privacy
 
 ## Implementation boundary
 
-The [GitHub adapter](../../governance/cla-github.mjs) is exercised with synthetic events. The [intake job](../../.github/workflows/cla.yml) is disabled. A comment can cause a skipped workflow entry, but no intake runner receives the event or credentials. The production policy still blocks external work. A contributor comment alone cannot clear an employer grant, establish authorship or authorize a merge.
+The [GitHub adapter](../../governance/cla-github.mjs) is exercised with synthetic events. The protected [intake job](../../.github/workflows/cla.yml) uses the original event, reads the authenticated App check and requires manual approval. It never checks out contributor code. The production policy still blocks external work. A contributor comment alone cannot clear an employer grant, establish authorship or authorize a merge.
 
 ### Production staging
 
-Keep the following independent controls in place until activation.
+[Production initialization](https://github.com/dadasco/kubecmdr/actions/runs/50536591710) passed on [protected main](https://github.com/dadasco/kubecmdr/commit/8b633133125a6c055ef03317716a34cca71c5039). Separate writer and reader credentials verified a suspended order with no decision. The four recovery checks revoked their tokens. The initialization workflow was disabled after readback. Leave the approval window suspended and external work blocked. No external coverage check can pass at this stage.
 
-- The workflow condition begins with a literal false value. The [entry point](../../governance/cla-intake.mjs) has no approved document hashes or effective instant. Even a repository variable change cannot start collection. Keep `CLA_COLLECTION_ENABLED` absent or false. After a separate activation change, pausing that flag stops new confirmations while edits and deletions still require processing. Never disable withdrawal handling to pause collection. The flag cannot cancel a queued or in-flight write. Freeze issuance and reconcile pending work privately before resuming.
+- Before the start time, verify the merged revision and policy refresh, production environment protections, exact document and activation record hashes, suspended order evidence and the disabled initialization workflow. Only then set the repository variable `CLA_COLLECTION_ENABLED` to `true`. If verification misses the deadline leave it unset and seek a new time through a protected change. Never backdate a confirmation.
+- The policy App refreshes its existing failing check with instructions for new ready fork PRs targeting main. Wait for the current invitation. Require signed commits for all participants and private authority review for company contributions. The GitHub adapter checks the current PR, original participant, comment history and exact invitation from App 6214250. An invitation does not issue coverage or authorize a merge.
+- Review each `cla-intake` deployment on trusted main. Prioritize edits and deletions. Pause new confirmations by setting the variable to `false` and refresh the policy workflow to clear invitations. Continue approving withdrawal jobs. A pause cannot cancel queued writes. Reconcile all pending events, failures, lost notifications and disputed evidence privately before resuming. Never publish contributor-specific results. Follow the retention schedule and review unrelated blocking markers after 24 hours.
 - Restrict `cla-intake` and `cla-reader` to the branch `main` only. Require maintainer approval and disallow administrator bypass. Configure `CLA_R2_ACCOUNT_ID`, `CLA_R2_ACCESS_KEY_ID` and `CLA_R2_SECRET_ACCESS_KEY` separately in each environment. Use dedicated bucket-only Object Read & Write for intake and Object Read only for the reader. Review Cloudflare permissions at the issuer. Secret names alone cannot prove scope or key separation.
-- The [storage transport](../../governance/cla-storage.mjs) exposes separate read-only lookups for confirmations and scoped decisions in reader mode. Only the manually approved credential check uses the production reader. No job publishes a CLA pass. Only the manual rehearsal may delete its own synthetic objects. Never use either production credential for a rehearsal.
-- A later protected change must pin the final agreement and notice hashes and the effective UTC instant in milliseconds. Review the activation controls and update their regression tests together. Keep the workflow disabled until approved retention, expiry, ownership checks and revocation of published decisions have been demonstrated. A private reviewer must assess employer authority separately.
+- The [storage transport](../../governance/cla-storage.mjs) exposes separate read-only lookups for confirmations and scoped decisions in reader mode. The production reader is separately protected. No job publishes a CLA pass. Only the manual rehearsal may delete its own synthetic objects. Never use either production credential for a rehearsal.
+- The [activation policy](../../governance/cla-activation.mjs) pins the final documents, activation record and UTC instants. Review changes and regression tests together. A private reviewer must assess employer authority separately.
 - Approval delays count toward the 15-minute creation window. Reject stale intake and re-evaluate outstanding withdrawals on interruption or when main moves. Keep external merges blocked throughout. Switching off intake is insufficient to revoke existing approvals.
 
 ### Verify credential separation
@@ -125,7 +127,7 @@ Keep the written decision outside the repository. Record the following together 
 
 ## What the offline checks prove
 
-The [decision tests](../../governance/decision.test.mjs) use synthetic evidence. Run `node --test governance/decision.test.mjs governance/app.test.mjs` to check the policy. The [production adapter](../../governance/evidence.mjs) keeps the CLA revision disabled and rejects external work. No live receipt store, signing endpoint or employer verification service is connected.
+The [decision tests](../../governance/decision.test.mjs) use synthetic evidence. Run `node --test governance/decision.test.mjs governance/app.test.mjs` to check the policy. The [production adapter](../../governance/evidence.mjs) keeps the CLA revision disabled and rejects external work. Intake can store confirmations. No production coverage issuer or external merge coordinator is enabled.
 
 The proposed process separates a durable agreement from a short-lived coverage result. A new commit needs a new check against the same agreement. It does not by itself require a new signature.
 
@@ -147,7 +149,7 @@ Reject a transition in the same second as confirmation, missing or contradictory
 
 ## Verify the protected signing key
 
-Keep intake closed. Use a dedicated Ed25519 key for coverage only. Stage its canonical base64 PKCS#8 DER as `CLA_COVERAGE_SIGNING_KEY` in the protected `cla-reader` environment. Pin its base64 SPKI public key in [the signing check](../../governance/cla-signing.mjs) through a separately reviewed change. A missing pin disables the deployed probe. Never use an App key, contributor key, PR input or repository-wide secret.
+Keep issuance suspended. Use a dedicated Ed25519 key for coverage only. Stage its canonical base64 PKCS#8 DER as `CLA_COVERAGE_SIGNING_KEY` in the protected `cla-reader` environment. Pin its base64 SPKI public key in [the signing check](../../governance/cla-signing.mjs) through a separately reviewed change. A missing pin disables the deployed probe. Never use an App key, contributor key, PR input or repository-wide secret.
 
 1. Verify the environment still allows only the branch `main`, requires the designated maintainer and disables administrator bypass. Compare its deployment SHA with current main and inspect the exact workflow and script before approval.
 2. Run [CLA signing key verification](../../.github/workflows/cla-signing.yml) manually as the maintainer. Approve only a fresh dispatch for that SHA. The hosted job checks the branch before and after signing a random, domain-separated challenge. It receives no R2 credentials, publishes no signature or artifact and cannot certify contributor coverage.
@@ -243,7 +245,7 @@ If a head changes while GitHub is recording success, the policy App attempts to 
 
 Run `node --test governance/cla-coverage.test.mjs` to rehearse a withdrawal after a successful policy check. The [offline recheck](../../governance/cla-recheck.mjs) starts with an independently pinned PR revision, App ID and maintainer ID. A trusted reader must supply current policy evidence and explicit confirmation that no invalidation is pending. The rehearsal discards cached receipts, requests two fresh signed responses, then reads policy evidence again. It rejects a changed revision, missing approval, expired company grant, stale App result or unavailable service.
 
-The rehearsal has no GitHub write access and issues no merge token. Before activation, identify and restrict every route that could merge a PR using an earlier green result. Require fresh evidence at the merge boundary. Rehearse a missed withdrawal notification and a failed check update while the old result remains green. Verify that neither the UI nor the API can merge, then restore healthy delivery and verify a new decision. Keep external merges closed if the interval between verification and merge cannot be controlled.
+The rehearsal has no GitHub write access and issues no merge token. Before external merge activation, identify and restrict every route that could merge a PR using an earlier green result. Require fresh evidence at the merge boundary. Rehearse a missed withdrawal notification and a failed check update while the old result remains green. Verify that neither the UI nor the API can merge, then restore healthy delivery and verify a new decision. Keep external merges closed if the interval between verification and merge cannot be controlled.
 
 ### Live withdrawal rehearsal
 
@@ -376,7 +378,7 @@ On any failure or lost response, keep intake and issuance closed. Inspect the re
 
 ## Production withdrawal boundary
 
-Collection and external merges remain closed. Before activation, provision a single suspended `v1/order/current` object independently in the production bucket. The reader and intake adapters cannot create or reopen it. Start each approved attempt with a new binding after reconciling prior decisions, pending notifications and recovery state. Never restore an open slot or reuse a binding.
+External merges remain closed. The initialization workflow verified a single suspended `v1/order/current` object independently in the production bucket. The reader and intake adapters cannot create or reopen it. Start each approved attempt with a new binding after reconciling prior decisions, pending notifications and recovery state. Never restore an open slot or reuse a binding.
 
 Pass the same live approval window to the private reader and custodian verifier. The third callback from reader storage checks the R2 slot against the current binding before signing and again before returning the result. A missing, malformed, consumed, suspended or mismatched slot blocks coverage. Do not use a cached environment secret or let a PR select the object path.
 

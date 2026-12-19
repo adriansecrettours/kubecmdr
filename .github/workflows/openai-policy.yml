@@ -36,6 +36,7 @@ jobs:
       - run: node governance/native.mjs
         id: policy
         env:
+          CLA_COLLECTION_ENABLED: ${{ vars.CLA_COLLECTION_ENABLED }}
           NATIVE_REVIEW_ENABLED: ${{ vars.NATIVE_REVIEW_ENABLED }}
           POLICY_ENABLED: ${{ vars.OPENAI_REVIEW_ENABLED }}
           POLICY_INSTALLATION_ID: ${{ vars.POLICY_INSTALLATION_ID }}

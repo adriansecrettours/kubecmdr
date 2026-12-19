@@ -1,4 +1,4 @@
-> External merges are on hold. Read the [CLA](https://github.com/dadasco/kubecmdr/blob/main/CLA.md) and [contributor privacy notice](https://github.com/dadasco/kubecmdr/blob/main/docs/contributor-privacy.md). Collection is closed. Do not post acceptance, personal details or employer records.
+> External merges are on hold. Read the [CLA](https://github.com/dadasco/kubecmdr/blob/main/CLA.md) and [contributor privacy notice](https://github.com/dadasco/kubecmdr/blob/main/docs/contributor-privacy.md). Wait for the [published start](https://github.com/dadasco/kubecmdr/blob/main/docs/cla-activation.md) and an invitation in the current `kubecmdr-policy` check. Never post personal details or employer records.
 
 ## Scope
 
