@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Clarified when a withdrawal blocks a merge in the [CLA](CLA.md) and [privacy notice](docs/contributor-privacy.md). The [activation record](docs/cla-activation.md) keeps collection closed.
+
 - Require both [native platform checks](docs/guides/branch-protection.md#native-parity-checks) alongside the four App checks. The policy App rejects skipped tests and mismatched workflow evidence.
 
 - Added a [read-only check for lost merge responses](docs/guides/cla-review.md#verified-lab-result-and-lost-responses) and recorded the synthetic withdrawal test. External merges remain closed.
@@ -38,7 +40,7 @@
 
 - Added a read-only [six-check preview and verification plan](docs/guides/branch-protection.md#native-parity-checks) for native Windows and macOS tests. Live protections are unchanged.
 
-- Confirmed [international transfer safeguards](docs/contributor-privacy.md#where-your-information-would-be-processed) for contributor records. Collection remains closed.
+- Confirmed [international transfer safeguards](docs/contributor-privacy.md#where-your-information-will-be-processed) for contributor records. Collection remains closed.
 - Added an offline [PR history check](docs/guides/cla-review.md#verify-the-original-submission) for CLA confirmations on closed and reopened submissions. Collection remains closed.
 - Native CI tests now reuse [dependency downloads and Rust compiler outputs](CONTRIBUTING.md#native-test-caches). Windows and macOS release checks run overlapping suites together.
 - Added a read-only [recovery check](docs/guides/cla-review.md) for interrupted CLA record removals.

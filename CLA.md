@@ -1,6 +1,6 @@
 # Contributor license agreement for kubecmdr
 
-**Effective 17 December 2026 at 20:50:13 UTC. Collection is closed.** Do not post confirmations or personal or employer records. No activity before collection opens counts as acceptance. Opening a PR, signing a commit, commenting or approving a review does not constitute assent. External merges remain blocked.
+**This version takes effect at the UTC start time in the [activation record](docs/cla-activation.md).** Wait for that record to identify this exact agreement and privacy notice and confirm that collection is open. No earlier activity counts as acceptance. External merges require separate approval.
 
 ## Why this agreement
 
@@ -47,7 +47,7 @@ You have no duty to maintain your contribution, answer support requests or fix d
 
 ## Acceptance on GitHub
 
-**Wait for the project to open collection.** Only then follow the steps below. Read the [contributor privacy notice](docs/contributor-privacy.md) before acting.
+Read the [contributor privacy notice](docs/contributor-privacy.md) before acting. If the activation record is missing, suspended or inconsistent with the policy App, do not post a confirmation. Never post personal contact details or employer records.
 
 1. Open a pull request in `dadasco/kubecmdr` or participate as an identified contributor on one. Read the version linked by the project’s verified policy App. Check the repository and the agreement’s SHA-256 digest before acting.
 2. From your own GitHub account, post the exact sentence supplied by the App as a new, standalone PR conversation comment. The format is `I agree to the kubecmdr CLA (SHA-256 <digest>).` The App fills in the 64 lowercase hexadecimal characters. Your account, comment and time of acceptance will be public. Include no names, email addresses, signatures or employer details in the comment.
@@ -58,6 +58,8 @@ Neither your confirmation nor an organization’s grant may predate the effectiv
 
 ### Corrections and disputes
 
-Report a change of account, ownership or authority, an error, a dispute or a withdrawal privately. Editing or deleting the comment, or losing verifiable coverage, blocks reliance on it for new merges pending review. Removing a comment does not automatically erase existing records or determine the effect on rights already granted.
+Email [info@dadasco.com](mailto:info@dadasco.com) to report a change of account, ownership or authority, an error, a dispute or a withdrawal. Identify the affected PR and ask for a secure channel before supplying private evidence. Dadasco will acknowledge your request privately. If the matter concerns an employer or another rights holder, Dadasco will verify authority before relying on any replacement decision.
 
-See the [review checklist](docs/guides/cla-review.md) for collection safeguards. The [external contribution hold](CONTRIBUTING.md) remains in effect.
+Dadasco will suspend reliance on a disputed or withdrawn confirmation for pending and future submissions. Editing or deleting the confirmation also requires fresh verification. A merge is in progress when Dadasco records final authorization for a single attempt to merge an exact revision. If suspension is recorded first, the attempt stops. If authorization is recorded first, that one attempt may finish. Later attempts remain blocked pending review. Sending an email or changing a comment may happen before suspension is recorded.
+
+Dadasco will investigate any merge already in progress, pause further use of the affected submission pending review and inform you of the outcome. Removing a comment does not automatically erase existing records or revoke rights already granted. See the [privacy notice](docs/contributor-privacy.md) for retention and correction procedures.

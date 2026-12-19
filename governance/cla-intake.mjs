@@ -10,6 +10,13 @@ const approved = null;
 function requireValid(value) {
   if (!value) throw Error("CLA intake unavailable.");
 }
+// These texts defer to the closed activation record. Remove the pins only
+// when a protected activation change binds both hashes and both UTC times.
+const suspendedDocuments = new Set([
+  "8b0cb1dc5e8f7586646bf37f4ebf79cd8dd79331abeae9883249a1f41cc5987c",
+  "01847b7824ed50d279b8091949a31aaf9e65810a6003396927faae8593ddb98a",
+]);
+
 export function approvedDocuments(policy, terms, notice, time) {
   requireValid(
     Number.isSafeInteger(time) &&
@@ -26,6 +33,7 @@ export function approvedDocuments(policy, terms, notice, time) {
     requireValid(
       Buffer.isBuffer(bytes) &&
         bytes.length > 0 &&
+        !suspendedDocuments.has(hash) &&
         createHash("sha256").update(bytes).digest("hex") === hash &&
         !/\bdraft\b|assent is disabled|no effective date|collection is closed/i.test(
           bytes.toString(),

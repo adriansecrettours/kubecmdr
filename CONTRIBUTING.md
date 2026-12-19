@@ -2,7 +2,7 @@
 
 External merges are on hold until collection opens under the [agreement](CLA.md) and contributor coverage can be verified. Opening a PR gives no assent. Do not post signatures or employer records. See the [CLA review checklist](docs/guides/cla-review.md) for remaining steps. Discuss scope with a maintainer before submitting external work. Use [private reporting](SECURITY.md) for security issues.
 
-Once enabled, the [GitHub comment process](CLA.md#acceptance-on-github) will let each person confirm once per agreement version. Review the [contributor privacy notice](docs/contributor-privacy.md) before considering it. Collection is closed. Do not submit a confirmation or company records.
+Once enabled, the [GitHub comment process](CLA.md#acceptance-on-github) will let each person confirm once per agreement version. Review the [contributor privacy notice](docs/contributor-privacy.md) before considering it. The [activation record](docs/cla-activation.md) shows that collection is closed. Do not submit a confirmation or company records.
 
 ## Start a change
 

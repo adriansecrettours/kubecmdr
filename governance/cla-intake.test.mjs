@@ -49,11 +49,14 @@ test("require both approved document hashes and the effective instant", () => {
   // Freeze the closed texts for comparison. These hashes cannot enable intake.
   const closedTexts = {
     "CLA.md":
-      "c1eb0ec859edc8adff7b5a7d1fece319ef5e727f4fb1b4a70f9d66f121e7650d",
+      "8b0cb1dc5e8f7586646bf37f4ebf79cd8dd79331abeae9883249a1f41cc5987c",
     "docs/contributor-privacy.md":
-      "bb43bc6917e427fe72548b8f63966859a71b6473ee5f155e03084d134b43f158",
+      "01847b7824ed50d279b8091949a31aaf9e65810a6003396927faae8593ddb98a",
   };
+  const record = readFileSync("docs/cla-activation.md", "utf8");
+  assert.match(record, /Collection is closed/);
   for (const [path, expected] of Object.entries(closedTexts)) {
+    assert.ok(record.includes(expected), path);
     const closed = readFileSync(path);
     assert.equal(digest(closed), expected, path);
     assert.throws(() =>
