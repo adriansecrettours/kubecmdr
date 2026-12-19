@@ -44,11 +44,15 @@ fn known_builtin(kind: &Kind) -> bool {
     )
 }
 
+pub(super) struct EditTarget {
+    pub kind: Kind,
+    pub current: Value,
+    pub mode: ReviewMode,
+    pub date: Option<String>,
+}
+
 impl Cluster {
-    pub(super) async fn edit_target(
-        &self,
-        object: &ObjectRef,
-    ) -> KResult<(Kind, Value, ReviewMode)> {
+    pub(super) async fn edit_target(&self, object: &ObjectRef) -> KResult<EditTarget> {
         // Selection validates the catalog and object path and excludes Secrets and subresources.
         let kind = self.selected(object)?;
         if !self.supports_edit_verbs(kind.id) {
@@ -83,7 +87,7 @@ impl Cluster {
                 _ => return Err(unverified()),
             }
         };
-        let current = self
+        let (current, date) = self
             .edit_json(Read::Object(
                 &kind,
                 object.namespace.as_deref(),
@@ -91,7 +95,12 @@ impl Cluster {
             ))
             .await?;
         verify_target(&kind, object, &current)?;
-        Ok((kind, current, mode))
+        Ok(EditTarget {
+            kind,
+            current,
+            mode,
+            date,
+        })
     }
 }
 

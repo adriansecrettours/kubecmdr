@@ -6,7 +6,7 @@ pub(super) mod support;
 
 const PATH: &str = "/api/v1/namespaces/prod/pods/api";
 const LIVE: &str = r#"{"apiVersion":"v1","kind":"Pod","metadata":{"name":"api","namespace":"prod","uid":"old","resourceVersion":"1"},"spec":{"containers":[{"name":"worker","image":"before"}]}}"#;
-const CHANGED: &str = r#"{"apiVersion":"v1","kind":"Pod","metadata":{"name":"api","namespace":"prod","uid":"old","resourceVersion":"2"},"spec":{"containers":[{"name":"worker","image":"after"}]}}"#;
+const CHANGED: &str = r#"{"apiVersion":"v1","kind":"Pod","metadata":{"name":"api","namespace":"prod","uid":"old","resourceVersion":"2","annotations":{"kubecmdr.io/last-edited-at":"2026-12-19T14:32:08Z"}},"spec":{"containers":[{"name":"worker","image":"after"}]}}"#;
 const DISCOVERY: &str = r#"{"resources":[{"name":"pods","kind":"Pod","namespaced":true,"verbs":["list","get","patch"]}]}"#;
 
 async fn fixture() -> (Fake, support::Trace) {
@@ -162,6 +162,7 @@ async fn yaml_review_is_single_use() {
     );
     assert!(yaml.as_str().contains("resourceVersion:"));
     assert!(yaml.as_str().contains("image: after"));
+    assert!(yaml.as_str().contains("kubecmdr.io/last-edited-at"));
     let lost_reply_recovery = engine
         .call(
             owner,
@@ -188,7 +189,8 @@ async fn yaml_review_is_single_use() {
         json!([
             {"op":"test","path":"/metadata/uid","value":"old"},
             {"op":"test","path":"/metadata/resourceVersion","value":"1"},
-            {"op":"replace","path":"/spec/containers/0/image","value":"after"}
+            {"op":"replace","path":"/spec/containers/0/image","value":"after"},
+            {"op":"add","path":"/metadata/annotations","value":{"kubecmdr.io/last-edited-at":"2026-12-19T14:32:08Z"}}
         ])
     );
 }

@@ -8,6 +8,22 @@ To find a field such as `image:`, click the search box or press **Cmd+F** on Mac
 2. Check the field paths and before and after values. With a server preview, Kubernetes checks the patch with a dry run and kubecmdr shows any additional admission changes separately. If admission rewrites or drops a field you edited, revise the draft and review again.
 3. Choose **Apply** after a server preview. If you see **Local review only**, read the warning below before choosing **Apply without preview**. **Back to editor** keeps your draft and requires a fresh review. Reviews expire after five minutes. After a successful patch, the YAML viewer shows the server’s result. Check workload status separately if you need to verify the rollout.
 
+## Latest YAML edit time
+
+After Apply, look in the resource's top-level annotations for the latest edit made through kubecmdr's YAML editor.
+
+```yaml
+metadata:
+  annotations:
+    kubecmdr.io/last-edited-at: "2026-12-19T14:32:08Z"
+```
+
+kubecmdr includes this annotation in the same patch as your changes. The UTC timestamp comes from the Kubernetes API response's `Date` header when Apply rereads the resource. It uses whole seconds and can precede the actual write. Review, cancellation and edits that already match the live object leave the saved timestamp unchanged.
+
+The editor manages this key and omits it from drafts. You can edit other annotations as usual. The timestamp records no identity or history, and other tools can change or remove it.
+
+If the date is missing or invalid at review or Apply, kubecmdr stops before writing. A server preview that changes or removes the timestamp also blocks Apply. If the live response differs from the expected result, check the returned YAML for adjustments. kubecmdr never sends a second patch to restore the timestamp.
+
 ## Local review only
 
 For an eligible namespaced resource such as a KafkaConnector, kubecmdr can compare your draft with the live object even if Kubernetes returns HTTP 403 when reading the specific APIService. This review sends no PATCH. kubecmdr cannot tell which server handles the API. **Apply without preview** sends a live change that the server may reject or modify. If you need a server preview, choose **Back to editor** and ask your administrator about APIService read access before reviewing again.

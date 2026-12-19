@@ -15,6 +15,8 @@ const MAX_YAML_BYTES: usize = 1024 * 1024;
 const MAX_DEPTH: usize = 64;
 const MAX_NODES: usize = 100_000;
 
+pub(super) const LAST_EDITED: &str = "kubecmdr.io/last-edited-at";
+
 const HIDDEN_METADATA: &[&str] = &[
     "uid",
     "resourceVersion",
@@ -82,7 +84,29 @@ pub(super) fn project(raw: &Value) -> KResult<Value> {
     for key in HIDDEN_METADATA {
         metadata.remove(*key);
     }
+    normalize_annotations(&mut projected)?;
     Ok(projected)
+}
+
+// A resource with only the generated annotation has no editable annotations.
+pub(super) fn normalize_annotations(resource: &mut Value) -> KResult<()> {
+    let metadata = resource
+        .get_mut("metadata")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| invalid("Keep the metadata mapping in the draft."))?;
+    match metadata.get_mut("annotations") {
+        Some(Value::Object(map)) => {
+            map.remove(LAST_EDITED);
+            if !map.is_empty() {
+                return Ok(());
+            }
+        }
+        Some(Value::Null) => {}
+        None => return Ok(()),
+        _ => return Err(invalid("Resource annotations must be a mapping.")),
+    }
+    metadata.remove("annotations");
+    Ok(())
 }
 
 pub(super) fn snippet(value: &Value, maximum: usize) -> KResult<String> {
@@ -115,11 +139,14 @@ pub(super) fn encode(projected: &Value) -> KResult<String> {
 }
 
 pub(super) fn parse(base: &Value, yaml: &str) -> KResult<Value> {
-    let draft = decode(yaml)?;
-    let metadata = draft
-        .get("metadata")
-        .and_then(Value::as_object)
-        .ok_or_else(|| invalid("Keep the metadata mapping in the draft."))?;
+    let mut draft = decode(yaml)?;
+    if draft["metadata"]["annotations"].get(LAST_EDITED).is_some() {
+        return Err(invalid(
+            "Remove kubecmdr.io/last-edited-at from the draft. kubecmdr sets it on Apply.",
+        ));
+    }
+    normalize_annotations(&mut draft)?;
+    let metadata = &draft["metadata"];
     for (original, edited) in [
         (base.get("apiVersion"), draft.get("apiVersion")),
         (base.get("kind"), draft.get("kind")),
@@ -137,7 +164,7 @@ pub(super) fn parse(base: &Value, yaml: &str) -> KResult<Value> {
         return Err(invalid("Remove the protected status field from the draft."));
     }
     for key in HIDDEN_METADATA {
-        if metadata.contains_key(*key) {
+        if metadata.get(*key).is_some() {
             return Err(invalid(&format!(
                 "Remove the protected metadata.{key} field from the draft."
             )));

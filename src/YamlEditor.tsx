@@ -708,6 +708,12 @@ export function YamlEditor({
                     : " · Cluster-wide"}{" "}
                   on {target.cluster}
                 </p>
+                {preview.type === "yamlReview" && (
+                  <p>
+                    Applying these changes sets kubecmdr.io/last-edited-at to
+                    the Kubernetes API server time.
+                  </p>
+                )}
                 {localOnly && (
                   <div
                     className="yaml-review-warning"
