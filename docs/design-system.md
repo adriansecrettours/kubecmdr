@@ -7,7 +7,9 @@
 
 The header, About view and browser tab share [one SVG](../src/port-side.svg). The [icon generator](../scripts/build-icons.mjs) adds the peach tile for the Mac and Windows apps.
 
-To update the artwork, edit the SVG and run these commands from the repository root after [installing dependencies](../CONTRIBUTING.md#prepare-a-workstation).
+Edit the SVG to change the artwork everywhere. To adjust only the desktop icons, change the transform in the icon generator. It centers the 100-unit SVG at 88% scale on the 100-unit tile.
+
+After [installing dependencies](../CONTRIBUTING.md#prepare-a-workstation), run these commands from the repository root.
 
 ```sh
 node scripts/build-icons.mjs
@@ -16,7 +18,7 @@ npm run build:web
 cargo test --locked -p kubecmdr-server --test routes packaged_favicon_is_served_as_svg
 ```
 
-Check the mark at 23 × 25 pixels in the charcoal header and on the light About screen. Commit the SVG together with the regenerated PNG, ICNS and ICO files in `src-tauri/icons`. If you rename the SVG, update the imports, favicon link, Vite asset rule, icon generator and Docker allowlist together. The hosted app serves the favicon as a same-origin file.
+Check the 16, 24 and 32 px Windows icons on light and dark backgrounds. If the SVG changed, also check the mark at 23 × 25 pixels in the charcoal header and on the light About screen. Commit the source changes together with the regenerated PNG, ICNS and ICO files in `src-tauri/icons`. If you rename the SVG, update the imports, favicon link, Vite asset rule, icon generator and Docker allowlist together. The hosted app serves the favicon as a same-origin file.
 
 ## Workspace colors and spacing
 

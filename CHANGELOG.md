@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Enlarged the wheel and terminal prompt in the Windows and macOS app icons by 14% to make them easier to see at small sizes.
+
 - Scheduled [CLA collection](docs/cla-activation.md) for eligible new fork PRs from 19 December 2026 at 23:00 UTC. Confirm only when invited by the policy App. External merges remain blocked.
 
 - Added [protected initialization](docs/guides/cla-review.md#initial-suspended-order) for a suspended CLA order with independent readback before activation.
