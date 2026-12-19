@@ -343,7 +343,7 @@ test("a matching tree cannot substitute for the pinned controller commit", async
 });
 
 test("integration branches always require guest evidence, including drafts and mixed case", async () => {
-  const { requiresGuest } = await import("./evidence.mjs");
+  const { requiresGuest } = await import("./laptop.mjs");
   const config = { repoId: rev.repoId, maintainerId: 152498 };
   const pr = { ...rev, authorId: 152498, name: "topic" };
   assert.equal(requiresGuest(pr, config), false);

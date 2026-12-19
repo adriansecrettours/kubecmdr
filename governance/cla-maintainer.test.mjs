@@ -163,3 +163,28 @@ test("bind deployment approval to the maintainer, environment, exact revision an
       inspectDeployment(api(run, { ...review, ...change }), env, rev),
     );
 });
+
+test("protected probes load in a clean checkout without npm packages", async () => {
+  const { cp, mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { execFileSync } = await import("node:child_process");
+  const dir = await mkdtemp(join(tmpdir(), "cla-probe-"));
+  try {
+    await cp(new URL("./", import.meta.url), join(dir, "governance"), {
+      recursive: true,
+      filter: (path) => !path.endsWith("node_modules"),
+    });
+    execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        "import './governance/cla-maintainer-probe.mjs'; import './governance/cla-merge-access.mjs'",
+      ],
+      { cwd: dir, stdio: "pipe" },
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

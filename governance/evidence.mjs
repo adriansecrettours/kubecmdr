@@ -1,4 +1,9 @@
-import { laptopEvidence, laptopRoute, names } from "./laptop.mjs";
+import {
+  laptopEvidence,
+  laptopRoute,
+  names,
+  requiresGuest,
+} from "./laptop.mjs";
 import { declaration } from "./declaration.mjs";
 import { createHash } from "node:crypto";
 import { releaseSnapshot } from "../scripts/release.mjs";
@@ -152,16 +157,6 @@ async function workflow(api, rev, run, issuer, head, read) {
     },
     jobs: jobs.map((j) => ({ ...binding, id: j.id, name: j.name })),
   };
-}
-
-// Match the private controller. The namespace can only remove trust.
-export function requiresGuest(pr, { repoId, maintainerId }) {
-  verify(typeof pr.name === "string" && pr.name.length > 0);
-  return (
-    pr.authorId !== maintainerId ||
-    pr.sourceRepoId !== repoId ||
-    pr.name.toLowerCase().startsWith("cla-integration/")
-  );
 }
 
 export function productionClient(api, config, review) {

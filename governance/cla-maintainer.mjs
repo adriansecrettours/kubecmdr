@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { id, revision } from "./github.mjs";
-import { requiresGuest } from "./evidence.mjs";
+import { requiresGuest } from "./laptop.mjs";
 import { liveParity } from "./parity-proof.mjs";
 import { desiredRules, drift } from "./rules.mjs";
 
