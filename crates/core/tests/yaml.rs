@@ -67,3 +67,19 @@ fn yaml_wire_is_closed() {
         reply
     );
 }
+
+#[test]
+fn yaml_local_confirmation_wire() {
+    for wire in [
+        json!({"type":"applyYaml","review":ID,"confirmLocal":true}),
+        json!({"type":"applyYaml","review":ID}),
+    ] {
+        let command: Command = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(serde_json::to_value(command).unwrap(), wire);
+    }
+    let wire = json!({"type":"yamlReview","review":ID,"rows":[],"localOnly":true});
+    let reply: Reply = serde_json::from_value(wire.clone()).unwrap();
+    assert_eq!(serde_json::to_value(reply).unwrap(), wire);
+    let invalid = json!({"type":"applyYaml","review":ID,"confirmLocal":"true"});
+    assert!(serde_json::from_value::<Command>(invalid).is_err());
+}

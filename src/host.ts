@@ -63,7 +63,7 @@ export type EditCommand =
   | { type: "reviewYaml"; edit: string; yaml: string }
   | { type: "acceptYamlCurrent"; edit: string; conflictSet: string; index: number }
   | { type: "backToYaml" | "cancelYaml"; edit: string }
-  | { type: "applyYaml"; review: string };
+  | { type: "applyYaml"; review: string; confirmLocal?: true };
 export type FieldDiff = {
   path: string;
   before: string | null;
@@ -73,7 +73,7 @@ export type FieldDiff = {
 };
 export type EditReply =
   | { type: "yamlDraft"; edit: string; baseline: string; yaml: string }
-  | { type: "yamlReview"; review: string; rows: FieldDiff[] }
+  | { type: "yamlReview"; review: string; localOnly?: boolean; rows: FieldDiff[] }
   | { type: "yamlConflict"; conflictSet: string; rows: FieldDiff[] }
   | { type: "yamlResult"; object: Resource; yaml: string; written: boolean; adjusted: boolean }
   | { type: "yamlCleared" };

@@ -167,6 +167,84 @@ test("sends only the approved review once", async () => {
   expect(finish).toHaveBeenCalledExactlyOnceWith(result);
 });
 
+const localApply = () =>
+  screen.getByRole("button", { name: "Apply without preview" });
+
+test("requires a new click for each local review", async () => {
+  const local = { type: "yamlReview" as const, localOnly: true, rows: [row] };
+  const { host, user } = setup((command) => {
+    if (command.type === "reviewYaml")
+      return { type: "yamlReview", review: "server", rows: [row] };
+    if (command.type !== "applyYaml") return;
+    if (command.review === "server") return { ...local, review: "local-2" };
+    if (command.review === "local-2") return { ...local, review: "local-3" };
+    if (command.review === "local-3")
+      return { type: "yamlReview", review: "server-4", rows: [row] };
+    return {
+      type: "yamlConflict",
+      conflictSet: "c1",
+      rows: [{ ...row, current: "4" }],
+    };
+  });
+  const input = await screen.findByRole("textbox", { name: "Deployment YAML" });
+  fireEvent.change(input, { target: { value: draft } });
+  await user.click(review());
+  const primary = screen.getByRole("button", { name: "Apply" });
+  await user.click(primary);
+  expect(localApply()).toBe(primary);
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Local review only. kubecmdr could not verify which server handles this API. Applying sends a live change without a server preview. The server may reject or modify it.",
+  );
+  const applies = () =>
+    host.call.mock.calls.filter(([cmd]) => cmd.type === "applyYaml");
+  fireEvent.click(primary, { detail: 2 });
+  expect(applies()).toStrictEqual([[{ type: "applyYaml", review: "server" }]]);
+  await user.click(localApply());
+  fireEvent.click(localApply(), { detail: 2 });
+  expect(applies()).toStrictEqual([
+    [{ type: "applyYaml", review: "server" }],
+    [{ type: "applyYaml", review: "local-2", confirmLocal: true }],
+  ]);
+  await user.click(localApply());
+  expect(screen.queryByRole("alert")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Apply" }));
+  expect(applies().slice(2)).toStrictEqual([
+    [{ type: "applyYaml", review: "local-3", confirmLocal: true }],
+    [{ type: "applyYaml", review: "server-4" }],
+  ]);
+  expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+});
+
+test("clears local approval on Back and on conflict", async () => {
+  let n = 0;
+  const { user } = setup((command) => {
+    if (command.type === "reviewYaml")
+      return {
+        type: "yamlReview",
+        review: "local-" + ++n,
+        localOnly: true,
+        rows: [row],
+      };
+    if (command.type === "backToYaml") return { type: "yamlCleared" };
+    if (command.type === "applyYaml")
+      return {
+        type: "yamlConflict",
+        conflictSet: "c1",
+        rows: [{ ...row, current: "4" }],
+      };
+  });
+  const input = await screen.findByRole("textbox", { name: "Deployment YAML" });
+  fireEvent.change(input, { target: { value: draft } });
+  await user.click(review());
+  await user.click(screen.getByRole("button", { name: "Back to editor" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(textbox()).toHaveValue(draft);
+  await user.click(review());
+  await user.click(localApply());
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+});
+
 test("pointer repeats cannot apply a new or changed preview, while keyboard approval works", async () => {
   const { host, user } = setup((command) => {
     if (command.type === "reviewYaml")
@@ -458,39 +536,57 @@ test("shows an unknown Apply outcome after the target becomes unavailable", asyn
   expect(finish).not.toHaveBeenCalled();
 });
 
-test("expired approval preserves the draft and can be reviewed again", async () => {
-  let reviews = 0;
-  const { host } = setup((command) => {
-    if (command.type === "reviewYaml")
-      return { type: "yamlReview", review: "r" + ++reviews, rows: [row] };
-  });
-  const input = await screen.findByRole("textbox", { name: "Deployment YAML" });
-  fireEvent.change(input, { target: { value: draft } });
-  vi.useFakeTimers();
-  try {
-    await act(async () => {
-      fireEvent.click(review());
+test.each([false, true])(
+  "expired approval preserves the draft and can be reviewed again (localOnly=%s)",
+  async (localOnly) => {
+    let reviews = 0;
+    const { host } = setup((command) => {
+      if (command.type === "reviewYaml")
+        return {
+          type: "yamlReview",
+          ...(localOnly && { localOnly }),
+          review: "r" + ++reviews,
+          rows: [row],
+        };
     });
-    expect(screen.getByRole("button", { name: "Apply" })).toBeEnabled();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
+    const input = await screen.findByRole("textbox", {
+      name: "Deployment YAML",
     });
-    expect(screen.getByRole("alert")).toHaveTextContent(/review expired/i);
-    expect(textbox()).toHaveValue(draft);
-    await act(async () => {
-      fireEvent.click(review());
-    });
-    expect(screen.getByRole("button", { name: "Apply" })).toBeEnabled();
-    expect(
-      host.call.mock.calls.filter(([cmd]) => cmd.type === "reviewYaml"),
-    ).toHaveLength(2);
-    expect(
-      host.call.mock.calls.filter(([cmd]) => cmd.type === "applyYaml"),
-    ).toHaveLength(0);
-  } finally {
-    vi.useRealTimers();
-  }
-});
+    fireEvent.change(input, { target: { value: draft } });
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        fireEvent.click(review());
+      });
+      expect(
+        localOnly
+          ? localApply()
+          : screen.getByRole("button", { name: "Apply" }),
+      ).toBeEnabled();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent(/review expired/i);
+      expect(textbox()).toHaveValue(draft);
+      await act(async () => {
+        fireEvent.click(review());
+      });
+      expect(
+        localOnly
+          ? localApply()
+          : screen.getByRole("button", { name: "Apply" }),
+      ).toBeEnabled();
+      expect(
+        host.call.mock.calls.filter(([cmd]) => cmd.type === "reviewYaml"),
+      ).toHaveLength(2);
+      expect(
+        host.call.mock.calls.filter(([cmd]) => cmd.type === "applyYaml"),
+      ).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
 
 test("cleans up an abandoned draft and removes unload protection", async () => {
   const { host, unmount } = setup(() => undefined);

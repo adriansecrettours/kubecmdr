@@ -135,21 +135,21 @@ impl Cluster {
     }
 
     pub(crate) async fn send(&self, read: Read<'_>) -> KResult<Body> {
+        let response = self.read_response(read).await?;
+        if response.status().is_success() {
+            Ok(response.into_body())
+        } else {
+            Err(failure(response.status().as_u16()))
+        }
+    }
+
+    async fn read_response(&self, read: Read<'_>) -> KResult<http::Response<Body>> {
         let cancel = self.target.child_token();
-        let request = async {
-            let response = self
-                .authenticated(true, || {
-                    Request::get(read.path()?)
-                        .body(Body::empty())
-                        .map_err(|_| invalid())
-                })
-                .await?;
-            if response.status().is_success() {
-                Ok(response.into_body())
-            } else {
-                Err(failure(response.status().as_u16()))
-            }
-        };
+        let request = self.authenticated(true, || {
+            Request::get(read.path()?)
+                .body(Body::empty())
+                .map_err(|_| invalid())
+        });
         tokio::select! {
             biased;
             _ = cancel.cancelled() => Err(failure(0)),
@@ -207,6 +207,23 @@ impl Cluster {
     pub(crate) async fn json(&self, read: Read<'_>) -> KResult<Value> {
         self.json_body(self.send(read).await?, 64 * 1024 * 1024)
             .await
+    }
+
+    // Only an HTTP denial counts. Credential providers can also return "forbidden".
+    pub(crate) async fn edit_api_service(
+        &self,
+        group: &str,
+        version: &str,
+    ) -> KResult<Option<Value>> {
+        let response = self.read_response(Read::ApiService(group, version)).await?;
+        match response.status().as_u16() {
+            403 => Ok(None),
+            200..=299 => self
+                .json_body(response.into_body(), MAX_EDIT_RESPONSE_BYTES)
+                .await
+                .map(Some),
+            status => Err(failure(status)),
+        }
     }
 
     pub(crate) async fn edit_json(&self, read: Read<'_>) -> KResult<Value> {

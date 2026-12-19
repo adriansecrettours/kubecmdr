@@ -78,11 +78,11 @@ it("aborts pending reads and ignores late frames", async () => {
 });
 
 
-it("uses the same native call for YAML review and apply", async () => {
+it.each([false, true])("uses the same native call for YAML review and apply (localOnly=%s)", async (localOnly) => {
   const host = desktopHost();
   const reviewCommand = { type: "reviewYaml", edit: "edit", yaml: "synthetic" } as const;
-  const applyCommand = { type: "applyYaml", review: "review" } as const;
-  const preview = { type: "yamlReview", review: "review", rows: [] };
+  const applyCommand = { type: "applyYaml", review: "review", ...(localOnly && { confirmLocal: true as const }) } as const;
+  const preview = { type: "yamlReview", review: "review", rows: [], ...(localOnly && { localOnly }) };
   const applied = { type: "yamlResult", object: {}, yaml: "result", written: true, adjusted: false };
   vi.mocked(invoke).mockResolvedValueOnce(preview).mockResolvedValueOnce(applied);
   await expect(host.call(reviewCommand)).resolves.toEqual(preview);

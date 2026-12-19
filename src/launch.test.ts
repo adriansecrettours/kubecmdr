@@ -117,12 +117,12 @@ test.each(["localWeb", "hosted"])(
 );
 
 
-test("posts only YAML reviews on the dedicated authenticated route", async () => {
+test.each([false, true])("posts only YAML reviews on the dedicated authenticated route (localOnly=%s)", async (localOnly) => {
   vi.useFakeTimers();
   history.replaceState(null, "", "/#" + "c".repeat(64));
   const review = { type: "reviewYaml", edit: "edit", yaml: "x".repeat(64 * 1024) } as const;
-  const apply = { type: "applyYaml", review: "review" } as const;
-  const preview = { type: "yamlReview", review: "review", rows: [] };
+  const apply = { type: "applyYaml", review: "review", ...(localOnly && { confirmLocal: true as const }) } as const;
+  const preview = { type: "yamlReview", review: "review", rows: [], ...(localOnly && { localOnly }) };
   const applied = { type: "yamlResult", object: {}, yaml: "result", written: true, adjusted: false };
   const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
     if (path.endsWith("mode")) return Response.json("localWeb");

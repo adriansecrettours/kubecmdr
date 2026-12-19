@@ -12,6 +12,12 @@ use serde_json::Value;
 
 use crate::Cluster;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReviewMode {
+    Server,
+    Local,
+}
+
 /// A snapshot of the editable fields and their immutable Kubernetes target.
 #[derive(Clone)]
 pub struct Edit {
@@ -41,7 +47,7 @@ impl Edit {
 
 impl Cluster {
     pub async fn begin_yaml(&self, object: &ObjectRef) -> KResult<Edit> {
-        let (_, raw) = self.edit_target(object).await?;
+        let (_, raw, _) = self.edit_target(object).await?;
         let base = document::project(&raw)?;
         let yaml = document::encode(&base)?;
         Ok(Edit {

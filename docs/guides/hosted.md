@@ -35,7 +35,7 @@ The check then launches a separate Rust test build of the hosted router behind a
 
 ## Enable YAML editing
 
-Hosted YAML editing is disabled by default, including after an upgrade. To enable it, set `allow_yaml_edits = true` in the top level of `hosted.toml` and restart the server. Each patch uses the signed-in user’s existing Kubernetes permissions. Grant `get` and `patch` on the intended resources through your cluster’s access controls. Some resource types also require `get` on a specific APIService. See the [YAML editing guide](yaml-editing.md) for details.
+Hosted YAML editing is disabled by default, including after an upgrade. To enable it, set `allow_yaml_edits = true` in the top level of `hosted.toml` and restart the server. Each patch uses the signed-in user’s existing Kubernetes permissions. Grant `get` and `patch` on the intended resources through your cluster’s access controls. Some resource types also require `get` on a specific APIService for server previews. If this lookup returns HTTP 403, eligible namespaced resources support local review with explicit confirmation. See the [YAML editing guide](yaml-editing.md) for details.
 
 Patching a workload can restart or rescale it, change the code it runs and change what mounted data or workload credentials that code can read. Core Secrets cannot be edited. Enable editing only for deployments where these consequences are acceptable.
 

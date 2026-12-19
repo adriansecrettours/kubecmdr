@@ -99,18 +99,18 @@ async fn pod_server(verbs: &[&str], current: Value) -> (Cluster, Trace) {
     )
 }
 
-async fn widget_server<const N: usize, const M: usize>(
+async fn widget_server<const N: usize>(
     services: [Reply; N],
-    widgets: [Reply; M],
+    widgets: impl IntoIterator<Item = Reply>,
 ) -> (Cluster, Trace) {
     let mut services = services.into_iter();
-    let mut widgets = widgets.into_iter();
+    let mut widgets = Vec::from_iter(widgets).into_iter();
     cluster(Server::start(move |request| Some(match request.path.as_str() {
         "/api/v1" => ok(json!({"resources": []})),
         "/apis" => ok(json!({"groups": [{"name": "example.org", "preferredVersion": {"version": "v1"}}]})),
         "/apis/example.org/v1" => ok(discovery("widgets", "Widget", &["list", "get", "patch"])),
         SERVICE => services.next().expect("Unexpected APIService request"),
-        path if path.starts_with(WIDGET) => widgets.next().expect("Unexpected Widget request"),
+        path if path.starts_with(WIDGET) => return widgets.next(),
         path => panic!("Unexpected request path {path}"),
     })).await)
 }
@@ -209,7 +209,6 @@ async fn eligibility_before_preview() {
     let mut wrong_kind = api_service();
     wrong_kind["kind"] = json!("OtherKind");
     for reply in [
-        (403, String::new()),
         ok(delegated),
         ok(wrong_name),
         ok(wrong_group),
@@ -279,7 +278,7 @@ async fn api_service_is_rechecked_before_preview_and_apply() -> KResult<()> {
     let original = resource("example.org/v1", "Widget");
     let mut changed = original.clone();
     changed["spec"]["replicas"] = json!(4);
-    for rejected in [ok(delegated), (403, String::new())] {
+    for rejected in [ok(delegated), (404, String::new())] {
         let (cluster, trace) = widget_server(
             [ok(local.clone()), rejected.clone()],
             [ok(original.clone())],
@@ -980,5 +979,318 @@ async fn preview_blocks_rewriting_already_satisfied_intent() -> KResult<()> {
     assert!(patches[0].path.contains("dryRun"));
     assert_eq!(patches[0].body.as_array().unwrap().len(), 3);
     assert_eq!(patches[0].body[2]["path"], "/spec/containers/0/image");
+    Ok(())
+}
+
+fn patches(trace: &Trace) -> usize {
+    trace
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|r| r.method == "PATCH")
+        .count()
+}
+
+fn forbidden() -> Reply {
+    (403, String::new())
+}
+
+#[tokio::test]
+async fn local_connector_review() -> KResult<()> {
+    let mut connector = resource("kafka.strimzi.io/v1beta2", "KafkaConnector");
+    connector["spec"] = json!({"tasksMax":1});
+    const CONNECTOR: &str = "/apis/kafka.strimzi.io/v1beta2/namespaces/dev/kafkaconnectors/api";
+    const REGISTRATION: &str =
+        "/apis/apiregistration.k8s.io/v1/apiservices/v1beta2.kafka.strimzi.io";
+    let server = Server::start(move |request| {
+        let reply = match request.path.as_str() {
+            "/api/v1" => ok(json!({"resources":[]})),
+            "/apis" => ok(json!({"groups":[{
+                "name":"kafka.strimzi.io","preferredVersion":{"version":"v1beta2"}
+            }]})),
+            "/apis/kafka.strimzi.io/v1beta2" => ok(discovery(
+                "kafkaconnectors",
+                "KafkaConnector",
+                &["list", "get", "patch"],
+            )),
+            REGISTRATION => forbidden(),
+            CONNECTOR => ok(connector.clone()),
+            path if path == format!("{CONNECTOR}?fieldValidation=Strict") => {
+                let mut changed = connector.clone();
+                changed["spec"]["tasksMax"] = json!(2);
+                ok(changed)
+            }
+            path => panic!("Unexpected path {path}"),
+        };
+        Some(reply)
+    })
+    .await;
+    let (active, trace) = cluster(server);
+    let edit = active
+        .begin_yaml(&selected(&active, "KafkaConnector").await)
+        .await?;
+    let draft = edit.yaml().replace("tasksMax: 1", "tasksMax: 2");
+    let Outcome::Ready(review) = active.review_yaml(&edit, &draft).await? else {
+        panic!()
+    };
+    assert!(review.local_only());
+    assert_eq!(review.rows().len(), 1);
+    assert_eq!(review.rows()[0].path, "/spec/tasksMax");
+    assert!(!review.rows()[0].server);
+    assert_eq!(patches(&trace), 0);
+    assert!(matches!(
+        active.apply_yaml(&edit, review).await?,
+        Outcome::Finished {
+            written: true,
+            adjusted: false,
+            ..
+        }
+    ));
+    assert_eq!(writes(&trace), 1);
+    assert_eq!(patches(&trace), 1);
+    assert_eq!(
+        trace.lock().unwrap().last().unwrap().body,
+        json!([
+            {"op":"test","path":"/metadata/uid","value":"original"},
+            {"op":"test","path":"/metadata/resourceVersion","value":"rv-a"},
+            {"op":"replace","path":"/spec/tasksMax","value":2}
+        ])
+    );
+    Ok(())
+}
+
+fn widget(replicas: u32, version: &str) -> Value {
+    let mut value = resource("example.org/v1", "Widget");
+    value["spec"]["replicas"] = json!(replicas);
+    value["metadata"]["resourceVersion"] = json!(version);
+    value
+}
+
+async fn review_widget(active: &Cluster) -> KResult<(Edit, Review)> {
+    let edit = active.begin_yaml(&selected(active, "Widget").await).await?;
+    let draft = edit.yaml().replace("replicas: 3", "replicas: 4");
+    let Outcome::Ready(review) = active.review_yaml(&edit, &draft).await? else {
+        panic!()
+    };
+    Ok((edit, review))
+}
+
+#[tokio::test]
+async fn fallback_boundaries() {
+    let mut delegated = api_service();
+    delegated["spec"]["service"] = json!({"name":"remote"});
+    let original = ok(widget(3, "rv-a"));
+    for rejected in [
+        ok(delegated),
+        ok(json!({})),
+        (401, String::new()),
+        (404, String::new()),
+    ] {
+        let (active, trace) = widget_server([rejected.clone(), rejected], [original.clone()]).await;
+        assert_eq!(
+            active
+                .begin_yaml(&selected(&active, "Widget").await)
+                .await
+                .unwrap_err()
+                .code,
+            "editUnavailable"
+        );
+        assert_eq!(trace.lock().unwrap().last().unwrap().path, SERVICE);
+        assert_eq!(patches(&trace), 0);
+    }
+    let (active, trace) =
+        widget_server([forbidden(), forbidden()], [original.clone(), forbidden()]).await;
+    assert_eq!(review_widget(&active).await.unwrap_err().code, "forbidden");
+    assert_eq!(patches(&trace), 0);
+    let (active, trace) = widget_server(
+        [forbidden(), ok(api_service())],
+        [original.clone(), original, forbidden()],
+    )
+    .await;
+    assert_eq!(review_widget(&active).await.unwrap_err().code, "forbidden");
+    assert_eq!(patches(&trace), 1);
+    assert_eq!(writes(&trace), 0);
+
+    let (active, trace) = cluster(widget_discovery(false).await);
+    let mut object = selected(&active, "Widget").await;
+    object.namespace = None;
+    object.view.namespace = None;
+    assert_eq!(
+        active.begin_yaml(&object).await.unwrap_err().code,
+        "editUnavailable"
+    );
+    assert_eq!(trace.lock().unwrap().last().unwrap().path, SERVICE);
+    assert_eq!(patches(&trace), 0);
+}
+
+async fn widget_discovery(namespaced: bool) -> Server {
+    let mut kinds = discovery("widgets", "Widget", &["list", "get", "patch"]);
+    kinds["resources"][0]["namespaced"] = json!(namespaced);
+    Server::scripted([
+        ok(json!({"resources":[]})),
+        ok(json!({"groups":[{"name":"example.org","preferredVersion":{"version":"v1"}}]})),
+        ok(kinds),
+        forbidden(),
+    ])
+    .await
+}
+
+#[tokio::test]
+async fn fallback_requires_http_denial() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    struct Provider {
+        fail: AtomicBool,
+        timeout: bool,
+    }
+    #[async_trait::async_trait]
+    impl Credential for Provider {
+        async fn token(&self) -> KResult<AccessToken> {
+            if self.fail.swap(false, Ordering::SeqCst) {
+                if self.timeout {
+                    return std::future::pending().await;
+                }
+                return Err(kubecmdr_core::AppError::new(
+                    "forbidden",
+                    "kubernetes",
+                    "Denied",
+                    false,
+                ));
+            }
+            Token.token().await
+        }
+    }
+    for timeout in [false, true] {
+        let server = widget_discovery(true).await;
+        let mut target = target(&server);
+        let provider = Arc::new(Provider {
+            fail: AtomicBool::new(false),
+            timeout,
+        });
+        target.auth = Auth::Credential(provider.clone());
+        let active = Cluster::new(Arc::new(target)).unwrap();
+        let object = selected(&active, "Widget").await;
+        provider.fail.store(true, Ordering::SeqCst);
+        tokio::time::pause();
+        let result = active.begin_yaml(&object).await;
+        tokio::time::resume();
+        assert_eq!(result.unwrap_err().code, "editUnavailable");
+        assert_eq!(server.trace.lock().unwrap().len(), 3);
+    }
+}
+
+#[tokio::test]
+async fn local_recheck() -> KResult<()> {
+    let original = ok(widget(3, "rv-a"));
+    let changed = ok(widget(4, "rv-b"));
+    for (before, after) in [(true, true), (false, true), (true, false)] {
+        let service = |local| {
+            if local {
+                forbidden()
+            } else {
+                ok(api_service())
+            }
+        };
+        let mut replies = vec![original.clone(), original.clone()];
+        if !before {
+            replies.push(changed.clone()); // Review dry run
+        }
+        if before == after {
+            let mut bumped = widget(3, "rv-b");
+            bumped["status"]["phase"] = json!("Pending");
+            replies.push(ok(bumped));
+        } else {
+            replies.push(original.clone());
+        }
+        if !after {
+            replies.push(changed.clone()); // Apply dry run
+        }
+        let (active, trace) =
+            widget_server([service(before), service(before), service(after)], replies).await;
+        let (edit, review) = review_widget(&active).await?;
+        assert_eq!(review.local_only(), before);
+        let rows = review.rows().to_vec();
+        let Outcome::Ready(next) = active.apply_yaml(&edit, review).await? else {
+            panic!()
+        };
+        assert_eq!(next.local_only(), after);
+        assert_eq!(next.rows(), rows);
+        assert_eq!(patches(&trace), usize::from(!before) + usize::from(!after));
+        assert_eq!(writes(&trace), 0);
+    }
+    let mut replaced = widget(3, "rv-b");
+    replaced["metadata"]["uid"] = json!("new");
+    let mut deleting = widget(3, "rv-b");
+    deleting["metadata"]["deletionTimestamp"] = json!("2026-01-01T00:00:00Z");
+    for (latest, expected) in [
+        (ok(replaced), "notFound"),
+        (ok(deleting), "editUnavailable"),
+        (changed, "noop"),
+        (ok(widget(5, "rv-b")), "conflict"),
+    ] {
+        let (active, trace) = widget_server(
+            [forbidden(), forbidden(), forbidden()],
+            [original.clone(), original.clone(), latest],
+        )
+        .await;
+        let (edit, review) = review_widget(&active).await?;
+        let result = active.apply_yaml(&edit, review).await;
+        match expected {
+            "noop" => assert!(matches!(result?, Outcome::Finished { written: false, .. })),
+            "conflict" => assert!(matches!(result?, Outcome::Blocked(_))),
+            code => assert_eq!(result.unwrap_err().code, code),
+        }
+        assert_eq!(patches(&trace), 0);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn local_write_outcomes() -> KResult<()> {
+    for (status, code) in [
+        (200, "adjusted"),
+        (0, "outcomeUnknown"),
+        (400, "invalidFields"),
+        (415, "invalidFields"),
+        (409, "staleState"),
+        (422, "invalidFields"),
+    ] {
+        let original = ok(widget(3, "rv-a"));
+        let mut replies = vec![original.clone(), original.clone(), original.clone()];
+        match status {
+            0 => (), // End the script to disconnect during apply.
+            200 => replies.push(ok(widget(6, "rv-b"))),
+            _ => replies.push((status, String::new())),
+        }
+        if status == 409 || status == 422 {
+            replies.push(if status == 409 {
+                ok(widget(3, "rv-b"))
+            } else {
+                original
+            });
+        }
+        let (active, trace) = widget_server(
+            [forbidden(), forbidden(), forbidden(), forbidden()],
+            replies,
+        )
+        .await;
+        let (edit, review) = review_widget(&active).await?;
+        let result = active.apply_yaml(&edit, review).await;
+        if status == 200 {
+            assert!(matches!(
+                result?,
+                Outcome::Finished {
+                    written: true,
+                    adjusted: true,
+                    ..
+                }
+            ));
+        } else {
+            let error = result.unwrap_err();
+            assert_eq!(error.code, code);
+            assert!(!error.message.contains("dry"));
+        }
+        assert_eq!(patches(&trace), 1);
+        assert_eq!(writes(&trace), 1);
+    }
     Ok(())
 }
