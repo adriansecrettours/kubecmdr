@@ -1,3 +1,4 @@
+import { controller, names } from "./laptop.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { suspendAuthorizations } from "./cla-order.mjs";
 import { test } from "node:test";
@@ -34,6 +35,7 @@ function example() {
     sourceTree: tree,
     sourceAuthor: 41,
     targetAuthor: 152498,
+    targetBranch: "cla-integration/1",
     sourceOpen: true,
     targetOpen: true,
     contributors: new Set([41, 42]),
@@ -241,6 +243,16 @@ function ordering() {
     id: i + 1,
   }));
   const evidence = {
+    guest: names.map((name) => ({
+      ...data.target,
+      name,
+      controller,
+      external: true,
+      verified: true,
+      conclusion: "success",
+      runId: 4,
+      jobId: 5,
+    })),
     binding,
     tip,
     checks,
@@ -336,4 +348,24 @@ test("movement during the write leaves the slot consumed and prevents a handoff"
   };
   await assert.rejects(rehearseIntegration(io));
   assert.equal((await io.store.read()).status, "consumed");
+});
+test("an integration requires matching guest evidence even with all six checks green", async () => {
+  for (const change of [
+    (d, e) => (d.targetBranch = "main"),
+    (d, e) => (d.targetBranch = "cla-integration/23"),
+    (d, e) => delete e.guest,
+    (d, e) => e.guest.pop(),
+    (d, e) => (e.guest[0].external = false),
+    (d, e) => (e.guest[0].controller = "0".repeat(64)),
+    (d, e) => e.guest[1].runId++,
+    (d, e) => e.guest[2].jobId++,
+    (d, e) => (e.guest[1].headSha = d.source.headSha),
+    (d, e) => (e.guest[0].name = e.guest[2].name),
+    (d, e) => (e.guest[2].conclusion = "skipped"),
+  ]) {
+    const { data, evidence, io } = ordering();
+    change(data, evidence);
+    await assert.rejects(rehearseIntegration(io));
+    assert.equal((await io.store.read()).status, "open");
+  }
 });

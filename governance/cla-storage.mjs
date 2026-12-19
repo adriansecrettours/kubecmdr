@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { suspendAuthorizations } from "./cla-order.mjs";
+import { slot, suspendAuthorizations } from "./cla-order.mjs";
 import { r2Store } from "./cla-r2.mjs";
 
 function check(ok) {
@@ -70,6 +70,7 @@ export async function withStorage(
     async call(operation, Key, ...args) {
       check(
         /^v1\/(acceptance|blocked)\/[a-f0-9]{64}$/.test(Key) ||
+          (!synthetic && Key === "v1/order/current") ||
           (synthetic && /^v1\/order\/[a-f0-9]{64}$/.test(Key)) ||
           ((synthetic || (mode === "reader" && operation === "get-object")) &&
             /^v1\/(decisions|withdrawn)\/[a-f0-9]{64}$/.test(Key)),
@@ -230,9 +231,116 @@ export async function withStorage(
         await rm(path, { force: true });
       }
     }
+    // One fixed production object. Only rehearsal can create slots or
+    // consume grants. Each operation has its own observed versions.
+    function orderStore(Key) {
+      const tags = new Map();
+      async function read() {
+        const file = temporary();
+        try {
+          const reply = await client.call(
+            "get-object",
+            Key,
+            "--range",
+            "bytes=0-2048",
+            file,
+          );
+          const tag = JSON.parse(reply.stdout).ETag;
+          const raw = await readFile(file, "utf8");
+          check(
+            typeof tag === "string" &&
+              /^"[0-9a-f]{32}"$/.test(tag) &&
+              (!synthetic || tag === created.get(Key)) &&
+              Buffer.byteLength(raw) < 2048,
+          );
+          const row = slot(JSON.parse(raw));
+          check(JSON.stringify(row) === raw);
+          tags.set(raw, tag);
+          return row;
+        } finally {
+          await rm(file, { force: true });
+        }
+      }
+      async function replace(previous, next) {
+        const tag = tags.get(JSON.stringify(previous));
+        check(
+          tag &&
+            next.binding === previous.binding &&
+            (synthetic ||
+              (mode === "intake" &&
+                next.status === "suspended" &&
+                next.decision === previous.decision)),
+        );
+        const file = temporary();
+        await writeFile(file, JSON.stringify(next), {
+          mode: 0o600,
+          flag: "wx",
+        });
+        try {
+          const reply = await client.call(
+            "put-object",
+            Key,
+            "--if-match",
+            tag,
+            "--body",
+            file,
+          );
+          const updated = JSON.parse(reply.stdout).ETag;
+          check(
+            typeof updated === "string" &&
+              /^"[0-9a-f]{32}"$/.test(updated) &&
+              updated !== tag,
+          );
+          if (synthetic) created.set(Key, updated);
+          return true;
+        } catch (error) {
+          if (readErrorCode(error) === "PreconditionFailed") return false;
+          uncertainWrite = true;
+          throw error;
+        } finally {
+          await rm(file, { force: true });
+        }
+      }
+
+      return { read, replace };
+    }
+    const current = () => orderStore("v1/order/current");
+    async function requireOpen(order, binding) {
+      const row = await order.read();
+      check(
+        row.binding === binding &&
+          row.status === "open" &&
+          !/^0+$/.test(binding),
+      );
+      return true;
+    }
+    async function withdraw(order, mark) {
+      const before = await suspendAuthorizations(order);
+      await mark();
+      // An operator must not reopen during a withdrawal.
+      const after = await suspendAuthorizations(order);
+      check(
+        before.binding === after.binding && before.decision === after.decision,
+      );
+    }
     if (mode === "reader")
-      return await work({ lookup: store.lookup }, (digest) => decision(digest));
-    if (!synthetic) return await work(store);
+      return await work(
+        { lookup: store.lookup },
+        (digest) => decision(digest),
+        (binding) => requireOpen(current(), binding),
+      );
+    if (!synthetic)
+      return await work({
+        ...store,
+        async invalidate(key) {
+          check(
+            typeof key === "string" &&
+              /^1493706001\/[1-9]\d{0,15}$/.test(key) &&
+              Number.isSafeInteger(Number(key.split("/")[1])),
+          );
+          await withdraw(current(), () => store.invalidate(key));
+        },
+      });
     let clean = true;
     let passed = false;
     try {
@@ -250,12 +358,6 @@ export async function withStorage(
       await write("decisions", body);
       const initial = await decision(digest);
       check(Buffer.isBuffer(initial) && initial.equals(Buffer.from(body)));
-      // Change the real marker after the download but before the final guard.
-      const during = await decision(digest, () =>
-        write("withdrawn", '{"withdrawn":true}'),
-      );
-      check(during === withdrawn && created.size === 4);
-      check((await decision(digest)) === withdrawn);
       stage = "Order test failed.";
       for (const withdrawalFirst of [true, false]) {
         const binding = randomBytes(32).toString("hex");
@@ -272,64 +374,20 @@ export async function withStorage(
           decision: lab?.decision(binding) ?? randomBytes(32).toString("hex"),
         };
         const suspended = { ...open, status: "suspended" };
-        const tags = new Map();
-        async function read() {
-          const file = temporary();
-          try {
-            const reply = await client.call(
-              "get-object",
-              Key,
-              "--range",
-              "bytes=0-2048",
-              file,
-            );
-            const tag = JSON.parse(reply.stdout).ETag;
-            const raw = await readFile(file, "utf8");
-            check(tag === created.get(Key) && raw.length < 2048);
-            const row = JSON.parse(raw);
-            check(JSON.stringify(row) === raw);
-            tags.set(raw, tag);
-            return row;
-          } finally {
-            await rm(file, { force: true });
-          }
-        }
-        async function replace(previous, next) {
-          const tag = tags.get(JSON.stringify(previous));
-          check(tag);
-          const file = temporary();
-          await writeFile(file, JSON.stringify(next), {
-            mode: 0o600,
-            flag: "wx",
-          });
-          try {
-            const reply = await client.call(
-              "put-object",
-              Key,
-              "--if-match",
-              tag,
-              "--body",
-              file,
-            );
-            const updated = JSON.parse(reply.stdout).ETag;
-            check(
-              typeof updated === "string" &&
-                /^"[0-9a-f]{32}"$/.test(updated) &&
-                updated !== tag,
-            );
-            created.set(Key, updated);
-            return true;
-          } catch (error) {
-            if (readErrorCode(error) === "PreconditionFailed") return false;
-            uncertainWrite = true;
-            throw error;
-          } finally {
-            await rm(file, { force: true });
-          }
-        }
+        const { read, replace } = orderStore(Key);
         check(JSON.stringify(await read()) === JSON.stringify(open));
         await lab?.ready();
-        if (withdrawalFirst) await suspendAuthorizations({ read, replace });
+        if (withdrawalFirst) {
+          const order = { read, replace };
+          await requireOpen(order, binding);
+          // Suspend a real synthetic slot between the decision download
+          // and the final marker check. The stale grant must lose.
+          const during = await decision(digest, () =>
+            withdraw(order, () => write("withdrawn", '{"withdrawn":true}')),
+          );
+          check(during === withdrawn && created.size === 5);
+          check((await decision(digest)) === withdrawn);
+        }
         const granted = await replace(open, consumed);
         check(granted === !withdrawalFirst);
         // Reject a competing writer using the original version before dispatch.

@@ -152,6 +152,19 @@ test("concurrent marker writes cannot share an AWS CLI body path", async () => {
   const files = new Set();
   const run = async (cmd, args) => {
     const file = args.at(-1);
+    if (args[args.indexOf("--key") + 1] === "v1/order/current") {
+      assert.equal(args[1], "get-object");
+      const { writeFile } = await import("node:fs/promises");
+      await writeFile(
+        args.at(-1),
+        JSON.stringify({
+          binding: "b".repeat(64),
+          status: "suspended",
+          decision: null,
+        }),
+      );
+      return { stdout: JSON.stringify({ ETag: '"' + "e".repeat(32) + '"' }) };
+    }
     files.add(file);
     if (args[1] === "get-object") await writeFile(file, '{"active":false}');
   };

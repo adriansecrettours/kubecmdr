@@ -81,6 +81,19 @@ test("reader exposes only lookup and production storage never runs rehearsal cle
   const run = async (cmd, args) => {
     assert.equal(args[args.indexOf("--bucket") + 1], "kubecmdr-cla");
     const key = args[args.indexOf("--key") + 1];
+    if (args[args.indexOf("--key") + 1] === "v1/order/current") {
+      assert.equal(args[1], "get-object");
+      const { writeFile } = await import("node:fs/promises");
+      await writeFile(
+        args.at(-1),
+        JSON.stringify({
+          binding: "b".repeat(64),
+          status: "suspended",
+          decision: null,
+        }),
+      );
+      return { stdout: JSON.stringify({ ETag: '"' + "e".repeat(32) + '"' }) };
+    }
     assert.match(key, /^v1\/(acceptance|blocked)\/[a-f0-9]{64}$/);
     calls.push(args[1]);
     if (args[1] === "get-object" && key.startsWith("v1/blocked/")) {
@@ -254,5 +267,101 @@ test("pausing collection blocks new submissions but leaves withdrawal processing
     if (flag === "true") requireIntakeAction(flag, "created");
     else assert.throws(() => requireIntakeAction(flag, "created"));
     assert.throws(() => requireIntakeAction(flag, "unknown"));
+  }
+});
+
+test("production invalidation orders suspension before the marker and preserves a racing decision", async () => {
+  const { withStorage } = await import("./cla-storage.mjs");
+  const { readFile, writeFile } = await import("node:fs/promises");
+  const env = {
+    R2_ACCOUNT_ID: "a".repeat(32),
+    R2_ACCESS_KEY_ID: "example",
+    R2_SECRET_ACCESS_KEY: "example",
+  };
+  for (const scenario of [
+    "open",
+    "race",
+    "reopened",
+    "unknown",
+    "corrupt",
+    "lost",
+    "suspended",
+  ]) {
+    let state = {
+      binding: "a".repeat(64),
+      status: scenario === "suspended" ? "suspended" : "open",
+      decision: null,
+    };
+    let writes = 0,
+      marked = false;
+    const run = async (cmd, args, options) => {
+      const key = args[args.indexOf("--key") + 1];
+      assert.equal(args[args.indexOf("--bucket") + 1], "kubecmdr-cla");
+      assert.equal(options.env.AWS_MAX_ATTEMPTS, "1");
+      if (key.startsWith("v1/blocked/")) {
+        if (args[1] === "put-object") {
+          assert.equal(state.status, "suspended");
+          marked = true;
+          if (scenario === "reopened")
+            state = { binding: "f".repeat(64), status: "open", decision: null };
+        } else await writeFile(args.at(-1), '{"active":false}');
+        return;
+      }
+      assert.equal(key, "v1/order/current");
+      const tag = '"' + digest(JSON.stringify(state)).slice(0, 32) + '"';
+      if (args[1] === "get-object") {
+        if (scenario === "unknown") throw Error("unavailable");
+        await writeFile(
+          args.at(-1),
+          scenario === "corrupt" ? "{}" : JSON.stringify(state),
+        );
+        return { stdout: JSON.stringify({ ETag: tag }) };
+      }
+      assert.equal(args[1], "put-object");
+      assert.equal(args[args.indexOf("--if-match") + 1], tag);
+      writes++;
+      if (scenario === "race" && writes === 1) {
+        state = { ...state, status: "consumed", decision: "b".repeat(64) };
+        throw {
+          code: 254,
+          stderr: JSON.stringify(
+            { Code: "PreconditionFailed", Message: "Conflict" },
+            null,
+            4,
+          ),
+        };
+      }
+      const next = JSON.parse(await readFile(args.at(-1), "utf8"));
+      assert.deepEqual(next, { ...state, status: "suspended" });
+      state = next;
+      if (scenario === "lost") throw Error("lost");
+      return {
+        stdout: JSON.stringify({
+          ETag: '"' + digest(JSON.stringify(state)).slice(0, 32) + '"',
+        }),
+      };
+    };
+    const result = withStorage(
+      "intake",
+      env,
+      (store) => store.invalidate("1493706001/101"),
+      run,
+    );
+    if (scenario === "reopened") {
+      await assert.rejects(result);
+      assert.equal(state.status, "suspended");
+      assert.equal(writes, 2);
+    } else if (["unknown", "corrupt", "lost"].includes(scenario)) {
+      await assert.rejects(result, /Suspension unverified/);
+      assert.equal(marked, false);
+      assert.equal(writes, scenario === "lost" ? 1 : 0);
+    } else {
+      await result;
+      assert.equal(marked, true);
+      assert.equal(
+        writes,
+        scenario === "race" ? 2 : scenario === "open" ? 1 : 0,
+      );
+    }
   }
 });

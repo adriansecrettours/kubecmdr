@@ -18,6 +18,8 @@ export function privateReader(
     notice,
     now,
     call,
+    currentCommit,
+    requireOpen,
     currentDigest,
     readObject,
     encodedKey,
@@ -32,6 +34,9 @@ export function privateReader(
       typeof store.lookup !== "function" ||
       Object.keys(store).length !== 1 ||
       typeof call !== "function" ||
+      typeof currentCommit !== "function" ||
+      typeof currentCommit.binding !== "function" ||
+      typeof requireOpen !== "function" ||
       typeof currentDigest !== "function" ||
       typeof readObject !== "function"
     )
@@ -75,6 +80,34 @@ export function privateReader(
       readComment,
       resolve,
     };
+    // Use the same live approvalWindow instance as the custodian.
+    // Pin it across both challenges. A cached environment value is insufficient.
+    let pinned, tip;
+    async function guard(lower) {
+      const current = await currentCommit();
+      const binding = currentCommit.binding();
+      if (
+        typeof current !== "string" ||
+        !/^[0-9a-f]{40}$/.test(current) ||
+        /^0+$/.test(current) ||
+        typeof binding !== "string" ||
+        !/^[0-9a-f]{64}$/.test(binding) ||
+        /^0+$/.test(binding)
+      )
+        throw Error();
+      pinned ??= binding;
+      tip ??= current;
+      if (
+        current !== tip ||
+        pinned !== binding ||
+        (await requireOpen(binding)) !== true ||
+        currentCommit.binding() !== pinned
+      )
+        throw Error();
+      const time = now();
+      if (!id(time) || time < lower || time >= deadline) throw Error();
+      return time;
+    }
     return Object.freeze({
       async request(challenge) {
         try {
@@ -87,7 +120,10 @@ export function privateReader(
             !matches(scope, query)
           )
             throw Error();
-          return await issueCoverage(query, options);
+          const before = await guard(time);
+          const result = await issueCoverage(query, options);
+          await guard(before);
+          return result;
         } catch {
           throw Error("Private CLA coverage unavailable");
         }
