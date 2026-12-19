@@ -135,15 +135,19 @@ fn same_named_elements(base: &[Value], draft: &[Value], live: &[Value]) -> bool 
         })
 }
 
-pub(super) fn operations(changes: &[Delta], uid: &str, version: &str) -> KResult<Value> {
-    if changes.len() > MAX_OPERATIONS - 2 {
-        return Err(invalid("The YAML patch exceeds 5,000 operations."));
-    }
+pub(super) fn operations<'a>(
+    changes: impl IntoIterator<Item = &'a Delta>,
+    uid: &str,
+    version: &str,
+) -> KResult<Value> {
     let mut patch = vec![
         json!({"op":"test","path":"/metadata/uid","value":uid}),
         json!({"op":"test","path":"/metadata/resourceVersion","value":version}),
     ];
     for change in changes {
+        if patch.len() >= MAX_OPERATIONS {
+            return Err(invalid("The YAML patch exceeds 5,000 operations."));
+        }
         if !change.path.starts_with('/') {
             return Err(invalid("The YAML patch contains an invalid field path."));
         }

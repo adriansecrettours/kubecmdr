@@ -45,9 +45,18 @@ impl Server {
     }
 
     pub async fn streaming(
+        respond: impl FnMut(&Request) -> Option<(Reply, usize, Option<tokio::sync::mpsc::Receiver<String>>)>
+            + Send
+            + 'static,
+    ) -> Self {
+        Self::with_date(respond, |_| Some("Sat, 19 Dec 2026 14:32:08 GMT")).await
+    }
+
+    pub async fn with_date(
         mut respond: impl FnMut(&Request) -> Option<(Reply, usize, Option<tokio::sync::mpsc::Receiver<String>>)>
             + Send
             + 'static,
+        mut date: impl FnMut(&Request) -> Option<&'static str> + Send + 'static,
     ) -> Self {
         let cert = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
         #[allow(deprecated)] // Test server uses the same ring provider as kube-rs.
@@ -139,6 +148,9 @@ impl Server {
                     },
                 };
                 let reply = respond(&request);
+                let date = date(&request)
+                    .map(|d| format!("Date: {d}\r\n"))
+                    .unwrap_or_default();
                 requests.lock().unwrap().push(request);
                 if let Some(((status, body), length, updates)) = reply {
                     if status == 101 {
@@ -159,7 +171,7 @@ impl Server {
                     let _ = stream
                         .write_all(
                             format!(
-                                "HTTP/1.1 {status} Test\r\n{location}Content-Type: application/json\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+                                "HTTP/1.1 {status} Test\r\n{location}{date}Content-Type: application/json\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
                             )
                             .as_bytes(),
                         )

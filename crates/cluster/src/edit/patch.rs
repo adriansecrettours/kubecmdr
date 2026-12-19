@@ -1,6 +1,6 @@
 use std::{fmt, sync::Arc};
 
-use kubecmdr_core::{AppError, KResult, Kind};
+use kubecmdr_core::{AppError, KResult};
 use serde_json::{json, Value};
 
 use crate::{
@@ -11,7 +11,7 @@ use crate::{
 use super::{
     delta::{self, Conflict, Delta},
     document,
-    target::verify_target,
+    target::{verify_target, EditTarget},
     Edit, ReviewMode,
 };
 
@@ -31,7 +31,8 @@ pub struct Review {
     mode: ReviewMode,
     marker: Arc<()>,
     draft: Value,
-    patch: Value,
+    version: String,
+    changes: Vec<Delta>,
     projected: Value,
     rows: Vec<RowDiff>,
 }
@@ -111,9 +112,9 @@ impl Edit {
 impl Cluster {
     pub async fn review_yaml(&self, edit: &Edit, draft: &str) -> KResult<Outcome> {
         self.check_edit(edit)?;
-        let (kind, current, mode) = self.edit_target(&edit.object).await?;
+        let target = self.edit_target(&edit.object).await?;
         let draft = document::parse(&edit.base, draft)?;
-        self.evaluate(edit, &kind, mode, current, draft, None).await
+        self.evaluate(edit, target, draft, None).await
     }
 
     pub async fn apply_yaml(&self, edit: &Edit, review: Review) -> KResult<Outcome> {
@@ -121,16 +122,9 @@ impl Cluster {
         if !Arc::ptr_eq(&edit.marker, &review.marker) {
             return Err(stale_review());
         }
-        let (kind, current, mode) = self.edit_target(&edit.object).await?;
-        self.evaluate(
-            edit,
-            &kind,
-            mode,
-            current,
-            review.draft.clone(),
-            Some(review),
-        )
-        .await
+        let target = self.edit_target(&edit.object).await?;
+        self.evaluate(edit, target, review.draft.clone(), Some(review))
+            .await
     }
 
     fn check_edit(&self, edit: &Edit) -> KResult<()> {
@@ -143,12 +137,16 @@ impl Cluster {
     async fn evaluate(
         &self,
         edit: &Edit,
-        kind: &Kind,
-        mode: ReviewMode,
-        current: Value,
+        target: EditTarget,
         draft: Value,
         previous: Option<Review>,
     ) -> KResult<Outcome> {
+        let EditTarget {
+            kind,
+            mode,
+            current,
+            date,
+        } = target;
         let version = current["metadata"]["resourceVersion"]
             .as_str()
             .ok_or_else(crate::client::invalid)?;
@@ -172,9 +170,27 @@ impl Cluster {
                 adjusted: false,
             });
         }
-        let patch = delta::operations(&merge.changes, &edit.object.uid, version)?;
+        let date = date.ok_or_else(|| {
+            edit_error(
+                "editUnavailable",
+                "Cannot timestamp this edit. The Kubernetes Date header is missing or invalid.",
+            )
+        })?;
+        let stamp = timestamp_change(&live, &merge.changes, &date);
+        let patch = delta::operations(
+            merge.changes.iter().chain([&stamp]),
+            &edit.object.uid,
+            version,
+        )?;
+        // Compare all reviewed operations and guards except the generated time.
         let preview = match previous {
-            Some(review) if review.mode == mode && review.patch == patch => review,
+            Some(review)
+                if review.mode == mode
+                    && review.version == version
+                    && review.changes == merge.changes =>
+            {
+                review
+            }
             previous => {
                 let mut expected = live;
                 for change in &merge.changes {
@@ -186,7 +202,13 @@ impl Cluster {
                     // Admission can undo an edit that the live object already satisfies.
                     let intent = delta::reconcile(&edit.base, &draft, &edit.base)?;
                     let dry_run = self.send_edit(edit, &patch, version, true).await?;
-                    verify_target(kind, &edit.object, &dry_run)?;
+                    verify_target(&kind, &edit.object, &dry_run)?;
+                    if dry_run["metadata"]["annotations"][document::LAST_EDITED] != date {
+                        return Err(edit_error(
+                            "invalidFields",
+                            "Kubernetes removed or changed kubecmdr.io/last-edited-at during preview. Cannot apply this YAML edit.",
+                        ));
+                    }
                     let projected = document::project(&dry_run)?;
                     for change in &intent.changes {
                         if !matches_intent(&expected, &projected, &change.path) {
@@ -213,7 +235,8 @@ impl Cluster {
                     mode,
                     marker: edit.marker.clone(),
                     draft,
-                    patch,
+                    version: version.to_owned(),
+                    changes: merge.changes,
                     projected,
                     rows: rows.items,
                 };
@@ -226,13 +249,14 @@ impl Cluster {
                 review
             }
         };
-        let object = self.send_edit(edit, &preview.patch, version, false).await?;
-        verify_target(kind, &edit.object, &object).map_err(|_| outcome_unknown())?;
+        let object = self.send_edit(edit, &patch, version, false).await?;
+        verify_target(&kind, &edit.object, &object).map_err(|_| outcome_unknown())?;
         let actual = document::project(&object).map_err(|_| outcome_unknown())?;
         Ok(Outcome::Finished {
+            adjusted: actual != preview.projected
+                || object["metadata"]["annotations"][document::LAST_EDITED] != date,
             object,
             written: true,
-            adjusted: actual != preview.projected,
         })
     }
 
@@ -247,7 +271,7 @@ impl Cluster {
             Ok(value) => Ok(value),
             Err(PatchError::Failed(error)) => Err(error),
             Err(PatchError::Rejected(409 | 422)) => {
-                let (_, latest, _) = self.edit_target(&edit.object).await?;
+                let latest = self.edit_target(&edit.object).await?.current;
                 if latest["metadata"]["resourceVersion"] == version {
                     Err(edit_error(
                         "invalidFields",
@@ -267,6 +291,34 @@ impl Cluster {
             )),
             Err(PatchError::Rejected(status)) => Err(failure(status)),
         }
+    }
+}
+
+// JSON Patch add replaces an existing key. Only add the entire map if it
+// will be absent after the user's operations, so other annotations survive.
+fn timestamp_change(live: &Value, changes: &[Delta], date: &str) -> Delta {
+    let has_map = changes
+        .iter()
+        .find(|c| c.path == "/metadata/annotations")
+        .map_or_else(
+            || live["metadata"]["annotations"].is_object(),
+            |c| c.after.is_some(),
+        );
+    let (path, value) = if has_map {
+        (
+            "/metadata/annotations/kubecmdr.io~1last-edited-at",
+            json!(date),
+        )
+    } else {
+        (
+            "/metadata/annotations",
+            json!({(document::LAST_EDITED): date}),
+        )
+    };
+    Delta {
+        path: path.into(),
+        before: None,
+        after: Some(value),
     }
 }
 

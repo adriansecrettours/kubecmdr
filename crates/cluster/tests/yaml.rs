@@ -17,6 +17,14 @@ const POD: &str = "/api/v1/namespaces/dev/pods/api";
 const WIDGET: &str = "/apis/example.org/v1/namespaces/dev/widgets/api";
 const SERVICE: &str = "/apis/apiregistration.k8s.io/v1/apiservices/v1.example.org";
 
+const KEY: &str = "kubecmdr.io/last-edited-at";
+const TIME: &str = "2026-12-19T14:32:08Z";
+
+fn stamped(mut value: Value) -> Value {
+    value["metadata"]["annotations"][KEY] = json!(TIME);
+    value
+}
+
 struct Token;
 
 #[async_trait::async_trait]
@@ -240,7 +248,7 @@ async fn eligible_local_custom_resource() -> KResult<()> {
             [
                 ok(original.clone()),
                 ok(original.clone()),
-                ok(changed.clone()),
+                ok(stamped(changed.clone())),
             ],
         )
         .await;
@@ -299,7 +307,7 @@ async fn api_service_is_rechecked_before_preview_and_apply() -> KResult<()> {
             [
                 ok(original.clone()),
                 ok(original.clone()),
-                ok(changed.clone()),
+                ok(stamped(changed.clone())),
             ],
         )
         .await;
@@ -392,7 +400,7 @@ async fn deletion_started_after_begin_blocks_preview_and_apply() -> KResult<()> 
         [
             ok(original.clone()),
             ok(original),
-            ok(changed),
+            ok(stamped(changed)),
             ok(deleting),
         ]
         .map(Some),
@@ -415,9 +423,9 @@ async fn preview_then_apply() -> KResult<()> {
         [
             ok(original.clone()),
             ok(original.clone()),
-            ok(changed.clone()),
+            ok(stamped(changed.clone())),
             ok(original),
-            ok(changed.clone()),
+            ok(stamped(changed.clone())),
         ]
         .map(Some),
     )
@@ -447,7 +455,7 @@ async fn preview_then_apply() -> KResult<()> {
     else {
         panic!("Expected successful write");
     };
-    assert_eq!(object, changed);
+    assert_eq!(object, stamped(changed));
 
     let trace = trace.lock().unwrap();
     let patches: Vec<_> = trace.iter().filter(|r| r.method == "PATCH").collect();
@@ -475,9 +483,9 @@ async fn repreview_on_change() -> KResult<()> {
         [
             ok(original.clone()),
             ok(original),
-            ok(changed),
+            ok(stamped(changed)),
             ok(raced),
-            ok(new_preview),
+            ok(stamped(new_preview)),
         ]
         .map(Some),
     )
@@ -509,7 +517,7 @@ async fn dropped_response_never_retries() -> KResult<()> {
     let (active, trace) = edit_server([
         Some(ok(original.clone())),
         Some(ok(original.clone())),
-        Some(ok(changed)),
+        Some(ok(stamped(changed))),
         Some(ok(original)),
         None,
     ])
@@ -611,7 +619,7 @@ async fn apply_statuses_never_retry_and_version_failure_is_classified() -> KResu
             [
                 ok(original.clone()),
                 ok(original.clone()),
-                ok(replica_pod(4, "rv-a")),
+                ok(stamped(replica_pod(4, "rv-a"))),
                 ok(original),
                 (status, "synthetic-private-value".into()),
                 ok(after),
@@ -644,8 +652,15 @@ async fn preview_blocks_dropped_added_and_restored_fields() -> KResult<()> {
         ("", original.clone(), "after"),
         ("replicas: 4", replica_pod(5, "rv-a"), ""),
     ] {
-        let (active, trace) =
-            edit_server([ok(original.clone()), ok(original.clone()), ok(returned)].map(Some)).await;
+        let (active, trace) = edit_server(
+            [
+                ok(original.clone()),
+                ok(original.clone()),
+                ok(stamped(returned)),
+            ]
+            .map(Some),
+        )
+        .await;
         let edit = active.begin_yaml(&selected(&active, "Pod").await).await?;
         let draft = edit.yaml().replace("  replicas: 3", replacement);
         let draft = if replacement.is_empty() {
@@ -682,9 +697,9 @@ async fn conflict_resolution_drops_only_the_selected_edit() -> KResult<()> {
             ok(original),
             ok(current.clone()),
             ok(current.clone()),
-            ok(changed.clone()),
+            ok(stamped(changed.clone())),
             ok(current),
-            ok(changed),
+            ok(stamped(changed)),
         ]
         .map(Some),
     )
@@ -740,7 +755,7 @@ async fn replacement_and_already_satisfied_intent_stop_apply() -> KResult<()> {
             [
                 ok(original.clone()),
                 ok(original.clone()),
-                ok(changed.clone()),
+                ok(stamped(changed.clone())),
                 ok(after),
             ]
             .map(Some),
@@ -788,10 +803,10 @@ async fn status_only_race_repreviews_and_actual_admission_change_is_flagged() ->
         [
             ok(original.clone()),
             ok(original),
-            ok(preview),
+            ok(stamped(preview)),
             ok(raced),
-            ok(new_preview),
-            ok(actual.clone()),
+            ok(stamped(new_preview)),
+            ok(stamped(actual.clone())),
         ]
         .map(Some),
     )
@@ -805,7 +820,7 @@ async fn status_only_race_repreviews_and_actual_admission_change_is_flagged() ->
     else {
         panic!("Expected a write and an admission adjustment");
     };
-    assert_eq!(object, actual);
+    assert_eq!(object, stamped(actual));
     let trace = trace.lock().unwrap();
     let patches: Vec<_> = trace.iter().filter(|r| r.method == "PATCH").collect();
     assert_eq!(patches.len(), 3);
@@ -831,7 +846,7 @@ async fn untrustworthy_apply_responses_have_unknown_outcomes() -> KResult<()> {
             [
                 ok(original.clone()),
                 ok(original.clone()),
-                ok(replica_pod(4, "rv-a")),
+                ok(stamped(replica_pod(4, "rv-a"))),
                 ok(original),
                 reply,
             ]
@@ -859,7 +874,7 @@ async fn target_cancellation_before_and_after_dispatch() -> KResult<()> {
             "/apis" => Some((403, String::new())),
             POD => Some(ok(replica_pod(3, "rv-a"))),
             path if path.ends_with("?dryRun=All&fieldValidation=Strict") => {
-                Some(ok(replica_pod(4, "rv-a")))
+                Some(ok(stamped(replica_pod(4, "rv-a"))))
             }
             path if path.ends_with("?fieldValidation=Strict") => {
                 server_sessions.close_owner(owner);
@@ -910,7 +925,7 @@ async fn incomplete_http_body_does_not_confirm_a_write() -> KResult<()> {
             "/apis" => (403, String::new()),
             POD => ok(replica_pod(3, "rv-a")),
             path if path.ends_with("?dryRun=All&fieldValidation=Strict") => {
-                ok(replica_pod(4, "rv-a"))
+                ok(stamped(replica_pod(4, "rv-a")))
             }
             path if path.ends_with("?fieldValidation=Strict") => {
                 let body = ok(replica_pod(4, "rv-b"));
@@ -948,7 +963,8 @@ async fn preview_blocks_rewriting_already_satisfied_intent() -> KResult<()> {
     admission["spec"]["containers"][0]["image"] = json!("image:new");
     admission["spec"]["replicas"] = json!(3);
     admission["spec"]["retired"] = json!("legacy");
-    let (active, trace) = edit_server([ok(original), ok(current), ok(admission)].map(Some)).await;
+    let (active, trace) =
+        edit_server([ok(original), ok(current), ok(stamped(admission))].map(Some)).await;
     let edit = active.begin_yaml(&selected(&active, "Pod").await).await?;
     let draft = edit
         .yaml()
@@ -977,7 +993,7 @@ async fn preview_blocks_rewriting_already_satisfied_intent() -> KResult<()> {
         .collect();
     assert_eq!(patches.len(), 1);
     assert!(patches[0].path.contains("dryRun"));
-    assert_eq!(patches[0].body.as_array().unwrap().len(), 3);
+    assert_eq!(patches[0].body.as_array().unwrap().len(), 4);
     assert_eq!(patches[0].body[2]["path"], "/spec/containers/0/image");
     Ok(())
 }
@@ -1018,7 +1034,7 @@ async fn local_connector_review() -> KResult<()> {
             path if path == format!("{CONNECTOR}?fieldValidation=Strict") => {
                 let mut changed = connector.clone();
                 changed["spec"]["tasksMax"] = json!(2);
-                ok(changed)
+                ok(stamped(changed))
             }
             path => panic!("Unexpected path {path}"),
         };
@@ -1053,7 +1069,8 @@ async fn local_connector_review() -> KResult<()> {
         json!([
             {"op":"test","path":"/metadata/uid","value":"original"},
             {"op":"test","path":"/metadata/resourceVersion","value":"rv-a"},
-            {"op":"replace","path":"/spec/tasksMax","value":2}
+            {"op":"replace","path":"/spec/tasksMax","value":2},
+            {"op":"add","path":"/metadata/annotations","value":{KEY:TIME}}
         ])
     );
     Ok(())
@@ -1181,7 +1198,7 @@ async fn fallback_requires_http_denial() {
 #[tokio::test]
 async fn local_recheck() -> KResult<()> {
     let original = ok(widget(3, "rv-a"));
-    let changed = ok(widget(4, "rv-b"));
+    let changed = ok(stamped(widget(4, "rv-b")));
     for (before, after) in [(true, true), (false, true), (true, false)] {
         let service = |local| {
             if local {
@@ -1290,6 +1307,201 @@ async fn local_write_outcomes() -> KResult<()> {
             assert!(!error.message.contains("dry"));
         }
         assert_eq!(patches(&trace), 1);
+        assert_eq!(writes(&trace), 1);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn timestamp_uses_apply_read_and_requires_valid_date() -> KResult<()> {
+    for date in [
+        Some("Sat, 19 Dec 2026 14:32:08 GMT"),
+        None,
+        Some("bad date"),
+        Some("Sat, 19 Dec 2026 14:32:08 GMT\r\nDate: Sat, 19 Dec 2026 14:32:09 GMT"),
+        Some("Sat, 31 Feb 2026 14:32:08 GMT"),
+    ] {
+        let mut reads = 0;
+        let server = Server::with_date(
+            |req| {
+                let reply = match req.path.as_str() {
+                    "/api/v1" => ok(discovery("pods", "Pod", &["list", "get", "patch"])),
+                    "/apis" => (403, String::new()),
+                    POD => ok(replica_pod(3, "rv-a")),
+                    path if path.contains("dryRun") => {
+                        let mut preview = replica_pod(4, "rv-a");
+                        preview["metadata"]["annotations"][KEY] = json!("2026-12-19T14:30:01Z");
+                        ok(preview)
+                    }
+                    _ => ok(stamped(replica_pod(4, "rv-b"))),
+                };
+                let length = reply.1.len();
+                Some((reply, length, None))
+            },
+            move |req| {
+                if req.path == POD {
+                    reads += 1;
+                    if reads == 3 {
+                        return date;
+                    }
+                    if reads == 2 {
+                        return Some("Sat, 19 Dec 2026 14:30:01 GMT");
+                    }
+                }
+                None
+            },
+        )
+        .await;
+        let (active, trace) = cluster(server);
+        let (edit, review) = review_replicas(&active).await?;
+        let result = active.apply_yaml(&edit, review).await;
+        if date != Some("Sat, 19 Dec 2026 14:32:08 GMT") {
+            assert!(result.unwrap_err().message.contains("Date"));
+            assert_eq!(writes(&trace), 0);
+            continue;
+        }
+        let Outcome::Finished {
+            object,
+            written: true,
+            adjusted: false,
+        } = result?
+        else {
+            panic!()
+        };
+        assert_eq!(object["metadata"]["annotations"][KEY], TIME);
+        assert_eq!(writes(&trace), 1);
+        let requests = trace.lock().unwrap();
+        let patches: Vec<_> = requests.iter().filter(|r| r.method == "PATCH").collect();
+        assert_eq!(patches.len(), 2);
+        assert_eq!(patches[0].body[3]["value"][KEY], "2026-12-19T14:30:01Z");
+        assert_eq!(patches[1].body[3]["value"][KEY], TIME);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn timestamp_is_generated_and_preserves_user_annotations() -> KResult<()> {
+    for remove in [false, true] {
+        let mut original = replica_pod(3, "rv-a");
+        original["metadata"]["annotations"] = json!({KEY:"old", "owner":"before"});
+        if !remove {
+            original["metadata"]["annotations"]["untouched"] = json!("keep");
+        }
+        let mut changed = stamped(original.clone());
+        if remove {
+            changed["metadata"]["annotations"] = json!({KEY:TIME});
+        } else {
+            changed["metadata"]["annotations"]["owner"] = json!("after");
+        }
+        let (active, trace) = edit_server(
+            [
+                ok(original.clone()),
+                ok(original.clone()),
+                ok(original.clone()),
+                ok(original.clone()),
+                ok(changed.clone()),
+                ok(original),
+                ok(changed),
+            ]
+            .map(Some),
+        )
+        .await;
+        let edit = active.begin_yaml(&selected(&active, "Pod").await).await?;
+        assert!(!edit.yaml().contains(KEY));
+        let forged = edit
+            .yaml()
+            .replace("owner: before", &format!("{KEY}: forged"));
+        assert!(active.review_yaml(&edit, &forged).await.is_err());
+        assert!(matches!(
+            active.review_yaml(&edit, edit.yaml()).await?,
+            Outcome::Finished { written: false, .. }
+        ));
+        assert_eq!(patches(&trace), 0);
+        let mut draft: Value = serde_yaml_ng::from_str(edit.yaml()).unwrap();
+        if remove {
+            draft["metadata"]
+                .as_object_mut()
+                .unwrap()
+                .remove("annotations");
+        } else {
+            draft["metadata"]["annotations"]["owner"] = json!("after");
+        }
+        let Outcome::Ready(review) = active.review_yaml(&edit, &draft.to_string()).await? else {
+            panic!()
+        };
+        assert!(matches!(
+            active.apply_yaml(&edit, review).await?,
+            Outcome::Finished {
+                written: true,
+                adjusted: false,
+                ..
+            }
+        ));
+        let requests = trace.lock().unwrap();
+        let body = &requests.last().unwrap().body;
+        if remove {
+            assert_eq!(
+                body[3],
+                json!({"op":"add","path":"/metadata/annotations","value":{KEY:TIME}})
+            );
+        } else {
+            assert_eq!(body[2]["path"], "/metadata/annotations/owner");
+            assert_eq!(
+                body[3],
+                json!({"op":"add","path":"/metadata/annotations/kubecmdr.io~1last-edited-at","value":TIME})
+            );
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn timestamp_admission_changes_block_preview_or_flag_apply() -> KResult<()> {
+    let original = replica_pod(3, "rv-a");
+    let changed = replica_pod(4, "rv-b");
+    for rewritten in [false, true] {
+        let mut modified = changed.clone();
+        if rewritten {
+            modified["metadata"]["annotations"][KEY] = json!("unexpected");
+        }
+        let (active, trace) = edit_server(
+            [
+                ok(original.clone()),
+                ok(original.clone()),
+                ok(modified.clone()),
+            ]
+            .map(Some),
+        )
+        .await;
+        let edit = active.begin_yaml(&selected(&active, "Pod").await).await?;
+        let draft = edit.yaml().replace("replicas: 3", "replicas: 4");
+        assert!(active
+            .review_yaml(&edit, &draft)
+            .await
+            .unwrap_err()
+            .message
+            .contains(KEY));
+        assert_eq!(writes(&trace), 0);
+        let (active, trace) = edit_server(
+            [
+                ok(original.clone()),
+                ok(original.clone()),
+                ok(stamped(changed.clone())),
+                ok(original.clone()),
+                ok(modified),
+            ]
+            .map(Some),
+        )
+        .await;
+        let (edit, review) = review_replicas(&active).await?;
+        assert!(matches!(
+            active.apply_yaml(&edit, review).await?,
+            Outcome::Finished {
+                written: true,
+                adjusted: true,
+                ..
+            }
+        ));
         assert_eq!(writes(&trace), 1);
     }
     Ok(())

@@ -108,7 +108,7 @@ pub async fn server(script: Vec<(u16, &str)>) -> Cluster {
                 });
                 continue;
             }
-            stream.write_all(format!("HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await.unwrap();
+            stream.write_all(format!("HTTP/1.1 {status} Test\r\nDate: Sat, 19 Dec 2026 14:32:08 GMT\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await.unwrap();
             let _ = stream.shutdown().await;
         }
     });
