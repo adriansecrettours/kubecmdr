@@ -108,6 +108,14 @@ incomplete API response or unavailable runner cannot clear the gate.
 Refresh on protected main after a job finishes or wait for the next policy
 schedule. Do not retry an old dispatch. Start a fresh private job.
 
+### Controller transition
+
+Freeze other merges, releases and controller edits. During this transition only, a signed same-repository job may use the reviewed replacement tree as well as the current commit. GitHub must report the tree on the exact run commit and the job must still match that commit. Keep guest results separate. Do not retry a failed or incomplete run against an older controller.
+
+Verify the private merge parents, signature and tree before switching the Mac launcher and native review agent. On the first public follow-up, require successful evidence from that new controller and retire the temporary tree allowance in favor of its exact commit. Stop on drift. Leave external merges closed.
+
+### Laptop isolation
+
 The Mac launcher verifies every incoming maintainer commit with GitHub
 and the pinned local signing key before native execution. External work
 runs inside a disposable Linux VM without host shares or credentials.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a temporary [runner transition check](docs/guides/review-operations.md#controller-transition) for signed maintainer builds. Guest results remain separate.
+
 - Added [CLA withdrawal checks](docs/guides/cla-review.md#production-withdrawal-boundary) around private coverage and comment invalidation. Integration rehearsals require matching isolated guest results. Collection and external merges remain closed.
 
 - Added an offline [signed integration check](docs/guides/cla-review.md#signed-integration-rehearsal) for preserving contributor commits, independent approval and withdrawal ordering. External merges stay closed.
