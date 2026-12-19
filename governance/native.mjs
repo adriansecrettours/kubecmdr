@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { opening, invitation } from "./cla-activation.mjs";
+import { opening, invitation, eligible } from "./cla-activation.mjs";
 import { liveParity } from "./parity-proof.mjs";
 import { connectorEvidence } from "./connector.mjs";
 import { refresh } from "./app.mjs";
@@ -87,16 +87,30 @@ export function reviewClient(api, config, env) {
         pr &&
         check.sourceRepoId !== check.repoId &&
         check.conclusion === "failure"
-      )
-        return client.publish(
-          check,
-          invitation(
-            pr,
-            config.collection === true &&
-              matches(revision(check), pr) &&
-              pr.baseSha === config.trustedBase,
-          ),
-        );
+      ) {
+        let invite = false;
+        if (
+          config.collection === true &&
+          eligible(pr) &&
+          matches(revision(check), pr) &&
+          pr.baseSha === config.trustedBase
+        ) {
+          try {
+            const source = await api.claParticipants(pr.prNumber);
+            invite =
+              source.isDraft === false &&
+              source.createdAt === pr.createdAt &&
+              source.sourceRepoId === pr.sourceRepoId &&
+              source.baseSha === pr.baseSha &&
+              source.headSha === pr.headSha &&
+              source.contributors.size <= 100 &&
+              !source.contributors.has(config.maintainerId);
+          } catch {
+            // Missing authorship evidence must never prevent revocation.
+          }
+        }
+        return client.publish(check, invitation(pr, invite));
+      }
       return client.publish(check);
     },
     async evidence(pr) {

@@ -60,7 +60,7 @@ export function intakeAdapter({ policy, terms, notice, now, call, store }) {
   });
 }
 
-async function checkMain(env, call) {
+export async function checkMain(env, call) {
   const main = await call("/repos/dadasco/kubecmdr/branches/main");
   requireValid(
     typeof env.GITHUB_SHA === "string" &&

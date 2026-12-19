@@ -1,3 +1,4 @@
+import { participants } from "./cla-github.mjs";
 import { privateId, names } from "./laptop.mjs";
 import { sign } from "node:crypto";
 import { id, revision } from "./github.mjs";
@@ -126,6 +127,7 @@ export async function installation(config, key, send = fetch) {
       access.repositories[0].owner.id === config.organizationId,
   );
   const api = (path, ...args) => call("/repos/" + repo + "/" + path, ...args);
+  api.claParticipants = (number) => participants(call, number, Date.now());
   api.nativeInfo = (number, ids) => nativeInfo(call, number, ids);
   // Use a separate single-repository grant. Never send the public checks
   // token to the private runner repository or expose either to a PR.

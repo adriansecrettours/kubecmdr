@@ -33,6 +33,15 @@ Review the [agreement](../../CLA.md) and [privacy notice](../contributor-privacy
 
 The [GitHub adapter](../../governance/cla-github.mjs) is exercised with synthetic events. The protected [intake job](../../.github/workflows/cla.yml) uses the original event, reads the authenticated App check and requires manual approval. It never checks out contributor code. The production policy still blocks external work. A contributor comment alone cannot clear an employer grant, establish authorship or authorize a merge.
 
+### Verify a new contributor confirmation
+
+1. Use a genuine new fork PR. The App checks the signer of each commit against its primary author, resolves coauthors and excludes the independent reviewer before inviting anyone. A GitHub verification badge alone cannot establish that match. Never simulate assent or ask someone to confirm again after an error.
+2. Approve the original [intake workflow](../../.github/workflows/cla.yml) in `cla-intake` promptly. The 15-minute limit includes processing. Check that the run uses the current protected main and the original creation event.
+3. After successful intake approve the separate `verify` job in `cla-reader` on that same run. It uses only read access, checks the invitation and participants, compares the original event with live GitHub and reads the private confirmation and withdrawal status again. It reports no account or record details. This second check does not restart the intake clock.
+4. If the PR, invitation or main changes, a comment is edited or deleted, or either job fails, stop and reconcile privately. A failed readback may follow a successful write. Never rerun intake or treat the comment as verified from the first job alone.
+
+Before approval, independently check each contributor and any company representative. Keep the window suspended until every required confirmation has passed independent readback and the custodian has verified ownership and withdrawals. Only the original fork can receive coverage. The protected reader requires the pinned signing key, approved documents and activation record. The integration checks the live confirmations again after reading all six results and before consuming the authorization. No workflow in this change issues coverage or merges an external PR.
+
 ### Production staging
 
 [Production initialization](https://github.com/dadasco/kubecmdr/actions/runs/50536591710) passed on [protected main](https://github.com/dadasco/kubecmdr/commit/8b633133125a6c055ef03317716a34cca71c5039). Separate writer and reader credentials verified a suspended order with no decision. The four recovery checks revoked their tokens. The initialization workflow was disabled after readback. Leave the approval window suspended and external work blocked. No external coverage check can pass at this stage.
@@ -496,7 +505,7 @@ This establishes the one-branch pilot only. Keep the general update restriction 
 
 ## Decision withdrawal
 
-The [storage adapter](../../governance/cla-storage.mjs) provides a separate withdrawal operation with no live dispatcher. Keep intake closed. Verify the request privately and suspend the independent window first. Determine every affected revision and the applicable agreement and privacy hashes from trusted evidence. Never take an object path or digest from a PR.
+The [storage adapter](../../governance/cla-storage.mjs) provides a separate withdrawal operation with no live dispatcher. Pause intake for a disputed decision. Verify the request privately and suspend the independent window first. Determine every affected revision and the applicable agreement and privacy hashes from trusted evidence. Never take an object path or digest from a PR.
 
 For each revision, the adapter derives the same key as the reader, suspends the current authorization without erasing any consumed decision and conditionally creates a permanent withdrawal marker. It verifies the exact marker bytes and checks the slot again even after an uncertain write. A prior durable authorization retains its place in the ordering. The marker blocks subsequent use of that decision.
 
