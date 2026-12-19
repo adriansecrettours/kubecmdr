@@ -18,6 +18,7 @@ export async function withStorage(
   work,
   run = promisify(execFile),
   report = () => {},
+  lab,
 ) {
   const synthetic = mode === "rehearsal";
   check(synthetic || mode === "intake" || mode === "reader");
@@ -268,7 +269,7 @@ export async function withStorage(
         const consumed = {
           ...open,
           status: "consumed",
-          decision: randomBytes(32).toString("hex"),
+          decision: lab?.decision(binding) ?? randomBytes(32).toString("hex"),
         };
         const suspended = { ...open, status: "suspended" };
         const tags = new Map();
@@ -327,16 +328,23 @@ export async function withStorage(
           }
         }
         check(JSON.stringify(await read()) === JSON.stringify(open));
+        await lab?.ready();
         if (withdrawalFirst) await suspendAuthorizations({ read, replace });
-        else check(await replace(open, consumed));
-        // Use the original ETag even after the first writer has committed.
-        check(
-          (await replace(open, withdrawalFirst ? consumed : suspended)) ===
-            false,
-        );
-        const winner = withdrawalFirst ? suspended : consumed;
+        const granted = await replace(open, consumed);
+        check(granted === !withdrawalFirst);
+        // Reject a competing writer using the original version before dispatch.
+        if (granted) check((await replace(open, suspended)) === false);
+        const winner = granted ? consumed : suspended;
         check(JSON.stringify(await read()) === JSON.stringify(winner));
-        await suspendAuthorizations({ read, replace });
+        if (lab && granted) {
+          await lab.ready();
+          check(JSON.stringify(await read()) === JSON.stringify(consumed));
+          const results = await Promise.allSettled([
+            lab.submit(),
+            suspendAuthorizations({ read, replace }),
+          ]);
+          check(results.every((r) => r.status === "fulfilled"));
+        } else await suspendAuthorizations({ read, replace });
         check(
           JSON.stringify(await read()) ===
             JSON.stringify({ ...winner, status: "suspended" }),
