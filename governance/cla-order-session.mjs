@@ -12,7 +12,7 @@ function check(ok) {
 const encode = (value) =>
   Buffer.from(JSON.stringify(value)).toString("base64url");
 const seconds = () => Math.floor(Date.now() / 1000);
-function payload(account, issuer, iat) {
+function payload(account, issuer, iat, rehearsalPath) {
   check(
     typeof account === "string" &&
       /^[a-f0-9]{32}$/.test(account) &&
@@ -24,9 +24,12 @@ function payload(account, issuer, iat) {
     encode({ alg: "HS256", typ: "JWT" }) +
     "." +
     encode({
-      bucket: "kubecmdr-cla",
+      bucket: rehearsalPath ? "kubecmdr-cla-rehearsal" : "kubecmdr-cla",
       actions: ["GetObject", "PutObject"],
-      paths: { prefixPaths: [], objectPaths: ["v1/order/current"] },
+      paths: {
+        prefixPaths: [],
+        objectPaths: [rehearsalPath ?? "v1/order/current"],
+      },
       sub: account,
       iss: issuer,
       aud: account + ".eu.r2.cloudflarestorage.com",
@@ -43,9 +46,12 @@ export function issueOrderSession({
   R2_ACCESS_KEY_ID: issuer,
   R2_SECRET_ACCESS_KEY: secret,
 }) {
+  return issue(account, issuer, secret);
+}
+function issue(account, issuer, secret, rehearsalPath) {
   check(typeof secret === "string" && /^[a-f0-9]{64}$/.test(secret));
   const iat = seconds();
-  const body = payload(account, issuer, iat);
+  const body = payload(account, issuer, iat, rehearsalPath);
   const mac = createHmac("sha256", secret).update(body).digest("base64url");
   return { account, issuer, iat, mac };
 }
@@ -71,6 +77,9 @@ export function orderCredentials({
   const body = payload(s.account, s.issuer, s.iat);
   const now = seconds();
   check(s.iat <= now && now < s.iat + 300);
+  return credentials(body, s);
+}
+function credentials(body, s) {
   const jwt = body + "." + s.mac;
   return {
     accessKeyId: s.issuer,
@@ -144,4 +153,20 @@ export function openSession(env, decision) {
   };
   orderCredentials(session);
   return session;
+}
+
+// Test credentials can only address one random rehearsal order object.
+export function rehearsalCredentials(env, path) {
+  check(
+    env.CLA_REHEARSAL_BUCKET === "kubecmdr-cla-rehearsal" &&
+      typeof path === "string" &&
+      /^rehearsal\/[a-f0-9]{32}\/v1\/order\/[a-f0-9]{64}$/.test(path),
+  );
+  const s = issue(
+    env.R2_ACCOUNT_ID,
+    env.R2_ACCESS_KEY_ID,
+    env.R2_SECRET_ACCESS_KEY,
+    path,
+  );
+  return credentials(payload(s.account, s.issuer, s.iat, path), s);
 }
