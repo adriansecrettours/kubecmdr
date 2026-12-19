@@ -329,7 +329,11 @@ export function githubAcceptance({
         requireFreshConfirmation(now, createdAt);
         const current = await participants(call, prNumber, createdAt);
         requireMatch(current.contributors.has(authorId));
-        if (invitation)
+        if (invitation) {
+          requireMatch(
+            current.contributors.size <= 100 &&
+              !current.contributors.has(152498),
+          );
           await invitation(
             {
               ...current,
@@ -340,6 +344,7 @@ export function githubAcceptance({
             },
             createdAt,
           );
+        }
         const record = {
           repoId,
           revision,
