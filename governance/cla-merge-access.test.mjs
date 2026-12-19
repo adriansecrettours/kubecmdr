@@ -164,3 +164,101 @@ test("encrypted session cannot cross runs, retries, keys or decisions", async ()
   ])
     assert.throws(() => openSession({ ...env, ...patch }, decision));
 });
+
+test("pilot verifies read scope first, permits one PUT and revokes both grants on lost responses", async () => {
+  const { runPilot } = await import("./cla-merge-access.mjs");
+  const owner = { id: 206176390 };
+  const permissions = {
+    contents: "write",
+    pull_requests: "read",
+    metadata: "read",
+  };
+  const repositories = [
+    {
+      id: 1493706001,
+      full_name: "dadasco/kubecmdr",
+      owner,
+      fork: false,
+      archived: false,
+    },
+  ];
+  const body = { sha: "f".repeat(40), merge_method: "merge" };
+  for (const fault of ["none", "lost", "revocation", "duplicate", "extra"]) {
+    const revoked = [];
+    let writes = 0;
+    const pending = runPilot(
+      privateKey,
+      async (put) => {
+        const send = () => put("pulls/3/merge", body);
+        const result = await send();
+        if (fault === "duplicate") await send();
+        return result;
+      },
+      async (url, options) => {
+        const path = new URL(url).pathname;
+        if (path === "/app")
+          return Response.json({
+            owner,
+            id: 6296080,
+            slug: "kubecmdr-cla-merge",
+            permissions,
+            events: [],
+          });
+        if (path === "/app/installations")
+          return Response.json([
+            {
+              id: 194794312,
+              app_id: 6296080,
+              target_type: "Organization",
+              account: owner,
+              repository_selection: "selected",
+              suspended_at: null,
+              permissions,
+              events: [],
+            },
+          ]);
+        if (path.endsWith("/access_tokens")) {
+          const requested = JSON.parse(options.body);
+          if (requested.permissions.contents === "read")
+            return Response.json({
+              token: "read",
+              permissions: requested.permissions,
+            });
+          assert.deepEqual(revoked, ["Bearer read"]);
+          assert.deepEqual(requested, {
+            repository_ids: [1493706001],
+            permissions,
+          });
+          return Response.json({
+            token: "write",
+            permissions,
+            repositories:
+              fault === "extra"
+                ? repositories.concat(repositories)
+                : repositories,
+          });
+        }
+        if (path === "/installation/repositories")
+          return Response.json({ total_count: 1, repositories });
+        if (path === "/installation/token") {
+          assert.equal(options.method, "DELETE");
+          revoked.push(options.headers.Authorization);
+          return new Response(null, {
+            status: fault === "revocation" && revoked.length === 2 ? 403 : 204,
+          });
+        }
+        assert.equal(path, "/repos/dadasco/kubecmdr/pulls/3/merge");
+        assert.equal(options.method, "PUT");
+        assert.equal(options.headers.Authorization, "Bearer write");
+        assert.deepEqual(JSON.parse(options.body), body);
+        writes++;
+        if (fault === "lost") throw Error();
+        return Response.json({ merged: true });
+      },
+    );
+    if (fault === "none") assert.deepEqual(await pending, { merged: true });
+    else await assert.rejects(pending);
+    assert.deepEqual(revoked, ["Bearer read", "Bearer write"]);
+    assert.equal(writes, fault === "extra" ? 0 : 1);
+  }
+});

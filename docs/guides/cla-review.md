@@ -333,6 +333,14 @@ Run **Read-only CLA maintainer deployment** immediately after a protected merge.
 
 This diagnostic grants no authority. A separate rollout must verify the protected dispatcher, rejection cases and recovery before changing the main rule.
 
+## Protected maintainer pilot
+
+Use the [merge pilot](../../.github/workflows/cla-pilot.yml) only for the signed withdrawal safeguards on `codex/cla-withdrawal-1219`. Freeze retargeting, branch updates, other merges and rule edits from inspection through readback. GitHub pins the head in its merge request but does not accept a base SHA precondition. Do not rely on this pilot for exclusive merge authority.
+
+From a clean checkout of protected main, verify the approved PR number, base and full head, resolved conversations, six checks and successful policy refresh. Run `node governance/cla-rule-local.mjs NUMBER --dispatch-pilot` once. The administrator signs a separate merge statement valid for 15 minutes. Confirm the trusted main revision and exact PR and head in **Protected maintainer merge pilot** before approving the first deployment to `cla-merge`. Never approve a duplicate. The workflow loads only main, rechecks provenance and checks, and requests a single repository-scoped App merge. No CLA records are read.
+
+Require successful revocation, matching bot, parents, tree, verified merge signature and unchanged rules. Independently check the active rules and rule suite with administrator access. On error or cancellation, hold further writes, reconcile GitHub history and audit the installation token until revocation or expiry. Do not retry an uncertain submission. Keep the separate update restriction off until the general maintainer path and recovery have been tested. Intake and external merges remain closed.
+
 ## Signed ruleset rehearsal
 
 GitHub [restricts visibility of bypass actors](https://docs.github.com/en/rest/repos/rules#get-a-repository-ruleset). Use the administrator's trusted Mac and a clean checkout of protected main. Never run this command from a contributor branch. With the maintainer signed in to GitHub CLI and GnuPG available, replace NUMBER with the PR just merged.

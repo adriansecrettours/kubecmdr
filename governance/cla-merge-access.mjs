@@ -148,3 +148,28 @@ if (
     process.exitCode = 1;
   }
 }
+
+// Restrict the pilot to a single head-pinned merge request. The credential
+// stays inside the grant and is revoked before the caller verifies main.
+export async function runPilot(key, submit, send = fetch) {
+  await scopedGrant(key, send);
+  return scopedGrant(key, send, async (token) => {
+    let sent = false;
+    return submit((path, body) => {
+      check(
+        !sent &&
+          /^pulls\/[1-9]\d*\/merge$/.test(path) &&
+          /^[a-f0-9]{40}$/.test(body.sha) &&
+          body.merge_method === "merge",
+      );
+      sent = true;
+      return request(
+        root + "/repos/dadasco/kubecmdr/" + path,
+        token,
+        "PUT",
+        { sha: body.sha, merge_method: "merge" },
+        send,
+      );
+    });
+  });
+}
