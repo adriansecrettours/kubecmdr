@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { decisionKey } from "./cla-custodian.mjs";
 import { slot, suspendAuthorizations } from "./cla-order.mjs";
 import {
   orderCredentials,
@@ -24,9 +25,14 @@ export async function withStorage(
   report = () => {},
   lab,
 ) {
+  const withdrawing = mode === "withdrawal";
   const synthetic = mode === "rehearsal";
   check(
-    synthetic || mode === "intake" || mode === "reader" || mode === "merge",
+    withdrawing ||
+      synthetic ||
+      mode === "intake" ||
+      mode === "reader" ||
+      mode === "merge",
   );
   const session = mode === "merge" ? orderCredentials(env) : null;
   const dir = await mkdtemp(join(tmpdir(), "cla-test-"));
@@ -76,6 +82,17 @@ export async function withStorage(
       this.endpoint = endpoint;
     }
     async call(operation, Key, ...args) {
+      if (withdrawing)
+        check(
+          (Key === "v1/order/current" &&
+            (operation === "get-object" ||
+              (operation === "put-object" && args[0] === "--if-match"))) ||
+            (/^v1\/withdrawn\/[a-f0-9]{64}$/.test(Key) &&
+              (operation === "get-object" ||
+                (operation === "put-object" &&
+                  args[0] === "--if-none-match" &&
+                  args[1] === "*"))),
+        );
       if (mode === "merge")
         check(
           Key === "v1/order/current" &&
@@ -86,7 +103,9 @@ export async function withStorage(
         /^v1\/(acceptance|blocked)\/[a-f0-9]{64}$/.test(Key) ||
           (!synthetic && Key === "v1/order/current") ||
           (synthetic && /^v1\/order\/[a-f0-9]{64}$/.test(Key)) ||
-          ((synthetic || (mode === "reader" && operation === "get-object")) &&
+          ((synthetic ||
+            withdrawing ||
+            (mode === "reader" && operation === "get-object")) &&
             /^v1\/(decisions|withdrawn)\/[a-f0-9]{64}$/.test(Key)),
       );
       check(
@@ -300,7 +319,7 @@ export async function withStorage(
             next.binding === previous.binding &&
             (synthetic ||
               mode === "merge" ||
-              (mode === "intake" &&
+              ((mode === "intake" || withdrawing) &&
                 next.status === "suspended" &&
                 next.decision === previous.decision)),
         );
@@ -349,13 +368,43 @@ export async function withStorage(
     }
     async function withdraw(order, mark) {
       const before = await suspendAuthorizations(order);
-      await mark();
-      // An operator must not reopen during a withdrawal.
-      const after = await suspendAuthorizations(order);
-      check(
-        before.binding === after.binding && before.decision === after.decision,
-      );
+      try {
+        await mark();
+      } finally {
+        // An operator must not reopen during a withdrawal.
+        const after = await suspendAuthorizations(order);
+        check(
+          before.binding === after.binding &&
+            before.decision === after.decision,
+        );
+      }
     }
+    if (withdrawing)
+      return await work(async (target, policy) => {
+        const Key = "v1/withdrawn/" + decisionKey(target, policy);
+        const Body = '{"withdrawn":true}';
+        await withdraw(current(), async () => {
+          const confirmed = async () => {
+            const row = await client.getObject({ Key });
+            check(
+              row.ContentLength === Body.length &&
+                (await row.Body.transformToString()) === Body,
+            );
+          };
+          try {
+            await confirmed();
+            return;
+          } catch (error) {
+            if (
+              error.name !== "NoSuchKey" ||
+              error.$metadata?.httpStatusCode !== 404
+            )
+              throw error;
+          }
+          await client.putObject({ Key, Body, IfNoneMatch: "*" });
+          await confirmed();
+        });
+      });
     if (mode === "merge") return await work(current());
     if (mode === "reader")
       return await work(

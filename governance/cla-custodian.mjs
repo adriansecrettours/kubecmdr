@@ -16,6 +16,19 @@ function fields(row, names) {
   );
 }
 
+export function decisionKey(target, { revision: agreement, privacy }) {
+  const scope = revision(target);
+  check(
+    scope.repoId === 1493706001 &&
+      scope.headSha !== scope.baseSha &&
+      digest(agreement) &&
+      digest(privacy),
+  );
+  return hash(
+    JSON.stringify({ domain, ...scope, revision: agreement, privacy }),
+  );
+}
+
 // currentDigest must consult the custodian independently of the object store.
 // Never accept the digest from the PR, the stored envelope or a cached receipt.
 export function custodianSource({ policy, now, currentDigest, readObject }) {
@@ -23,15 +36,7 @@ export function custodianSource({ policy, now, currentDigest, readObject }) {
   return async (target) => {
     try {
       const scope = revision(target);
-      check(
-        scope.repoId === 1493706001 &&
-          scope.headSha !== scope.baseSha &&
-          digest(agreement) &&
-          digest(privacy),
-      );
-      const key = hash(
-        JSON.stringify({ domain, ...scope, revision: agreement, privacy }),
-      );
+      const key = decisionKey(scope, policy);
       const start = now();
       const pin = await currentDigest(key);
       check(id(start) && digest(pin));

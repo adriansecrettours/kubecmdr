@@ -4,6 +4,8 @@
 
 - Added a [protected maintainer merge pilot](docs/guides/cla-review.md#protected-maintainer-pilot) with separate deployment approval and six required checks.
 
+- Added [decision withdrawal checks](docs/guides/cla-review.md#decision-withdrawal) that preserve earlier merge authorizations and verify the withdrawal marker before confirmation.
+
 - Verify [signed ruleset snapshots](docs/guides/cla-review.md#signed-ruleset-rehearsal) during read-only maintainer deployments without giving workflows administrator credentials.
 
 - Added a [read-only maintainer preflight](docs/guides/cla-review.md#maintainer-merge-rehearsal) for signed changes and protected deployment approvals.
