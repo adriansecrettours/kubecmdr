@@ -1,3 +1,4 @@
+import { liveParity } from "./parity-proof.mjs";
 import { connectorEvidence } from "./connector.mjs";
 import { refresh } from "./app.mjs";
 import { matches, revision } from "./github.mjs";
@@ -69,7 +70,10 @@ export function reviewClient(api, config, env) {
     async publish(check) {
       // A completed review may wait in the serialized publication queue.
       // Never gate revocation on a successful read of the new head.
-      if (check.conclusion === "success") await verifyCurrent(check);
+      if (check.conclusion === "success") {
+        await liveParity(api, revision(check));
+        await verifyCurrent(check);
+      }
       return client.publish(check);
     },
     async evidence(pr) {
@@ -77,6 +81,7 @@ export function reviewClient(api, config, env) {
       // The App compares the snapshot before and after review and after publication.
       if (evidence.state.impact?.engine === "native") {
         evidence.state.connector = await readNative(pr);
+        evidence.state.parity = await liveParity(api, revision(pr));
       }
       return evidence;
     },

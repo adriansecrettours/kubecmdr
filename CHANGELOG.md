@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require both [native platform checks](docs/guides/branch-protection.md#native-parity-checks) alongside the four App checks. The policy App rejects skipped tests and mismatched workflow evidence.
+
 - Added a [read-only check for lost merge responses](docs/guides/cla-review.md#verified-lab-result-and-lost-responses) and recorded the synthetic withdrawal test. External merges remain closed.
 
 - Added an optional [R2 withdrawal and GitHub merge rehearsal](docs/guides/cla-review.md#optional-lab-handoff) limited to a single synthetic PR. Production access is unchanged.

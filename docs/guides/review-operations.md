@@ -5,7 +5,7 @@ The [GitHub workflow](../../.github/workflows/openai-policy.yml) verifies [nativ
 ## How approval works
 
 1. Keep the PR in draft while preparing it. After disclosure approval, include the [signed declaration](../../CONTRIBUTING.md#submit-and-review) on every new head. Only ready, same-repository maintainer PRs qualify. External work stays blocked.
-2. The private laptop job finishes independently of the public policy workflow. [Review notifications](../../.github/workflows/openai-signal.yml), completed public Quality or Dependencies runs, pushes to main and a 15-minute schedule trigger refreshes. After the private job finishes or a draft becomes ready, wait for the next refresh or run `gh workflow run openai-policy.yml --ref main` without inputs. This refresh checks all eligible PRs without requesting a review.
+2. The private laptop job finishes independently of the public policy workflow. [Review notifications](../../.github/workflows/openai-signal.yml), completed Native parity, Quality or Dependencies runs, pushes to main and a 15-minute schedule trigger refreshes. After the private job finishes or a draft becomes ready, wait for the next refresh or run `gh workflow run openai-policy.yml --ref main` without inputs. This refresh checks all eligible PRs without requesting a review.
 3. The job checks out its trusted main revision. It ignores PR artifacts and never runs PR code. It posts a failing policy check before inspecting current GitHub evidence, including signatures, author, branch freshness, competing heads, objections, threads, pinned workflows and all three CI jobs.
 4. Check the revision for private data before consenting. The GitHub connector receives the changes and revision identifiers, uses Codex capacity and publishes findings. Treat the results as untrusted input.
 5. The App rechecks PR evidence before and after publishing **kubecmdr-policy**. The [branch rules](branch-protection.md) require four checks from the same App on the current head, listed under [laptop checks](#laptop-check-migration). No human approval is required for the sole maintainer. Existing change requests and unresolved threads still block merging. The App checks the pinned maintainer ID against the PR author and every incoming commit’s author and committer before approval. Any co-author trailer or fork blocks review.
@@ -86,7 +86,7 @@ On interruption, missing evidence, unexpected output or configuration drift, fre
 
 ## Laptop check migration
 
-The [main ruleset](https://github.com/dadasco/kubecmdr/rules/29527607) requires four App-issued checks on a branch up to date with main. There is no bypass.
+The [main ruleset](https://github.com/dadasco/kubecmdr/rules/29527607) requires four App-issued checks and two GitHub Actions checks on a branch up to date with main. There is no bypass.
 
 | Check | What to verify |
 | --- | --- |
@@ -94,6 +94,7 @@ The [main ruleset](https://github.com/dadasco/kubecmdr/rules/29527607) requires 
 | `laptop/unit-tests` | Web build, type checking, Vitest and Rust library tests |
 | `laptop/dependencies` | Dependency comparison against protected main, with a full scan when inputs change |
 | `kubecmdr-policy` | Eligible signed commits, current CI evidence and authorized review |
+| `parity-macos` and `parity-windows` | Successful native suites on both platforms in one pinned run for the current PR head and base |
 
 The public policy workflow runs on GitHub. The private controller starts a one-job runner on the Mac. An idle Mac need not show an online runner. Never register the laptop on the public repository.
 
@@ -131,7 +132,7 @@ verified all three on the same signed revision. The draft still failed policy.
 
 On 16 December 2026 the maintainer verified that the [main ruleset](https://github.com/dadasco/kubecmdr/rules/29527607)
 required all three App results alongside all four prior requirements,
-with no bypass. The four App checks above are now the only required contexts.
+with no bypass. The later six-check rollout retains these four App checks and adds both native jobs.
 
 The private job runs the documentation and release checks, builds the
 web assets, type checks, runs Vitest and the Rust library tests, and checks

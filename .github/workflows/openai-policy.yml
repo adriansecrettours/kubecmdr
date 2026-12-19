@@ -2,7 +2,7 @@ name: Verify OpenAI policy
 
 on:
   workflow_run:
-    workflows: [Quality, Dependencies, OpenAI review event]
+    workflows: [Quality, Dependencies, OpenAI review event, Native parity]
     types: [completed]
   push:
     branches: [main]

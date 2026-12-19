@@ -39,7 +39,7 @@ function fixture() {
   const pages = {
     "actions/runs/7": run,
     "actions/runs/7/jobs?filter=latest&per_page=100": { total_count: 2, jobs },
-    ["commits/" + head + "/check-runs?filter=latest&per_page=100"]: {
+    ["commits/" + head + "/check-runs?filter=all&per_page=100"]: {
       total_count: 2,
       check_runs: checks,
     },
