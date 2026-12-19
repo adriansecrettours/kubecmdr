@@ -70,3 +70,34 @@ export function decisionDigest({ scope, agreement, tip, binding }) {
     )
     .digest("hex");
 }
+
+// Preserve the original joint binding and source-first order for recovery.
+export function integrationDecision({
+  source,
+  scope,
+  agreement,
+  tip,
+  binding,
+}) {
+  const fork = revision(source),
+    target = revision(scope);
+  requireCurrent(
+    fork.repoId === 1493706001 &&
+      fork.sourceRepoId !== fork.repoId &&
+      target.repoId === fork.repoId &&
+      target.sourceRepoId === target.repoId &&
+      fork.prNumber !== target.prNumber &&
+      fork.baseSha === target.baseSha &&
+      fork.headSha !== target.headSha,
+  );
+  const digest = (scope) => decisionDigest({ scope, agreement, tip, binding });
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        "kubecmdr/cla-integration/v1",
+        digest(fork),
+        digest(target),
+      ]),
+    )
+    .digest("hex");
+}

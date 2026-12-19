@@ -5,8 +5,7 @@ import { controller, names } from "./laptop.mjs";
 // descriptions or contributor-supplied flags as evidence.
 import { isDeepStrictEqual } from "node:util";
 import { readCoverage } from "./cla-coverage.mjs";
-import { createHash } from "node:crypto";
-import { decisionDigest, slot } from "./cla-order.mjs";
+import { integrationDecision, slot } from "./cla-order.mjs";
 import { authorityPreview } from "./cla-merge-audit.mjs";
 import { withStorage } from "./cla-storage.mjs";
 import { desiredRules, drift } from "./rules.mjs";
@@ -222,17 +221,13 @@ async function authorize(io, submit) {
       binding === prior.binding &&
         isDeepStrictEqual(await io.control(), control),
     );
-    const digest = (scope) =>
-      decisionDigest({ scope, agreement, tip, binding });
-    const decision = createHash("sha256")
-      .update(
-        JSON.stringify([
-          "kubecmdr/cla-integration/v1",
-          digest(source),
-          digest(target),
-        ]),
-      )
-      .digest("hex");
+    const decision = integrationDecision({
+      source,
+      scope: target,
+      agreement,
+      tip,
+      binding,
+    });
     const valid = (lower) => {
       const time = io.provider.now();
       requireEvidence(

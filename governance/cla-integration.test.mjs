@@ -499,6 +499,71 @@ test("the protected handoff orders withdrawal, consumes once and never retries a
       ["scope", "suspended", "bypass"].includes(scenario) ? 0 : 1,
       scenario,
     );
+    if (scenario === "lost") {
+      const { reconcileMerge } = await import("./cla-merge-audit.mjs");
+      const { source, target: scope } = data;
+      const tree = { sha: data.sourceTree };
+      const attempt = {
+        source,
+        scope,
+        agreement: io.provider.agreement,
+        tip: evidence.tip,
+        binding: evidence.binding,
+      };
+      const suite = {
+        id: 70,
+        ref: "refs/heads/main",
+        repository_id: scope.repoId,
+        actor_id: ids.bot,
+        before_sha: scope.baseSha,
+        after_sha: sha,
+        result: "bypass",
+        rule_evaluations: [plan.main, plan.authority].flatMap((group) =>
+          group.rules.map((rule) => ({
+            rule_type: rule.type,
+            rule_source: { type: "ruleset", id: group.id, name: group.name },
+            enforcement: "active",
+            result: group === plan.main ? "pass" : "fail",
+          })),
+        ),
+      };
+      const recovery = {
+        attempt,
+        record: row,
+        branch: sha,
+        rules: { ...plan, suite },
+        pr: {
+          number: scope.prNumber,
+          base: { ref: "main", repo: { id: scope.repoId } },
+          head: { repo: { id: scope.sourceRepoId }, sha: scope.headSha },
+          state: "closed",
+          merged: true,
+          merged_by: { id: ids.bot, type: "Bot" },
+          merge_commit_sha: sha,
+        },
+        head: { sha: scope.headSha, commit: { tree } },
+        commit: {
+          sha,
+          parents: [{ sha: scope.baseSha }, { sha: scope.headSha }],
+          commit: { tree, verification: { verified: true } },
+        },
+      };
+      assert.equal(reconcileMerge(ids, recovery), "merged");
+      for (const mutate of [
+        (d) => delete d.attempt.source,
+        (d) => d.attempt.source.prNumber++,
+        (d) => d.attempt.source.sourceRepoId++,
+        (d) => (d.attempt.source.headSha = "7".repeat(40)),
+        (d) => (d.attempt.scope.headSha = "8".repeat(40)),
+        (d) => d.rules.suite.actor_id++,
+      ]) {
+        const copy = structuredClone(recovery);
+        mutate(copy);
+        assert.equal(reconcileMerge(ids, copy), "hold");
+      }
+      row.status = "suspended";
+      assert.equal(reconcileMerge(ids, recovery), "merged-review-required");
+    }
     const before = puts;
     await assert.rejects(attempt());
     assert.equal(puts, before);
