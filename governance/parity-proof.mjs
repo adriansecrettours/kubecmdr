@@ -102,7 +102,10 @@ export async function liveParity(api, rev) {
     requireProof(
       file.type === "file" &&
         file.path === definition &&
-        file.sha === "b4c62a50423490ac02e37d4731b8f55bc9b38364",
+        (file.sha === "b4c62a50423490ac02e37d4731b8f55bc9b38364" ||
+          (sha === rev.headSha &&
+            sha !== rev.baseSha &&
+            file.sha === "bdfc4520107585c067caab4fcd810421e609ef8b")),
     );
   }
   const state = await api(workflow);

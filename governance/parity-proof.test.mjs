@@ -75,3 +75,29 @@ for (const [name, alter] of Object.entries({
     alter(f);
     assert.throws(f.verify, /native parity evidence/);
   });
+
+test("native cache transition requires exact base and head workflow blobs", async () => {
+  const { liveParity } = await import("./parity-proof.mjs");
+  const { parityFixture } = await import("./parity-fixture.mjs");
+  const rev = {
+    repoId: 1493706001,
+    sourceRepoId: 1493706001,
+    baseSha: base,
+    headSha: head,
+    prNumber: 17,
+  };
+  const old = "b4c62a50423490ac02e37d4731b8f55bc9b38364",
+    next = "bdfc4520107585c067caab4fcd810421e609ef8b",
+    unknown = "9".repeat(40);
+  for (const a of [old, next, unknown])
+    for (const b of [old, next, unknown]) {
+      const { pages, file } = parityFixture(rev);
+      const path = "contents/" + file.path + "?ref=";
+      pages[path + base] = { ...file, sha: a };
+      pages[path + head] = { ...file, sha: b };
+      const result = liveParity(async (key) => pages[key], rev);
+      if (a === old && (b === old || b === next))
+        assert.equal((await result).id, 7);
+      else await assert.rejects(result);
+    }
+});
