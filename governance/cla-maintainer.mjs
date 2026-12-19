@@ -107,8 +107,16 @@ export async function inspectMaintainer(api, target) {
 // A completed probe, rerun or approval for another environment cannot grant
 // a merge. Require the exact trusted workflow and its first deployment.
 export async function inspectDeployment(api, env, target) {
+  return deployment(api, env, target, false);
+}
+export function inspectMergeDeployment(api, env, target) {
+  return deployment(api, env, target, true);
+}
+async function deployment(api, env, target, live) {
   const run = env.GITHUB_RUN_ID;
-  const path = ".github/workflows/cla-maintainer.yml";
+  const path = live
+    ? ".github/workflows/cla-pilot.yml"
+    : ".github/workflows/cla-maintainer.yml";
   check(
     typeof run === "string" &&
       /^[1-9]\d*$/.test(run) &&
@@ -119,7 +127,7 @@ export async function inspectDeployment(api, env, target) {
       env.GITHUB_RUN_ATTEMPT === "1" &&
       env.GITHUB_REF === "refs/heads/main" &&
       env.GITHUB_SHA === target.baseSha &&
-      env.GITHUB_JOB === "verify" &&
+      env.GITHUB_JOB === (live ? "merge" : "verify") &&
       env.GITHUB_WORKFLOW_REF ===
         "dadasco/kubecmdr/" + path + "@refs/heads/main",
   );
@@ -137,7 +145,10 @@ export async function inspectDeployment(api, env, target) {
       r.head_branch === "main" &&
       r.head_sha === target.baseSha &&
       r.display_title ===
-        "Read-only maintainer PR #" + target.prNumber + " at " + target.headSha,
+        (live ? "Merge maintainer PR #" : "Read-only maintainer PR #") +
+          target.prNumber +
+          " at " +
+          target.headSha,
   );
   const reviews = await api(url + "/approvals");
   check(

@@ -17,16 +17,18 @@ for (const [filename, workflow] of workflows) {
     assert.deepEqual(workflow.permissions, { contents: "read" });
     assert.equal(Object.hasOwn(workflow.on, "pull_request_target"), false);
     const checked = structuredClone(workflow);
-    if (filename === "cla-maintainer.yml") {
+    const pilot = filename === "cla-pilot.yml";
+    if (pilot || filename === "cla-maintainer.yml") {
       assert.deepEqual(Object.keys(checked.on), ["workflow_dispatch"]);
-      assert.deepEqual(Object.keys(checked.jobs), ["verify"]);
-      const job = checked.jobs.verify;
+      assert.deepEqual(Object.keys(checked.jobs), [pilot ? "merge" : "verify"]);
+      const job = pilot ? checked.jobs.merge : checked.jobs.verify;
       assert.equal(job.environment, "cla-merge");
       assert.equal(
         job.if,
         "github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'",
       );
       assert.deepEqual(job.permissions, {
+        ...(pilot ? { checks: "read" } : {}),
         actions: "read",
         contents: "read",
         "pull-requests": "read",
@@ -35,9 +37,14 @@ for (const [filename, workflow] of workflows) {
       assert.equal(job.steps[0].with.ref, "${{ github.sha }}");
       assert.equal(
         job.steps[2].run,
-        "node governance/cla-maintainer-probe.mjs",
+        pilot
+          ? "node governance/cla-pilot.mjs"
+          : "node governance/cla-maintainer-probe.mjs",
       );
       assert.deepEqual(job.steps[2].env, {
+        ...(pilot
+          ? { CLA_MERGE_APP_KEY: "${{ secrets.CLA_MERGE_APP_KEY }}" }
+          : {}),
         GH_TOKEN: "${{ github.token }}",
         PR: "${{ inputs.pr }}",
         HEAD_SHA: "${{ inputs.head }}",
@@ -55,6 +62,7 @@ for (const [filename, workflow] of workflows) {
         assert.equal(value.type, "string");
         assert.equal(value.required, true);
       }
+      if (pilot) delete job.steps[2].env.CLA_MERGE_APP_KEY;
       delete job.permissions;
     }
     if (filename === "cla.yml") {
@@ -478,6 +486,7 @@ for (const [filename, workflow] of workflows) {
     [
       "cla.yml",
       "cla-maintainer.yml",
+      "cla-pilot.yml",
       "cla-rehearsal.yml",
       "cla-credentials.yml",
       "cla-signing.yml",

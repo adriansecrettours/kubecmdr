@@ -145,3 +145,12 @@ export function verifySignature(message, signature, keys) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+export const pilotBranch = "codex/cla-withdrawal-1219";
+export function pilotStatement(snapshot) {
+  return JSON.stringify([
+    "kubecmdr/maintainer-merge-pilot/v1",
+    pilotBranch,
+    snapshot,
+  ]);
+}

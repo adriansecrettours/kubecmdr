@@ -1,0 +1,54 @@
+name: Protected maintainer merge pilot
+run-name: "Merge maintainer PR #${{ inputs.pr }} at ${{ inputs.head }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Open withdrawal safeguards PR
+        required: true
+        type: string
+      head:
+        description: Full reviewed PR head SHA
+        required: true
+        type: string
+      issued:
+        description: Signed snapshot time in milliseconds
+        required: true
+        type: string
+      proof:
+        description: Detached signature for this merge pilot
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  merge:
+    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    environment: cla-merge
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node governance/cla-pilot.mjs
+        env:
+          CLA_MERGE_APP_KEY: ${{ secrets.CLA_MERGE_APP_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          HEAD_SHA: ${{ inputs.head }}
+          RULE_ISSUED: ${{ inputs.issued }}
+          RULE_PROOF: ${{ inputs.proof }}

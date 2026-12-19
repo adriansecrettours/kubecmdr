@@ -180,11 +180,129 @@ test("protected probes load in a clean checkout without npm packages", async () 
       [
         "--input-type=module",
         "-e",
-        "import './governance/cla-maintainer-probe.mjs'; import './governance/cla-merge-access.mjs'",
+        "import './governance/cla-pilot.mjs'; import './governance/cla-maintainer-probe.mjs'; import './governance/cla-merge-access.mjs'",
       ],
       { cwd: dir, stdio: "pipe" },
     );
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("pilot binds separate approval and signature, stops on drift and never repeats an uncertain merge", async () => {
+  const { pilot } = await import("./cla-pilot.mjs");
+  const { pilotBranch, pilotStatement, ruleMessage } =
+    await import("./cla-rule-proof.mjs");
+  for (const fault of [
+    "none",
+    "probe",
+    "signature",
+    "scope",
+    "expiry",
+    "rules",
+    "race",
+    "lost",
+    "revocation",
+    "actor",
+    "tree",
+    "parents",
+  ]) {
+    const { pr, pages, rule, checks } = sample();
+    const issued = Date.now();
+    rule.updated_at = new Date(issued - 1000).toISOString();
+    const expected = pilotStatement(ruleMessage(rule, rev, issued, issued));
+    delete rule.bypass_actors;
+    pr.head.ref = fault === "scope" ? "cla-integration/1" : pilotBranch;
+    const path = ".github/workflows/cla-pilot.yml";
+    const env = {
+      PR: "2",
+      RULE_ISSUED: String(fault === "expiry" ? issued - 900000 : issued),
+      HEAD_SHA: rev.headSha,
+      GITHUB_SHA: rev.baseSha,
+      GITHUB_RUN_ID: "77",
+      GITHUB_RUN_ATTEMPT: "1",
+      GITHUB_ACTOR_ID: "152498",
+      GITHUB_REPOSITORY_ID: String(repo.id),
+      GITHUB_EVENT_NAME: "workflow_dispatch",
+      GITHUB_REF: "refs/heads/main",
+      GITHUB_JOB: "merge",
+      GITHUB_WORKFLOW_REF: "dadasco/kubecmdr/" + path + "@refs/heads/main",
+    };
+    pages["actions/runs/77"] = {
+      id: 77,
+      repository: repo,
+      head_repository: repo,
+      status: "in_progress",
+      event: "workflow_dispatch",
+      path: fault === "probe" ? "probe" : path,
+      actor: owner,
+      run_attempt: 1,
+      head_branch: "main",
+      head_sha: rev.baseSha,
+      display_title: "Merge maintainer PR #2 at " + rev.headSha,
+    };
+    pages["actions/runs/77/approvals"] = [
+      {
+        state: "approved",
+        user: owner,
+        environments: [{ id: 31386322351, name: "cla-merge" }],
+      },
+    ];
+    const sha = "c".repeat(40),
+      tree = "d".repeat(40);
+    pages["commits/" + rev.headSha] = { commit: { tree: { sha: tree } } };
+    let writes = 0,
+      grants = 0;
+    const pending = pilot(
+      env,
+      async (key) => pages[key],
+      (m) => fault !== "signature" && m === expected,
+      async (submit) => {
+        grants++;
+        if (fault === "rules") rule.bypass_actors = [{}];
+        if (fault === "race") checks[3].conclusion = "failure";
+        const result = await submit(async (url, body) => {
+          writes++;
+          assert.equal(url, "pulls/2/merge");
+          assert.deepEqual(body, { sha: rev.headSha, merge_method: "merge" });
+          if (fault === "lost") throw Error();
+          Object.assign(pr, {
+            merged: true,
+            merge_commit_sha: sha,
+            merged_by: { id: fault === "actor" ? 1 : 371003947, type: "Bot" },
+          });
+          pages["commits/main"] = {
+            sha,
+            parents: [
+              { sha: fault === "parents" ? sha : rev.baseSha },
+              { sha: rev.headSha },
+            ],
+            commit: {
+              tree: { sha: fault === "tree" ? sha : tree },
+              verification: { verified: true },
+            },
+          };
+          return { merged: true, sha };
+        });
+        if (fault === "revocation") throw Error();
+        return result;
+      },
+    );
+    if (fault === "none") await pending;
+    else await assert.rejects(pending);
+    assert.equal(
+      writes,
+      Number(
+        ["none", "lost", "revocation", "actor", "tree", "parents"].includes(
+          fault,
+        ),
+      ),
+      fault,
+    );
+    assert.equal(
+      grants,
+      Number(!["probe", "signature", "scope", "expiry"].includes(fault)),
+      fault,
+    );
   }
 });

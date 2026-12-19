@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a [protected maintainer merge pilot](docs/guides/cla-review.md#protected-maintainer-pilot) with separate deployment approval and six required checks.
+
 - Verify [signed ruleset snapshots](docs/guides/cla-review.md#signed-ruleset-rehearsal) during read-only maintainer deployments without giving workflows administrator credentials.
 
 - Added a [read-only maintainer preflight](docs/guides/cla-review.md#maintainer-merge-rehearsal) for signed changes and protected deployment approvals.
