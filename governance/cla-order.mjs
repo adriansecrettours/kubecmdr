@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { revision } from "./github.mjs";
 import { isDeepStrictEqual } from "node:util";
 function requireCurrent(ok) {
   if (!ok) throw Error("Order unavailable");
@@ -42,4 +44,27 @@ export async function suspendAuthorizations(store) {
   } catch {
     throw Error("Suspension unverified");
   }
+}
+
+// Keep the v1 byte order stable across the writer and independent recovery.
+export function decisionDigest({ scope, agreement, tip, binding }) {
+  const rev = revision(scope);
+  const hex = (v, n) =>
+    typeof v === "string" &&
+    v.length === n &&
+    /^[a-f0-9]+$/.test(v) &&
+    !/^0+$/.test(v);
+  requireCurrent(
+    hex(agreement, 64) &&
+      hex(binding, 64) &&
+      hex(tip, 40) &&
+      hex(rev.headSha, 40) &&
+      hex(rev.baseSha, 40) &&
+      rev.headSha !== rev.baseSha,
+  );
+  return createHash("sha256")
+    .update(
+      JSON.stringify(["kubecmdr/cla-order/v1", rev, agreement, tip, binding]),
+    )
+    .digest("hex");
 }

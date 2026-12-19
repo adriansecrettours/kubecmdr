@@ -1,3 +1,4 @@
+import { decisionDigest, slot } from "./cla-order.mjs";
 // Offline diagnostic for a future rollout. Never grants authority to merge.
 import { drift, nativeParityRules } from "./rules.mjs";
 import { id } from "./github.mjs";
@@ -86,5 +87,51 @@ export function auditMerge(ids, { before, after }, { main, authority, suite }) {
           item.result === (group === "main" ? "pass" : "fail"),
       );
     }
+  }
+}
+
+// All inputs must come from independent trusted reads. No network, retry or
+// permission to reopen a window, even when the previous outcome is known.
+export function reconcileMerge(ids, evidence) {
+  try {
+    const { attempt, record, pr, head, commit, branch, rules } = evidence;
+    const row = slot(record);
+    const { scope } = attempt;
+    requireEvidence(
+      row.binding === attempt.binding &&
+        row.decision === decisionDigest(attempt),
+    );
+    requireEvidence(
+      scope.repoId === 1493706001 &&
+        pr.number === scope.prNumber &&
+        pr.base.repo.id === scope.repoId &&
+        pr.base.ref === "main" &&
+        pr.head.repo.id === scope.sourceRepoId &&
+        pr.head.sha === scope.headSha &&
+        pr.state === "closed" &&
+        pr.merged === true &&
+        pr.merged_by.id === ids.bot &&
+        pr.merged_by.type === "Bot",
+    );
+    const tree = head.commit.tree.sha;
+    requireEvidence(
+      head.sha === scope.headSha &&
+        typeof tree === "string" &&
+        /^[a-f0-9]{40}$/.test(tree) &&
+        !/^0+$/.test(tree) &&
+        tree === commit.commit.tree.sha &&
+        branch === commit.sha &&
+        branch === pr.merge_commit_sha &&
+        branch !== scope.headSha &&
+        commit.commit.verification.verified === true &&
+        Array.isArray(commit.parents) &&
+        commit.parents.length === 2 &&
+        commit.parents[0].sha === scope.baseSha &&
+        commit.parents[1].sha === scope.headSha,
+    );
+    auditMerge(ids, { before: scope.baseSha, after: branch }, rules);
+    return row.status === "suspended" ? "merged-review-required" : "merged";
+  } catch {
+    return "hold";
   }
 }
