@@ -295,6 +295,20 @@ The [lab adapter](../../governance/cla-lab.mjs) can only target [synthetic PR #1
 4. Require the explicit lab success message and verified R2 cleanup. Independently verify the bot, signature, parents, resulting tree, rule suite and unchanged lab main. Preserve evidence before removing the rules. On any failure or lost response, reconcile independently and never retry the merge. The synthetic slots are cleaned up even after a lost response. They cannot serve as a production journal.
 5. Remove the temporary handoff secret, retire the lab installation and clean up its disposable branches and rules. Retain the three R2 rehearsal secrets. This exercise uses a synthetic decision and a frozen base. GitHub only compares the head in its merge request. Live intake, production authorization and external merges remain closed.
 
+### Verified lab result and lost responses
+
+The [protected rehearsal](https://github.com/dadasco/kubecmdr/actions/runs/50418643954) on 19 December 2026 exercised the R2 handoff on [PR #10](https://github.com/dadasco/kubecmdr-policy-rehearsal/pull/10). The first withdrawal blocked the grant despite a green synthetic status. A separate grant authorized one merge. The runner verified suspension and removal of all six synthetic objects. Independent readback matched the bot, signature, parents and tree. The active rule suite showed an exception only for the update restriction. All mandatory lab rules passed. The lab branches and rules returned to their original state.
+
+The lab used a frozen base and one synthetic status. It did not establish the order of GitHub receipt and suspension or exercise real contributors, a persistent production journal, the web UI or all six production checks.
+
+If a merge response is lost, stop submissions and preserve the original authorization and active rules. Never retry. The [offline reconciliation check](../../governance/cla-merge-audit.mjs) models the proposed production rules. Supply the independently pinned App and rule IDs, original revision, agreement digest, approval tip and window binding. Read the authoritative decision, PR, source commit, merge commit, current main and rule suite independently. Never accept these inputs from a PR.
+
+- `hold` means the evidence is missing or inconsistent. A moved branch, deleted fork or unavailable rule source needs investigation.
+- `merged-review-required` means the evidence matches and the decision was suspended. Investigate the withdrawal privately and keep subsequent attempts blocked.
+- `merged` means the supplied evidence matches a consumed decision. It does not authenticate the evidence, verify job execution or reopen the window.
+
+Every result is read-only. Complete the independent check of actual job results, outstanding disputes, withdrawal markers and recovery state before considering a new authorization.
+
 ## Before opening external contributions
 
 - Obtain written legal and privacy approval. Publish the approved terms, effective date, privacy notice and private support route. Limit stored evidence to the approved purpose and retention period.

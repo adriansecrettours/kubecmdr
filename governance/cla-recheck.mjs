@@ -1,6 +1,5 @@
-import { slot } from "./cla-order.mjs";
+import { decisionDigest, slot } from "./cla-order.mjs";
 // Offline rehearsal only. No merge capability, reusable grant or live caller.
-import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { readCoverage } from "./cla-coverage.mjs";
 import { decide } from "./decision.mjs";
@@ -159,17 +158,12 @@ export async function rehearseAuthorization(expected, deps, store) {
         first.end <= final.start &&
         isDeepStrictEqual(first.after, final.after),
     );
-    const decision = createHash("sha256")
-      .update(
-        JSON.stringify([
-          "kubecmdr/cla-order/v1",
-          scope,
-          first.after.cla.revision,
-          first.tip,
-          prior.binding,
-        ]),
-      )
-      .digest("hex");
+    const decision = decisionDigest({
+      scope,
+      agreement: first.after.cla.revision,
+      tip: first.tip,
+      binding: prior.binding,
+    });
     const next = { ...prior, status: "consumed", decision };
     function valid(last) {
       const now = deps.provider.now();

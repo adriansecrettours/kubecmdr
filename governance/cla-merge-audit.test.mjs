@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { authorityPreview, auditMerge } from "./cla-merge-audit.mjs";
+import { decisionDigest } from "./cla-order.mjs";
+import {
+  authorityPreview,
+  auditMerge,
+  reconcileMerge,
+} from "./cla-merge-audit.mjs";
 const ids = {
   policy: 10,
   release: 20,
@@ -88,4 +93,94 @@ test("reject reused App and ruleset IDs and invalid commit bindings", () => {
   }
   for (const sha of [before, "0".repeat(40), "not a SHA"])
     assert.throws(() => auditMerge(ids, { before, after: sha }, fixture()));
+});
+
+function lostReply() {
+  const scope = {
+    repoId: 1493706001,
+    sourceRepoId: 42,
+    prNumber: 17,
+    headSha: "c".repeat(40),
+    baseSha: before,
+  };
+  const attempt = {
+    scope,
+    agreement: "d".repeat(64),
+    tip: "e".repeat(40),
+    binding: "f".repeat(64),
+  };
+  const record = {
+    binding: attempt.binding,
+    decision: decisionDigest(attempt),
+    status: "consumed",
+  };
+  const pr = {
+    number: 17,
+    state: "closed",
+    merged: true,
+    merged_by: { id: ids.bot, type: "Bot" },
+    merge_commit_sha: after,
+    base: { ref: "main", repo: { id: scope.repoId } },
+    head: { repo: { id: 42 }, sha: scope.headSha },
+  };
+  const tree = { sha: "1".repeat(40) };
+  const head = { sha: scope.headSha, commit: { tree } };
+  const commit = {
+    sha: after,
+    parents: [{ sha: before }, { sha: scope.headSha }],
+    commit: { tree: { ...tree }, verification: { verified: true } },
+  };
+  return { attempt, record, pr, head, commit, branch: after, rules: fixture() };
+}
+test("a lost response can be reconciled without reopening a consumed or suspended decision", () => {
+  const data = lostReply();
+  assert.equal(reconcileMerge(ids, structuredClone(data)), "merged");
+  data.record.status = "suspended";
+  assert.equal(reconcileMerge(ids, data), "merged-review-required");
+  assert.equal(data.record.status, "suspended");
+});
+for (const [name, mutate] of Object.entries({
+  withdrawal: (d) => {
+    d.record.status = "suspended";
+    d.record.decision = null;
+  },
+  stale: (d) => (d.record.binding = "1".repeat(64)),
+  substituted: (d) => (d.record.decision = "1".repeat(64)),
+  agreement: (d) => (d.attempt.agreement = "2".repeat(64)),
+  tip: (d) => (d.attempt.tip = "3".repeat(40)),
+  fork: (d) => d.pr.head.repo.id++,
+  pr: (d) => d.pr.number++,
+  base: (d) => (d.pr.base.ref = "elsewhere"),
+  reopened: (d) => (d.pr.state = "open"),
+  unmerged: (d) => (d.pr.merged = false),
+  actor: (d) => d.pr.merged_by.id++,
+  unsigned: (d) => (d.commit.commit.verification.verified = false),
+  parents: (d) => d.commit.parents.reverse(),
+  tree: (d) => (d.commit.commit.tree.sha = "2".repeat(40)),
+  head: (d) => (d.head.sha = before),
+  moved: (d) => (d.branch = before),
+  suite: (d) => (d.rules.suite.before_sha = after),
+  missing: (d) => delete d.rules.authority,
+  bypass: (d) =>
+    d.rules.main.bypass_actors.push({ actor_type: "OrganizationAdmin" }),
+}))
+  test("hold uncertain merge / " + name, () => {
+    const d = lostReply();
+    mutate(d);
+    assert.equal(reconcileMerge(ids, d), "hold");
+  });
+
+test("missing reconciliation evidence always holds", () => {
+  for (const data of [null, undefined, {}, false])
+    assert.equal(reconcileMerge(ids, data), "hold");
+});
+test("recovery recomputes the original v1 bytes independent of input key order", () => {
+  const d = lostReply();
+  d.attempt.scope = Object.fromEntries(
+    Object.entries(d.attempt.scope).reverse(),
+  );
+  assert.equal(
+    decisionDigest(d.attempt),
+    "27192391256e2ecea2c0091f7a4c05fc8c4fd2fbb99dc4ae2209887a6f538519",
+  );
 });
