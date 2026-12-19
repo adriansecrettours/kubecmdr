@@ -191,6 +191,63 @@ for (const [filename, workflow] of workflows) {
       );
       delete job.steps[3].env;
     }
+    if (filename === "cla-initialize.yml") {
+      assert.deepEqual(checked.on, { workflow_dispatch: null });
+      assert.equal(checked.concurrency, "cla-initialize");
+      assert.deepEqual(Object.keys(checked.jobs), [
+        "preflight",
+        "initialize",
+        "verify",
+      ]);
+      const { preflight, initialize, verify } = checked.jobs;
+      assert.equal(preflight.needs, undefined);
+      assert.deepEqual(preflight.outputs, {
+        comparison: "${{ steps.probe.outputs.comparison }}",
+      });
+      assert.equal(initialize.needs, "preflight");
+      assert.deepEqual(verify.needs, ["preflight", "initialize"]);
+      const window = {
+        run: "node governance/cla-recovery-probe.mjs window",
+        env: {
+          CLA_WINDOW_APP_KEY: "${{ secrets.CLA_WINDOW_APP_KEY }}",
+          CLA_WINDOW_IDS: "${{ secrets.CLA_WINDOW_IDS }}",
+        },
+      };
+      const main = {
+        run: 'test "$(gh api repos/dadasco/kubecmdr/commits/main --jq .sha)" = "$GITHUB_SHA"',
+        env: { GH_TOKEN: "${{ github.token }}" },
+      };
+      for (const [name, job] of Object.entries(checked.jobs)) {
+        const reader = name !== "initialize";
+        assert.equal(job.environment, reader ? "cla-reader" : "cla-intake");
+        assert.equal(
+          job.if,
+          "github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'",
+        );
+        assert.equal(job.steps[0].with.ref, "${{ github.sha }}");
+        assert.equal(job.steps[1].with["package-manager-cache"], false);
+        const guard = reader ? [window] : [];
+        assert.deepEqual(job.steps.slice(2), [
+          main,
+          ...guard,
+          {
+            id: "probe",
+            run: "node governance/cla-initialize.mjs",
+            env: {
+              ...(name === "preflight"
+                ? {}
+                : { EXPECTED: "${{ needs.preflight.outputs.comparison }}" }),
+              R2_ACCOUNT_ID: "${{ secrets.CLA_R2_ACCOUNT_ID }}",
+              R2_ACCESS_KEY_ID: "${{ secrets.CLA_R2_ACCESS_KEY_ID }}",
+              R2_SECRET_ACCESS_KEY: "${{ secrets.CLA_R2_SECRET_ACCESS_KEY }}",
+            },
+          },
+          ...guard,
+          main,
+        ]);
+        for (const step of job.steps.slice(2)) delete step.env;
+      }
+    }
     if (filename === "cla-credentials.yml") {
       assert.deepEqual(checked.on, { workflow_dispatch: null });
       assert.deepEqual(Object.keys(checked.jobs), ["intake", "reader"]);
@@ -489,6 +546,7 @@ for (const [filename, workflow] of workflows) {
       "cla-pilot.yml",
       "cla-rehearsal.yml",
       "cla-credentials.yml",
+      "cla-initialize.yml",
       "cla-signing.yml",
       "cla-access.yml",
       "cla-merge-access.yml",
@@ -775,7 +833,11 @@ test("only the isolated dependency job authorizes the hosted inventory", () => {
 test("PR work is cancelled per workflow and PR without cancelling releases", () => {
   for (const [, workflow] of workflows) {
     if (!Object.hasOwn(workflow.on, "pull_request")) {
-      if (!["Verify OpenAI policy", "Dependencies"].includes(workflow.name))
+      if (workflow.name === "Initialize suspended CLA order")
+        assert.equal(workflow.concurrency, "cla-initialize");
+      else if (
+        !["Verify OpenAI policy", "Dependencies"].includes(workflow.name)
+      )
         assert.equal(workflow.concurrency, undefined);
       continue;
     }

@@ -1,0 +1,111 @@
+name: Initialize suspended CLA order
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: cla-initialize
+
+jobs:
+  preflight:
+    outputs:
+      comparison: ${{ steps.probe.outputs.comparison }}
+    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    environment: cla-reader
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: test "$(gh api repos/dadasco/kubecmdr/commits/main --jq .sha)" = "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: node governance/cla-recovery-probe.mjs window
+        env:
+          CLA_WINDOW_APP_KEY: ${{ secrets.CLA_WINDOW_APP_KEY }}
+          CLA_WINDOW_IDS: ${{ secrets.CLA_WINDOW_IDS }}
+      - id: probe
+        run: node governance/cla-initialize.mjs
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.CLA_R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.CLA_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.CLA_R2_SECRET_ACCESS_KEY }}
+      - run: node governance/cla-recovery-probe.mjs window
+        env:
+          CLA_WINDOW_APP_KEY: ${{ secrets.CLA_WINDOW_APP_KEY }}
+          CLA_WINDOW_IDS: ${{ secrets.CLA_WINDOW_IDS }}
+      - run: test "$(gh api repos/dadasco/kubecmdr/commits/main --jq .sha)" = "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+  initialize:
+    needs: preflight
+    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    environment: cla-intake
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: test "$(gh api repos/dadasco/kubecmdr/commits/main --jq .sha)" = "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - id: probe
+        run: node governance/cla-initialize.mjs
+        env:
+          EXPECTED: ${{ needs.preflight.outputs.comparison }}
+          R2_ACCOUNT_ID: ${{ secrets.CLA_R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.CLA_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.CLA_R2_SECRET_ACCESS_KEY }}
+      - run: test "$(gh api repos/dadasco/kubecmdr/commits/main --jq .sha)" = "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+  verify:
+    needs: [preflight, initialize]
+    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    environment: cla-reader
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: test "$(gh api repos/dadasco/kubecmdr/commits/main --jq .sha)" = "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: node governance/cla-recovery-probe.mjs window
+        env:
+          CLA_WINDOW_APP_KEY: ${{ secrets.CLA_WINDOW_APP_KEY }}
+          CLA_WINDOW_IDS: ${{ secrets.CLA_WINDOW_IDS }}
+      - id: probe
+        run: node governance/cla-initialize.mjs
+        env:
+          EXPECTED: ${{ needs.preflight.outputs.comparison }}
+          R2_ACCOUNT_ID: ${{ secrets.CLA_R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.CLA_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.CLA_R2_SECRET_ACCESS_KEY }}
+      - run: node governance/cla-recovery-probe.mjs window
+        env:
+          CLA_WINDOW_APP_KEY: ${{ secrets.CLA_WINDOW_APP_KEY }}
+          CLA_WINDOW_IDS: ${{ secrets.CLA_WINDOW_IDS }}
+      - run: test "$(gh api repos/dadasco/kubecmdr/commits/main --jq .sha)" = "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
