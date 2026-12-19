@@ -154,6 +154,16 @@ async function workflow(api, rev, run, issuer, head, read) {
   };
 }
 
+// Match the private controller. The namespace can only remove trust.
+export function requiresGuest(pr, { repoId, maintainerId }) {
+  verify(typeof pr.name === "string" && pr.name.length > 0);
+  return (
+    pr.authorId !== maintainerId ||
+    pr.sourceRepoId !== repoId ||
+    pr.name.toLowerCase().startsWith("cla-integration/")
+  );
+}
+
 export function productionClient(api, config, review) {
   validate(config);
   const { repoId, maintainerId, issuer } = config;
@@ -207,15 +217,14 @@ export function productionClient(api, config, review) {
     },
     async evidence(pr) {
       const rev = revision(pr);
-      const external =
-        pr.authorId !== maintainerId || pr.sourceRepoId !== repoId;
       const blocked = { state: { ...pr, complete: false }, fields: {} };
       if (pr.base !== "main") return blocked;
       const blob = reader(api);
-      let base, head, local;
+      let base, head, local, external;
       // The sweep already revoked this PR's policy check. Stale drafts and
       // mixed workflow pairs must stay blocked without stopping other PRs.
       try {
+        external = requiresGuest(pr, config);
         base = await tree(api, rev.baseSha);
         head = await tree(api, rev.headSha);
         local = await laptopRoute(base, head, blob);

@@ -116,6 +116,8 @@ For a controller change, freeze other merges, releases and controller edits. Rev
 
 ### Laptop isolation
 
+Both the controller and the policy App treat the entire `cla-integration/` branch namespace as external, including mixed-case names and drafts. Verify the three laptop checks against the integration revision’s guest job. A successful guest job never clears the external policy hold.
+
 The Mac launcher verifies every incoming maintainer commit with GitHub
 and the pinned local signing key before native execution. External work
 runs inside a disposable Linux VM without host shares or credentials.

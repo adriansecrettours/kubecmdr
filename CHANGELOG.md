@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require [isolated guest results](docs/guides/review-operations.md#laptop-isolation) on maintainer integration branches. External merges stay blocked.
+
 - Pinned [laptop checks](docs/guides/review-operations.md#controller-transition) to the reviewed controller merge. Maintainer and isolated guest builds require separate evidence.
 
 - Added [CLA withdrawal checks](docs/guides/cla-review.md#production-withdrawal-boundary) around private coverage and comment invalidation. Integration rehearsals require matching isolated guest results. Collection and external merges remain closed.
