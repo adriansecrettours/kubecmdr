@@ -1,6 +1,6 @@
 # Contributor agreement review
 
-Dadasco approved the [CLA](../../CLA.md). The revised [privacy notice](../contributor-privacy.md) awaits approval. The [activation record](../cla-activation.md) lists their exact digests. Collection remains closed and neither start time has been set. This checklist is for Dadasco and counsel. No one should collect signatures, employer documents or contributor details through issues, comments, commits or CI logs.
+Dadasco approved the [CLA](../../CLA.md) and revised [privacy notice](../contributor-privacy.md). The [activation record](../cla-activation.md) lists their exact digests. Collection remains closed and neither start time has been set. This checklist is for Dadasco and counsel. No one should collect signatures, employer documents or contributor details through issues, comments, commits or CI logs.
 
 ## Scope
 
