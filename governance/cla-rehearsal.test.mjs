@@ -12,8 +12,8 @@ const env = {
   GITHUB_EVENT_NAME: "workflow_dispatch",
   GITHUB_ACTOR_ID: "152498",
   R2_ACCOUNT_ID: "a".repeat(32),
-  R2_ACCESS_KEY_ID: "example",
-  R2_SECRET_ACCESS_KEY: "example-secret",
+  R2_ACCESS_KEY_ID: "b".repeat(32),
+  R2_SECRET_ACCESS_KEY: "c".repeat(64),
 };
 
 function etag(body) {
@@ -34,7 +34,34 @@ function fixture() {
       /^rehearsal\/[0-9a-f]{32}\/v1\/(acceptance|blocked|decisions|withdrawn|order)\/[a-f0-9]{64}$/,
     );
     assert.equal(args.includes(env.R2_SECRET_ACCESS_KEY), false);
-    assert.equal(options.env.AWS_SECRET_ACCESS_KEY, env.R2_SECRET_ACCESS_KEY);
+    if (options.env.AWS_SESSION_TOKEN) {
+      assert.notEqual(
+        options.env.AWS_SECRET_ACCESS_KEY,
+        env.R2_SECRET_ACCESS_KEY,
+      );
+      const jwt = Buffer.from(options.env.AWS_SESSION_TOKEN, "base64")
+        .toString()
+        .slice(4);
+      const claims = JSON.parse(Buffer.from(jwt.split(".")[1], "base64url"));
+      assert.equal(claims.bucket, "kubecmdr-cla-rehearsal");
+      assert.deepEqual(claims.actions, ["GetObject", "PutObject"]);
+      assert.equal(claims.exp - claims.iat, 300);
+      assert.equal(claims.paths.objectPaths.length, 1);
+      assert.deepEqual(claims.paths.prefixPaths, []);
+      if (claims.paths.objectPaths[0] !== key) {
+        assert.equal(op, "get-object");
+        assert.ok(objects.has(key));
+        throw {
+          code: 254,
+          stderr: JSON.stringify(
+            { Code: "AccessDenied", Message: "Forbidden" },
+            null,
+            4,
+          ),
+        };
+      }
+    } else
+      assert.equal(options.env.AWS_SECRET_ACCESS_KEY, env.R2_SECRET_ACCESS_KEY);
     assert.equal(args[args.indexOf("--bucket") + 1], "kubecmdr-cla-rehearsal");
     assert.equal(
       args[args.indexOf("--endpoint-url") + 1],
@@ -560,3 +587,42 @@ for (const fault of [
     assert.equal(objects.size, 0);
   });
 }
+
+test("the temporary session must read and update only its own synthetic slot", async () => {
+  for (const failure of ["none", "leak", "outage"]) {
+    const { run, objects } = fixture();
+    let negative = 0,
+      positive = 0,
+      writes = 0;
+    const attempt = rehearse(env, async (cmd, args, options) => {
+      const token = options.env.AWS_SESSION_TOKEN;
+      if (token) {
+        const key = args[args.indexOf("--key") + 1];
+        const claims = JSON.parse(
+          Buffer.from(
+            Buffer.from(token, "base64").toString().split(".")[1],
+            "base64url",
+          ),
+        );
+        if (claims.paths.objectPaths[0] !== key) {
+          negative++;
+          if (failure === "leak") return { stdout: "{}" };
+          if (failure === "outage") throw Error("offline");
+        } else if (args[1] === "put-object") {
+          assert.ok(args.includes("--if-match"));
+          writes++;
+        } else positive++;
+      }
+      return run(cmd, args, options);
+    });
+    if (failure === "none") {
+      await attempt;
+      assert.ok(positive >= 2 && writes >= 2);
+    } else {
+      await assert.rejects(attempt);
+      assert.equal(writes, 0);
+    }
+    assert.equal(negative, 1);
+    assert.equal(objects.size, 0);
+  }
+});

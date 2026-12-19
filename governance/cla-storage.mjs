@@ -6,7 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { slot, suspendAuthorizations } from "./cla-order.mjs";
-import { orderCredentials } from "./cla-order-session.mjs";
+import {
+  orderCredentials,
+  rehearsalCredentials,
+} from "./cla-order-session.mjs";
 import { r2Store } from "./cla-r2.mjs";
 
 function check(ok) {
@@ -66,6 +69,7 @@ export async function withStorage(
     }
   }
   let client;
+  let trial;
   class S3 {
     constructor({ endpoint }) {
       client = this;
@@ -94,6 +98,12 @@ export async function withStorage(
       );
       if (session)
         check(orderCredentials(env).sessionToken === session.sessionToken);
+      const auth =
+        trial &&
+        (operation === "get-object" ||
+          (operation === "put-object" && args[0] === "--if-match"))
+          ? trial
+          : credentials;
       return run(
         "aws",
         [
@@ -121,9 +131,11 @@ export async function withStorage(
             AWS_MAX_ATTEMPTS: "1",
             AWS_EC2_METADATA_DISABLED: "true",
             AWS_REQUEST_CHECKSUM_CALCULATION: "WHEN_REQUIRED",
-            ...(session ? { AWS_SESSION_TOKEN: session.sessionToken } : {}),
-            AWS_ACCESS_KEY_ID: credentials.accessKeyId,
-            AWS_SECRET_ACCESS_KEY: credentials.secretAccessKey,
+            ...(auth.sessionToken
+              ? { AWS_SESSION_TOKEN: auth.sessionToken }
+              : {}),
+            AWS_ACCESS_KEY_ID: auth.accessKeyId,
+            AWS_SECRET_ACCESS_KEY: auth.secretAccessKey,
           },
         },
       );
@@ -381,6 +393,7 @@ export async function withStorage(
       const initial = await decision(digest);
       check(Buffer.isBuffer(initial) && initial.equals(Buffer.from(body)));
       stage = "Order test failed.";
+      let other;
       for (const withdrawalFirst of [true, false]) {
         const binding = randomBytes(32).toString("hex");
         const Key = "v1/order/" + binding;
@@ -390,6 +403,11 @@ export async function withStorage(
           Body: JSON.stringify(open),
           IfNoneMatch: "*",
         });
+        if (withdrawalFirst) other = Key;
+        else {
+          stage = "Session setup failed.";
+          trial = rehearsalCredentials(env, prefix + Key);
+        }
         const consumed = {
           ...open,
           status: "consumed",
@@ -398,6 +416,25 @@ export async function withStorage(
         const suspended = { ...open, status: "suspended" };
         const { read, replace } = orderStore(Key);
         check(JSON.stringify(await read()) === JSON.stringify(open));
+        if (trial) {
+          stage = "Session isolation failed.";
+          const file = temporary();
+          try {
+            await client.call(
+              "get-object",
+              other,
+              "--range",
+              "bytes=0-2048",
+              file,
+            );
+            check(false);
+          } catch (error) {
+            check(readErrorCode(error) === "AccessDenied");
+          } finally {
+            await rm(file, { force: true });
+          }
+          stage = "Order test failed.";
+        }
         await lab?.ready();
         if (withdrawalFirst) {
           const order = { read, replace };
@@ -433,6 +470,7 @@ export async function withStorage(
       check(created.size === 6);
       passed = true;
     } finally {
+      trial = undefined;
       const failure = passed ? "Cleanup failed." : stage;
       const absent = new Set();
       for (const [Key, tag] of created) {
