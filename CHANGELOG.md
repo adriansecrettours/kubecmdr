@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Connect the CLA merge App adapter to [short-lived R2 access](docs/guides/cla-review.md#short-lived-merge-access) for one authorization object. Live dispatch and collection remain disabled.
+
 - Fixed the extra space to the left of the logo in the Windows desktop app. The top bar now uses the standard 12 px inset.
 - Skip the [shared native cache step](docs/guides/branch-protection.md#integration-build-cache) for integration branches on both platforms.
 

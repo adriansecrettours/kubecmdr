@@ -81,3 +81,86 @@ test("merge probe verifies the entire installation and revokes even on scope dri
     else assert.equal(seen.at(-1), "/installation/token");
   }
 });
+
+test("order credentials allow a single EU object for five minutes without parent fallback", async () => {
+  const { createHash, createHmac } = await import("node:crypto");
+  const { issueOrderSession, orderCredentials } =
+    await import("./cla-order-session.mjs");
+  const parent = {
+    R2_ACCOUNT_ID: "a".repeat(32),
+    R2_ACCESS_KEY_ID: "b".repeat(32),
+    R2_SECRET_ACCESS_KEY: "c".repeat(64),
+  };
+  const s = issueOrderSession(parent);
+  const env = { R2_ACCOUNT_ID: parent.R2_ACCOUNT_ID, CLA_ORDER_SESSION: s };
+  const creds = orderCredentials(env);
+  const raw = Buffer.from(creds.sessionToken, "base64").toString();
+  assert.ok(raw.startsWith("jwt/"));
+  const jwt = raw.slice(4);
+  const [header, data, mac] = jwt.split(".");
+  assert.equal(creds.accessKeyId, parent.R2_ACCESS_KEY_ID);
+  assert.equal(
+    creds.secretAccessKey,
+    createHash("sha256").update(jwt).digest("hex"),
+  );
+  assert.equal(
+    mac,
+    createHmac("sha256", parent.R2_SECRET_ACCESS_KEY)
+      .update(header + "." + data)
+      .digest("base64url"),
+  );
+  assert.deepEqual(JSON.parse(Buffer.from(data, "base64url")), {
+    bucket: "kubecmdr-cla",
+    actions: ["GetObject", "PutObject"],
+    paths: { prefixPaths: [], objectPaths: ["v1/order/current"] },
+    sub: parent.R2_ACCOUNT_ID,
+    iss: parent.R2_ACCESS_KEY_ID,
+    aud: parent.R2_ACCOUNT_ID + ".eu.r2.cloudflarestorage.com",
+    iat: s.iat,
+    exp: s.iat + 300,
+  });
+  for (const change of [
+    { iat: s.iat - 300 },
+    { iat: s.iat + 60 },
+    { mac: "" },
+    { account: "d".repeat(32) },
+    { scope: "admin-read-write" },
+  ])
+    assert.throws(() =>
+      orderCredentials({ ...env, CLA_ORDER_SESSION: { ...s, ...change } }),
+    );
+  assert.throws(() => orderCredentials({ ...env, ...parent }));
+  assert.throws(() => orderCredentials(parent));
+});
+
+test("encrypted session cannot cross runs, retries, keys or decisions", async () => {
+  const { sealSession, openSession } = await import("./cla-order-session.mjs");
+  const common = {
+    CLA_HANDOFF_KEY: "d".repeat(64),
+    GITHUB_RUN_ID: "123",
+    GITHUB_RUN_ATTEMPT: "1",
+    R2_ACCOUNT_ID: "a".repeat(32),
+  };
+  const writer = {
+    ...common,
+    R2_ACCESS_KEY_ID: "b".repeat(32),
+    R2_SECRET_ACCESS_KEY: "c".repeat(64),
+  };
+  const decision = "e".repeat(64);
+  const text = sealSession(writer, decision);
+  assert.notEqual(text, sealSession(writer, decision));
+  const env = { ...common, CLA_SEALED_SESSION: text };
+  assert.deepEqual(Object.keys(openSession(env, decision)), [
+    "R2_ACCOUNT_ID",
+    "CLA_ORDER_SESSION",
+  ]);
+  assert.throws(() => openSession(env, "f".repeat(64)));
+  for (const patch of [
+    { GITHUB_RUN_ID: "124" },
+    { GITHUB_RUN_ATTEMPT: "2" },
+    { CLA_HANDOFF_KEY: "b".repeat(64) },
+    { CLA_SEALED_SESSION: text.slice(1) },
+    writer,
+  ])
+    assert.throws(() => openSession({ ...env, ...patch }, decision));
+});

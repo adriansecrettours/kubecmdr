@@ -1,3 +1,5 @@
+import { openSession } from "./cla-order-session.mjs";
+import { mergeIntegration } from "./cla-integration.mjs";
 import { sign } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
@@ -26,6 +28,31 @@ const selected = (list) =>
 // The probe deliberately cannot mint a write token. No key, JWT or installation
 // token leaves this function. Check the entire installation before downscoping.
 export async function probeMergeKey(key, send = fetch) {
+  await scopedGrant(key, send);
+}
+
+// Only called by a trusted coordinator. No workflow entry point until live
+// readers and a separately verified authority rule are pinned.
+export async function mergeWithApp(io, env, authority, send = fetch, run) {
+  try {
+    check(
+      Number.isSafeInteger(authority) &&
+        authority > 0 &&
+        authority !== 29527607,
+    );
+    const decision = env.CLA_EXPECTED_DECISION;
+    const session = openSession(env, decision);
+    return await scopedGrant(env.CLA_MERGE_APP_KEY, send, (token) =>
+      mergeIntegration(io, session, token, authority, decision, send, run),
+    );
+  } catch {
+    throw Error(
+      "Merge unconfirmed. Verify token revocation and reconcile before any new attempt.",
+    );
+  }
+}
+
+async function scopedGrant(key, send, submit) {
   const now = Math.floor(Date.now() / 1000);
   const encode = (obj) =>
     Buffer.from(JSON.stringify(obj)).toString("base64url");
@@ -68,18 +95,24 @@ export async function probeMergeKey(key, send = fetch) {
       entry.suspended_at === null &&
       scoped(entry),
   );
-  const read = { ...permissions, contents: "read" };
+  const requested = submit ? permissions : { ...permissions, contents: "read" };
   const grant = await request(
     root + "/app/installations/" + installation + "/access_tokens",
     jwt,
     "POST",
-    { permissions: read },
+    submit
+      ? { repository_ids: [repo], permissions: requested }
+      : { permissions: requested },
     send,
   );
   const token = grant.token;
   check(typeof token === "string" && token.length > 0);
   try {
-    check(isDeepStrictEqual(grant.permissions, read));
+    check(isDeepStrictEqual(grant.permissions, requested));
+    if (submit) {
+      check(selected(grant.repositories));
+      return await submit(token);
+    }
     const list = await request(
       root + "/installation/repositories",
       token,

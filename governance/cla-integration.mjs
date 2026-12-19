@@ -160,7 +160,7 @@ export async function rehearseIntegration(io) {
   await authorize(io);
 }
 
-async function authorize(io, submit) {
+async function authorize(io, submit, expected) {
   try {
     const prior = slot(await io.store.read());
     requireEvidence(prior.status === "open");
@@ -228,6 +228,7 @@ async function authorize(io, submit) {
       tip,
       binding,
     });
+    if (submit) requireEvidence(decision === expected);
     const valid = (lower) => {
       const time = io.provider.now();
       requireEvidence(
@@ -286,6 +287,7 @@ export async function mergeIntegration(
   env,
   token,
   authority,
+  expected,
   send = fetch,
   run,
 ) {
@@ -338,33 +340,40 @@ export async function mergeIntegration(
     "merge",
     env,
     (store) =>
-      authorize({ ...io, store, control }, async (target) => {
-        const url =
-          "https://api.github.com/repos/dadasco/kubecmdr/pulls/" +
-          target.prNumber +
-          "/merge";
-        const reply = await send(url, {
-          method: "PUT",
-          headers: {
-            Authorization: "Bearer " + token,
-            "User-Agent": "kubecmdr-cla-merge",
-            "Content-Type": "application/json",
-          },
-          redirect: "error",
-          signal: AbortSignal.timeout(15000),
-          body: JSON.stringify({ sha: target.headSha, merge_method: "merge" }),
-        });
-        requireEvidence(reply.status === 200);
-        const result = await reply.json();
-        requireEvidence(
-          result.merged === true &&
-            typeof result.sha === "string" &&
-            /^[a-f0-9]{40}$/.test(result.sha) &&
-            !/^0+$/.test(result.sha) &&
-            ![target.baseSha, target.headSha].includes(result.sha),
-        );
-        return result.sha;
-      }),
+      authorize(
+        { ...io, store, control },
+        async (target) => {
+          const url =
+            "https://api.github.com/repos/dadasco/kubecmdr/pulls/" +
+            target.prNumber +
+            "/merge";
+          const reply = await send(url, {
+            method: "PUT",
+            headers: {
+              Authorization: "Bearer " + token,
+              "User-Agent": "kubecmdr-cla-merge",
+              "Content-Type": "application/json",
+            },
+            redirect: "error",
+            signal: AbortSignal.timeout(15000),
+            body: JSON.stringify({
+              sha: target.headSha,
+              merge_method: "merge",
+            }),
+          });
+          requireEvidence(reply.status === 200);
+          const result = await reply.json();
+          requireEvidence(
+            result.merged === true &&
+              typeof result.sha === "string" &&
+              /^[a-f0-9]{40}$/.test(result.sha) &&
+              !/^0+$/.test(result.sha) &&
+              ![target.baseSha, target.headSha].includes(result.sha),
+          );
+          return result.sha;
+        },
+        expected,
+      ),
     run,
   );
 }
