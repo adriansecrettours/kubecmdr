@@ -4,6 +4,8 @@
 
 - Check authorship before inviting contributors and [independently verify confirmations](docs/guides/cla-review.md#verify-a-new-contributor-confirmation) after protected intake. External merges stay on hold.
 
+- Added a protected [merge handoff comparison](docs/guides/cla-review.md#verify-the-merge-handoff) without issuing any storage or GitHub App tokens.
+
 - Scheduled [CLA collection](docs/cla-activation.md) for eligible new fork PRs from 19 December 2026 at 23:00 UTC. Confirm only when invited by the policy App. External merges remain blocked.
 
 - Added [protected initialization](docs/guides/cla-review.md#initial-suspended-order) for a suspended CLA order with independent readback before activation.
