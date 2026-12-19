@@ -455,3 +455,104 @@ test("unknown conditional write outcome cannot authorize cleanup of a changed ob
   assert.match([...objects.keys()][0], /\/order\//);
   assert.deepEqual(messages, ["Order test failed. Cleanup unconfirmed."]);
 });
+
+const labHead = "45b96060e281d13561846e3537f5616c362c084d";
+const labBase = "8cd09289ab905244ec440840bffce5b4b99c98e5";
+const labEnv = {
+  ...env,
+  GITHUB_RUN_ID: "120",
+  GITHUB_SHA: "c".repeat(40),
+  CLA_LAB_HANDOFF: JSON.stringify({
+    run: "120",
+    main: "c".repeat(40),
+    token: "example-token",
+  }),
+};
+
+function githubLab(objects, fault) {
+  let reads = 0;
+  const writes = [];
+  const repo = {
+    id: 1496718664,
+    full_name: "dadasco/kubecmdr-policy-rehearsal",
+  };
+  const url = "https://api.github.com/repos/" + repo.full_name + "/pulls/10";
+  const merged = "e".repeat(40);
+  const request = async (path, options) => {
+    assert.equal(options.redirect, "error");
+    assert.equal(options.headers.Authorization, "Bearer example-token");
+    if (path === "https://api.github.com/installation/repositories")
+      return Response.json({
+        total_count: fault === "scope" ? 2 : 1,
+        repositories: [repo],
+      });
+    if (path === url) {
+      reads++;
+      return Response.json({
+        id: 5917185689,
+        number: 10,
+        state: writes.length ? "closed" : "open",
+        merged: !!writes.length,
+        merged_by: { id: fault === "actor" ? 1 : 370905790 },
+        merge_commit_sha: merged,
+        mergeable: true,
+        draft: false,
+        auto_merge: null,
+        user: { id: 152498 },
+        commits: 1,
+        changed_files: 1,
+        base: {
+          repo,
+          ref: "codex/cla-order-base-1219",
+          sha: fault === "base" ? labHead : labBase,
+        },
+        head: {
+          repo,
+          ref: "codex/cla-order-head-1219",
+          sha: fault === "late drift" && reads === 3 ? labBase : labHead,
+        },
+      });
+    }
+    assert.equal(path, url + "/merge");
+    assert.equal(options.method, "PUT");
+    writes.push(JSON.parse(options.body));
+    const rows = [...objects]
+      .filter(([key]) => key.includes("/order/"))
+      .map(([, v]) => JSON.parse(v));
+    assert.equal(rows[0].status, "suspended");
+    assert.equal(rows[0].decision, null);
+    assert.equal(rows[1].status, "consumed");
+    if (fault === "timeout") throw Error("lost merge reply");
+    return Response.json({ merged: true, sha: merged });
+  };
+  return { request, writes };
+}
+for (const fault of [
+  "none",
+  "actor",
+  "late drift",
+  "timeout",
+  "scope",
+  "base",
+  "wrong run",
+]) {
+  test("R2 to lab merge and verified cleanup / " + fault, async () => {
+    const { objects, run } = fixture();
+    const { request, writes } = githubLab(objects, fault);
+    const result = rehearse(
+      fault === "wrong run" ? { ...labEnv, GITHUB_RUN_ID: "121" } : labEnv,
+      run,
+      undefined,
+      request,
+    );
+    if (fault === "none") await result;
+    else await assert.rejects(result, /R2 rehearsal failed/);
+    assert.deepEqual(
+      writes,
+      ["none", "actor", "timeout"].includes(fault)
+        ? [{ sha: labHead, merge_method: "merge" }]
+        : [],
+    );
+    assert.equal(objects.size, 0);
+  });
+}

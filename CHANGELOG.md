@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added an optional [R2 withdrawal and GitHub merge rehearsal](docs/guides/cla-review.md#optional-lab-handoff) limited to a single synthetic PR. Production access is unchanged.
+
 - Documented the [isolated merge rehearsal](docs/guides/cla-review.md#isolated-merge-authority-rehearsal) and added an offline check for unexpected exceptions to the proposed merge rules. Live branch protection is unchanged.
 
 - Added [CLA authorization and withdrawal ordering tests](docs/guides/cla-review.md#ordering-withdrawals-and-final-authorization) and separated pauses in new confirmations from withdrawal handling. Collection and external merges remain closed.

@@ -187,6 +187,7 @@ for (const [filename, workflow] of workflows) {
           R2_ACCOUNT_ID: "${{ secrets.CLA_TEST_ACCOUNT_ID }}",
           R2_ACCESS_KEY_ID: "${{ secrets.CLA_TEST_ACCESS_KEY_ID }}",
           R2_SECRET_ACCESS_KEY: "${{ secrets.CLA_TEST_SECRET_ACCESS_KEY }}",
+          CLA_LAB_HANDOFF: "${{ secrets.CLA_LAB_HANDOFF }}",
         },
       });
       delete job.steps[3].env;
