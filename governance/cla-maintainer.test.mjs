@@ -95,7 +95,7 @@ test("bind deployment approval to the maintainer, environment, exact revision an
     GITHUB_EVENT_NAME: "workflow_dispatch",
     GITHUB_REF: "refs/heads/main",
     GITHUB_SHA: rev.baseSha,
-    GITHUB_JOB: "merge",
+    GITHUB_JOB: "verify",
     GITHUB_WORKFLOW_REF: "dadasco/kubecmdr/" + path + "@refs/heads/main",
   };
   const run = {
@@ -109,7 +109,7 @@ test("bind deployment approval to the maintainer, environment, exact revision an
     run_attempt: 1,
     head_branch: "main",
     head_sha: rev.baseSha,
-    display_title: "Maintainer PR #2 at " + rev.headSha,
+    display_title: "Read-only maintainer PR #2 at " + rev.headSha,
   };
   const review = {
     state: "approved",
@@ -118,6 +118,32 @@ test("bind deployment approval to the maintainer, environment, exact revision an
   };
   const api = (r, a) => async (path) => (path.endsWith("/approvals") ? [a] : r);
   await inspectDeployment(api(run, review), env, rev);
+  const { probe } = await import("./cla-maintainer-probe.mjs");
+  const merged = {
+    ...sample().pr,
+    merged: true,
+    state: "closed",
+    merge_commit_sha: rev.baseSha,
+  };
+  const main = {
+    sha: rev.baseSha,
+    parents: [{ sha: "c".repeat(40) }, { sha: rev.headSha }],
+    commit: { verification: { verified: true } },
+  };
+  const attempt = () =>
+    probe({ ...env, PR: "2", HEAD_SHA: rev.headSha }, async (path) =>
+      path === "pulls/2"
+        ? merged
+        : path === "commits/main"
+          ? main
+          : api(run, review)(path),
+    );
+  await attempt();
+  main.parents.reverse();
+  await assert.rejects(attempt());
+  main.parents.reverse();
+  main.sha = "f".repeat(40);
+  await assert.rejects(attempt());
   for (const change of [
     { run_attempt: 2 },
     { display_title: "Other PR" },

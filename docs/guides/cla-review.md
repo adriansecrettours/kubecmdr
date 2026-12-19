@@ -329,6 +329,8 @@ Keep the update restriction off until the maintainer path succeeds. The [read-on
 
 Require the maintainer to review the full head and PR number in the run title before approving the first deployment to `cla-merge`. Verify the approval for that same run and environment independently. A probe approval cannot authorize a merge. Recheck the candidate and deployment immediately before submitting a head-pinned request. Confirm the resulting parents, tree, actor, rules and token revocation privately. Freeze on uncertainty and never retry a possibly completed request.
 
+Run **Read-only CLA maintainer deployment** from protected main immediately after a protected merge. Enter the PR number and its full reviewed head SHA. Check the title and main commit before approval. The probe checks the approval and second parent on the current signed merge. It has no App credentials and cannot validate a future merge or replace the open PR preflight.
+
 This diagnostic grants no authority. A separate rollout must verify the protected dispatcher, rejection cases and recovery before changing the main rule.
 
 ## Verify the merge App

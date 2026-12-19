@@ -119,7 +119,7 @@ export async function inspectDeployment(api, env, target) {
       env.GITHUB_RUN_ATTEMPT === "1" &&
       env.GITHUB_REF === "refs/heads/main" &&
       env.GITHUB_SHA === target.baseSha &&
-      env.GITHUB_JOB === "merge" &&
+      env.GITHUB_JOB === "verify" &&
       env.GITHUB_WORKFLOW_REF ===
         "dadasco/kubecmdr/" + path + "@refs/heads/main",
   );
@@ -137,7 +137,7 @@ export async function inspectDeployment(api, env, target) {
       r.head_branch === "main" &&
       r.head_sha === target.baseSha &&
       r.display_title ===
-        "Maintainer PR #" + target.prNumber + " at " + target.headSha,
+        "Read-only maintainer PR #" + target.prNumber + " at " + target.headSha,
   );
   const reviews = await api(url + "/approvals");
   check(
