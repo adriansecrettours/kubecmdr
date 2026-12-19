@@ -280,6 +280,7 @@
 }
 
 .yaml-editor-actions {
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 9px;
   margin-inline-start: auto;
@@ -299,6 +300,7 @@
 }
 
 .yaml-editor-review {
+  overflow-wrap: anywhere;
   max-width: 980px;
   margin: auto;
   padding: 24px;

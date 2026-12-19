@@ -98,6 +98,7 @@ async fn yaml_commands_use_the_native_owner() {
     app.close();
     let error = app
         .call(Command::ApplyYaml {
+            confirm_local: false,
             review: ReviewId::new(),
         })
         .await
