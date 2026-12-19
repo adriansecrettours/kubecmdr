@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verify [signed ruleset snapshots](docs/guides/cla-review.md#signed-ruleset-rehearsal) during read-only maintainer deployments without giving workflows administrator credentials.
+
 - Added a [read-only maintainer preflight](docs/guides/cla-review.md#maintainer-merge-rehearsal) for signed changes and protected deployment approvals.
 
 - Test temporary R2 access to one synthetic order object and denial on a second in the [isolated CLA rehearsal](docs/guides/cla-review.md#private-storage-rehearsal).

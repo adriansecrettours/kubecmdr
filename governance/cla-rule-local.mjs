@@ -1,0 +1,116 @@
+import { execFileSync } from "node:child_process";
+import {
+  fingerprint,
+  ruleMessage,
+  verifySignature,
+  verifySnapshot,
+} from "./cla-rule-proof.mjs";
+import { requireEvidence as check } from "./installation.mjs";
+import { id } from "./github.mjs";
+
+const repo = "dadasco/kubecmdr";
+function gh(...args) {
+  return execFileSync("gh", args, {
+    env: { ...process.env, GH_HOST: "github.com" },
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: 30000,
+  })
+    .toString()
+    .trim();
+}
+function read(path) {
+  return JSON.parse(gh("api", path));
+}
+const api = (path) => read("repos/" + repo + "/" + path);
+async function run() {
+  const [number, mode, ...rest] = process.argv.slice(2);
+  const prNumber = Number(number);
+  check(
+    id(prNumber) &&
+      String(prNumber) === number &&
+      !rest.length &&
+      ["--verify", "--dispatch"].includes(mode),
+  );
+  check(read("user").id === 152498);
+  const metadata = read("repos/" + repo);
+  check(metadata.id === 1493706001 && metadata.permissions.admin === true);
+  const pr = api("pulls/" + number);
+  const baseSha = api("commits/main").sha;
+  check(
+    pr.number === prNumber &&
+      pr.merged === true &&
+      pr.merge_commit_sha === baseSha &&
+      pr.user.id === 152498 &&
+      pr.base.ref === "main" &&
+      pr.base.repo.id === metadata.id &&
+      pr.head.repo.id === metadata.id,
+  );
+  const target = { prNumber, baseSha, headSha: pr.head.sha };
+  const rule = api("rulesets/29527607");
+  const issued = Date.now();
+  const statement = ruleMessage(rule, target, issued, issued);
+  const signature = execFileSync(
+    "gpg",
+    [
+      "--no-options",
+      "--local-user",
+      fingerprint + "!",
+      "--digest-algo",
+      "SHA256",
+      "--detach-sign",
+      "--output",
+      "-",
+    ],
+    { input: statement, stdio: ["pipe", "pipe", "inherit"], timeout: 90000 },
+  ).toString("base64url");
+  const keys = read("users/astachowiak/gpg_keys");
+  const publicRead = async (path) => {
+    const response = await fetch(
+      "https://api.github.com/repos/" + repo + "/" + path,
+      { redirect: "error", signal: AbortSignal.timeout(15000) },
+    );
+    check(response.status === 200);
+    return response.json();
+  };
+  await verifySnapshot(publicRead, target, issued, (message) =>
+    verifySignature(message, signature, keys),
+  );
+  check(
+    api("commits/main").sha === baseSha &&
+      ruleMessage(api("rulesets/29527607"), target, issued, Date.now()) ===
+        statement,
+  );
+  console.log(
+    "Verified administrator and public evidence on the same revision.",
+  );
+  if (mode === "--dispatch") {
+    console.log(
+      gh(
+        "workflow",
+        "run",
+        "cla-maintainer.yml",
+        "--repo",
+        repo,
+        "--ref",
+        "main",
+        "-f",
+        "pr=" + number,
+        "-f",
+        "head=" + target.headSha,
+        "-f",
+        "issued=" + issued,
+        "-f",
+        "proof=" + signature,
+      ),
+    );
+  }
+}
+if (import.meta.main)
+  try {
+    await run();
+  } catch {
+    console.error(
+      "Ruleset verification incomplete. Inspect existing runs before any retry.",
+    );
+    process.exitCode = 1;
+  }
