@@ -273,6 +273,18 @@ This leaves the following production checks open.
 - Demonstrate that only a trusted merger can write and that its own merge
   cannot race a withdrawal. Keep external merges closed in the meantime.
 
+### Isolated merge authority rehearsal
+
+[Synthetic PR #9](https://github.com/dadasco/kubecmdr-policy-rehearsal/pull/9) used two temporary rulesets on a disposable base. One required signatures, a pull request, a passing synthetic status and no force pushes. It had no bypass actors. The other restricted updates and allowed only the test App through a PR. With a green status, GitHub rejected both an administrator's direct update and the administrator's merge request. It also rejected the App's direct update. A failing status blocked the App's merge. A fresh success let the App merge once. Independent readback matched the bot, signature, both parents and resulting file tree.
+
+The rehearsal used the API and a local synthetic decision journal. The updated status came from a maintainer. The test did not exercise the web UI, a live contributor, an automatic R2-to-GitHub handoff or all six production checks. A withdrawal recorded before authorization prevented local submission. A later suspension preserved the winning decision for review and prevented reuse. The test App was uninstalled and the temporary branches and rules removed.
+
+The overall GitHub rule suite reported `bypass`. Only the separate update restriction reported `fail`. All four other rule evaluations reported `pass`. After rule deletion GitHub reported deleted sources without their IDs. Preserve authenticated rule details and the suite **before** cleanup in any future rehearsal.
+
+For a proposed production layout, run `node --test governance/cla-merge-audit.test.mjs`. The [offline diagnostic](../../governance/cla-merge-audit.mjs) compares the six-check preview and a separate PR-only update restriction. Supply independently verified policy, release and merge App IDs, the merge bot's numeric account ID, both ruleset IDs and the expected before and after commit IDs. Compare the full active ruleset responses and the [rule suite](https://docs.github.com/en/rest/repos/rule-suites) for that exact update. Missing evidence, a different actor, an unexpected failure or a broader exception requires investigation.
+
+The comparison cannot prove that the supplied records are authentic, that the merge was authorized or that each job ran. Verify the signed parents, PR, actual checks and independent decision separately. The diagnostic has no GitHub credentials or merge capability. Keep production rules unchanged until a separately approved rollout verifies the maintainer path and external contributions remain blocked on any missing evidence.
+
 ## Before opening external contributions
 
 - Obtain written legal and privacy approval. Publish the approved terms, effective date, privacy notice and private support route. Limit stored evidence to the approved purpose and retention period.
