@@ -337,9 +337,10 @@ fn edit_date(headers: &http::HeaderMap) -> Option<String> {
     if dates.next().is_some() || raw.len() != 29 {
         return None;
     }
-    let time = NaiveDateTime::parse_from_str(raw, FORMAT).ok()?;
-    (time.format(FORMAT).to_string() == raw)
-        .then(|| time.and_utc().to_rfc3339_opts(SecondsFormat::Secs, true))
+    let time = NaiveDateTime::parse_from_str(raw, FORMAT).ok()?.and_utc();
+    // Chrono accepts :60 in any minute and encodes it as excess nanoseconds.
+    (time.timestamp_subsec_nanos() == 0 && time.format(FORMAT).to_string() == raw)
+        .then(|| time.to_rfc3339_opts(SecondsFormat::Secs, true))
 }
 
 const MAX_EDIT_RESPONSE_BYTES: usize = 4 * 1024 * 1024;

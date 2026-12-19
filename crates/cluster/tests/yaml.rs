@@ -1318,6 +1318,7 @@ async fn timestamp_uses_apply_read_and_requires_valid_date() -> KResult<()> {
         Some("Sat, 19 Dec 2026 14:32:08 GMT"),
         None,
         Some("bad date"),
+        Some("Sat, 19 Dec 2026 14:32:60 GMT"),
         Some("Sat, 19 Dec 2026 14:32:08 GMT\r\nDate: Sat, 19 Dec 2026 14:32:09 GMT"),
         Some("Sat, 31 Feb 2026 14:32:08 GMT"),
     ] {
@@ -1504,5 +1505,77 @@ async fn timestamp_admission_changes_block_preview_or_flag_apply() -> KResult<()
         ));
         assert_eq!(writes(&trace), 1);
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn timestamp_only_map_after_concurrent_removals_is_not_an_adjustment() -> KResult<()> {
+    for local in [false, true] {
+        let mut original = widget(3, "rv-a");
+        original["metadata"]["annotations"] = json!({"a":"remove", "b":"concurrent"});
+        let mut current = widget(3, "rv-b");
+        current["metadata"]["annotations"] = json!({"a":"remove"});
+        let result = stamped(widget(3, "rv-c"));
+        let mut replies = vec![ok(original), ok(current.clone())];
+        if !local {
+            replies.push(ok(result.clone()));
+        }
+        replies.extend([ok(current), ok(result)]);
+        let services = std::array::from_fn::<_, 3, _>(|_| {
+            if local {
+                forbidden()
+            } else {
+                ok(api_service())
+            }
+        });
+        let (active, trace) = widget_server(services, replies).await;
+        let edit = active
+            .begin_yaml(&selected(&active, "Widget").await)
+            .await?;
+        let draft = edit.yaml().replace("    a: remove\n", "");
+        let Outcome::Ready(review) = active.review_yaml(&edit, &draft).await? else {
+            panic!()
+        };
+        assert_eq!(review.rows().len(), 1);
+        assert_eq!(review.rows()[0].path, "/metadata/annotations/a");
+        assert!(matches!(
+            active.apply_yaml(&edit, review).await?,
+            Outcome::Finished {
+                written: true,
+                adjusted: false,
+                ..
+            }
+        ));
+        assert_eq!(writes(&trace), 1);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn accepting_removed_annotation_does_not_conflict_with_other_live_keys() -> KResult<()> {
+    let mut original = replica_pod(3, "rv-a");
+    original["metadata"]["annotations"] = json!({"a":"old"});
+    let mut current = replica_pod(3, "rv-b");
+    current["metadata"]["annotations"] = json!({"b":"concurrent"});
+    let mut preview = stamped(current.clone());
+    preview["spec"]["replicas"] = json!(4);
+    let (active, trace) =
+        edit_server([ok(original), ok(current.clone()), ok(current), ok(preview)].map(Some)).await;
+    let edit = active.begin_yaml(&selected(&active, "Pod").await).await?;
+    let draft = edit
+        .yaml()
+        .replace("a: old", "a: new")
+        .replace("replicas: 3", "replicas: 4");
+    let Outcome::Blocked(conflicts) = active.review_yaml(&edit, &draft).await? else {
+        panic!()
+    };
+    assert_eq!(conflicts.rows()[0].path, "/metadata/annotations/a");
+    let resolved = edit.accept_current(&conflicts, 0)?;
+    let Outcome::Ready(review) = active.review_yaml(&resolved, resolved.yaml()).await? else {
+        panic!("An unrelated live key must survive conflict resolution");
+    };
+    assert_eq!(review.rows().len(), 1);
+    assert_eq!(review.rows()[0].path, "/spec/replicas");
+    assert_eq!(writes(&trace), 0);
     Ok(())
 }

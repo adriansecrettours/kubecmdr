@@ -98,6 +98,8 @@ impl Edit {
         let mut draft = draft.clone();
         set_at(&mut base, &conflict.change.path, conflict.current.clone())?;
         set_at(&mut draft, &conflict.change.path, conflict.current.clone())?;
+        document::normalize_annotations(&mut base)?;
+        document::normalize_annotations(&mut draft)?;
         Ok(Edit {
             marker: Arc::new(()),
             baseline: document::encode(&base)?,
@@ -196,6 +198,7 @@ impl Cluster {
                 for change in &merge.changes {
                     set_at(&mut expected, &change.path, change.after.clone())?;
                 }
+                document::normalize_annotations(&mut expected)?;
                 let (projected, server_changes) = if mode == ReviewMode::Local {
                     (expected, Vec::new())
                 } else {

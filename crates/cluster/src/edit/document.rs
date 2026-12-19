@@ -84,19 +84,19 @@ pub(super) fn project(raw: &Value) -> KResult<Value> {
     for key in HIDDEN_METADATA {
         metadata.remove(*key);
     }
-    editable_annotations(metadata, false)?;
+    normalize_annotations(&mut projected)?;
     Ok(projected)
 }
 
 // A resource with only the generated annotation has no editable annotations.
-fn editable_annotations(metadata: &mut Map<String, Value>, draft: bool) -> KResult<()> {
+pub(super) fn normalize_annotations(resource: &mut Value) -> KResult<()> {
+    let metadata = resource
+        .get_mut("metadata")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| invalid("Keep the metadata mapping in the draft."))?;
     match metadata.get_mut("annotations") {
         Some(Value::Object(map)) => {
-            if map.remove(LAST_EDITED).is_some() && draft {
-                return Err(invalid(
-                    "Remove kubecmdr.io/last-edited-at from the draft. kubecmdr sets it on Apply.",
-                ));
-            }
+            map.remove(LAST_EDITED);
             if !map.is_empty() {
                 return Ok(());
             }
@@ -140,11 +140,12 @@ pub(super) fn encode(projected: &Value) -> KResult<String> {
 
 pub(super) fn parse(base: &Value, yaml: &str) -> KResult<Value> {
     let mut draft = decode(yaml)?;
-    let metadata = draft
-        .get_mut("metadata")
-        .and_then(Value::as_object_mut)
-        .ok_or_else(|| invalid("Keep the metadata mapping in the draft."))?;
-    editable_annotations(metadata, true)?;
+    if draft["metadata"]["annotations"].get(LAST_EDITED).is_some() {
+        return Err(invalid(
+            "Remove kubecmdr.io/last-edited-at from the draft. kubecmdr sets it on Apply.",
+        ));
+    }
+    normalize_annotations(&mut draft)?;
     let metadata = &draft["metadata"];
     for (original, edited) in [
         (base.get("apiVersion"), draft.get("apiVersion")),
