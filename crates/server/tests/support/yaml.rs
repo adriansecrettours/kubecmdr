@@ -39,17 +39,20 @@ pub async fn deployment(stale_on_apply: bool) -> Server {
                 live.clone()
             }
             ("PATCH", path) if path.starts_with(DEPLOYMENT) => {
+                let annotations = json!({"kubecmdr.io/last-edited-at":"2026-12-19T14:32:08Z"});
                 assert_eq!(request.content_type, "application/json-patch+json");
                 assert_eq!(
                     request.body,
                     json!([
                         {"op": "test", "path": "/metadata/uid", "value": "original"},
                         {"op": "test", "path": "/metadata/resourceVersion", "value": "1"},
-                        {"op": "replace", "path": "/spec/replicas", "value": 3}
+                        {"op": "replace", "path": "/spec/replicas", "value": 3},
+                        {"op":"add","path":"/metadata/annotations","value":annotations}
                     ])
                 );
                 let mut changed = live.clone();
                 changed["spec"]["replicas"] = json!(3);
+                changed["metadata"]["annotations"] = annotations;
                 match path.strip_prefix(DEPLOYMENT).unwrap() {
                     "?dryRun=All&fieldValidation=Strict" => {}
                     "?fieldValidation=Strict" => {

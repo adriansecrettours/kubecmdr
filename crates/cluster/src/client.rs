@@ -8,10 +8,11 @@ mod restart;
 use crate::policy::Read;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use http::{
-    header::{AUTHORIZATION, CONTENT_TYPE},
+    header::{AUTHORIZATION, CONTENT_TYPE, DATE},
     HeaderValue, Request,
 };
 use http_body_util::{BodyExt, LengthLimitError, Limited};
+use k8s_openapi::chrono::{NaiveDateTime, SecondsFormat};
 use kube_client::{
     client::{Body, ConfigExt},
     Client, Config,
@@ -226,9 +227,16 @@ impl Cluster {
         }
     }
 
-    pub(crate) async fn edit_json(&self, read: Read<'_>) -> KResult<Value> {
-        self.json_body(self.send(read).await?, MAX_EDIT_RESPONSE_BYTES)
-            .await
+    pub(crate) async fn edit_json(&self, read: Read<'_>) -> KResult<(Value, Option<String>)> {
+        let response = self.read_response(read).await?;
+        if !response.status().is_success() {
+            return Err(failure(response.status().as_u16()));
+        }
+        let date = edit_date(response.headers());
+        let value = self
+            .json_body(response.into_body(), MAX_EDIT_RESPONSE_BYTES)
+            .await?;
+        Ok((value, date))
     }
 
     async fn json_body(&self, body: Body, maximum: usize) -> KResult<Value> {
@@ -319,6 +327,20 @@ impl Cluster {
             .await
             .map_err(|error| PatchError::Failed(if dry_run { error } else { outcome_unknown() }))
     }
+}
+
+// Kubernetes sends IMF-fixdate. Reject ambiguous headers and noncanonical dates.
+fn edit_date(headers: &http::HeaderMap) -> Option<String> {
+    const FORMAT: &str = "%a, %d %b %Y %H:%M:%S GMT";
+    let mut dates = headers.get_all(DATE).iter();
+    let raw = dates.next()?.to_str().ok()?;
+    if dates.next().is_some() || raw.len() != 29 {
+        return None;
+    }
+    let time = NaiveDateTime::parse_from_str(raw, FORMAT).ok()?.and_utc();
+    // Chrono accepts :60 in any minute and encodes it as excess nanoseconds.
+    (time.timestamp_subsec_nanos() == 0 && time.format(FORMAT).to_string() == raw)
+        .then(|| time.to_rfc3339_opts(SecondsFormat::Secs, true))
 }
 
 const MAX_EDIT_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
