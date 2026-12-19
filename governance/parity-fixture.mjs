@@ -47,7 +47,7 @@ export function parityFixture({
   const file = {
     type: "file",
     path,
-    sha: "b4c62a50423490ac02e37d4731b8f55bc9b38364",
+    sha: "bdfc4520107585c067caab4fcd810421e609ef8b",
   };
   const pages = {
     ["contents/" + path + "?ref=" + head]: file,

@@ -32,6 +32,7 @@ jobs:
         shell: bash
         run: echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
       - &native_cache
+        if: github.head_ref && !startsWith(github.head_ref, 'cla-integration/')
         name: Cache native test downloads and Rust compiler outputs
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:

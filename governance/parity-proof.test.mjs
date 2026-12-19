@@ -96,8 +96,7 @@ test("native cache transition requires exact base and head workflow blobs", asyn
       pages[path + base] = { ...file, sha: a };
       pages[path + head] = { ...file, sha: b };
       const result = liveParity(async (key) => pages[key], rev);
-      if (a === old && (b === old || b === next))
-        assert.equal((await result).id, 7);
+      if (a === next && b === next) assert.equal((await result).id, 7);
       else await assert.rejects(result);
     }
 });
