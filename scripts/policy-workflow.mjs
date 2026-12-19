@@ -23,7 +23,12 @@ export function checkPolicy(checked) {
     "workflow_run",
   ]);
   assert.deepEqual(checked.on.workflow_run, {
-    workflows: ["Quality", "Dependencies", "OpenAI review event"],
+    workflows: [
+      "Quality",
+      "Dependencies",
+      "OpenAI review event",
+      "Native parity",
+    ],
     types: ["completed"],
   });
   assert.deepEqual(checked.on.push.branches, ["main"]);

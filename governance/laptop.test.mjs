@@ -322,6 +322,8 @@ test("the replacement job publishes exactly the three required App contexts and 
     assert.deepEqual(required.required_status_checks, [
       { context: "kubecmdr-policy", integration_id: appId },
       ...rows.map((r) => ({ context: r.name, integration_id: r.app.id })),
+      { context: "parity-macos", integration_id: 15368 },
+      { context: "parity-windows", integration_id: 15368 },
     ]);
     assert.equal(rows.length, 3);
     for (const row of rows) {
