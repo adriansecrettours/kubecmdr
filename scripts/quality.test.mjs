@@ -790,6 +790,11 @@ test("only native test jobs cache downloads and compiler objects", () => {
       }
       assert.equal(caches.length, 1);
       const cache = caches[0];
+      if (file === "parity.yml")
+        assert.equal(
+          cache.if,
+          "github.head_ref && !startsWith(github.head_ref, 'cla-integration/')",
+        );
       assert.deepEqual(cache.with.path.trim().split("\n"), [
         "${{ runner.temp }}/npm-downloads/_cacache",
         "~/.cargo/registry/cache",

@@ -56,4 +56,4 @@ Freeze merges and releases on drift or outage. Preserve evidence privately, revo
 
 ## Integration build cache
 
-During the cache migration, the verifier accepts only the current native workflow on main and either that file or the exact cache isolation change on the PR. Switch the workflow and both pins together in the next protected merge. Stop on any other workflow change.
+The native workflow skips the shared download and compiler cache action for integration branches on both platforms. Local compiler caching lasts only for the job. Verify the skipped cache step and successful suites independently. Keep external merges closed until the complete integration path is verified. Reject changes to workflows before pushing any contributor tree to a same-repository branch.
