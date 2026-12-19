@@ -53,3 +53,7 @@ Require equivalent Windows and macOS functionality for every new or changed feat
 ## Incident recovery
 
 Freeze merges and releases on drift or outage. Preserve evidence privately, revoke compromised access and restore the last reviewed settings and policy workflows. Repeat readback, refresh affected PRs and retest before lifting the freeze. Never bypass checks. Revert faulty changes through a signed PR and correct a bad release with a new reviewed version.
+
+## Integration build cache
+
+During the cache migration, the verifier accepts only the current native workflow on main and either that file or the exact cache isolation change on the PR. Switch the workflow and both pins together in the next protected merge. Stop on any other workflow change.
