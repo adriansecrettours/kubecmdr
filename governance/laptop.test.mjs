@@ -282,6 +282,7 @@ test("a draft with pre-switch workflows stays blocked without aborting shared re
   });
   const result = await client.evidence({
     ...rev,
+    name: "pre-switch",
     base: "main",
     authorId: 152498,
     ready: false,
@@ -322,6 +323,8 @@ test("the replacement job publishes exactly the three required App contexts and 
     assert.deepEqual(required.required_status_checks, [
       { context: "kubecmdr-policy", integration_id: appId },
       ...rows.map((r) => ({ context: r.name, integration_id: r.app.id })),
+      { context: "parity-macos", integration_id: 15368 },
+      { context: "parity-windows", integration_id: 15368 },
     ]);
     assert.equal(rows.length, 3);
     for (const row of rows) {
@@ -330,4 +333,31 @@ test("the replacement job publishes exactly the three required App contexts and 
       assert.deepEqual(JSON.parse(row.external_id), rev);
     }
   }
+});
+
+test("a matching tree cannot substitute for the pinned controller commit", async () => {
+  const s = fixture();
+  s.run.head_sha = s.job.head_sha = "e".repeat(40);
+  s.run.head_commit = { id: s.run.head_sha, tree_id: sha };
+  await assert.rejects(s.check());
+});
+
+test("integration branches always require guest evidence, including drafts and mixed case", async () => {
+  const { requiresGuest } = await import("./evidence.mjs");
+  const config = { repoId: rev.repoId, maintainerId: 152498 };
+  const pr = { ...rev, authorId: 152498, name: "topic" };
+  assert.equal(requiresGuest(pr, config), false);
+  for (const name of [
+    "cla-integration/154",
+    "CLA-Integration/154",
+    "cla-integration/unexpected",
+    "cla-integration/nested/test",
+  ]) {
+    for (const ready of [true, false])
+      assert.equal(requiresGuest({ ...pr, name, ready }, config), true);
+  }
+  assert.equal(requiresGuest({ ...pr, sourceRepoId: 42 }, config), true);
+  assert.equal(requiresGuest({ ...pr, authorId: 42 }, config), true);
+  for (const name of [undefined, null, "", 123])
+    assert.throws(() => requiresGuest({ ...pr, name }, config));
 });

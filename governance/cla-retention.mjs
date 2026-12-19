@@ -19,10 +19,15 @@ function plan(decision, now) {
       since > 0 &&
       since <= now,
   );
-  const record = "v1/acceptance/" + digest;
-  const marker = "v1/blocked/" + digest;
+  const scoped = [
+    "decision-unused",
+    "decision-reliance-ended",
+    "decision-marker",
+  ].includes(kind);
+  const record = (scoped ? "v1/decisions/" : "v1/acceptance/") + digest;
+  const marker = (scoped ? "v1/withdrawn/" : "v1/blocked/") + digest;
   const blockVersion = version(decision.blockVersion);
-  if (kind === "marker") {
+  if (kind === "marker" || kind === "decision-marker") {
     check(
       now - since >= day &&
         decision.replayClosed === true &&
@@ -35,7 +40,7 @@ function plan(decision, now) {
       required: null,
     };
   }
-  check(kind === "unused" || kind === "reliance-ended");
+  check(scoped || kind === "unused" || kind === "reliance-ended");
   return {
     target: record,
     expected: version(decision.recordVersion),

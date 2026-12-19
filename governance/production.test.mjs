@@ -1,3 +1,4 @@
+import { parityFixture } from "./parity-fixture.mjs";
 import { actionReview } from "./openai.mjs";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
@@ -793,10 +794,13 @@ function nativeFixture(env = {}) {
     "Review-OpenAI: allow",
     "Review-OpenAI: native",
   );
+  const parity = parityFixture(rev);
   const api = async (path, ...args) =>
-    path.startsWith("issues/")
-      ? native.api(path, ...args)
-      : s.api(path, ...args);
+    Object.hasOwn(parity.pages, path)
+      ? parity.pages[path]
+      : path.startsWith("issues/")
+        ? native.api(path, ...args)
+        : s.api(path, ...args);
   api.threads = s.api.threads;
   api.nativeInfo = (...args) => native.api.nativeInfo(...args);
   const client = reviewClient(
@@ -804,7 +808,13 @@ function nativeFixture(env = {}) {
     { ...config, trustedBase: rev.baseSha },
     { GITHUB_JOB: "verify", NATIVE_REVIEW_ENABLED: "true", ...env },
   );
-  return { s, native, client, run: () => reconcile(config.repoId, 17, client) };
+  return {
+    s,
+    native,
+    client,
+    parity,
+    run: () => reconcile(config.repoId, 17, client),
+  };
 }
 
 test("an automatic clean summary and thumbs-up cannot replace a current receipt", async () => {
@@ -912,4 +922,31 @@ test("live policy rejects both retired engines before reading any PR files", asy
       client.review(rev, engine),
       /Unverified review evidence/,
     );
+});
+
+for (const [kind, alter] of Object.entries({
+  missing: (f) => f.jobs.pop(),
+  skipped: (f) => (f.jobs[0].conclusion = "skipped"),
+  neutral: (f) => (f.checks[1].conclusion = "neutral"),
+  failed: (f) => (f.run.conclusion = "failure"),
+  stale: (f) => (f.run.pull_requests[0].base.sha = rev.headSha),
+  spoofed: (f) => f.checks[1].app.id++,
+  mixed: (f) => f.jobs[1].run_attempt++,
+  disabled: (f) => (f.workflow.state = "disabled_manually"),
+  edited: (f) => (f.file.sha = "c".repeat(40)),
+  suite: (f) => (f.jobs[1].steps[0].conclusion = "skipped"),
+  duplicate: (f) => f.checks.push(f.checks[1]),
+})) {
+  test("the policy App blocks " + kind + " native evidence", async () => {
+    const { s, run, parity } = nativeFixture();
+    alter(parity);
+    await assert.rejects(run());
+    assert.deepEqual(s.writes, ["failure"]);
+  });
+}
+test("a native job changing after publication revokes success", async () => {
+  const { s, run, parity } = nativeFixture();
+  s.after = () => (parity.jobs[0].conclusion = "neutral");
+  await assert.rejects(run());
+  assert.deepEqual(s.writes, ["failure", "success", "failure"]);
 });

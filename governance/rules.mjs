@@ -51,6 +51,8 @@ export function desiredRules(appId, releaseActorId) {
             { context: "laptop/docs-release", integration_id: appId },
             { context: "laptop/unit-tests", integration_id: appId },
             { context: "laptop/dependencies", integration_id: appId },
+            { context: "parity-macos", integration_id: 15368 },
+            { context: "parity-windows", integration_id: 15368 },
           ],
         },
       },
@@ -109,11 +111,28 @@ export function drift(expected, actual) {
   return issues;
 }
 
+// Preserve the explicit --native-parity interface. All modes require six checks.
+export function nativeParityRules(
+  policyId,
+  releaseId,
+  { sourceOnly = false } = {},
+) {
+  return sourceOnly
+    ? sourceRules(policyId, releaseId)
+    : desiredRules(policyId, releaseId);
+}
+
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const sourceOnly = args[0] === "--source-only";
   if (sourceOnly) args.shift();
+  const native = args[0] === "--native-parity";
+  if (native) args.shift();
   if (args.length !== 2) throw Error("Expected policy and release App IDs");
+  const [policyId, releaseId] = args.map(Number);
   const render = sourceOnly ? sourceRules : desiredRules;
-  console.log(JSON.stringify(render(...args.map(Number)), null, 2));
+  const rules = native
+    ? nativeParityRules(policyId, releaseId, { sourceOnly })
+    : render(policyId, releaseId);
+  console.log(JSON.stringify(rules, null, 2));
 }

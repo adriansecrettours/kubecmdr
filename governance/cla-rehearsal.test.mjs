@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { rehearse } from "./cla-rehearsal.mjs";
 
 const env = {
+  CLA_REHEARSAL_BUCKET: "kubecmdr-cla-rehearsal",
   GITHUB_REPOSITORY_ID: "1493706001",
   GITHUB_REF: "refs/heads/main",
   GITHUB_RUN_ATTEMPT: "1",
@@ -14,6 +16,11 @@ const env = {
   R2_SECRET_ACCESS_KEY: "example-secret",
 };
 
+function etag(body) {
+  return (
+    '"' + createHash("sha256").update(body).digest("hex").slice(0, 32) + '"'
+  );
+}
 function fixture() {
   const objects = new Map();
   const calls = [];
@@ -24,16 +31,34 @@ function fixture() {
     assert.equal(cmd, "aws");
     assert.match(
       key,
-      /^rehearsal\/[0-9a-f]{32}\/v1\/(acceptance|blocked)\/[a-f0-9]{64}$/,
+      /^rehearsal\/[0-9a-f]{32}\/v1\/(acceptance|blocked|decisions|withdrawn|order)\/[a-f0-9]{64}$/,
     );
     assert.equal(args.includes(env.R2_SECRET_ACCESS_KEY), false);
     assert.equal(options.env.AWS_SECRET_ACCESS_KEY, env.R2_SECRET_ACCESS_KEY);
-    assert.equal(args[args.indexOf("--bucket") + 1], "kubecmdr-cla");
+    assert.equal(args[args.indexOf("--bucket") + 1], "kubecmdr-cla-rehearsal");
     assert.equal(
       args[args.indexOf("--endpoint-url") + 1],
       "https://" + env.R2_ACCOUNT_ID + ".eu.r2.cloudflarestorage.com",
     );
     if (op === "put-object") {
+      if (args.includes("--if-match")) {
+        assert.match(key, /\/order\//);
+        assert.equal(options.env.AWS_CLI_ERROR_FORMAT, "json");
+        if (args[args.indexOf("--if-match") + 1] !== etag(objects.get(key)))
+          throw {
+            code: 254,
+            stderr: JSON.stringify(
+              { Code: "PreconditionFailed", Message: "Conflict" },
+              null,
+              4,
+            ),
+          };
+        objects.set(
+          key,
+          await readFile(args[args.indexOf("--body") + 1], "utf8"),
+        );
+        return { stdout: JSON.stringify({ ETag: etag(objects.get(key)) }) };
+      }
       assert.equal(args[args.indexOf("--if-none-match") + 1], "*");
       if (objects.has(key))
         throw {
@@ -44,29 +69,45 @@ function fixture() {
         key,
         await readFile(args[args.indexOf("--body") + 1], "utf8"),
       );
+      return { stdout: JSON.stringify({ ETag: etag(objects.get(key)) }) };
     } else if (op === "get-object") {
       if (!objects.has(key))
         throw {
-          stderr:
-            "An error occurred (NoSuchKey) when calling the GetObject operation",
+          code: 254,
+          stderr: JSON.stringify(
+            { Code: "NoSuchKey", Message: "The specified key does not exist." },
+            null,
+            4,
+          ),
         };
       await writeFile(args.at(-1), objects.get(key));
+      return { stdout: JSON.stringify({ ETag: etag(objects.get(key)) }) };
+    } else if (op === "head-object") {
+      return { stdout: JSON.stringify({ ETag: etag(objects.get(key)) }) };
     } else {
       assert.equal(op, "delete-object");
+      assert.ok(args.includes("--if-match"));
+      assert.equal(
+        args[args.indexOf("--if-match") + 1],
+        etag(objects.get(key)),
+      );
       assert.equal(objects.delete(key), true);
     }
   }
   return { objects, calls, run };
 }
-test("R2 rehearsal removes only its two created objects and checks absence", async () => {
+test("R2 rehearsal removes only its six created objects and checks absence", async () => {
   const { objects, calls, run } = fixture();
   await rehearse(env, run);
   assert.equal(objects.size, 0);
-  assert.equal(calls.filter(([op]) => op === "delete-object").length, 2);
+  assert.equal(calls.filter(([op]) => op === "delete-object").length, 6);
   assert.equal(calls.at(-1)[0], "get-object");
 });
 test("reject non-main, automatic, repeated and unauthorized runs before access", async () => {
   const { calls, run } = fixture();
+  await assert.rejects(
+    rehearse({ ...env, CLA_REHEARSAL_BUCKET: "kubecmdr-cla" }, run),
+  );
   for (const k of Object.keys(env))
     await assert.rejects(rehearse({ ...env, [k]: "" }, run));
   assert.equal(calls.length, 0);
@@ -97,7 +138,7 @@ test("do not remove a preexisting object when the first create collides", async 
   );
   assert.ok(!calls.some(([op]) => op === "delete-object"));
 });
-test("report failed cleanup and still remove the other synthetic object", async () => {
+test("keep the matching block on failed deletion and clean the unrelated pair", async () => {
   const { objects, run } = fixture();
   let attempts = 0;
   await assert.rejects(
@@ -108,6 +149,414 @@ test("report failed cleanup and still remove the other synthetic object", async 
     }),
     { message: "R2 rehearsal failed" },
   );
-  assert.equal(attempts, 2);
-  assert.equal(objects.size, 1);
+  assert.equal(attempts, 5);
+  assert.equal(objects.size, 2);
 });
+
+test("failed write reports only fixed labels and never assumes cleanup", async () => {
+  const { run } = fixture();
+  const messages = [];
+  await assert.rejects(
+    rehearse(
+      env,
+      async (cmd, args, opts) => {
+        if (args[1] === "put-object")
+          throw {
+            stderr:
+              "(AccessDenied) when calling the PutObject operation private diagnostic",
+          };
+        return run(cmd, args, opts);
+      },
+      (m) => messages.push(m),
+    ),
+  );
+  assert.deepEqual(messages, ["Write denied. Cleanup unconfirmed."]);
+});
+test("report cleanup separately from an interrupted read", async () => {
+  const { run, objects } = fixture();
+  const messages = [];
+  await assert.rejects(
+    rehearse(
+      env,
+      async (cmd, args, opts) => {
+        if (objects.size && args[1] === "get-object")
+          throw Error("private diagnostic");
+        return run(cmd, args, opts);
+      },
+      (m) => messages.push(m),
+    ),
+  );
+  assert.deepEqual(messages, ["Read failed. Created objects verified absent."]);
+});
+test("a failed deletion cannot produce a clean report", async () => {
+  const { run } = fixture();
+  const messages = [];
+  await assert.rejects(
+    rehearse(
+      env,
+      async (cmd, args, opts) => {
+        if (args[1] === "delete-object") throw Error("private diagnostic");
+        return run(cmd, args, opts);
+      },
+      (m) => messages.push(m),
+    ),
+  );
+  assert.deepEqual(messages, ["Cleanup failed. Cleanup unconfirmed."]);
+});
+test("an ambiguous marker write stays unconfirmed after acceptance cleanup", async () => {
+  const { run, objects } = fixture();
+  const messages = [];
+  await assert.rejects(
+    rehearse(
+      env,
+      async (cmd, args, opts) => {
+        const result = await run(cmd, args, opts);
+        if (args[1] === "put-object" && objects.size === 2)
+          throw Error("secret transport detail");
+        return result;
+      },
+      (m) => messages.push(m),
+    ),
+  );
+  assert.equal(objects.size, 1);
+  assert.deepEqual(messages, ["Write failed. Cleanup unconfirmed."]);
+});
+
+test("withdraw during a decision read, then deny a second download", async () => {
+  const { calls, run } = fixture();
+  await rehearse(env, run);
+  assert.equal(new Set(calls.map(([, key]) => key.split("/")[1])).size, 1);
+  const activity = calls
+    .filter(([, key]) => /\/(decisions|withdrawn)\//.test(key))
+    .map(([op, key]) => op.split("-")[0] + " " + key.split("/")[3]);
+  assert.deepEqual(activity, [
+    "put decisions",
+    "get withdrawn",
+    "get decisions",
+    "get withdrawn",
+    "get withdrawn",
+    "get decisions",
+    "put withdrawn",
+    "get withdrawn",
+    "get withdrawn",
+    "head decisions",
+    "delete decisions",
+    "get decisions",
+    "head withdrawn",
+    "delete withdrawn",
+    "get withdrawn",
+  ]);
+});
+test("a marker read outage is not evidence that withdrawal worked", async () => {
+  const { run, objects } = fixture();
+  let interrupted = false;
+  await assert.rejects(
+    rehearse(env, async (cmd, args, opts) => {
+      const k = args[args.indexOf("--key") + 1];
+      if (
+        args[1] === "get-object" &&
+        k.includes("/withdrawn/") &&
+        objects.has(k) &&
+        !interrupted
+      ) {
+        interrupted = true;
+        throw Error("unavailable");
+      }
+      return run(cmd, args, opts);
+    }),
+  );
+  assert.ok(interrupted);
+  assert.equal(objects.size, 0);
+});
+test("a replacement decision survives and retains its withdrawal marker", async () => {
+  const { objects, run } = fixture();
+  const messages = [];
+  await assert.rejects(
+    rehearse(
+      env,
+      async (cmd, args, opts) => {
+        const k = args[args.indexOf("--key") + 1];
+        if (args[1] === "delete-object" && k.includes("/decisions/"))
+          objects.set(k, "replacement");
+        return run(cmd, args, opts);
+      },
+      (m) => messages.push(m),
+    ),
+  );
+  assert.equal(objects.size, 2);
+  assert.ok([...objects.keys()].some((k) => k.includes("/withdrawn/")));
+  assert.deepEqual(messages, ["Cleanup failed. Cleanup unconfirmed."]);
+});
+test("an unconfirmed write without an ETag is never deleted", async () => {
+  const { objects, run, calls } = fixture();
+  await assert.rejects(
+    rehearse(env, async (...args) => {
+      const result = await run(...args);
+      if (args[1][1] === "put-object") return { stdout: "{}" };
+      return result;
+    }),
+  );
+  assert.equal(objects.size, 1);
+  assert.ok(!calls.some(([op]) => op === "delete-object"));
+});
+
+test("a changed tag stops cleanup before sending a delete request", async () => {
+  const { objects, calls, run } = fixture();
+  await assert.rejects(
+    rehearse(env, async (cmd, args, opts) => {
+      const k = args[args.indexOf("--key") + 1];
+      if (args[1] === "head-object" && k.includes("/decisions/"))
+        objects.set(k, "replacement");
+      return run(cmd, args, opts);
+    }),
+  );
+  assert.equal(objects.size, 2);
+  assert.ok(
+    !calls.some(
+      ([op, key]) => op === "delete-object" && key.includes("/decisions/"),
+    ),
+  );
+});
+test("an ambiguous absence response retains the decision block", async () => {
+  const { objects, run } = fixture();
+  let removed = false;
+  await assert.rejects(
+    rehearse(env, async (cmd, args, opts) => {
+      const k = args[args.indexOf("--key") + 1];
+      if (k.includes("/decisions/")) {
+        if (args[1] === "delete-object") removed = true;
+        if (removed && args[1] === "get-object")
+          throw { code: 1, stderr: "(NoSuchKey) when calling the GetObject" };
+      }
+      return run(cmd, args, opts);
+    }),
+  );
+  assert.equal(objects.size, 1);
+  assert.ok([...objects.keys()][0].includes("/withdrawn/"));
+});
+
+test("use structured GET errors with retries disabled", async () => {
+  const { run, objects } = fixture();
+  await rehearse(env, async (cmd, args, opts) => {
+    if (args[1] === "get-object") {
+      assert.equal(opts.env.AWS_CLI_ERROR_FORMAT, "json");
+      assert.equal(opts.env.AWS_MAX_ATTEMPTS, "1");
+    }
+    return run(cmd, args, opts);
+  });
+  assert.equal(objects.size, 0);
+});
+
+test("unexpected CLI output cannot authorize a write on the first read", async () => {
+  const { calls, run } = fixture();
+  const messages = [];
+  await assert.rejects(
+    rehearse(
+      env,
+      async (cmd, args, opts) => {
+        try {
+          return await run(cmd, args, opts);
+        } catch (error) {
+          throw { code: 254, stderr: "unexpected diagnostic\n" + error.stderr };
+        }
+      },
+      (message) => messages.push(message),
+    ),
+  );
+  assert.deepEqual(messages, ["Read failed. No write attempted."]);
+  assert.deepEqual(
+    calls.map(([op]) => op),
+    ["get-object"],
+  );
+});
+
+const absent = JSON.stringify(
+  { Code: "NoSuchKey", Message: "private" },
+  null,
+  4,
+);
+for (const [index, [label, code, stderr]] of [
+  [
+    "Read denied.",
+    254,
+    JSON.stringify({ Code: "AccessDenied", Message: "private" }, null, 4),
+  ],
+  ["Read failed.", 1, absent],
+  ["Read failed.", 254, absent + "\\nmore"],
+  [
+    "Read failed.",
+    254,
+    absent.replace('"Code":', '"Code": "AccessDenied",\\n    "Code":'),
+  ],
+  [
+    "Read failed.",
+    254,
+    JSON.stringify({ Code: "AccessDenied", Message: "NoSuchKey" }, null, 4) +
+      " trailing",
+  ],
+  [
+    "Read failed.",
+    254,
+    "aws: [ERROR]: An error occurred (NoSuchKey) when calling the GetObject operation (reached max retries: 0): private",
+  ],
+].entries())
+  test(
+    "reject unexpected or denied AWS reads without disclosing details " + index,
+    async () => {
+      const messages = [],
+        calls = [];
+      await assert.rejects(
+        rehearse(
+          env,
+          async (_, args) => {
+            calls.push(args[1]);
+            throw { code, stderr };
+          },
+          (m) => messages.push(m),
+        ),
+      );
+      assert.deepEqual(calls, ["get-object"]);
+      assert.deepEqual(messages, [label + " No write attempted."]);
+    },
+  );
+
+test("the order rehearsal must reject a provider accepting a stale conditional write", async () => {
+  const { run, objects } = fixture();
+  let bypassed = false;
+  await assert.rejects(
+    rehearse(env, async (cmd, args, opts) => {
+      const key = args[args.indexOf("--key") + 1];
+      if (args[1] === "put-object" && args.includes("--if-match")) {
+        const pos = args.indexOf("--if-match") + 1;
+        if (args[pos] !== etag(objects.get(key))) {
+          bypassed = true;
+          args[pos] = etag(objects.get(key));
+        }
+      }
+      return run(cmd, args, opts);
+    }),
+  );
+  assert(bypassed);
+  assert.equal(objects.size, 0);
+});
+
+test("unknown conditional write outcome cannot authorize cleanup of a changed object", async () => {
+  const { run, objects } = fixture();
+  const messages = [];
+  await assert.rejects(
+    rehearse(
+      env,
+      async (cmd, args, opts) => {
+        const result = await run(cmd, args, opts);
+        if (args[1] === "put-object" && args.includes("--if-match"))
+          throw Error("lost reply");
+        return result;
+      },
+      (m) => messages.push(m),
+    ),
+  );
+  assert.equal(objects.size, 1);
+  assert.match([...objects.keys()][0], /\/order\//);
+  assert.deepEqual(messages, ["Order test failed. Cleanup unconfirmed."]);
+});
+
+const labHead = "45b96060e281d13561846e3537f5616c362c084d";
+const labBase = "8cd09289ab905244ec440840bffce5b4b99c98e5";
+const labEnv = {
+  ...env,
+  GITHUB_RUN_ID: "120",
+  GITHUB_SHA: "c".repeat(40),
+  CLA_LAB_HANDOFF: JSON.stringify({
+    run: "120",
+    main: "c".repeat(40),
+    token: "example-token",
+  }),
+};
+
+function githubLab(objects, fault) {
+  let reads = 0;
+  const writes = [];
+  const repo = {
+    id: 1496718664,
+    full_name: "dadasco/kubecmdr-policy-rehearsal",
+  };
+  const url = "https://api.github.com/repos/" + repo.full_name + "/pulls/10";
+  const merged = "e".repeat(40);
+  const request = async (path, options) => {
+    assert.equal(options.redirect, "error");
+    assert.equal(options.headers.Authorization, "Bearer example-token");
+    if (path === "https://api.github.com/installation/repositories")
+      return Response.json({
+        total_count: fault === "scope" ? 2 : 1,
+        repositories: [repo],
+      });
+    if (path === url) {
+      reads++;
+      return Response.json({
+        id: 5917185689,
+        number: 10,
+        state: writes.length ? "closed" : "open",
+        merged: !!writes.length,
+        merged_by: { id: fault === "actor" ? 1 : 370905790 },
+        merge_commit_sha: merged,
+        mergeable: true,
+        draft: false,
+        auto_merge: null,
+        user: { id: 152498 },
+        commits: 1,
+        changed_files: 1,
+        base: {
+          repo,
+          ref: "codex/cla-order-base-1219",
+          sha: fault === "base" ? labHead : labBase,
+        },
+        head: {
+          repo,
+          ref: "codex/cla-order-head-1219",
+          sha: fault === "late drift" && reads === 3 ? labBase : labHead,
+        },
+      });
+    }
+    assert.equal(path, url + "/merge");
+    assert.equal(options.method, "PUT");
+    writes.push(JSON.parse(options.body));
+    const rows = [...objects]
+      .filter(([key]) => key.includes("/order/"))
+      .map(([, v]) => JSON.parse(v));
+    assert.equal(rows[0].status, "suspended");
+    assert.equal(rows[0].decision, null);
+    assert.equal(rows[1].status, "consumed");
+    if (fault === "timeout") throw Error("lost merge reply");
+    return Response.json({ merged: true, sha: merged });
+  };
+  return { request, writes };
+}
+for (const fault of [
+  "none",
+  "actor",
+  "late drift",
+  "timeout",
+  "scope",
+  "base",
+  "wrong run",
+]) {
+  test("R2 to lab merge and verified cleanup / " + fault, async () => {
+    const { objects, run } = fixture();
+    const { request, writes } = githubLab(objects, fault);
+    const result = rehearse(
+      fault === "wrong run" ? { ...labEnv, GITHUB_RUN_ID: "121" } : labEnv,
+      run,
+      undefined,
+      request,
+    );
+    if (fault === "none") await result;
+    else await assert.rejects(result, /R2 rehearsal failed/);
+    assert.deepEqual(
+      writes,
+      ["none", "actor", "timeout"].includes(fault)
+        ? [{ sha: labHead, merge_method: "merge" }]
+        : [],
+    );
+    assert.equal(objects.size, 0);
+  });
+}

@@ -25,7 +25,7 @@ for (const [filename, workflow] of workflows) {
       const job = checked.jobs.intake;
       assert.equal(
         job.if,
-        "false && vars.CLA_COLLECTION_ENABLED == 'true' && github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.event.issue.pull_request && (github.event.action != 'created' || startsWith(github.event.comment.body, 'I agree to the kubecmdr CLA (SHA-256 '))",
+        "false && github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.event.issue.pull_request && (github.event.action == 'edited' || github.event.action == 'deleted' || (github.event.action == 'created' && vars.CLA_COLLECTION_ENABLED == 'true' && startsWith(github.event.comment.body, 'I agree to the kubecmdr CLA (SHA-256 ')))",
       );
       assert.equal(job.environment, "cla-intake");
       assert.equal(job["runs-on"], "ubuntu-24.04");
@@ -53,6 +53,95 @@ for (const [filename, workflow] of workflows) {
         },
       });
       delete job.steps[2].env;
+    }
+    if (
+      [
+        "cla-signing.yml",
+        "cla-access.yml",
+        "cla-merge-access.yml",
+        "cla-window.yml",
+        "cla-recovery.yml",
+      ].includes(filename)
+    ) {
+      assert.deepEqual(checked.on, { workflow_dispatch: null });
+      assert.deepEqual(Object.keys(checked.jobs), ["verify"]);
+      const job = checked.jobs.verify;
+      assert.equal(
+        job.environment,
+        filename === "cla-merge-access.yml" ? "cla-merge" : "cla-reader",
+      );
+      assert.equal(job["runs-on"], "ubuntu-24.04");
+      assert.equal(
+        job.if,
+        "github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'",
+      );
+      if (filename === "cla-recovery.yml") {
+        assert.equal(job.steps.length, 7);
+        const windowStep = {
+          run: "node governance/cla-recovery-probe.mjs window",
+          env: {
+            CLA_WINDOW_IDS: "${{ secrets.CLA_WINDOW_IDS }}",
+            CLA_WINDOW_APP_KEY: "${{ secrets.CLA_WINDOW_APP_KEY }}",
+          },
+        };
+        assert.deepEqual(job.steps.slice(3, 6), [
+          windowStep,
+          {
+            run: "node governance/cla-recovery-probe.mjs custodian",
+            env: {
+              CLA_APPROVAL_APP_KEY: "${{ secrets.CLA_APPROVAL_APP_KEY }}",
+              CLA_APPROVAL_IDS: "${{ secrets.CLA_APPROVAL_IDS }}",
+            },
+          },
+          windowStep,
+        ]);
+        job.steps.splice(4, 2);
+      }
+      assert.equal(job.steps.length, 5);
+      assert.deepEqual(job.steps[0].with, {
+        ref: "${{ github.sha }}",
+        "persist-credentials": false,
+      });
+      for (const index of [2, 4])
+        assert.deepEqual(job.steps[index], {
+          run: 'test "$(gh api repos/dadasco/kubecmdr/commits/main --jq .sha)" = "$GITHUB_SHA"',
+          env: { GH_TOKEN: "${{ github.token }}" },
+        });
+      assert.deepEqual(
+        job.steps[3],
+        ["cla-window.yml", "cla-recovery.yml"].includes(filename)
+          ? {
+              run:
+                filename === "cla-window.yml"
+                  ? "node governance/cla-window-probe.mjs"
+                  : "node governance/cla-recovery-probe.mjs window",
+              env: {
+                CLA_WINDOW_IDS: "${{ secrets.CLA_WINDOW_IDS }}",
+                CLA_WINDOW_APP_KEY: "${{ secrets.CLA_WINDOW_APP_KEY }}",
+              },
+            }
+          : filename === "cla-merge-access.yml"
+            ? {
+                run: "node governance/cla-merge-access.mjs",
+                env: { CLA_MERGE_APP_KEY: "${{ secrets.CLA_MERGE_APP_KEY }}" },
+              }
+            : filename === "cla-access.yml"
+              ? {
+                  run: "node governance/cla-access.mjs",
+                  env: {
+                    CLA_APPROVAL_APP_KEY: "${{ secrets.CLA_APPROVAL_APP_KEY }}",
+                    CLA_APPROVAL_IDS: "${{ secrets.CLA_APPROVAL_IDS }}",
+                  },
+                }
+              : {
+                  run: "node governance/cla-signing.mjs",
+                  env: {
+                    CLA_COVERAGE_SIGNING_KEY:
+                      "${{ secrets.CLA_COVERAGE_SIGNING_KEY }}",
+                  },
+                },
+      );
+      delete job.steps[3].env;
     }
     if (filename === "cla-credentials.yml") {
       assert.deepEqual(checked.on, { workflow_dispatch: null });
@@ -104,9 +193,11 @@ for (const [filename, workflow] of workflows) {
       assert.deepEqual(job.steps[3], {
         run: "node governance/cla-rehearsal.mjs",
         env: {
+          CLA_REHEARSAL_BUCKET: "kubecmdr-cla-rehearsal",
           R2_ACCOUNT_ID: "${{ secrets.CLA_TEST_ACCOUNT_ID }}",
           R2_ACCESS_KEY_ID: "${{ secrets.CLA_TEST_ACCESS_KEY_ID }}",
           R2_SECRET_ACCESS_KEY: "${{ secrets.CLA_TEST_SECRET_ACCESS_KEY }}",
+          CLA_LAB_HANDOFF: "${{ secrets.CLA_LAB_HANDOFF }}",
         },
       });
       delete job.steps[3].env;
@@ -344,7 +435,16 @@ for (const [filename, workflow] of workflows) {
       );
     });
   } else if (
-    ["cla.yml", "cla-rehearsal.yml", "cla-credentials.yml"].includes(filename)
+    [
+      "cla.yml",
+      "cla-rehearsal.yml",
+      "cla-credentials.yml",
+      "cla-signing.yml",
+      "cla-access.yml",
+      "cla-merge-access.yml",
+      "cla-window.yml",
+      "cla-recovery.yml",
+    ].includes(filename)
   ) {
     test(workflow.name + " does not upload artifacts", () => {
       assert.doesNotMatch(JSON.stringify(workflow), /upload-artifact/);

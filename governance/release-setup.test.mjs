@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { desiredRules } from "./rules.mjs";
+import { desiredRules, nativeParityRules, sourceRules } from "./rules.mjs";
 import {
   inspectPublication,
   inspectSetup,
@@ -206,6 +206,16 @@ test("source publication checks protection and packaging without reading signing
   assert.match(source(10, 20).join(), /Release tag creation.*bypass_actors/);
   data["rulesets/2"].bypass_actors = [];
   assert.deepEqual(source(10, 20), []);
+  assert.deepEqual(source(10, 20, { nativeParity: true }), []);
+  const proposed = nativeParityRules(10, 20, { sourceOnly: true });
+  assert.deepEqual(proposed, sourceRules(10, 20));
+  const baseline = data["rulesets/1"];
+  data["rulesets/1"] = proposed.main;
+  proposed.main.rules
+    .find((r) => r.type === "required_status_checks")
+    .parameters.required_status_checks.pop();
+  assert.match(source(10, 20).join(), /required_status_checks/);
+  data["rulesets/1"] = baseline;
   const rehearsal = () =>
     inspectPublication(read, 10, 20, {
       laptopOnly: true,
@@ -341,4 +351,23 @@ test("source publication checks the repository independently of signing claims",
       /repository identity/,
     );
   }
+});
+
+test("both default and explicit checks require native jobs from Actions", () => {
+  const { data, read } = fixture();
+  const preview = () => inspectSetup(read, 10, 20, { nativeParity: true });
+  const proposal = nativeParityRules(10, 20);
+  assert.deepEqual(proposal, desiredRules(10, 20));
+  data["rulesets/1"] = proposal.main;
+  assert.deepEqual(preview(), []);
+  assert.deepEqual(inspectSetup(read, 10, 20), []);
+  const checks = proposal.main.rules.find(
+    (r) => r.type === "required_status_checks",
+  ).parameters.required_status_checks;
+  assert.equal(checks.length, 6);
+  checks.at(-1).integration_id = 10;
+  assert.match(inspectSetup(read, 10, 20).join(), /integration_id/);
+  assert.match(preview().join(), /integration_id/);
+  checks.pop();
+  assert.match(preview().join(), /required_status_checks/);
 });

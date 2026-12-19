@@ -5,26 +5,64 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { slot, suspendAuthorizations } from "./cla-order.mjs";
 import { r2Store } from "./cla-r2.mjs";
 
 function check(ok) {
   if (!ok) throw Error("CLA storage unavailable");
 }
 
-export async function withStorage(mode, env, work, run = promisify(execFile)) {
+export async function withStorage(
+  mode,
+  env,
+  work,
+  run = promisify(execFile),
+  report = () => {},
+  lab,
+) {
   const synthetic = mode === "rehearsal";
-  check(synthetic || mode === "intake" || mode === "reader");
+  check(
+    synthetic || mode === "intake" || mode === "reader" || mode === "merge",
+  );
   const dir = await mkdtemp(join(tmpdir(), "cla-test-"));
-  const file = join(dir, "body");
+  const temporary = () => join(dir, randomBytes(16).toString("hex"));
   const prefix = synthetic
     ? "rehearsal/" + randomBytes(16).toString("hex") + "/"
     : "";
-  const created = new Set();
+  const created = new Map();
+  let stage = "Verification failed.";
+  let attemptedWrite = false;
+  let uncertainWrite = false;
   const credentials = {
     accessKeyId: env.R2_ACCESS_KEY_ID,
     secretAccessKey: env.R2_SECRET_ACCESS_KEY,
   };
   // Use the runner's installed AWS CLI. Never install packages in the secret step.
+  function readErrorCode(error) {
+    if (
+      error?.code !== 254 ||
+      error.signal ||
+      error.killed ||
+      typeof error.stderr !== "string" ||
+      error.stderr.length > 8192
+    )
+      return;
+    try {
+      const raw = error.stderr.trim();
+      const value = JSON.parse(raw);
+      // The CLI emits indented JSON. Round-trip to reject duplicate fields.
+      if (
+        typeof value?.Code === "string" &&
+        typeof value.Message === "string" &&
+        value.Message.length &&
+        Object.keys(value).length === 2 &&
+        JSON.stringify(value, null, 4) === raw
+      )
+        return value.Code;
+    } catch {
+      // Unrecognized diagnostics never prove absence.
+    }
+  }
   let client;
   class S3 {
     constructor({ endpoint }) {
@@ -32,11 +70,25 @@ export async function withStorage(mode, env, work, run = promisify(execFile)) {
       this.endpoint = endpoint;
     }
     async call(operation, Key, ...args) {
-      check(/^v1\/(acceptance|blocked)\/[a-f0-9]{64}$/.test(Key));
+      if (mode === "merge")
+        check(
+          Key === "v1/order/current" &&
+            (operation === "get-object" ||
+              (operation === "put-object" && args[0] === "--if-match")),
+        );
+      check(
+        /^v1\/(acceptance|blocked)\/[a-f0-9]{64}$/.test(Key) ||
+          (!synthetic && Key === "v1/order/current") ||
+          (synthetic && /^v1\/order\/[a-f0-9]{64}$/.test(Key)) ||
+          ((synthetic || (mode === "reader" && operation === "get-object")) &&
+            /^v1\/(decisions|withdrawn)\/[a-f0-9]{64}$/.test(Key)),
+      );
       check(
         operation === "get-object" ||
           (operation === "put-object" && mode !== "reader") ||
-          (operation === "delete-object" && synthetic && created.has(Key)),
+          (["head-object", "delete-object"].includes(operation) &&
+            synthetic &&
+            created.has(Key)),
       );
       return run(
         "aws",
@@ -46,7 +98,7 @@ export async function withStorage(mode, env, work, run = promisify(execFile)) {
           "--endpoint-url",
           this.endpoint,
           "--bucket",
-          "kubecmdr-cla",
+          synthetic ? "kubecmdr-cla-rehearsal" : "kubecmdr-cla",
           "--key",
           prefix + Key,
           ...args,
@@ -57,6 +109,11 @@ export async function withStorage(mode, env, work, run = promisify(execFile)) {
             PATH: process.env.PATH,
             HOME: dir,
             AWS_REGION: "auto",
+            AWS_CLI_ERROR_FORMAT:
+              operation === "get-object" ||
+              (operation === "put-object" && args.includes("--if-match"))
+                ? "json"
+                : "legacy",
             AWS_MAX_ATTEMPTS: "1",
             AWS_EC2_METADATA_DISABLED: "true",
             AWS_REQUEST_CHECKSUM_CALCULATION: "WHEN_REQUIRED",
@@ -68,9 +125,11 @@ export async function withStorage(mode, env, work, run = promisify(execFile)) {
     }
     async putObject({ Key, Body, IfNoneMatch }) {
       check(IfNoneMatch === "*");
-      await writeFile(file, Body, { mode: 0o600 });
+      const file = temporary();
+      await writeFile(file, Body, { mode: 0o600, flag: "wx" });
       try {
-        await this.call(
+        attemptedWrite = true;
+        const result = await this.call(
           "put-object",
           Key,
           "--if-none-match",
@@ -78,7 +137,11 @@ export async function withStorage(mode, env, work, run = promisify(execFile)) {
           "--body",
           file,
         );
-        created.add(Key);
+        if (synthetic) {
+          const tag = JSON.parse(result.stdout).ETag;
+          check(typeof tag === "string" && /^"[0-9a-f]{32}"$/.test(tag));
+          created.set(Key, tag);
+        }
         return { $metadata: { httpStatusCode: 200 } };
       } catch (error) {
         if (
@@ -87,46 +150,327 @@ export async function withStorage(mode, env, work, run = promisify(execFile)) {
           )
         )
           throw { $metadata: { httpStatusCode: 412 } };
+        uncertainWrite = true;
+        stage = error.stderr?.includes(
+          "(AccessDenied) when calling the PutObject",
+        )
+          ? "Write denied."
+          : "Write failed.";
         throw error;
+      } finally {
+        await rm(file, { force: true });
       }
     }
     async getObject({ Key }) {
+      const file = temporary();
       try {
-        await this.call("get-object", Key, file);
+        await this.call("get-object", Key, "--range", "bytes=0-2048", file);
+        const data = await readFile(file);
+        return {
+          ContentLength: data.length,
+          Body: { transformToString: async () => data.toString() },
+        };
       } catch (error) {
-        if (error.stderr?.includes("(NoSuchKey) when calling the GetObject"))
+        const code = readErrorCode(error);
+        if (code === "NoSuchKey")
           throw { name: "NoSuchKey", $metadata: { httpStatusCode: 404 } };
+        stage = [
+          "AccessDenied",
+          "SignatureDoesNotMatch",
+          "InvalidAccessKeyId",
+        ].includes(code)
+          ? "Read denied."
+          : "Read failed.";
         throw error;
+      } finally {
+        await rm(file, { force: true });
       }
-      const data = await readFile(file);
-      return {
-        ContentLength: data.length,
-        Body: { transformToString: async () => data.toString() },
-      };
     }
   }
 
   try {
     const store = r2Store({ S3, accountId: env.R2_ACCOUNT_ID, credentials });
+    const withdrawn = Symbol("withdrawn");
+    async function marker(digest) {
+      const path = temporary();
+      try {
+        await client.call(
+          "get-object",
+          "v1/withdrawn/" + digest,
+          "--range",
+          "bytes=0-0",
+          path,
+        );
+      } catch (error) {
+        if (readErrorCode(error) === "NoSuchKey") return;
+        throw error;
+      } finally {
+        await rm(path, { force: true });
+      }
+      return withdrawn;
+    }
+    // Separate capability. Never expose a bucket listing or arbitrary key.
+    async function decision(digest, afterRead) {
+      check(typeof digest === "string" && /^[a-f0-9]{64}$/.test(digest));
+      const path = temporary();
+      try {
+        if ((await marker(digest)) === withdrawn) {
+          check(synthetic);
+          return withdrawn;
+        }
+        await client.call(
+          "get-object",
+          "v1/decisions/" + digest,
+          "--range",
+          "bytes=0-262144",
+          path,
+        );
+        const data = await readFile(path);
+        check(data.length <= 262144);
+        if (afterRead) await afterRead();
+        if ((await marker(digest)) === withdrawn) {
+          check(synthetic);
+          return withdrawn;
+        }
+        return data;
+      } catch {
+        throw Error("CLA storage unavailable");
+      } finally {
+        await rm(path, { force: true });
+      }
+    }
+    // One fixed production object. Only rehearsal can create slots. The merge adapter can
+    // only consume one open grant. Each operation has its own observed versions.
+    function orderStore(Key) {
+      const tags = new Map();
+      async function read() {
+        const file = temporary();
+        try {
+          const reply = await client.call(
+            "get-object",
+            Key,
+            "--range",
+            "bytes=0-2048",
+            file,
+          );
+          const tag = JSON.parse(reply.stdout).ETag;
+          const raw = await readFile(file, "utf8");
+          check(
+            typeof tag === "string" &&
+              /^"[0-9a-f]{32}"$/.test(tag) &&
+              (!synthetic || tag === created.get(Key)) &&
+              Buffer.byteLength(raw) < 2048,
+          );
+          const row = slot(JSON.parse(raw));
+          check(JSON.stringify(row) === raw);
+          tags.set(raw, tag);
+          return row;
+        } finally {
+          await rm(file, { force: true });
+        }
+      }
+      async function replace(previous, next) {
+        const tag = tags.get(JSON.stringify(previous));
+        if (mode === "merge") {
+          check(
+            slot(previous).status === "open" &&
+              slot(next).status === "consumed",
+          );
+          tags.delete(JSON.stringify(previous));
+        }
+        check(
+          tag &&
+            next.binding === previous.binding &&
+            (synthetic ||
+              mode === "merge" ||
+              (mode === "intake" &&
+                next.status === "suspended" &&
+                next.decision === previous.decision)),
+        );
+        const file = temporary();
+        await writeFile(file, JSON.stringify(next), {
+          mode: 0o600,
+          flag: "wx",
+        });
+        try {
+          const reply = await client.call(
+            "put-object",
+            Key,
+            "--if-match",
+            tag,
+            "--body",
+            file,
+          );
+          const updated = JSON.parse(reply.stdout).ETag;
+          check(
+            typeof updated === "string" &&
+              /^"[0-9a-f]{32}"$/.test(updated) &&
+              updated !== tag,
+          );
+          if (synthetic) created.set(Key, updated);
+          return true;
+        } catch (error) {
+          if (readErrorCode(error) === "PreconditionFailed") return false;
+          uncertainWrite = true;
+          throw error;
+        } finally {
+          await rm(file, { force: true });
+        }
+      }
+
+      return { read, replace };
+    }
+    const current = () => orderStore("v1/order/current");
+    async function requireOpen(order, binding) {
+      const row = await order.read();
+      check(
+        row.binding === binding &&
+          row.status === "open" &&
+          !/^0+$/.test(binding),
+      );
+      return true;
+    }
+    async function withdraw(order, mark) {
+      const before = await suspendAuthorizations(order);
+      await mark();
+      // An operator must not reopen during a withdrawal.
+      const after = await suspendAuthorizations(order);
+      check(
+        before.binding === after.binding && before.decision === after.decision,
+      );
+    }
+    if (mode === "merge") return await work(current());
+    if (mode === "reader")
+      return await work(
+        { lookup: store.lookup },
+        (digest) => decision(digest),
+        (binding) => requireOpen(current(), binding),
+      );
     if (!synthetic)
-      return await work(mode === "reader" ? { lookup: store.lookup } : store);
+      return await work({
+        ...store,
+        async invalidate(key) {
+          check(
+            typeof key === "string" &&
+              /^1493706001\/[1-9]\d{0,15}$/.test(key) &&
+              Number.isSafeInteger(Number(key.split("/")[1])),
+          );
+          await withdraw(current(), () => store.invalidate(key));
+        },
+      });
     let clean = true;
+    let passed = false;
     try {
       await work(store);
       check(created.size === 2);
+      stage = "Decision test failed.";
+      const digest = randomBytes(32).toString("hex");
+      const body = JSON.stringify({ synthetic: true, digest });
+      const write = (kind, Body) =>
+        client.putObject({
+          Key: "v1/" + kind + "/" + digest,
+          Body,
+          IfNoneMatch: "*",
+        });
+      await write("decisions", body);
+      const initial = await decision(digest);
+      check(Buffer.isBuffer(initial) && initial.equals(Buffer.from(body)));
+      stage = "Order test failed.";
+      for (const withdrawalFirst of [true, false]) {
+        const binding = randomBytes(32).toString("hex");
+        const Key = "v1/order/" + binding;
+        const open = { binding, status: "open", decision: null };
+        await client.putObject({
+          Key,
+          Body: JSON.stringify(open),
+          IfNoneMatch: "*",
+        });
+        const consumed = {
+          ...open,
+          status: "consumed",
+          decision: lab?.decision(binding) ?? randomBytes(32).toString("hex"),
+        };
+        const suspended = { ...open, status: "suspended" };
+        const { read, replace } = orderStore(Key);
+        check(JSON.stringify(await read()) === JSON.stringify(open));
+        await lab?.ready();
+        if (withdrawalFirst) {
+          const order = { read, replace };
+          await requireOpen(order, binding);
+          // Suspend a real synthetic slot between the decision download
+          // and the final marker check. The stale grant must lose.
+          const during = await decision(digest, () =>
+            withdraw(order, () => write("withdrawn", '{"withdrawn":true}')),
+          );
+          check(during === withdrawn && created.size === 5);
+          check((await decision(digest)) === withdrawn);
+        }
+        const granted = await replace(open, consumed);
+        check(granted === !withdrawalFirst);
+        // Reject a competing writer using the original version before dispatch.
+        if (granted) check((await replace(open, suspended)) === false);
+        const winner = granted ? consumed : suspended;
+        check(JSON.stringify(await read()) === JSON.stringify(winner));
+        if (lab && granted) {
+          await lab.ready();
+          check(JSON.stringify(await read()) === JSON.stringify(consumed));
+          const results = await Promise.allSettled([
+            lab.submit(),
+            suspendAuthorizations({ read, replace }),
+          ]);
+          check(results.every((r) => r.status === "fulfilled"));
+        } else await suspendAuthorizations({ read, replace });
+        check(
+          JSON.stringify(await read()) ===
+            JSON.stringify({ ...winner, status: "suspended" }),
+        );
+      }
+      check(created.size === 6);
+      passed = true;
     } finally {
-      for (const Key of created) {
+      const failure = passed ? "Cleanup failed." : stage;
+      const absent = new Set();
+      for (const [Key, tag] of created) {
+        const protectedKey = Key.replace("/withdrawn/", "/decisions/").replace(
+          "/blocked/",
+          "/acceptance/",
+        );
+        if (protectedKey !== Key && !absent.has(protectedKey)) {
+          clean = false;
+          continue;
+        }
         try {
-          await client.call("delete-object", Key);
+          // A separate read catches substitution even if the storage service
+          // ignores conditional deletes. Keep other writers paused throughout.
+          const current = await client.call("head-object", Key);
+          check(JSON.parse(current.stdout).ETag === tag);
+          await client.call("delete-object", Key, "--if-match", tag);
+        } catch {
+          clean = false;
+          continue;
+        }
+        try {
           await client.getObject({ Key });
           clean = false;
         } catch (error) {
           if (error.name !== "NoSuchKey") clean = false;
+          else absent.add(Key);
         }
+      }
+      if (!passed || !clean || uncertainWrite) {
+        const confirmed = clean && !uncertainWrite && created.size > 0;
+        report(
+          failure +
+            (!attemptedWrite
+              ? " No write attempted."
+              : confirmed
+                ? " Created objects verified absent."
+                : " Cleanup unconfirmed."),
+        );
       }
     }
 
-    check(clean);
+    check(passed && clean && !uncertainWrite);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

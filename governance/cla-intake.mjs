@@ -10,6 +10,14 @@ const approved = null;
 function requireValid(value) {
   if (!value) throw Error("CLA intake unavailable.");
 }
+// These texts defer to the closed activation record. Remove the pins only
+// when a protected activation change binds both hashes and both UTC times.
+const suspendedDocuments = new Set([
+  "8b0cb1dc5e8f7586646bf37f4ebf79cd8dd79331abeae9883249a1f41cc5987c",
+  "01847b7824ed50d279b8091949a31aaf9e65810a6003396927faae8593ddb98a",
+  "dbdbabd0067239cd49bde9688d5f403434a6492c3f23e0809eae41891fa5d4bc",
+]);
+
 export function approvedDocuments(policy, terms, notice, time) {
   requireValid(
     Number.isSafeInteger(time) &&
@@ -26,6 +34,7 @@ export function approvedDocuments(policy, terms, notice, time) {
     requireValid(
       Buffer.isBuffer(bytes) &&
         bytes.length > 0 &&
+        !suspendedDocuments.has(hash) &&
         createHash("sha256").update(bytes).digest("hex") === hash &&
         !/\bdraft\b|assent is disabled|no effective date|collection is closed/i.test(
           bytes.toString(),
@@ -75,10 +84,17 @@ export function guardCreation(store, env, call, now) {
   };
 }
 
+export function requireIntakeAction(enabled, action) {
+  requireValid(
+    action === "edited" ||
+      action === "deleted" ||
+      (action === "created" && enabled === "true"),
+  );
+}
+
 async function intake(env) {
   requireValid(
     approved &&
-      env.CLA_COLLECTION_ENABLED === "true" &&
       env.GH_TOKEN &&
       env.GITHUB_EVENT_NAME === "issue_comment" &&
       env.GITHUB_REF === "refs/heads/main" &&
@@ -91,6 +107,7 @@ async function intake(env) {
   const terms = await readFile("CLA.md");
   const notice = await readFile("docs/contributor-privacy.md");
   const event = JSON.parse(await readFile(env.GITHUB_EVENT_PATH, "utf8"));
+  requireIntakeAction(env.CLA_COLLECTION_ENABLED, event.action);
   await withStorage("intake", env, async (store) => {
     const adapter = intakeAdapter({
       policy: approved,

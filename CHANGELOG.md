@@ -3,10 +3,66 @@
 ## Unreleased
 
 - Fixed the extra space to the left of the logo in the Windows desktop app. The top bar now uses the standard 12 px inset.
-- Proposed [international transfer safeguards](docs/contributor-privacy.md#where-your-information-would-be-processed) for contributor records. Collection remains closed.
+- Prepare the exact [native cache workflow transition](docs/guides/branch-protection.md#integration-build-cache) while retaining both platform checks.
+
+- Require [isolated guest results](docs/guides/review-operations.md#laptop-isolation) on maintainer integration branches. External merges stay blocked.
+
+- Added a protected [merge App check](docs/guides/cla-review.md#verify-the-merge-app) and a single-use CLA merge adapter. Collection and external merges remain closed.
+
+- Pinned [laptop checks](docs/guides/review-operations.md#controller-transition) to the reviewed controller merge. Maintainer and isolated guest builds require separate evidence.
+
+- Added [CLA withdrawal checks](docs/guides/cla-review.md#production-withdrawal-boundary) around private coverage and comment invalidation. Integration rehearsals require matching isolated guest results. Collection and external merges remain closed.
+
+- Added an offline [signed integration check](docs/guides/cla-review.md#signed-integration-rehearsal) for preserving contributor commits, independent approval and withdrawal ordering. External merges stay closed.
+
+- Isolated [synthetic CLA rehearsals](docs/guides/cla-review.md#private-storage-rehearsal) in a separate private EU bucket with dedicated credentials.
+
+- Distinguished GitHub Actions retention, Cloudflare R2 deletion and provider backups from Dadasco’s retention schedule in the [privacy notice](docs/contributor-privacy.md#retention-schedule). CLA collection remains closed.
+
+- Clarified when a withdrawal blocks a merge in the [CLA](CLA.md) and [privacy notice](docs/contributor-privacy.md). The [activation record](docs/cla-activation.md) keeps collection closed.
+
+- Require both [native platform checks](docs/guides/branch-protection.md#native-parity-checks) alongside the four App checks. The policy App rejects skipped tests and mismatched workflow evidence.
+
+- Added a [read-only check for lost merge responses](docs/guides/cla-review.md#verified-lab-result-and-lost-responses) and recorded the synthetic withdrawal test. External merges remain closed.
+
+- Added an optional [R2 withdrawal and GitHub merge rehearsal](docs/guides/cla-review.md#optional-lab-handoff) limited to a single synthetic PR. Production access is unchanged.
+
+- Documented the [isolated merge rehearsal](docs/guides/cla-review.md#isolated-merge-authority-rehearsal) and added an offline check for unexpected exceptions to the proposed merge rules. Live branch protection is unchanged.
+
+- Added [CLA authorization and withdrawal ordering tests](docs/guides/cla-review.md#ordering-withdrawals-and-final-authorization) and separated pauses in new confirmations from withdrawal handling. Collection and external merges remain closed.
+
+- Bound CLA proofs to the recovery cutoff and approval update time. The policy App now attempts to revoke both PR heads when a push overlaps a successful check write. External merges remain closed.
+
+- Added a [protected recovery check](docs/guides/cla-review.md#verify-recovery-while-suspended) for the custodian verification key and the independent cutoff while CLA issuance is suspended.
+
+- Added [offline custodian signing and recovery checks](docs/guides/cla-review.md#local-signing-and-recovery). The merge rehearsal now repeats coverage checks at commit to catch missed withdrawals. Collection and external merges remain closed.
+
+- Updated CLA storage reads to use structured AWS CLI errors so retry counts cannot obscure missing objects. Documented how to retain protected test secrets between approved runs.
+
+- Extended the [private storage rehearsal](docs/guides/cla-review.md#manual-synthetic-storage-test) to withdraw a decision during download and verify object identity before cleanup.
+
+- Replaced per-PR approval files in the offline CLA reader with a single custodian verification key. Added [decision deletion and merge withdrawal tests](docs/guides/cla-review.md#decision-retention-and-merge-withdrawal). Collection and external merges remain closed.
+
+- Added a protected [read-only check for the suspended CLA approval window](docs/guides/cla-review.md#verify-the-suspended-approval-window).
+- Verified [approval withdrawal and expiry in the GitHub rehearsal](docs/guides/cla-review.md#live-withdrawal-rehearsal) and added tests for a failed final lookup.
+- Report the failed stage and cleanup status of [synthetic CLA storage tests](docs/guides/cla-review.md) without disclosing private records.
+
+- Rehearsed [GitHub approval expiry and withdrawal](docs/guides/cla-review.md#proposed-github-approval-window) during CLA rechecks. Live collection stays closed.
+- Verify [CLA withdrawal markers](docs/guides/cla-review.md) after writes and isolate concurrent R2 operations. Collection remains closed.
+
+- Prepared a manual [private approval access check](docs/guides/cla-review.md#verify-private-approval-access) without opening CLA collection.
+- Added a read-only [CLA custodian decision check](docs/guides/cla-review.md#private-custodian-decisions) with [independent GitHub approval verification](docs/guides/cla-review.md#independent-github-approval-lookup). Collection stays closed.
+
+- Prepared a [private CLA reader and signing check](docs/guides/cla-review.md#verify-the-protected-signing-key). Collection and external merges remain closed.
+
+- Added a read-only [six-check preview and verification plan](docs/guides/branch-protection.md#native-parity-checks) for native Windows and macOS tests. Live protections are unchanged.
+
+- Confirmed [international transfer safeguards](docs/contributor-privacy.md#where-your-information-will-be-processed) for contributor records. Collection remains closed.
+- Added an offline [PR history check](docs/guides/cla-review.md#verify-the-original-submission) for CLA confirmations on closed and reopened submissions. Collection remains closed.
 - Native CI tests now reuse [dependency downloads and Rust compiler outputs](CONTRIBUTING.md#native-test-caches). Windows and macOS release checks run overlapping suites together.
 - Added a read-only [recovery check](docs/guides/cla-review.md) for interrupted CLA record removals.
 
+- Added an offline [CLA recheck](docs/guides/cla-review.md#recheck-after-a-successful-check) for stale approvals, withdrawals and failed invalidation after a successful policy check.
 - Added a protected [CLA credential check](docs/guides/cla-review.md#verify-credential-separation) and offline verification of individual and company grants. Collection and external merges remain closed.
 - Added an offline [CLA participant check](docs/guides/cla-review.md#private-coverage-issuer) for missing authors, co-authors and company decisions. Collection stays closed.
 
