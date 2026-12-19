@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require [isolated guest results](docs/guides/review-operations.md#laptop-isolation) on maintainer integration branches. External merges stay blocked.
+
 - Added a protected [merge App check](docs/guides/cla-review.md#verify-the-merge-app) and a single-use CLA merge adapter. Collection and external merges remain closed.
 
 - Pinned [laptop checks](docs/guides/review-operations.md#controller-transition) to the reviewed controller merge. Maintainer and isolated guest builds require separate evidence.
