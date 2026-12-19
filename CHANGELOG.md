@@ -4,6 +4,10 @@
 
 - Added an offline [signed integration check](docs/guides/cla-review.md#signed-integration-rehearsal) for preserving contributor commits, independent approval and withdrawal ordering. External merges stay closed.
 
+- Isolated [synthetic CLA rehearsals](docs/guides/cla-review.md#private-storage-rehearsal) in a separate private EU bucket with dedicated credentials.
+
+- Distinguished GitHub Actions retention, Cloudflare R2 deletion and provider backups from Dadasco’s retention schedule in the [privacy notice](docs/contributor-privacy.md#retention-schedule). CLA collection remains closed.
+
 - Clarified when a withdrawal blocks a merge in the [CLA](CLA.md) and [privacy notice](docs/contributor-privacy.md). The [activation record](docs/cla-activation.md) keeps collection closed.
 
 - Require both [native platform checks](docs/guides/branch-protection.md#native-parity-checks) alongside the four App checks. The policy App rejects skipped tests and mismatched workflow evidence.

@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { rehearse } from "./cla-rehearsal.mjs";
 
 const env = {
+  CLA_REHEARSAL_BUCKET: "kubecmdr-cla-rehearsal",
   GITHUB_REPOSITORY_ID: "1493706001",
   GITHUB_REF: "refs/heads/main",
   GITHUB_RUN_ATTEMPT: "1",
@@ -34,7 +35,7 @@ function fixture() {
     );
     assert.equal(args.includes(env.R2_SECRET_ACCESS_KEY), false);
     assert.equal(options.env.AWS_SECRET_ACCESS_KEY, env.R2_SECRET_ACCESS_KEY);
-    assert.equal(args[args.indexOf("--bucket") + 1], "kubecmdr-cla");
+    assert.equal(args[args.indexOf("--bucket") + 1], "kubecmdr-cla-rehearsal");
     assert.equal(
       args[args.indexOf("--endpoint-url") + 1],
       "https://" + env.R2_ACCOUNT_ID + ".eu.r2.cloudflarestorage.com",
@@ -104,6 +105,9 @@ test("R2 rehearsal removes only its six created objects and checks absence", asy
 });
 test("reject non-main, automatic, repeated and unauthorized runs before access", async () => {
   const { calls, run } = fixture();
+  await assert.rejects(
+    rehearse({ ...env, CLA_REHEARSAL_BUCKET: "kubecmdr-cla" }, run),
+  );
   for (const k of Object.keys(env))
     await assert.rejects(rehearse({ ...env, [k]: "" }, run));
   assert.equal(calls.length, 0);

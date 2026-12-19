@@ -47,7 +47,7 @@ For details of recipients, countries or copies of applicable safeguards, email [
 
 ### Retention schedule
 
-These limits apply to Dadasco’s copies. Dadasco must test deletion before collection begins. GitHub controls its own public history, notifications and platform records.
+The schedule below covers the records Dadasco manages, including active CLA records in Cloudflare R2. Dadasco must test deletion before collection begins. GitHub Actions and provider-managed copies are covered separately below.
 
 | Record | Handling |
 | --- | --- |
@@ -55,11 +55,21 @@ These limits apply to Dadasco’s copies. Dadasco must test deletion before coll
 | Unused confirmation, coverage decision or declined submission | Delete within 30 days of the last covered PR closing without merge, provided no other submission relies on the record. A future submission may need a new confirmation. |
 | Employer authority documents | Keep only the decision, scope and minimum supporting evidence needed for the grant. Delete surplus documents within 30 days of the decision. |
 | Blocking markers | Keep while the original could be used or restored. Review unrelated markers after 24 hours and remove them when replay is impossible. Check for delayed deliveries and backups first. |
-| Operational logs controlled by Dadasco | Exclude comment contents, credentials and employer documents. Delete within 30 days of creation. |
+| Operational logs that Dadasco keeps outside GitHub Actions | Exclude comment contents, credentials and employer documents. Delete within 30 days of creation. |
 | Corrections, disputes and support correspondence | Delete within 90 days of resolution, except for minimal evidence required to enforce the decision or a documented hold. |
-| Backup copies | Expire within 30 days of deletion from active storage. Reapply withdrawals and deletions before a restored copy can be used. |
+| Backups controlled by Dadasco | Delete each backup copy of a record within 30 days after deleting that record from active storage. This includes exports and backup copies that Dadasco manages through a provider. |
 
-Dadasco will record the reason, reviewer and end condition of any exception privately, review it every 90 days and delete the affected copies within 30 days after the exception ends. No blanket bucket expiration will remove a blocking marker ahead of a record it protects.
+Dadasco will record the reason, reviewer and end condition of any exception to this schedule privately, review it every 90 days and delete the affected copies within 30 days after the exception ends. No blanket bucket expiration will remove a blocking marker ahead of a record it protects.
+
+### GitHub and Cloudflare retention
+
+**GitHub Actions.** This repository uses a [90-day retention setting](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository) for new workflow logs, artifacts, runs, checks and commit statuses. An artifact may expire sooner. Changes to the setting do not shorten the lifetime of existing items. Dadasco will keep confirmation text, credentials and employer documents out of logs and artifacts. The setting does not remove PR comments, Git history, notifications or copies made by others. For GitHub’s own processing, [retention depends on the purpose and applicable obligations](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement#security-and-retention).
+
+**Cloudflare R2.** Dadasco deletes active records under the schedule above. After a successful deletion, [R2 reads immediately report the object as absent](https://developers.cloudflare.com/r2/reference/consistency/). R2 uses [redundant storage](https://developers.cloudflare.com/r2/reference/durability/). A failed lookup alone cannot show when every underlying copy was erased.
+
+**Internal recovery copies.** Dadasco cannot directly access or erase providers’ internal recovery copies. The 30-day deadline for backups Dadasco controls does not apply to those copies. Their retention depends on the applicable terms and legal obligations. [GitHub’s terms](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) allow some information to remain in encrypted backups after account closure. [Cloudflare’s data processing addendum](https://www.cloudflare.com/cloudflare-customer-dpa/) addresses return or deletion when services end. Neither sets a deadline for erasing every internal copy after an individual record is deleted. Dadasco will use available deletion controls and follow up on unresolved requests with the provider.
+
+After any restore, Dadasco will reapply withdrawals and deletions before using recovered data. If the history is incomplete, the recovered record will stay blocked. A new submission will require fresh confirmation and independent verification.
 
 ### Your rights
 
