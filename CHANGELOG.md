@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added a temporary [runner transition check](docs/guides/review-operations.md#controller-transition) for signed maintainer builds. Guest results remain separate.
+- Pinned [laptop checks](docs/guides/review-operations.md#controller-transition) to the reviewed controller merge. Maintainer and isolated guest builds require separate evidence.
 
 - Added [CLA withdrawal checks](docs/guides/cla-review.md#production-withdrawal-boundary) around private coverage and comment invalidation. Integration rehearsals require matching isolated guest results. Collection and external merges remain closed.
 
