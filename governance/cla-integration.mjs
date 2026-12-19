@@ -1,3 +1,4 @@
+import { controller, names } from "./laptop.mjs";
 // Offline only. A trusted reader must independently authenticate both open,
 // non-draft PRs to main, the complete source participants, the Git trees,
 // the maintainer's pinned signature and the latest review. Never use PR
@@ -21,6 +22,7 @@ export function integrationProvenance(data, now) {
   const { contributors, request, wrapper, approval, sourceComparison } = data;
   requireEvidence(
     data.targetAuthor === owner &&
+      data.targetBranch === "cla-integration/" + source.prNumber &&
       data.sourceOpen === true &&
       data.targetOpen === true &&
       source.repoId === repository &&
@@ -170,6 +172,28 @@ export async function rehearseIntegration(io) {
     const requirements = desiredRules(6214250, 6214253).main.rules.find(
       (r) => r.type === "required_status_checks",
     ).parameters.required_status_checks;
+    // A trusted adapter must obtain these rows from laptopEvidence with
+    // external=true for the integration, never from the source or a PR body.
+    const { guest } = control;
+    requireEvidence(
+      Array.isArray(guest) &&
+        guest.length === names.length &&
+        names.every((name) =>
+          guest.some(
+            (row) =>
+              row.name === name &&
+              matches(target, row) &&
+              row.controller === controller &&
+              row.external === true &&
+              row.verified === true &&
+              row.conclusion === "success" &&
+              id(row.runId) &&
+              id(row.jobId) &&
+              row.runId === guest[0].runId &&
+              row.jobId === guest[0].jobId,
+          ),
+        ),
+    );
     const checks = control.checks;
     requireEvidence(
       Array.isArray(checks) &&

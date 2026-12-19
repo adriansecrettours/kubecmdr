@@ -31,16 +31,18 @@ export async function suspendAuthorizations(store) {
   try {
     for (let i = 0; i < 2; i++) {
       const prior = slot(await store.read());
-      if (prior.status === "suspended") return;
+      if (prior.status === "suspended") return prior;
       const next = { ...prior, status: "suspended" };
       const result = await store.replace(prior, next);
       if (result === false) continue;
       requireCurrent(
         result === true && isDeepStrictEqual(slot(await store.read()), next),
       );
-      return;
+      return next;
     }
-    requireCurrent(slot(await store.read()).status === "suspended");
+    const final = slot(await store.read());
+    requireCurrent(final.status === "suspended");
+    return final;
   } catch {
     throw Error("Suspension unverified");
   }

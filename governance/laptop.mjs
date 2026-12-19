@@ -4,7 +4,7 @@ import { all, requireEvidence as verify } from "./installation.mjs";
 
 export const privateId = 1499430579;
 export const names = ["docs-release", "unit-tests", "dependencies"];
-const controller =
+export const controller =
   "ee322b8499a4b155f7139220fab610dbb5c9f676ce91af3ce80002ef1801fa5e";
 const quality =
   "8b91b230c41459c8dc44ca9ad51feb9986cbfe4517337dbc277d35974820d2fa";

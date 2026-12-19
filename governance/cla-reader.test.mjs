@@ -29,6 +29,10 @@ function fixture() {
     call: async () => {
       throw Error("private diagnostic");
     },
+    currentCommit: Object.assign(async () => "a".repeat(40), {
+      binding: () => "d".repeat(64),
+    }),
+    requireOpen: async (binding) => binding === "d".repeat(64),
     currentDigest: async () => null,
     readObject: async () => null,
     encodedKey: privateKey
@@ -48,6 +52,8 @@ for (const [name, change] of Object.entries({
   signer: (f) => (f.publicPin = "wrong"),
   write: (f) => (f.store.insert = () => {}),
   noObject: (f) => delete f.readObject,
+  noOrder: (f) => delete f.requireOpen,
+  noWindow: (f) => delete f.currentCommit,
   noCustodian: (f) => delete f.currentDigest,
 }))
   test("reject private reader setup: " + name, () => {
@@ -101,4 +107,68 @@ test("do not renew an old evaluation or read private records after expiry", asyn
     unavailable,
   );
   assert.equal(reads, 0);
+});
+
+test("reject a suspended or mismatched order before participant access", async () => {
+  for (const response of [false, null, undefined, "open"]) {
+    const f = fixture();
+    let calls = 0;
+    f.call = async () => {
+      calls++;
+      throw Error();
+    };
+    f.requireOpen = async (binding) => {
+      assert.equal(binding, "d".repeat(64));
+      return response;
+    };
+    const reader = privateReader(scope, f);
+    await assert.rejects(
+      reader.request({
+        ...scope,
+        revision: f.policy.revision,
+        domain: "kubecmdr/cla-coverage/v1",
+        nonce: "e".repeat(64),
+      }),
+      unavailable,
+    );
+    assert.equal(calls, 0);
+  }
+});
+
+test("production order reads require the exact open binding and never write", async () => {
+  const { withStorage } = await import("./cla-storage.mjs");
+  const { writeFile } = await import("node:fs/promises");
+  const binding = "d".repeat(64);
+  let status = "open";
+  const reads = [];
+  const run = async (cmd, args) => {
+    reads.push([args[1], args[args.indexOf("--key") + 1]]);
+    await writeFile(
+      args.at(-1),
+      JSON.stringify({
+        binding,
+        status,
+        decision: status === "consumed" ? "e".repeat(64) : null,
+      }),
+    );
+    return { stdout: JSON.stringify({ ETag: '"' + "a".repeat(32) + '"' }) };
+  };
+  await withStorage(
+    "reader",
+    {
+      R2_ACCOUNT_ID: "a".repeat(32),
+      R2_ACCESS_KEY_ID: "example",
+      R2_SECRET_ACCESS_KEY: "example",
+    },
+    async (_, __, check) => {
+      assert.equal(await check(binding), true);
+      await assert.rejects(check("e".repeat(64)));
+      status = "consumed";
+      await assert.rejects(check(binding));
+      status = "suspended";
+      await assert.rejects(check(binding));
+    },
+    run,
+  );
+  assert.deepEqual(reads, Array(4).fill(["get-object", "v1/order/current"]));
 });

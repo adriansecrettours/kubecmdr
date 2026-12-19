@@ -183,6 +183,7 @@ export async function syntheticRoundTrip(store) {
     );
   const approve = () => createHash("sha256").update(bytes()).digest("hex");
   let approvedDigest = approve();
+  let remainingReads = Infinity;
   const provider = {
     publicKey,
     agreement: revision,
@@ -202,6 +203,11 @@ export async function syntheticRoundTrip(store) {
       publicPin: publicKey
         .export({ format: "der", type: "spki" })
         .toString("base64"),
+      currentCommit: Object.assign(async () => "a".repeat(40), {
+        binding: () => "d".repeat(64),
+      }),
+      requireOpen: async (binding) =>
+        --remainingReads >= 0 && binding === "d".repeat(64),
       currentDigest: async () => approvedDigest,
       readObject: async () => bytes(),
     }),
@@ -229,6 +235,15 @@ export async function syntheticRoundTrip(store) {
   });
   approvedDigest = approve();
   assert.equal((await readCoverage(scope, provider))[0].verified, true);
+  // The issuer can finish while the order closes. Never return the signed
+  // result to the consumer if the final guard no longer allows it.
+  remainingReads = 1;
+  await assert.rejects(readCoverage(scope, provider), {
+    message: "CLA coverage unavailable",
+  });
+  assert.equal(remainingReads, -1);
+  // A separate marker check must still fail with a permissive test guard.
+  remainingReads = Infinity;
   await adapter.handle(env, { ...event, action: "deleted" });
   assert.equal(await store.lookup(key), null);
   await assert.rejects(readCoverage(scope, provider), {
