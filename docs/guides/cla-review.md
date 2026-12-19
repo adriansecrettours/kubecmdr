@@ -362,6 +362,18 @@ The [merge adapter](../../governance/cla-integration.mjs) has no dispatch workfl
 
 The adapter can only consume the current open R2 slot using its observed ETag. It cannot create or reopen it. A withdrawal that wins the conditional write prevents submission. After consumption, stop on changed evidence or suspension observed at readback. Submit at most once against the exact integration head. A later withdrawal blocks future attempts. Treat a missing response as unresolved and follow the [reconciliation procedure](#verified-lab-result-and-lost-responses). Verify the merge parents, actor and rule suite independently even after a successful response.
 
+## Initial suspended order
+
+The [isolated withdrawal rehearsal](https://github.com/dadasco/kubecmdr/actions/runs/50533956181) passed on [protected main](https://github.com/dadasco/kubecmdr/commit/b06b6e3e17e56b603ad2483fc22d5c0ba14eaa60). It exercised the withdrawal adapter during a read, verified the marker twice, rejected stale conditional writes and verified the absence of all six synthetic objects after cleanup. The rehearsal credentials remain in their isolated environment.
+
+Use [Initialize suspended CLA order](../../.github/workflows/cla-initialize.yml) only for first commissioning. Confirm there is no previous grant or recovery incident. Hold writes, restores, window changes and main updates through final readback. Keep collection closed. Dispatch once at the protected main tip and check the same revision before each deployment approval.
+
+1. Approve **preflight** in `cla-reader`. The reader verifies the pinned suspended window and recovery cutoff before and after checking for an absent or initial record. Only the initial presence flag and account and key comparisons bound to this run and commit pass to later jobs. A change in presence before the writer checks the slot stops the run.
+2. Approve **initialize** in `cla-intake` only while the freeze holds. A distinct credential on the same account can create only the fixed initial bytes at `kubecmdr-cla/v1/order/current` through this workflow. The write requires an absent object. A suspended record with a zero binding and no decision cannot authorize a merge. Existing initial bytes are checked without rewriting them.
+3. Approve **verify** in `cla-reader`. Require the original reader, exact suspended bytes, pinned window, successful token revocation and unchanged main. Record the result privately. Disable the initialization workflow after success and before any activation.
+
+On any failure or lost response, keep intake and issuance closed. Inspect the record privately with the reader and reconcile prior attempts. Never use initialization for recovery or to replace missing history. A successful initialization grants no authority to open a slot or merge.
+
 ## Production withdrawal boundary
 
 Collection and external merges remain closed. Before activation, provision a single suspended `v1/order/current` object independently in the production bucket. The reader and intake adapters cannot create or reopen it. Start each approved attempt with a new binding after reconciling prior decisions, pending notifications and recovery state. Never restore an open slot or reuse a binding.

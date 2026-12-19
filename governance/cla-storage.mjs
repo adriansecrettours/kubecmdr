@@ -25,10 +25,16 @@ export async function withStorage(
   report = () => {},
   lab,
 ) {
+  const initializing = [
+    "initial-read",
+    "initial-create",
+    "initial-verify",
+  ].includes(mode);
   const withdrawing = mode === "withdrawal";
   const synthetic = mode === "rehearsal";
   check(
-    withdrawing ||
+    initializing ||
+      withdrawing ||
       synthetic ||
       mode === "intake" ||
       mode === "reader" ||
@@ -82,6 +88,15 @@ export async function withStorage(
       this.endpoint = endpoint;
     }
     async call(operation, Key, ...args) {
+      if (initializing)
+        check(
+          Key === "v1/order/current" &&
+            (operation === "get-object" ||
+              (mode === "initial-create" &&
+                operation === "put-object" &&
+                args[0] === "--if-none-match" &&
+                args[1] === "*")),
+        );
       if (withdrawing)
         check(
           (Key === "v1/order/current" &&
@@ -226,6 +241,40 @@ export async function withStorage(
 
   try {
     const store = r2Store({ S3, accountId: env.R2_ACCOUNT_ID, credentials });
+    if (initializing) {
+      const Key = "v1/order/current";
+      const Body = JSON.stringify(
+        slot({ binding: "0".repeat(64), status: "suspended", decision: null }),
+      );
+      async function present() {
+        try {
+          const row = await client.getObject({ Key });
+          check(
+            row.ContentLength === Body.length &&
+              (await row.Body.transformToString()) === Body,
+          );
+          return true;
+        } catch (error) {
+          if (
+            error.name === "NoSuchKey" &&
+            error.$metadata?.httpStatusCode === 404
+          )
+            return false;
+          throw error;
+        }
+      }
+      const exists = await present();
+      if (mode === "initial-read") {
+        check((await present()) === exists);
+        return exists ? "present" : "missing";
+      }
+      if (mode === "initial-create") {
+        check(env.EXPECTED.split(":")[2] === (exists ? "present" : "missing"));
+        if (!exists) await client.putObject({ Key, Body, IfNoneMatch: "*" });
+      } else check(exists);
+      check(await present());
+      return;
+    }
     const withdrawn = Symbol("withdrawn");
     async function marker(digest) {
       const path = temporary();
