@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Connect the CLA merge App adapter to [short-lived R2 access](docs/guides/cla-review.md#short-lived-merge-access) for one authorization object. Live dispatch and collection remain disabled.
+
 - Added [local YAML review](docs/guides/yaml-editing.md#local-review-only) for eligible namespaced resources such as KafkaConnector when the specific APIService lookup returns HTTP 403. Routing is unknown and **Apply without preview** sends a live change the server may reject or modify. Review again if the mode or local patch changes. Check the current object after an uncertain result.
 
 - Fixed the extra space to the left of the logo in the Windows desktop app. The top bar now uses the standard 12 px inset.

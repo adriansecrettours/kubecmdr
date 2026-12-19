@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { slot, suspendAuthorizations } from "./cla-order.mjs";
+import { orderCredentials } from "./cla-order-session.mjs";
 import { r2Store } from "./cla-r2.mjs";
 
 function check(ok) {
@@ -24,6 +25,7 @@ export async function withStorage(
   check(
     synthetic || mode === "intake" || mode === "reader" || mode === "merge",
   );
+  const session = mode === "merge" ? orderCredentials(env) : null;
   const dir = await mkdtemp(join(tmpdir(), "cla-test-"));
   const temporary = () => join(dir, randomBytes(16).toString("hex"));
   const prefix = synthetic
@@ -33,7 +35,7 @@ export async function withStorage(
   let stage = "Verification failed.";
   let attemptedWrite = false;
   let uncertainWrite = false;
-  const credentials = {
+  const credentials = session ?? {
     accessKeyId: env.R2_ACCESS_KEY_ID,
     secretAccessKey: env.R2_SECRET_ACCESS_KEY,
   };
@@ -90,6 +92,8 @@ export async function withStorage(
             synthetic &&
             created.has(Key)),
       );
+      if (session)
+        check(orderCredentials(env).sessionToken === session.sessionToken);
       return run(
         "aws",
         [
@@ -117,6 +121,7 @@ export async function withStorage(
             AWS_MAX_ATTEMPTS: "1",
             AWS_EC2_METADATA_DISABLED: "true",
             AWS_REQUEST_CHECKSUM_CALCULATION: "WHEN_REQUIRED",
+            ...(session ? { AWS_SESSION_TOKEN: session.sessionToken } : {}),
             AWS_ACCESS_KEY_ID: credentials.accessKeyId,
             AWS_SECRET_ACCESS_KEY: credentials.secretAccessKey,
           },

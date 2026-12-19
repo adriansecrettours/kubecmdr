@@ -371,11 +371,16 @@ test("an integration requires matching guest evidence even with all six checks g
 });
 
 test("the protected handoff orders withdrawal, consumes once and never retries an uncertain merge", async () => {
-  const { mergeIntegration } = await import("./cla-integration.mjs");
+  const { mergeWithApp } = await import("./cla-merge-access.mjs");
+  const { sealSession } = await import("./cla-order-session.mjs");
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const { authorityPreview } = await import("./cla-merge-audit.mjs");
   const { readFile, writeFile } = await import("node:fs/promises");
   for (const scenario of [
     "scope",
+    "otherDecision",
+    "grant",
+    "revoke",
     "success",
     "withdraw",
     "suspended",
@@ -414,9 +419,30 @@ test("the protected handoff orders withdrawal, consumes once and never retries a
     };
     const env = {
       R2_ACCOUNT_ID: "a".repeat(32),
-      R2_ACCESS_KEY_ID: "example",
-      R2_SECRET_ACCESS_KEY: "example",
+      CLA_MERGE_APP_KEY: privateKey,
+      CLA_HANDOFF_KEY: "d".repeat(64),
+      GITHUB_RUN_ID: "125",
+      GITHUB_RUN_ATTEMPT: "1",
+      CLA_EXPECTED_DECISION: (
+        await import("./cla-order.mjs")
+      ).integrationDecision({
+        source: data.source,
+        scope: data.target,
+        agreement: io.provider.agreement,
+        tip: evidence.tip,
+        binding:
+          scenario === "otherDecision" ? "c".repeat(64) : evidence.binding,
+      }),
     };
+    env.CLA_SEALED_SESSION = sealSession(
+      {
+        ...env,
+        CLA_MERGE_APP_KEY: undefined,
+        R2_ACCESS_KEY_ID: "b".repeat(32),
+        R2_SECRET_ACCESS_KEY: "c".repeat(64),
+      },
+      env.CLA_EXPECTED_DECISION,
+    );
     let row = {
       binding: evidence.binding,
       status: scenario === "suspended" ? "suspended" : "open",
@@ -428,6 +454,8 @@ test("the protected handoff orders withdrawal, consumes once and never retries a
       const arg = (k) => args[args.indexOf(k) + 1];
       assert.equal(cmd, "aws");
       assert.equal(options.env.AWS_MAX_ATTEMPTS, "1");
+      assert.ok(options.env.AWS_SESSION_TOKEN);
+      assert.notEqual(options.env.AWS_SECRET_ACCESS_KEY, "c".repeat(64));
       assert.equal(arg("--key"), "v1/order/current");
       assert.equal(arg("--bucket"), "kubecmdr-cla");
       const tag = '"' + (writes ? "f" : "a").repeat(32) + '"';
@@ -452,7 +480,62 @@ test("the protected handoff orders withdrawal, consumes once and never retries a
       return { stdout: JSON.stringify({ ETag: '"' + "f".repeat(32) + '"' }) };
     };
     const sha = "9".repeat(40);
+    let revoked = 0;
     const send = async (url, o) => {
+      const owner = { id: 206176390 };
+      const permissions = {
+        contents: "write",
+        pull_requests: "read",
+        metadata: "read",
+      };
+      const app = { permissions, events: [] };
+      const path = new URL(url).pathname;
+      if (path === "/app")
+        return Response.json({
+          ...app,
+          id: 6296080,
+          owner,
+          slug: "kubecmdr-cla-merge",
+        });
+      if (path === "/app/installations")
+        return Response.json([
+          {
+            ...app,
+            id: 194794312,
+            app_id: 6296080,
+            target_type: "Organization",
+            account: owner,
+            repository_selection: "selected",
+            suspended_at: null,
+          },
+        ]);
+      if (path === "/app/installations/194794312/access_tokens") {
+        assert.deepEqual(JSON.parse(o.body), {
+          repository_ids: [1493706001],
+          permissions,
+        });
+        return Response.json({
+          token: "test",
+          permissions,
+          repositories: [
+            {
+              owner,
+              id: scenario === "grant" ? 1 : 1493706001,
+              full_name: "dadasco/kubecmdr",
+              archived: false,
+              fork: false,
+            },
+          ],
+        });
+      }
+      assert.equal(o.headers.Authorization, "Bearer test");
+      if (path === "/installation/token") {
+        assert.equal(o.method, "DELETE");
+        revoked++;
+        return new Response(null, {
+          status: scenario === "revoke" ? 403 : 204,
+        });
+      }
       if (o.method === "GET") {
         assert.equal(url, "https://api.github.com/installation/repositories");
         return Response.json({
@@ -486,17 +569,23 @@ test("the protected handoff orders withdrawal, consumes once and never retries a
         { status: scenario === "denied" ? 403 : 200 },
       );
     };
-    const attempt = () => mergeIntegration(io, env, "test", 5, send, run);
+    const attempt = () => mergeWithApp(io, env, 5, send, run);
     if (scenario === "success") assert.equal(await attempt(), sha);
     else await assert.rejects(attempt());
     assert.equal(
       puts,
-      ["success", "lost", "wrong", "denied"].includes(scenario) ? 1 : 0,
+      ["success", "lost", "wrong", "denied", "revoke"].includes(scenario)
+        ? 1
+        : 0,
       scenario,
     );
     assert.equal(
       writes,
-      ["scope", "suspended", "bypass"].includes(scenario) ? 0 : 1,
+      ["scope", "suspended", "bypass", "grant", "otherDecision"].includes(
+        scenario,
+      )
+        ? 0
+        : 1,
       scenario,
     );
     if (scenario === "lost") {
@@ -567,5 +656,6 @@ test("the protected handoff orders withdrawal, consumes once and never retries a
     const before = puts;
     await assert.rejects(attempt());
     assert.equal(puts, before);
+    assert.equal(revoked, 2);
   }
 });

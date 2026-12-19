@@ -21,3 +21,4 @@ import "../governance/cla-custodian.test.mjs";
 import "../governance/cla-approvals.test.mjs";
 import "../governance/cla-window.test.mjs";
 import "../governance/cla-merge-audit.test.mjs";
+import "../governance/cla-merge-access.test.mjs";
