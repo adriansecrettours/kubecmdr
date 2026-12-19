@@ -2,7 +2,7 @@
 
 External merges are on hold. Opening a PR gives no assent. Discuss scope with a maintainer before submitting work. Use [private reporting](SECURITY.md) for security issues.
 
-Read the [CLA](CLA.md), [privacy notice](docs/contributor-privacy.md) and [activation record](docs/cla-activation.md). For new ready fork PRs targeting main, sign every commit and wait for an invitation in the current `kubecmdr-policy` check. The failed verdict reflects the external merge hold. Only follow the [confirmation procedure](CLA.md#acceptance-on-github) after the published start and when that check says collection is open for your PR. Do not post private information, signatures or employer records. Contact Dadasco privately about company authority.
+Read the [CLA](CLA.md), [privacy notice](docs/contributor-privacy.md) and [activation record](docs/cla-activation.md). For new ready fork PRs targeting main, sign each commit yourself as its primary author, use GitHub-linked coauthor identities and wait for an invitation in the current `kubecmdr-policy` check. The failed verdict reflects the external merge hold. Only follow the [confirmation procedure](CLA.md#acceptance-on-github) after the published start and when that check says collection is open for your PR. Do not post private information, signatures or employer records. Contact Dadasco privately about company authority.
 
 ## Start a change
 

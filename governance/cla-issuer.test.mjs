@@ -60,7 +60,7 @@ function fixture() {
     privateKey,
     agreement,
     now,
-    collectionAt: now() - 900,
+    collectionAt: now() - 1000,
     effectiveAt: now() - 1100,
     readComment,
     resolve: async () => structuredClone(snapshot),
@@ -199,3 +199,9 @@ for (const [label, change] of Object.entries({
     change(f);
     await assert.rejects(f.read(), /CLA coverage unavailable/);
   });
+
+test("a submission from before collection cannot receive a grant", async () => {
+  const f = fixture();
+  f.snapshot.createdAt = f.deps.collectionAt - 1;
+  await assert.rejects(f.read());
+});

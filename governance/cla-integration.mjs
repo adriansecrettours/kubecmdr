@@ -4,7 +4,7 @@ import { controller, names } from "./laptop.mjs";
 // the maintainer's pinned signature and the latest review. Never use PR
 // descriptions or contributor-supplied flags as evidence.
 import { isDeepStrictEqual } from "node:util";
-import { readCoverage } from "./cla-coverage.mjs";
+import { readCoverage, verifyComments } from "./cla-coverage.mjs";
 import { integrationDecision, slot } from "./cla-order.mjs";
 import { authorityPreview } from "./cla-merge-audit.mjs";
 import { withStorage } from "./cla-storage.mjs";
@@ -247,6 +247,10 @@ async function authorize(io, submit, expected) {
       );
       return time;
     };
+    requireEvidence(isDeepStrictEqual(await io.read(), original));
+    // A comment can be edited while the final checks are being read.
+    // Re-read the live comments and their withdrawal markers before the CAS.
+    await verifyComments(receipts, io.provider);
     requireEvidence(isDeepStrictEqual(await io.read(), original));
     const before = valid(last);
     requireEvidence(

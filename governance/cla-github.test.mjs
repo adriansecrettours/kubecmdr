@@ -439,6 +439,14 @@ test("production intake joins policy App output to an eligible fork, verifies on
     else assert.fail(path);
     return rows[0];
   };
+  api.claParticipants = async () => ({
+    createdAt: acceptedAt,
+    sourceRepoId: fork.id,
+    baseSha: config.trustedBase,
+    headSha: "b".repeat(40),
+    isDraft: false,
+    contributors: new Set([40, 41, 42]),
+  });
   const client = reviewClient(api, config, {});
   const pr = await client.read(repoId, 8);
   const publish = () =>
@@ -450,7 +458,7 @@ test("production intake joins policy App output to an eligible fork, verifies on
     });
   await publish();
   assert.equal(rows[0].conclusion, "failure");
-  const adapter = intakeAdapter({
+  const settings = {
     policy: approved,
     terms: readFileSync("CLA.md"),
     notice: readFileSync("docs/contributor-privacy.md"),
@@ -468,7 +476,8 @@ test("production intake joins policy App output to an eligible fork, verifies on
         });
       return response;
     },
-  });
+  };
+  const adapter = intakeAdapter(settings);
   assert.ok(rows[0].output.summary.includes(adapter.sentence));
   event.comment.body = current.body = node.body = adapter.sentence;
   config.collection = false;
@@ -479,6 +488,63 @@ test("production intake joins policy App output to an eligible fork, verifies on
   await publish();
   await adapter.handle(env, event);
   assert.equal(records.size, 1);
+  const { readback } = await import("./cla-readback.mjs");
+  const runtime = {
+    ...env,
+    GITHUB_JOB: "verify",
+    GITHUB_SHA: config.trustedBase,
+    GITHUB_WORKFLOW_SHA: config.trustedBase,
+    CLA_COLLECTION_ENABLED: "true",
+  };
+  const read = {
+    ...settings,
+    store: { lookup: options.lookup },
+    record: readFileSync("docs/cla-activation.md"),
+    call: async (path, ...args) =>
+      path.endsWith("/branches/main")
+        ? { protected: true, commit: { sha: config.trustedBase } }
+        : settings.call(path, ...args),
+  };
+  const verify = () => readback(runtime, event, read);
+  await verify();
+  for (const change of [
+    { GITHUB_JOB: "intake" },
+    { CLA_COLLECTION_ENABLED: "false" },
+    { GITHUB_RUN_ATTEMPT: "2" },
+    { GITHUB_SHA: "c".repeat(40) },
+  ])
+    await assert.rejects(readback({ ...runtime, ...change }, event, read));
+  await assert.rejects(
+    readback(
+      runtime,
+      { ...event, comment: { ...event.comment, node_id: "other" } },
+      read,
+    ),
+  );
+  let reads = 0;
+  await assert.rejects(
+    readback(runtime, event, {
+      ...read,
+      store: { lookup: (key) => (++reads === 4 ? null : options.lookup(key)) },
+    }),
+  );
+  assert.equal(reads, 4);
+  const valid = api.claParticipants;
+  for (const invalid of [
+    async () => {
+      throw Error();
+    },
+    async () => ({ ...(await valid()), contributors: new Set([152498]) }),
+    async () => ({ ...(await valid()), headSha: "d".repeat(40) }),
+  ]) {
+    api.claParticipants = invalid;
+    await publish();
+    assert.doesNotMatch(rows[0].output.summary, /I agree/);
+    await assert.rejects(verify());
+  }
+  api.claParticipants = valid;
+  await publish();
+  await verify();
   config.collection = false;
   await publish();
   await adapter.handle(env, { ...event, action: "deleted" });

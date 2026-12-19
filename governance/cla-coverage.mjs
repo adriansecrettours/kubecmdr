@@ -122,15 +122,11 @@ export async function readCoverage(
         );
       }
     }
-    for (const receipt of result.receipts) {
-      const evidence = await readComment(
-        receipt.id,
-        agreement,
-        receipt.commentId,
-        receipt.acceptancePR,
-      );
-      checkComment(evidence, receipt, effectiveAt);
-    }
+    await verifyComments(result.receipts, {
+      readComment,
+      agreement,
+      effectiveAt,
+    });
     const checkedAt = now();
     check(
       Number.isSafeInteger(checkedAt) &&
@@ -145,5 +141,21 @@ export async function readCoverage(
     return result.receipts;
   } catch {
     throw Error("CLA coverage unavailable");
+  }
+}
+
+export async function verifyComments(
+  receipts,
+  { readComment, agreement, effectiveAt },
+) {
+  for (const receipt of receipts) {
+    check(receipt.revision === agreement);
+    const evidence = await readComment(
+      receipt.id,
+      agreement,
+      receipt.commentId,
+      receipt.acceptancePR,
+    );
+    checkComment(evidence, receipt, effectiveAt);
   }
 }

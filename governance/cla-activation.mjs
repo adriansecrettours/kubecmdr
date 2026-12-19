@@ -23,7 +23,7 @@ export function opening(flag, terms, notice, record, now) {
 }
 const root = "https://github.com/dadasco/kubecmdr/blob/";
 const docs = root + "895e0dc4fcc577ce41e878223789c4c032de5acf/";
-const eligible = (pr) =>
+export const eligible = (pr) =>
   pr.ready === true &&
   pr.base === "main" &&
   pr.repoId === 1493706001 &&

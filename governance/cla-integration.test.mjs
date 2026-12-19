@@ -659,3 +659,18 @@ test("the protected handoff orders withdrawal, consumes once and never retries a
     assert.equal(revoked, 2);
   }
 });
+test("withdrawal during the final control read prevents consuming the authorization", async () => {
+  const { io } = ordering();
+  const control = io.control;
+  let count = 0;
+  io.control = async () => {
+    if (++count === 2)
+      io.provider.readComment = async () => {
+        throw Error("withdrawn");
+      };
+    return control();
+  };
+  await assert.rejects(rehearseIntegration(io));
+  assert.equal(count, 2);
+  assert.equal((await io.store.read()).status, "open");
+});

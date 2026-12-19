@@ -172,3 +172,21 @@ test("production order reads require the exact open binding and never write", as
   );
   assert.deepEqual(reads, Array(4).fill(["get-object", "v1/order/current"]));
 });
+
+test("production approval refuses a replacement signer or an integration target", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { approved } = await import("./cla-activation.mjs");
+  const f = fixture();
+  assert.throws(
+    () => privateReader({ ...scope, sourceRepoId: scope.repoId }, f),
+    unavailable,
+  );
+  Object.assign(f, {
+    policy: approved,
+    terms: readFileSync("CLA.md"),
+    notice: readFileSync("docs/contributor-privacy.md"),
+    activationRecord: readFileSync("docs/cla-activation.md"),
+    collectionEnabled: "true",
+  });
+  assert.throws(() => privateReader(scope, f), unavailable);
+});
