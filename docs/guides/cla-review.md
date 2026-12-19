@@ -309,6 +309,16 @@ If a merge response is lost, stop submissions and preserve the original authoriz
 
 Every result is read-only. Complete the independent check of actual job results, outstanding disputes, withdrawal markers and recovery state before considering a new authorization.
 
+## Signed integration rehearsal
+
+The [offline provenance check](../../governance/cla-integration.mjs) compares two independently authenticated revisions. It cannot issue a check, confirm a CLA, grant consent for review or merge anything. External merges remain blocked.
+
+1. Read the original fork PR against current protected main. Require an open, ready PR, a complete signed commit graph, verified authors and co-authors and the original submitter. Block unknown participants and any source contribution by the approving maintainer. Obtain independent, current maintainer approval on that source revision. Bind the review to the source repository, PR, base and head.
+2. Keep the source PR open. Preserve its commits as the second parent of a maintainer-signed merge whose first parent is current main. Require the exact source tree, including file modes and paths. The original source must already include main. Use the single provenance line required by the verifier. After opening the draft, add only a signed, empty native review declaration for that integration PR after obtaining disclosure consent. Any edit or conflict resolution belongs on the source PR and needs a new review. Do not copy contributor code into an ordinary maintainer PR.
+3. Before allowing an integration branch, isolate untrusted builds from the laptop account, credentials, protected caches and release jobs. Verify the signed merge separately from every incoming source commit. Never treat a maintainer signature as evidence that the source code is trusted. The existing automatic request agent and platform jobs do not implement this route.
+4. The offline rehearsal issues two independent challenges for the source revision. It matches every participant against private ownership decisions, compares the full receipt sets and rechecks both revisions and approval after each challenge. Bind fresh coverage for every source participant and the final authorization to both revisions. Require all six checks on the integration revision, authorized native review and fresh verification of both PRs, withdrawals and authority at submission. Reject stale or incomplete evidence. No self-approval on the integration PR can replace independent source approval.
+5. Roll out only after an isolated rehearsal, a separately approved merge restriction and a protected policy change. Verify the result against the rule suite before closing the original PR.
+
 ## Before opening external contributions
 
 - Obtain written legal and privacy approval. Publish the approved terms, effective date, privacy notice and private support route. Limit stored evidence to the approved purpose and retention period.

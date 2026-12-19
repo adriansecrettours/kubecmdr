@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added an offline [signed integration check](docs/guides/cla-review.md#signed-integration-rehearsal) for preserving contributor commits and independent review. External merges stay closed.
+
 - Clarified when a withdrawal blocks a merge in the [CLA](CLA.md) and [privacy notice](docs/contributor-privacy.md). The [activation record](docs/cla-activation.md) keeps collection closed.
 
 - Require both [native platform checks](docs/guides/branch-protection.md#native-parity-checks) alongside the four App checks. The policy App rejects skipped tests and mismatched workflow evidence.

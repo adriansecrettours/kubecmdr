@@ -5,6 +5,7 @@ import "../governance/release-setup.test.mjs";
 import "../governance/production.test.mjs";
 import "../governance/laptop.test.mjs";
 import "../governance/cla-coverage.test.mjs";
+import "../governance/cla-integration.test.mjs";
 import "../governance/cla-github.test.mjs";
 import "../governance/cla-r2.test.mjs";
 import "../governance/cla-rehearsal.test.mjs";
