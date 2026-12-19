@@ -6,6 +6,10 @@ export const privateId = 1499430579;
 export const names = ["docs-release", "unit-tests", "dependencies"];
 export const controller =
   "ee322b8499a4b155f7139220fab610dbb5c9f676ce91af3ce80002ef1801fa5e";
+// Temporary until the protected follow-up pins the generated merge commit.
+// The tree covers the entire reviewed controller including its workflow.
+const replacementTree =
+  "79978b051ca01306f555c52fe0cc9fcbe8d31009a81b2e1206a55b21cf421802";
 const quality =
   "8b91b230c41459c8dc44ca9ad51feb9986cbfe4517337dbc277d35974820d2fa";
 const dependencies =
@@ -40,10 +44,26 @@ export async function laptopEvidence(api, target, external = false) {
     "actions/workflows/checks.yml/runs?branch=main&event=workflow_dispatch",
     "workflow_runs",
   );
-  return verifyRun(api, rev, external, prefix, list, controller);
+  return verifyRun(
+    api,
+    rev,
+    external,
+    prefix,
+    list,
+    controller,
+    replacementTree,
+  );
 }
 
-export async function verifyRun(api, rev, external, prefix, list, expected) {
+export async function verifyRun(
+  api,
+  rev,
+  external,
+  prefix,
+  list,
+  expected,
+  treePin,
+) {
   const matches = list.filter((r) => r.display_title?.startsWith(prefix));
   verify(matches.length > 0 && matches.every((r) => id(r.run_number)));
   matches.sort((a, b) => b.run_number - a.run_number);
@@ -64,7 +84,16 @@ export async function verifyRun(api, rev, external, prefix, list, expected) {
       id(run.id) &&
       run.run_attempt === 1 &&
       passed(run) &&
-      hash(run.head_sha) === expected,
+      typeof run.head_sha === "string" &&
+      /^[a-f0-9]{40}$/.test(run.head_sha) &&
+      !/^0+$/.test(run.head_sha) &&
+      (hash(run.head_sha) === expected ||
+        (external === false &&
+          rev.sourceRepoId === rev.repoId &&
+          run.head_commit?.id === run.head_sha &&
+          typeof run.head_commit.tree_id === "string" &&
+          /^[a-f0-9]{40}$/.test(run.head_commit.tree_id) &&
+          hash(run.head_commit.tree_id) === treePin)),
   );
   const jobs = await all(
     api,
@@ -102,7 +131,7 @@ export async function verifyRun(api, rev, external, prefix, list, expected) {
     conclusion: "success",
     runId: run.id,
     jobId: job.id,
-    controller: expected,
+    controller: hash(run.head_sha),
     external,
   }));
 }

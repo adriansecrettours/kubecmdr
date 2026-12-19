@@ -56,7 +56,8 @@ function fixture() {
     run,
     job,
     runs,
-    check: () => verifyRun(api, rev, false, prefix, runs, digest),
+    check: (tree, external = false) =>
+      verifyRun(api, rev, external, prefix, runs, digest, tree),
   };
 }
 test("a single private job proves the three checks for one exact revision", async () => {
@@ -331,5 +332,38 @@ test("the replacement job publishes exactly the three required App contexts and 
       assert.equal(row.head_sha, rev.headSha);
       assert.deepEqual(JSON.parse(row.external_id), rev);
     }
+  }
+});
+
+test("during rollout only a signed job on the reviewed replacement tree can cross the commit transition", async () => {
+  const tree = "d".repeat(40);
+  const pin = createHash("sha256").update(tree).digest("hex");
+  const replacement = () => {
+    const s = fixture();
+    s.run.head_sha = s.job.head_sha = "e".repeat(40);
+    s.run.head_commit = { id: s.run.head_sha, tree_id: tree };
+    return s;
+  };
+  const good = replacement();
+  const rows = await good.check(pin);
+  assert.equal(
+    rows[0].controller,
+    createHash("sha256").update(good.run.head_sha).digest("hex"),
+  );
+  await assert.rejects(good.check());
+  await assert.rejects(good.check(pin, true));
+  for (const change of [
+    (s) => delete s.run.head_commit,
+    (s) => (s.run.head_commit.id = sha),
+    (s) => (s.run.head_commit.tree_id = sha),
+    (s) => (s.run.head_commit.id = s.run.head_sha = s.job.head_sha = "bad"),
+    (s) => (s.job.head_sha = sha),
+    (s) => (s.run.head_branch = "other"),
+    (s) => s.run.run_attempt++,
+    (s) => s.job.steps.pop(),
+  ]) {
+    const s = replacement();
+    change(s);
+    await assert.rejects(s.check(pin));
   }
 });
