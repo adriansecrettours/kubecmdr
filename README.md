@@ -537,7 +537,7 @@ This runs the automated checks with synthetic data, rebuilds both frontends, the
 
 ## Contributor handbook
 
-Start with [Contributing](CONTRIBUTING.md) or the [agent instructions](AGENTS.md) ([Claude entry point](CLAUDE.md)). External merges are on hold pending [contributor agreement review](CLA.md) and verification.
+Start with [Contributing](CONTRIBUTING.md) or the [agent instructions](AGENTS.md) ([Claude entry point](CLAUDE.md)). External merges remain on hold. Read the [CLA](CLA.md) and check the [activation record](docs/cla-activation.md) before confirming.
 
 - Trace a request in the [architecture guide](ARCHITECTURE.md).
 - Build a view with the [frontend guide](docs/frontend-guide.md) and [design system](docs/design-system.md). For packaging on Windows, see the [Windows guide](docs/guides/windows.md).

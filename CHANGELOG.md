@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Scheduled [CLA collection](docs/cla-activation.md) for eligible new fork PRs from 19 December 2026 at 23:00 UTC. Confirm only when invited by the policy App. External merges remain blocked.
+
 - Added [protected initialization](docs/guides/cla-review.md#initial-suspended-order) for a suspended CLA order with independent readback before activation.
 
 - Exercise the decision withdrawal adapter in the [isolated CLA rehearsal](docs/guides/cla-review.md#private-storage-rehearsal) and verify that repeat requests preserve the original marker.

@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { opening, invitation } from "./cla-activation.mjs";
 import { liveParity } from "./parity-proof.mjs";
 import { connectorEvidence } from "./connector.mjs";
 import { refresh } from "./app.mjs";
@@ -65,8 +67,14 @@ export function reviewClient(api, config, env) {
     await verifyCurrent(rev);
     return proof;
   };
+  const observed = new Map();
   return {
     ...client,
+    async read(repo, number) {
+      const pr = await client.read(repo, number);
+      observed.set(number, pr);
+      return pr;
+    },
     async publish(check) {
       // A completed review may wait in the serialized publication queue.
       // Never gate revocation on a successful read of the new head.
@@ -74,6 +82,21 @@ export function reviewClient(api, config, env) {
         await liveParity(api, revision(check));
         await verifyCurrent(check);
       }
+      const pr = observed.get(check.prNumber);
+      if (
+        pr &&
+        check.sourceRepoId !== check.repoId &&
+        check.conclusion === "failure"
+      )
+        return client.publish(
+          check,
+          invitation(
+            pr,
+            config.collection === true &&
+              matches(revision(check), pr) &&
+              pr.baseSha === config.trustedBase,
+          ),
+        );
       return client.publish(check);
     },
     async evidence(pr) {
@@ -106,6 +129,18 @@ export async function runPolicy(
   let stage = "Configuration";
   try {
     const config = nativeConfig(env);
+    // A missing file must suppress invitations without interrupting revocation.
+    try {
+      config.collection = opening(
+        env.CLA_COLLECTION_ENABLED,
+        await readFile("CLA.md"),
+        await readFile("docs/contributor-privacy.md"),
+        await readFile("docs/cla-activation.md"),
+        Date.now(),
+      );
+    } catch {
+      config.collection = false;
+    }
     stage = "App authentication";
     const api = await authenticate(config, env.POLICY_PRIVATE_KEY);
     await refresh(config.repoId, reviewClient(api, config, env), (phase) => {

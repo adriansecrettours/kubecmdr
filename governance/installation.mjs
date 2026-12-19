@@ -204,7 +204,7 @@ export async function all(api, path, field) {
 }
 
 export function publisher(api, config) {
-  return async (check) => {
+  return async (check, output) => {
     const rev = revision(check);
     requireEvidence(
       rev.repoId === config.repoId &&
@@ -230,22 +230,40 @@ export function publisher(api, config) {
       conclusion: check.conclusion,
       external_id: JSON.stringify(rev),
     };
+    const notice =
+      output &&
+      check.name === "kubecmdr-policy" &&
+      check.conclusion === "failure" &&
+      rev.repoId !== rev.sourceRepoId;
+    const sameNotice = (row) =>
+      row.output?.title === output.title &&
+      row.output?.summary === output.summary;
+    // Preserve the invitation time across identical policy sweeps. A new
+    // invitation after a pause must not inherit the previous completion time.
     if (
-      check.name.startsWith("laptop/") &&
       rows.length === 1 &&
+      (check.name.startsWith("laptop/") || (notice && sameNotice(rows[0]))) &&
       rows[0].head_sha === rev.headSha &&
       Object.entries(payload).every(([k, v]) => rows[0][k] === v)
     )
       return check;
+    const body = notice
+      ? {
+          ...payload,
+          output,
+          completed_at: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+        }
+      : payload;
     const item = rows.length
-      ? await api("check-runs/" + rows[0].id, "PATCH", payload)
-      : await api("check-runs", "POST", { ...payload, head_sha: rev.headSha });
+      ? await api("check-runs/" + rows[0].id, "PATCH", body)
+      : await api("check-runs", "POST", { ...body, head_sha: rev.headSha });
     requireEvidence(id(item.id) && (!rows.length || item.id === rows[0].id));
     const verified = await existing();
     const x = verified[0];
     requireEvidence(
       verified.length === 1 &&
         x.id === item.id &&
+        (!notice || sameNotice(x)) &&
         x.head_sha === rev.headSha &&
         Object.entries(payload).every(([k, v]) => x[k] === v),
     );
