@@ -6,12 +6,15 @@ import { promisify } from "node:util";
 function requireValid(value) {
   if (!value) throw Error("CLA credential verification unavailable");
 }
-export async function probe(env, run = promisify(execFile)) {
+export async function bucketProof(
+  env,
+  run = promisify(execFile),
+  validate = () => {},
+) {
   const {
     R2_ACCOUNT_ID: account,
     R2_ACCESS_KEY_ID: key,
     R2_SECRET_ACCESS_KEY: secret,
-    ROLE: role,
     GITHUB_RUN_ID: runId,
   } = env;
   requireValid(
@@ -25,10 +28,7 @@ export async function probe(env, run = promisify(execFile)) {
       /^[1-9]\d*$/.test(runId),
   );
   requireValid(
-    /^[a-f0-9]{32}$/.test(account) &&
-      /^[a-f0-9]{32}$/i.test(key) &&
-      secret &&
-      ["reader", "intake"].includes(role),
+    /^[a-f0-9]{32}$/.test(account) && /^[a-f0-9]{32}$/i.test(key) && secret,
   );
   const digest = (label, value) =>
     createHash("sha256")
@@ -36,11 +36,7 @@ export async function probe(env, run = promisify(execFile)) {
       .digest("hex");
   const bucket = digest("account", account);
   const identity = digest("key", key.toLowerCase());
-  if (role === "reader") {
-    requireValid(/^[a-f0-9]{64}:[a-f0-9]{64}$/.test(env.EXPECTED));
-    const [prior, writer] = env.EXPECTED.split(":");
-    requireValid(prior === bucket && writer !== identity);
-  }
+  validate(bucket, identity);
   await run(
     "aws",
     [
@@ -65,7 +61,20 @@ export async function probe(env, run = promisify(execFile)) {
       },
     },
   );
-  if (role === "intake") return bucket + ":" + identity;
+  return bucket + ":" + identity;
+}
+
+export async function probe(env, run) {
+  const role = env.ROLE;
+  requireValid(["reader", "intake"].includes(role));
+  const result = await bucketProof(env, run, (bucket, identity) => {
+    if (role === "reader") {
+      requireValid(/^[a-f0-9]{64}:[a-f0-9]{64}$/.test(env.EXPECTED));
+      const [prior, writer] = env.EXPECTED.split(":");
+      requireValid(prior === bucket && writer !== identity);
+    }
+  });
+  if (role === "intake") return result;
 }
 if (import.meta.main) {
   try {
