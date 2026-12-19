@@ -4,6 +4,9 @@
 // descriptions or contributor-supplied flags as evidence.
 import { isDeepStrictEqual } from "node:util";
 import { readCoverage } from "./cla-coverage.mjs";
+import { createHash } from "node:crypto";
+import { decisionDigest, slot } from "./cla-order.mjs";
+import { desiredRules } from "./rules.mjs";
 import { declaration } from "./declaration.mjs";
 import { id, matches, revision } from "./github.mjs";
 
@@ -96,7 +99,10 @@ export function integrationProvenance(data, now) {
 
 // No merge capability. A final authorization must still order withdrawals
 // against the joint source and target, with an independent live window.
-export async function integrationCoverage({ read, provider }) {
+export async function integrationCoverage(io) {
+  return (await snapshot(io)).bound;
+}
+async function snapshot({ read, provider }) {
   try {
     const start = provider.now();
     const original = structuredClone(await read());
@@ -139,8 +145,101 @@ export async function integrationCoverage({ read, provider }) {
       );
       last = end;
     }
-    return bound;
+    return { bound, original, prior, agreement, last };
   } catch {
     throw Error("Integration coverage unavailable");
+  }
+}
+
+// Simulate the last conditional write. Never submit to GitHub or return a
+// portable authorization. Unknown write outcomes require reconciliation.
+export async function rehearseIntegration(io) {
+  try {
+    const prior = slot(await io.store.read());
+    requireEvidence(prior.status === "open");
+    const start = io.provider.now();
+    const control = structuredClone(await io.control());
+    const {
+      bound,
+      original,
+      prior: receipts,
+      agreement,
+      last,
+    } = await snapshot(io);
+    const { source, target } = bound;
+    const requirements = desiredRules(6214250, 6214253).main.rules.find(
+      (r) => r.type === "required_status_checks",
+    ).parameters.required_status_checks;
+    const checks = control.checks;
+    requireEvidence(
+      Array.isArray(checks) &&
+        checks.length === 6 &&
+        new Set(checks.map((c) => c.id)).size === 6 &&
+        requirements.every(({ context, integration_id }) =>
+          checks.some(
+            (c) =>
+              c.name === context &&
+              c.issuer === integration_id &&
+              id(c.id) &&
+              c.verified === true &&
+              c.conclusion === "success" &&
+              matches(target, c),
+          ),
+        ),
+    );
+    const { binding, tip } = control;
+    requireEvidence(
+      binding === prior.binding &&
+        isDeepStrictEqual(await io.control(), control),
+    );
+    const digest = (scope) =>
+      decisionDigest({ scope, agreement, tip, binding });
+    const decision = createHash("sha256")
+      .update(
+        JSON.stringify([
+          "kubecmdr/cla-integration/v1",
+          digest(source),
+          digest(target),
+        ]),
+      )
+      .digest("hex");
+    const valid = (lower) => {
+      const time = io.provider.now();
+      requireEvidence(
+        id(start) &&
+          id(time) &&
+          time >= lower &&
+          last >= start &&
+          time - start < 60000 &&
+          id(control.expiresAt) &&
+          time < control.expiresAt &&
+          original.approval.expiresAt > time &&
+          agreement === io.provider.agreement &&
+          receipts.every(
+            (r) => r.expiresAt > time && (!r.grant || r.grant.expiresAt > time),
+          ),
+      );
+      return time;
+    };
+    requireEvidence(isDeepStrictEqual(await io.read(), original));
+    const before = valid(last);
+    requireEvidence(
+      (await io.store.replace(prior, {
+        ...prior,
+        status: "consumed",
+        decision,
+      })) === true,
+    );
+    const observed = slot(await io.store.read());
+    requireEvidence(
+      observed.binding === binding && observed.decision === decision,
+    );
+    requireEvidence(
+      isDeepStrictEqual(await io.control(), control) &&
+        isDeepStrictEqual(await io.read(), original),
+    );
+    valid(before);
+  } catch {
+    throw Error("Integration rehearsal unavailable");
   }
 }

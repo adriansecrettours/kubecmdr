@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added an offline [signed integration check](docs/guides/cla-review.md#signed-integration-rehearsal) for preserving contributor commits and independent review. External merges stay closed.
+- Added an offline [signed integration check](docs/guides/cla-review.md#signed-integration-rehearsal) for preserving contributor commits, independent approval and withdrawal ordering. External merges stay closed.
 
 - Clarified when a withdrawal blocks a merge in the [CLA](CLA.md) and [privacy notice](docs/contributor-privacy.md). The [activation record](docs/cla-activation.md) keeps collection closed.
 

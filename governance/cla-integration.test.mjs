@@ -1,8 +1,11 @@
+import { isDeepStrictEqual } from "node:util";
+import { suspendAuthorizations } from "./cla-order.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { commentFixture, externalApproved } from "./fixtures.mjs";
 import {
+  rehearseIntegration,
   integrationCoverage,
   integrationProvenance,
 } from "./cla-integration.mjs";
@@ -216,4 +219,121 @@ test("block withdrawal, missing participants, ownership changes and movement dur
     );
     assert.equal(n, 2);
   }
+});
+
+function ordering() {
+  const { io, data } = rehearsal();
+  const binding = "e".repeat(64);
+  const tip = "f".repeat(40);
+  const checks = [
+    "kubecmdr-policy",
+    "laptop/docs-release",
+    "laptop/unit-tests",
+    "laptop/dependencies",
+    "parity-macos",
+    "parity-windows",
+  ].map((name, i) => ({
+    ...data.target,
+    name,
+    issuer: i < 4 ? 6214250 : 15368,
+    verified: true,
+    conclusion: "success",
+    id: i + 1,
+  }));
+  const evidence = {
+    binding,
+    tip,
+    checks,
+    expiresAt: externalApproved.now + 10000,
+  };
+  let row = { binding, status: "open", decision: null };
+  const store = {
+    read: async () => structuredClone(row),
+    async replace(old, next) {
+      if (!isDeepStrictEqual(row, old)) return false;
+      row = structuredClone(next);
+      return true;
+    },
+  };
+  return {
+    io: { ...io, store, control: async () => structuredClone(evidence) },
+    evidence,
+    data,
+  };
+}
+test("consumption binds both PRs and suspension preserves the one decision", async () => {
+  const { io } = ordering();
+  await rehearseIntegration(io);
+  const row = await io.store.read();
+  assert.equal(row.status, "consumed");
+  await suspendAuthorizations(io.store);
+  assert.deepEqual(await io.store.read(), { ...row, status: "suspended" });
+  await assert.rejects(rehearseIntegration(io));
+});
+test("withdrawal wins before conditional consumption even after a clean check", async () => {
+  const { io } = ordering();
+  const replace = io.store.replace;
+  io.store.replace = async (old, next) => {
+    if (next.status === "consumed") await suspendAuthorizations(io.store);
+    return replace(old, next);
+  };
+  await assert.rejects(rehearseIntegration(io));
+  assert.equal((await io.store.read()).decision, null);
+});
+test("uncertain consumption never replays", async () => {
+  const { io } = ordering();
+  const replace = io.store.replace;
+  io.store.replace = async (...args) => {
+    await replace(...args);
+    throw Error();
+  };
+  await assert.rejects(rehearseIntegration(io));
+  assert.equal((await io.store.read()).status, "consumed");
+  await assert.rejects(rehearseIntegration(io));
+});
+test("reject missing or stale checks, changed PR evidence, expired or changed windows", async () => {
+  for (const change of [
+    (e) => e.checks.pop(),
+    (e) => (e.checks[1].issuer = 15368),
+    (e) => (e.checks[1].name = e.checks[0].name),
+    (e) => (e.checks[5].verified = false),
+    (e) => (e.checks[0].conclusion = "skipped"),
+    (e, d) => (e.checks[0].headSha = d.source.headSha),
+    (e) => (e.expiresAt = externalApproved.now),
+    (e) => (e.tip = "1".repeat(40)),
+    (e) => (e.binding = "1".repeat(64)),
+    (e, d) => d.target.prNumber++,
+    (e, d) => (d.approval.dismissed = true),
+  ]) {
+    const { io, evidence, data } = ordering();
+    let n = 0;
+    const original = io.read;
+    io.read = async () => {
+      if (++n === 2) change(evidence, data);
+      return original();
+    };
+    await assert.rejects(rehearseIntegration(io));
+    assert.equal((await io.store.read()).status, "open");
+  }
+});
+test("an edit while reading final controls blocks authorization", async () => {
+  const { io, data } = ordering();
+  const control = io.control;
+  let reads = 0;
+  io.control = async () => {
+    if (++reads === 2) data.sourceOpen = false;
+    return control();
+  };
+  await assert.rejects(rehearseIntegration(io));
+  assert.equal((await io.store.read()).status, "open");
+});
+test("movement during the write leaves the slot consumed and prevents a handoff", async () => {
+  const { io, data } = ordering();
+  const replace = io.store.replace;
+  io.store.replace = async (...args) => {
+    data.targetOpen = false;
+    return replace(...args);
+  };
+  await assert.rejects(rehearseIntegration(io));
+  assert.equal((await io.store.read()).status, "consumed");
 });

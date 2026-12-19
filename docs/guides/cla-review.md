@@ -319,6 +319,10 @@ The [offline provenance check](../../governance/cla-integration.mjs) compares tw
 4. The offline rehearsal issues two independent challenges for the source revision. It matches every participant against private ownership decisions, compares the full receipt sets and rechecks both revisions and approval after each challenge. Bind fresh coverage for every source participant and the final authorization to both revisions. Require all six checks on the integration revision, authorized native review and fresh verification of both PRs, withdrawals and authority at submission. Reject stale or incomplete evidence. No self-approval on the integration PR can replace independent source approval.
 5. Roll out only after an isolated rehearsal, a separately approved merge restriction and a protected policy change. Verify the result against the rule suite before closing the original PR.
 
+The in-memory simulation compares the exact six verified checks on the target, their expected issuers, the independent window and the approval key revision. A single conditional write binds both PR revisions to the same decision. A withdrawal that closes the slot first blocks consumption. A later suspension preserves the decision and prevents another attempt. If a response is lost or either PR moves during the write, stop and reconcile. Never retry a consumed attempt.
+
+The inputs in this exercise are synthetic. It assumes a trusted adapter authenticates signatures, histories, ownership, reviews, job evidence and deadlines. It does not resolve races between independent providers. No production authorization or access to GitHub or R2 is provided by this simulation.
+
 ## Before opening external contributions
 
 - Obtain written legal and privacy approval. Publish the approved terms, effective date, privacy notice and private support route. Limit stored evidence to the approved purpose and retention period.
