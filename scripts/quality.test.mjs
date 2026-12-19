@@ -58,6 +58,7 @@ for (const [filename, workflow] of workflows) {
       [
         "cla-signing.yml",
         "cla-access.yml",
+        "cla-merge-access.yml",
         "cla-window.yml",
         "cla-recovery.yml",
       ].includes(filename)
@@ -65,7 +66,10 @@ for (const [filename, workflow] of workflows) {
       assert.deepEqual(checked.on, { workflow_dispatch: null });
       assert.deepEqual(Object.keys(checked.jobs), ["verify"]);
       const job = checked.jobs.verify;
-      assert.equal(job.environment, "cla-reader");
+      assert.equal(
+        job.environment,
+        filename === "cla-merge-access.yml" ? "cla-merge" : "cla-reader",
+      );
       assert.equal(job["runs-on"], "ubuntu-24.04");
       assert.equal(
         job.if,
@@ -116,21 +120,26 @@ for (const [filename, workflow] of workflows) {
                 CLA_WINDOW_APP_KEY: "${{ secrets.CLA_WINDOW_APP_KEY }}",
               },
             }
-          : filename === "cla-access.yml"
+          : filename === "cla-merge-access.yml"
             ? {
-                run: "node governance/cla-access.mjs",
-                env: {
-                  CLA_APPROVAL_APP_KEY: "${{ secrets.CLA_APPROVAL_APP_KEY }}",
-                  CLA_APPROVAL_IDS: "${{ secrets.CLA_APPROVAL_IDS }}",
-                },
+                run: "node governance/cla-merge-access.mjs",
+                env: { CLA_MERGE_APP_KEY: "${{ secrets.CLA_MERGE_APP_KEY }}" },
               }
-            : {
-                run: "node governance/cla-signing.mjs",
-                env: {
-                  CLA_COVERAGE_SIGNING_KEY:
-                    "${{ secrets.CLA_COVERAGE_SIGNING_KEY }}",
+            : filename === "cla-access.yml"
+              ? {
+                  run: "node governance/cla-access.mjs",
+                  env: {
+                    CLA_APPROVAL_APP_KEY: "${{ secrets.CLA_APPROVAL_APP_KEY }}",
+                    CLA_APPROVAL_IDS: "${{ secrets.CLA_APPROVAL_IDS }}",
+                  },
+                }
+              : {
+                  run: "node governance/cla-signing.mjs",
+                  env: {
+                    CLA_COVERAGE_SIGNING_KEY:
+                      "${{ secrets.CLA_COVERAGE_SIGNING_KEY }}",
+                  },
                 },
-              },
       );
       delete job.steps[3].env;
     }
@@ -432,6 +441,7 @@ for (const [filename, workflow] of workflows) {
       "cla-credentials.yml",
       "cla-signing.yml",
       "cla-access.yml",
+      "cla-merge-access.yml",
       "cla-window.yml",
       "cla-recovery.yml",
     ].includes(filename)

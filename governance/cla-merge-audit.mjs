@@ -1,4 +1,4 @@
-import { decisionDigest, slot } from "./cla-order.mjs";
+import { decisionDigest, integrationDecision, slot } from "./cla-order.mjs";
 // Offline diagnostic for a future rollout. Never grants authority to merge.
 import { drift, nativeParityRules } from "./rules.mjs";
 import { id } from "./github.mjs";
@@ -99,7 +99,10 @@ export function reconcileMerge(ids, evidence) {
     const { scope } = attempt;
     requireEvidence(
       row.binding === attempt.binding &&
-        row.decision === decisionDigest(attempt),
+        row.decision ===
+          (Object.hasOwn(attempt, "source")
+            ? integrationDecision(attempt)
+            : decisionDigest(attempt)),
     );
     requireEvidence(
       scope.repoId === 1493706001 &&

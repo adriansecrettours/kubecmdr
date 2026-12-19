@@ -301,7 +301,7 @@ The [protected rehearsal](https://github.com/dadasco/kubecmdr/actions/runs/50418
 
 The lab used a frozen base and one synthetic status. It did not establish the order of GitHub receipt and suspension or exercise real contributors, a persistent production journal, the web UI or all six production checks.
 
-If a merge response is lost, stop submissions and preserve the original authorization and active rules. Never retry. The [offline reconciliation check](../../governance/cla-merge-audit.mjs) models the proposed production rules. Supply the independently pinned App and rule IDs, original revision, agreement digest, approval tip and window binding. Read the authoritative decision, PR, source commit, merge commit, current main and rule suite independently. Never accept these inputs from a PR.
+If a merge response is lost, stop submissions and preserve the original authorization and active rules. Never retry. The [offline reconciliation check](../../governance/cla-merge-audit.mjs) models the proposed production rules. Supply the independently pinned App and rule IDs, original revision, agreement digest, approval tip and window binding. For a signed integration, supply both original revisions in the attempt. Set `source` to the fork PR revision and `scope` to the maintainer integration PR revision. Reconstruct the joint digest in that order. Never substitute a later fork tip or retry a missing response. Read the authoritative decision, integration PR, source commit, merge commit, current main and rule suite independently. Never accept these inputs from a PR.
 
 - `hold` means the evidence is missing or inconsistent. A moved branch, deleted fork or unavailable rule source needs investigation.
 - `merged-review-required` means the evidence matches and the decision was suspended. Investigate the withdrawal privately and keep subsequent attempts blocked.
@@ -314,6 +314,14 @@ Every result is read-only. Complete the independent check of actual job results,
 Inventory exports and backups that Dadasco controls, including copies hosted by providers. Check their deletion deadlines and keep withdrawal markers until replay is impossible. Test a restore in isolation. If evidence is incomplete, block reuse and require fresh confirmation and independent verification.
 
 [R2 deletion visibility](https://developers.cloudflare.com/r2/reference/consistency/) cannot establish when all [redundant copies](https://developers.cloudflare.com/r2/reference/durability/) expire. Record provider responses and the applicable terms privately. Escalate unresolved deletion requests. Check [Actions log and artifact retention](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository) before enabling intake. Verify the 90-day repository setting and review older runs and artifact overrides separately. Verify that operational logs Dadasco keeps outside Actions meet the 30-day deadline. Keep private content out of logs and artifacts. Reassess the notice if provider terms or retention settings change.
+
+## Verify the merge App
+
+Run **CLA merge App verification** manually on protected main. Approve only the reviewed first attempt in `cla-merge`. Keep administrator bypass off and require the maintainer. Store only `CLA_MERGE_APP_KEY` there. The [probe](../../governance/cla-merge-access.mjs) checks the registered App, its only installation and repository, requests read-only access and revokes that token. Stop on any failure, including unconfirmed revocation. Never use a rehearsal credential or a contributor checkout.
+
+The [merge adapter](../../governance/cla-integration.mjs) has no dispatch workflow. It requires a trusted coordinator to obtain and revoke a dedicated installation token, supply independent authenticated readers and pin the separate authority ruleset. Never accept these inputs from a PR. Verify both rulesets throughout the attempt. The update restriction must permit only the merge App through a PR. The six required checks remain mandatory for the App.
+
+The adapter can only consume the current open R2 slot using its observed ETag. It cannot create or reopen it. A withdrawal that wins the conditional write prevents submission. After consumption, stop on changed evidence or suspension observed at readback. Submit at most once against the exact integration head. A later withdrawal blocks future attempts. Treat a missing response as unresolved and follow the [reconciliation procedure](#verified-lab-result-and-lost-responses). Verify the merge parents, actor and rule suite independently even after a successful response.
 
 ## Production withdrawal boundary
 
