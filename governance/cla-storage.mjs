@@ -89,7 +89,7 @@ export async function withStorage(
           "--endpoint-url",
           this.endpoint,
           "--bucket",
-          "kubecmdr-cla",
+          synthetic ? "kubecmdr-cla-rehearsal" : "kubecmdr-cla",
           "--key",
           prefix + Key,
           ...args,

@@ -79,6 +79,7 @@ test("reader exposes only lookup and production storage never runs rehearsal cle
   };
   const calls = [];
   const run = async (cmd, args) => {
+    assert.equal(args[args.indexOf("--bucket") + 1], "kubecmdr-cla");
     const key = args[args.indexOf("--key") + 1];
     assert.match(key, /^v1\/(acceptance|blocked)\/[a-f0-9]{64}$/);
     calls.push(args[1]);

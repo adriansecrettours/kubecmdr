@@ -34,7 +34,7 @@ function fixture() {
     );
     assert.equal(args.includes(env.R2_SECRET_ACCESS_KEY), false);
     assert.equal(options.env.AWS_SECRET_ACCESS_KEY, env.R2_SECRET_ACCESS_KEY);
-    assert.equal(args[args.indexOf("--bucket") + 1], "kubecmdr-cla");
+    assert.equal(args[args.indexOf("--bucket") + 1], "kubecmdr-cla-rehearsal");
     assert.equal(
       args[args.indexOf("--endpoint-url") + 1],
       "https://" + env.R2_ACCOUNT_ID + ".eu.r2.cloudflarestorage.com",
