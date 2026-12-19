@@ -243,6 +243,8 @@ header[data-tauri-drag-region] {
   top: 0;
   flex: none;
   min-height: 42px;
+}
+header[data-macos-controls] {
   padding-left: 92px; /* Native close, minimize and zoom buttons */
 }
 header[data-tauri-drag-region] :is(.brand, .guard) {

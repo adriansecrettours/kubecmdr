@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed the extra space to the left of the logo in the Windows desktop app. The top bar now uses the standard 12 px inset.
 - Skip the [shared native cache step](docs/guides/branch-protection.md#integration-build-cache) for integration branches on both platforms.
 
 - Require [isolated guest results](docs/guides/review-operations.md#laptop-isolation) on maintainer integration branches. External merges stay blocked.
