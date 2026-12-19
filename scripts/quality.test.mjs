@@ -37,6 +37,24 @@ for (const [filename, workflow] of workflows) {
         job.steps[2].run,
         "node governance/cla-maintainer-probe.mjs",
       );
+      assert.deepEqual(job.steps[2].env, {
+        GH_TOKEN: "${{ github.token }}",
+        PR: "${{ inputs.pr }}",
+        HEAD_SHA: "${{ inputs.head }}",
+        RULE_ISSUED: "${{ inputs.issued }}",
+        RULE_PROOF: "${{ inputs.proof }}",
+      });
+      const inputs = checked.on.workflow_dispatch.inputs;
+      assert.deepEqual(Object.keys(inputs).sort(), [
+        "head",
+        "issued",
+        "pr",
+        "proof",
+      ]);
+      for (const value of Object.values(inputs)) {
+        assert.equal(value.type, "string");
+        assert.equal(value.required, true);
+      }
       delete job.permissions;
     }
     if (filename === "cla.yml") {

@@ -12,6 +12,14 @@ on:
         description: Full reviewed PR head SHA
         required: true
         type: string
+      issued:
+        description: Signed snapshot time in milliseconds
+        required: true
+        type: string
+      proof:
+        description: Detached signature for this read-only test
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -40,3 +48,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ inputs.pr }}
           HEAD_SHA: ${{ inputs.head }}
+          RULE_ISSUED: ${{ inputs.issued }}
+          RULE_PROOF: ${{ inputs.proof }}

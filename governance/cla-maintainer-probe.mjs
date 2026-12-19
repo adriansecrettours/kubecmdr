@@ -1,4 +1,5 @@
 import { inspectDeployment } from "./cla-maintainer.mjs";
+import { verifySignature, verifySnapshot } from "./cla-rule-proof.mjs";
 import { id } from "./github.mjs";
 import { request, requireEvidence as check } from "./installation.mjs";
 
@@ -39,12 +40,31 @@ export async function probe(env, api) {
 }
 if (import.meta.main) {
   try {
-    await probe(process.env, (path) =>
+    const env = process.env;
+    const api = (path) =>
       request(
         "https://api.github.com/repos/dadasco/kubecmdr/" + path,
         process.env.GH_TOKEN,
         "GET",
-      ),
+      );
+    const keys = await request(
+      "https://api.github.com/users/astachowiak/gpg_keys",
+      env.GH_TOKEN,
+      "GET",
+    );
+    await verifySnapshot(
+      api,
+      {
+        prNumber: Number(env.PR),
+        baseSha: env.GITHUB_SHA,
+        headSha: env.HEAD_SHA,
+      },
+      Number(env.RULE_ISSUED),
+      (m) => verifySignature(m, env.RULE_PROOF, keys),
+    );
+    await probe(env, api);
+    console.log(
+      "Verified signed administrator snapshot against current rules.",
     );
     console.log(
       "Verified the read-only deployment approval and merged revision.",

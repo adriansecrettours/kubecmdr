@@ -329,9 +329,22 @@ Keep the update restriction off until the maintainer path succeeds. The [read-on
 
 Require the maintainer to review the full head and PR number in the run title before approving the first deployment to `cla-merge`. Verify the approval for that same run and environment independently. A probe approval cannot authorize a merge. Recheck the candidate and deployment immediately before submitting a head-pinned request. Confirm the resulting parents, tree, actor, rules and token revocation privately. Freeze on uncertainty and never retry a possibly completed request.
 
-Run **Read-only CLA maintainer deployment** from protected main immediately after a protected merge. Enter the PR number and its full reviewed head SHA. Check the title and main commit before approval. The probe checks the approval and second parent on the current signed merge. It has no App credentials and cannot validate a future merge or replace the open PR preflight.
+Run **Read-only CLA maintainer deployment** immediately after a protected merge. Use the [local verification procedure](#signed-ruleset-rehearsal) to bind the PR and reviewed head to current main. Check the title and main commit before approval. The probe checks the approval and second parent on the current signed merge. It has no App credentials and cannot validate a future merge or replace the open PR preflight.
 
 This diagnostic grants no authority. A separate rollout must verify the protected dispatcher, rejection cases and recovery before changing the main rule.
+
+## Signed ruleset rehearsal
+
+GitHub [restricts visibility of bypass actors](https://docs.github.com/en/rest/repos/rules#get-a-repository-ruleset). Use the administrator's trusted Mac and a clean checkout of protected main. Never run this command from a contributor branch. With the maintainer signed in to GitHub CLI and GnuPG available, replace NUMBER with the PR just merged.
+
+```sh
+node governance/cla-rule-local.mjs NUMBER --verify
+node governance/cla-rule-local.mjs NUMBER --dispatch
+```
+
+The first command signs and verifies locally. The second repeats verification and requests one read-only run. The signer requires the explicit empty bypass list, six expected checks and matching administrator and public evidence. Only the PR number, reviewed head, timestamp and detached signature are workflow inputs. The job compares the same policy and update time twice and checks the signature against the pinned public key. Update the pin only through protected review after independently confirming a key change.
+
+Approve within 15 minutes of signing and keep main and rules unchanged until completion. If the run expires, stop and check for pending deployments before requesting a fresh test. The snapshot can be reused during that interval for the same read-only comparison. It cannot authorize a merge, prove continuous enforcement or substitute for live checks at submission. Keep production merge dispatch off.
 
 ## Verify the merge App
 
