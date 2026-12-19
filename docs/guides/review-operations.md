@@ -110,9 +110,9 @@ schedule. Do not retry an old dispatch. Start a fresh private job.
 
 ### Controller transition
 
-Freeze other merges, releases and controller edits. During this transition only, a signed same-repository job may use the reviewed replacement tree as well as the current commit. GitHub must report the tree on the exact run commit and the job must still match that commit. Keep guest results separate. Do not retry a failed or incomplete run against an older controller.
+Require the pinned controller commit on both the private run and its job. A matching source tree alone cannot authorize either a maintainer or a guest build. Keep guest evidence separate.
 
-Verify the private merge parents, signature and tree before switching the Mac launcher and native review agent. On the first public follow-up, require successful evidence from that new controller and retire the temporary tree allowance in favor of its exact commit. Stop on drift. Leave external merges closed.
+For a controller change, freeze other merges, releases and controller edits. Review the replacement and verify the private merge parents, signature and tree before switching the Mac launcher and native review agent. Verify a fresh run against the exact new pin and remove any temporary migration allowance before resuming merges. Stop on drift or incomplete evidence. Leave external merges closed.
 
 ### Laptop isolation
 
