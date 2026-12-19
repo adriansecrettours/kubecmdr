@@ -263,7 +263,10 @@ test("withdraw during a decision read, then deny a second download", async () =>
     "get withdrawn",
     "get withdrawn",
     "get decisions",
+    "get withdrawn",
     "put withdrawn",
+    "get withdrawn",
+    "get withdrawn",
     "get withdrawn",
     "get withdrawn",
     "head decisions",
@@ -623,6 +626,36 @@ test("the temporary session must read and update only its own synthetic slot", a
       assert.equal(writes, 0);
     }
     assert.equal(negative, 1);
+    assert.equal(objects.size, 0);
+  }
+});
+
+test("withdrawal requires exact marker bytes on initial verification and repeat, even if a reader would block", async () => {
+  for (const badRead of [1, 3]) {
+    const { run, objects } = fixture();
+    let reads = 0,
+      writes = 0,
+      injected = false;
+    await assert.rejects(
+      rehearse(env, async (cmd, args, opts) => {
+        const key = args[args.indexOf("--key") + 1];
+        const marker = key.includes("/withdrawn/");
+        if (marker && args[1] === "put-object") writes++;
+        const result = await run(cmd, args, opts);
+        if (
+          marker &&
+          args[1] === "get-object" &&
+          objects.has(key) &&
+          ++reads === badRead
+        ) {
+          injected = true;
+          await writeFile(args.at(-1), '{"withdrawn":false}');
+        }
+        return result;
+      }),
+    );
+    assert.equal(injected, true);
+    assert.equal(writes, 1);
     assert.equal(objects.size, 0);
   }
 });

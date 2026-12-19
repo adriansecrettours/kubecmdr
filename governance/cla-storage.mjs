@@ -379,32 +379,35 @@ export async function withStorage(
         );
       }
     }
-    if (withdrawing)
-      return await work(async (target, policy) => {
-        const Key = "v1/withdrawn/" + decisionKey(target, policy);
-        const Body = '{"withdrawn":true}';
-        await withdraw(current(), async () => {
-          const confirmed = async () => {
-            const row = await client.getObject({ Key });
-            check(
-              row.ContentLength === Body.length &&
-                (await row.Body.transformToString()) === Body,
-            );
-          };
-          try {
-            await confirmed();
-            return;
-          } catch (error) {
-            if (
-              error.name !== "NoSuchKey" ||
-              error.$metadata?.httpStatusCode !== 404
-            )
-              throw error;
-          }
-          await client.putObject({ Key, Body, IfNoneMatch: "*" });
+    async function withdrawDecision(order, target, policy) {
+      const Key = "v1/withdrawn/" + decisionKey(target, policy);
+      const Body = '{"withdrawn":true}';
+      await withdraw(order, async () => {
+        const confirmed = async () => {
+          const row = await client.getObject({ Key });
+          check(
+            row.ContentLength === Body.length &&
+              (await row.Body.transformToString()) === Body,
+          );
+        };
+        try {
           await confirmed();
-        });
+          return;
+        } catch (error) {
+          if (
+            error.name !== "NoSuchKey" ||
+            error.$metadata?.httpStatusCode !== 404
+          )
+            throw error;
+        }
+        await client.putObject({ Key, Body, IfNoneMatch: "*" });
+        await confirmed();
       });
+    }
+    if (withdrawing)
+      return await work((target, policy) =>
+        withdrawDecision(current(), target, policy),
+      );
     if (mode === "merge") return await work(current());
     if (mode === "reader")
       return await work(
@@ -430,15 +433,24 @@ export async function withStorage(
       await work(store);
       check(created.size === 2);
       stage = "Decision test failed.";
-      const digest = randomBytes(32).toString("hex");
+      const target = {
+        repoId: 1493706001,
+        sourceRepoId: 123,
+        prNumber: 1,
+        headSha: "a".repeat(40),
+        baseSha: "b".repeat(40),
+      };
+      const policy = {
+        revision: randomBytes(32).toString("hex"),
+        privacy: randomBytes(32).toString("hex"),
+      };
+      const digest = decisionKey(target, policy);
       const body = JSON.stringify({ synthetic: true, digest });
-      const write = (kind, Body) =>
-        client.putObject({
-          Key: "v1/" + kind + "/" + digest,
-          Body,
-          IfNoneMatch: "*",
-        });
-      await write("decisions", body);
+      await client.putObject({
+        Key: "v1/decisions/" + digest,
+        Body: body,
+        IfNoneMatch: "*",
+      });
       const initial = await decision(digest);
       check(Buffer.isBuffer(initial) && initial.equals(Buffer.from(body)));
       stage = "Order test failed.";
@@ -491,9 +503,11 @@ export async function withStorage(
           // Suspend a real synthetic slot between the decision download
           // and the final marker check. The stale grant must lose.
           const during = await decision(digest, () =>
-            withdraw(order, () => write("withdrawn", '{"withdrawn":true}')),
+            withdrawDecision(order, target, policy),
           );
           check(during === withdrawn && created.size === 5);
+          // Repeating a withdrawal must verify the same bytes without another write.
+          await withdrawDecision(order, target, policy);
           check((await decision(digest)) === withdrawn);
         }
         const granted = await replace(open, consumed);
