@@ -4,7 +4,8 @@ import { custodianSource } from "./cla-custodian.mjs";
 import { approvedDocuments } from "./cla-intake.mjs";
 import { githubAcceptance } from "./cla-github.mjs";
 import { coverageResolver, issueCoverage } from "./cla-issuer.mjs";
-import { loadSigner } from "./cla-signing.mjs";
+import { approved, opening } from "./cla-activation.mjs";
+import { coveragePin, loadSigner } from "./cla-signing.mjs";
 import { id, matches, revision } from "./github.mjs";
 
 // No production entry point. The caller must authenticate and independently
@@ -24,12 +25,15 @@ export function privateReader(
     readObject,
     encodedKey,
     publicPin,
+    activationRecord,
+    collectionEnabled,
   },
 ) {
   try {
     const scope = revision(target);
     if (
       scope.repoId !== 1493706001 ||
+      scope.sourceRepoId === scope.repoId ||
       scope.headSha === scope.baseSha ||
       typeof store.lookup !== "function" ||
       Object.keys(store).length !== 1 ||
@@ -43,6 +47,18 @@ export function privateReader(
       throw Error();
     const start = now();
     const documents = approvedDocuments(policy, terms, notice, start);
+    // Never use the production signer with test documents, or vice versa.
+    if (
+      policy.revision === approved.revision ||
+      (publicPin ?? coveragePin) === coveragePin
+    ) {
+      if (
+        policy.revision !== approved.revision ||
+        (publicPin !== undefined && publicPin !== coveragePin) ||
+        !opening(collectionEnabled, terms, notice, activationRecord, start)
+      )
+        throw Error();
+    }
     const privateKey = loadSigner(encodedKey, publicPin);
     const { readComment } = githubAcceptance({
       ...documents,

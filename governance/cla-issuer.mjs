@@ -23,7 +23,8 @@ export function coverageResolver(sources) {
       );
       const accounts = current.contributors;
       check(
-        current.isDraft === false &&
+        scope.sourceRepoId !== scope.repoId &&
+          current.isDraft === false &&
           current.sourceRepoId === scope.sourceRepoId &&
           current.baseSha === scope.baseSha &&
           current.headSha === scope.headSha &&
@@ -92,6 +93,7 @@ export async function issueCoverage(
         snapshot.validUntil > start &&
         snapshot.validUntil <= start + 60000 &&
         id(createdAt) &&
+        createdAt >= collectionAt &&
         createdAt <= start &&
         Array.isArray(people) &&
         Array.isArray(decisions) &&

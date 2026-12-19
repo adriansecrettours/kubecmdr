@@ -69,8 +69,17 @@ for (const [filename, workflow] of workflows) {
       assert.deepEqual(checked.on, {
         issue_comment: { types: ["created", "edited", "deleted"] },
       });
-      assert.deepEqual(Object.keys(checked.jobs), ["intake"]);
+      assert.deepEqual(Object.keys(checked.jobs), ["intake", "verify"]);
       const job = checked.jobs.intake;
+      const expected = structuredClone(job);
+      expected.needs = "intake";
+      expected.if =
+        "github.event.action == 'created' && github.run_attempt == '1' && vars.CLA_COLLECTION_ENABLED == 'true'";
+      expected.environment = "cla-reader";
+      expected.steps[2].run = "node governance/cla-readback.mjs";
+      assert.deepEqual(checked.jobs.verify, expected);
+      delete checked.jobs.verify.permissions;
+      delete checked.jobs.verify.steps[2].env;
       assert.equal(
         job.if,
         "github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.event.issue.pull_request && (github.event.action == 'edited' || github.event.action == 'deleted' || (github.event.action == 'created' && vars.CLA_COLLECTION_ENABLED == 'true' && startsWith(github.event.comment.body, 'I agree to the kubecmdr CLA (SHA-256 ')))",
