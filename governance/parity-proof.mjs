@@ -43,7 +43,7 @@ export function verifyParity(read, number, base, head, id) {
   );
   const jobs = read(path + "/jobs?filter=latest&per_page=100");
   const checks = read(
-    "commits/" + head + "/check-runs?filter=latest&per_page=100",
+    "commits/" + head + "/check-runs?filter=all&per_page=100",
   );
   requireProof(
     jobs.total_count === 2 &&
@@ -90,4 +90,68 @@ if (import.meta.main) {
   console.log(
     "Both native jobs passed for the supplied PR revision. Recheck current refs and policy before merge.",
   );
+}
+
+// Called only by the protected App. Never choose a workflow or issuer from a PR.
+export async function liveParity(api, rev) {
+  const workflow = "actions/workflows/458240832";
+  const definition = ".github/workflows/parity.yml";
+  requireProof(rev.repoId === repo && rev.sourceRepoId === repo);
+  for (const sha of [rev.baseSha, rev.headSha]) {
+    const file = await api("contents/" + definition + "?ref=" + sha);
+    requireProof(
+      file.type === "file" &&
+        file.path === definition &&
+        file.sha === "bdfc4520107585c067caab4fcd810421e609ef8b",
+    );
+  }
+  const state = await api(workflow);
+  requireProof(
+    state.id === 458240832 &&
+      state.path === definition &&
+      state.state === "active",
+  );
+  const list = await api(
+    workflow +
+      "/runs?event=pull_request&head_sha=" +
+      rev.headSha +
+      "&per_page=100",
+  );
+  requireProof(list.total_count === 1 && list.workflow_runs.length === 1);
+  const id = list.workflow_runs[0].id;
+  requireProof(Number.isSafeInteger(id) && id > 0);
+  const path = "actions/runs/" + id;
+  const jobs = path + "/jobs?filter=latest&per_page=100";
+  const checks =
+    "commits/" + rev.headSha + "/check-runs?filter=all&per_page=100";
+  const data = new Map();
+  for (const key of [path, jobs, checks]) data.set(key, await api(key));
+  const run = data.get(path);
+  requireProof(run.run_attempt === 1 && run.check_suite_id > 0);
+  verifyParity(
+    (key) => data.get(key),
+    rev.prNumber,
+    rev.baseSha,
+    rev.headSha,
+    id,
+  );
+  for (const job of data.get(jobs).jobs) {
+    const steps = job.steps.filter(
+      (s) => s.name === "Run native suites with one compiler cache server",
+    );
+    requireProof(
+      job.id > 0 &&
+        steps.length === 1 &&
+        steps[0].status === "completed" &&
+        steps[0].conclusion === "success",
+    );
+  }
+  return {
+    id,
+    suite: run.check_suite_id,
+    jobs: data
+      .get(jobs)
+      .jobs.map((j) => j.id)
+      .sort(),
+  };
 }

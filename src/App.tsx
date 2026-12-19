@@ -239,7 +239,10 @@ function ActiveApp({ host }: { host: Host }) {
   );
   return (
     <div className="shell">
-      <header data-tauri-drag-region={mode === "desktop" ? "" : undefined}>
+      <header
+        data-tauri-drag-region={mode === "desktop" ? "" : undefined}
+        data-macos-controls={mode === "desktop" && navigator.platform.startsWith("Mac") ? "" : undefined}
+      >
         {mode === "desktop" ? (
           <div className="brand" title="kubecmdr">
             {brand}

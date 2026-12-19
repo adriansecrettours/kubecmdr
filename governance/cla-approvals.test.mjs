@@ -1,0 +1,215 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { githubApprovals, approvalMessage } from "./cla-approvals.mjs";
+const key = "a".repeat(64),
+  digest = "b".repeat(64),
+  oid = "c".repeat(40);
+const keyId = "1234567890ABCDEF";
+const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+const pin = publicKey
+  .export({ format: "der", type: "spki" })
+  .toString("base64");
+const windowId = "e".repeat(64);
+function fixture() {
+  const proof = {
+    digest,
+    signature: sign(null, approvalMessage(key, digest, windowId), privateKey),
+  };
+
+  const signature = {
+    __typename: "GpgSignature",
+    state: "VALID",
+    isValid: true,
+    keyId,
+    signer: { databaseId: 152498 },
+  };
+  const blob = {
+    __typename: "Blob",
+    byteSize: 61,
+    isTruncated: false,
+    isBinary: false,
+    text: pin + "\n",
+  };
+  const commit = {
+    __typename: "Commit",
+    oid,
+    tree: { entries: [{ name: "custodian.pub" }] },
+    author: { user: { databaseId: 152498 } },
+    signature,
+    file: { mode: 33188, type: "blob", object: blob },
+  };
+  const repo = {
+    databaseId: 77,
+    owner: { __typename: "Organization", databaseId: 206176390 },
+    name: "kubecmdr-cla-approvals",
+    visibility: "PRIVATE",
+    isArchived: false,
+    isFork: false,
+    isDisabled: false,
+    defaultBranchRef: { name: "main", target: commit },
+  };
+  const response = { data: { repository: repo } };
+  let reads = 0;
+  const options = {
+    repositoryId: 77,
+    keyId,
+    currentCommit: Object.assign(async () => oid, { binding: () => windowId }),
+    pin,
+    readProof: async () => proof,
+    call: async (path, method, payload) => {
+      reads++;
+      assert.equal(path, "/graphql");
+      assert.equal(method, "POST");
+      assert.deepEqual(payload.variables, { path: "custodian.pub" });
+      assert.match(payload.query, /file\(path:\s*\$path\)/);
+      return response;
+    },
+  };
+  return {
+    proof,
+    options,
+    repo,
+    commit,
+    blob,
+    signature,
+    response,
+    reads: () => reads,
+    read: () => githubApprovals(options)(key),
+  };
+}
+test("read only signed approval digests and never cache a revoked result", async () => {
+  const f = fixture();
+  const read = githubApprovals(f.options);
+  assert.equal(await read(key), digest);
+  f.commit.file = null;
+  await assert.rejects(read(key));
+  assert.equal(f.reads(), 2);
+});
+for (const [label, alter] of Object.entries({
+  legacyDigest: (f) => {
+    f.blob.text = digest + "\n";
+    f.blob.byteSize = 65;
+  },
+  wrongPin: (f) => (f.options.pin = "A".repeat(60)),
+  substitutedDigest: (f) => (f.proof.digest = "d".repeat(64)),
+  badSignature: (f) => (f.proof.signature[5] ^= 1),
+  renewedWindow: (f) =>
+    (f.options.currentCommit.binding = () => "1".repeat(64)),
+  lostProof: (f) => (f.options.readProof = async () => null),
+  unrelatedGitFile: (f) => f.commit.tree.entries.push({ name: "v1" }),
+  wrongRepository: (f) => f.repo.databaseId++,
+  wrongOrganization: (f) => f.repo.owner.databaseId++,
+  public: (f) => (f.repo.visibility = "PUBLIC"),
+  fork: (f) => (f.repo.isFork = true),
+  archived: (f) => (f.repo.isArchived = true),
+  disabled: (f) => (f.repo.isDisabled = true),
+  branch: (f) => (f.repo.defaultBranchRef.name = "test"),
+  rollback: (f) => (f.commit.oid = "d".repeat(40)),
+  unpinned: (f) => (f.options.currentCommit = async () => null),
+  withdrawn: (f) => {
+    let i = 0;
+    f.options.currentCommit = Object.assign(
+      async () => (++i === 1 ? oid : null),
+      { binding: () => windowId },
+    );
+  },
+  otherAuthor: (f) => f.commit.author.user.databaseId++,
+  wrongSigner: (f) => f.signature.signer.databaseId++,
+  wrongKey: (f) => (f.signature.keyId = "ABCDEF1234567890"),
+  unsigned: (f) => (f.commit.signature = null),
+  invalid: (f) => (f.signature.isValid = false),
+  expired: (f) => (f.signature.state = "EXPIRED_KEY"),
+  symlink: (f) => (f.commit.file.mode = 40960),
+  large: (f) => f.blob.byteSize++,
+  binary: (f) => (f.blob.isBinary = true),
+  truncated: (f) => (f.blob.isTruncated = true),
+  extra: (f) => (f.blob.text += "private"),
+  partial: (f) => (f.response.errors = [{ message: "private" }]),
+  outage: (f) =>
+    (f.options.call = async () => {
+      throw Error("private diagnostic");
+    }),
+}))
+  test("reject " + label + " without exposing decision metadata", async () => {
+    const f = fixture();
+    alter(f);
+    await assert.rejects(f.read(), { message: "CLA approval unavailable" });
+  });
+test("reject untrusted path before access", async () => {
+  const f = fixture();
+  await assert.rejects(githubApprovals(f.options)("../CLA.md"));
+  assert.equal(f.reads(), 0);
+});
+
+test("a known digest cannot authorize another lookup or survive proof deletion", async () => {
+  const f = fixture();
+  const read = githubApprovals(f.options);
+  await assert.rejects(read("d".repeat(64)));
+  assert.equal(await read(key), digest);
+  f.proof.signature.fill(0);
+  await assert.rejects(read(key));
+});
+
+test("a detached proof requires the same live window on both sides of the lookup", async () => {
+  const { approvalValue, approvalWindow } = await import("./cla-window.mjs");
+  const { createHash } = await import("node:crypto");
+  const now = 1800000000000;
+  const f = fixture();
+  let value = approvalValue(oid, now);
+  const reader = () =>
+    approvalWindow({
+      recoveryCutoff: async () => 1,
+      expected: oid,
+      now: () => now,
+      get: async () => ({
+        name: "CLA_APPROVAL_WINDOW",
+        value,
+        updated_at: new Date(now).toISOString(),
+      }),
+    });
+  function issue() {
+    const binding = createHash("sha256")
+      .update(JSON.stringify(["kubecmdr/cla-binding/v2", value, now, 1]))
+      .digest("hex");
+    f.proof.signature = sign(
+      null,
+      approvalMessage(key, digest, binding),
+      privateKey,
+    );
+  }
+  issue();
+  f.options.currentCommit = reader();
+  assert.equal(await f.read(), digest);
+  value = approvalValue(oid, now);
+  f.options.currentCommit = reader();
+  await assert.rejects(f.read());
+  issue();
+  f.options.readProof = async () => {
+    value = "suspended";
+    return f.proof;
+  };
+  await assert.rejects(f.read());
+});
+
+test("bind the verified public key to the approved signed tree without reading proofs", async () => {
+  const { verifyCustodianPin } = await import("./cla-approvals.mjs");
+  const { createHash } = await import("node:crypto");
+  const hash = createHash("sha256")
+    .update(JSON.stringify(["kubecmdr/cla-custodian/v1", 77, oid, keyId, pin]))
+    .digest("hex");
+  const probe = (f) => verifyCustodianPin(f.options.call, 77, hash);
+  await probe(fixture());
+  for (const mutate of [
+    (f) => (f.signature.isValid = false),
+    (f) => (f.commit.oid = "d".repeat(40)),
+    (f) => (f.signature.keyId = "B".repeat(16)),
+    (f) => (f.blob.text = "A".repeat(60) + "\n"),
+    (f) => (f.repo.visibility = "PUBLIC"),
+    (f) => f.commit.tree.entries.push({ name: "extra" }),
+  ]) {
+    const f = fixture();
+    mutate(f);
+    await assert.rejects(probe(f));
+  }
+});

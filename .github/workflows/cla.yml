@@ -10,7 +10,7 @@ permissions:
 jobs:
   intake:
     # Remove the literal stop only in a protected activation PR after written clearance.
-    if: false && vars.CLA_COLLECTION_ENABLED == 'true' && github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.event.issue.pull_request && (github.event.action != 'created' || startsWith(github.event.comment.body, 'I agree to the kubecmdr CLA (SHA-256 '))
+    if: false && github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.event.issue.pull_request && (github.event.action == 'edited' || github.event.action == 'deleted' || (github.event.action == 'created' && vars.CLA_COLLECTION_ENABLED == 'true' && startsWith(github.event.comment.body, 'I agree to the kubecmdr CLA (SHA-256 ')))
     environment: cla-intake
     permissions:
       contents: read

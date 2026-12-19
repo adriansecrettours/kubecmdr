@@ -108,9 +108,11 @@ async function evaluate(item, client) {
       if (decide({ ...before, automated, now: client.now() }).length) return;
       if (!client.evidence && !before.cla.enabled)
         return publish(client, rev, "success");
+      let observed,
+        uncertain = false;
       try {
         await publish(client, rev, "success");
-        const observed = await read();
+        observed = await read();
         if (
           matches(rev, observed) &&
           isDeepStrictEqual(before, await snapshot(client, observed)) &&
@@ -119,10 +121,18 @@ async function evaluate(item, client) {
         )
           return true;
       } catch {
-        await invalidate(client, rev);
-        throw Error("Policy publication could not be verified");
+        uncertain = true;
       }
-      await invalidate(client, rev);
+      // A replacement SHA can carry its own green check. Attempt both
+      // revocations even when GitHub fails to confirm the first write.
+      try {
+        await invalidate(client, rev);
+      } finally {
+        observed ??= await read();
+        if (observed.headSha !== rev.headSha)
+          await invalidate(client, revision(observed));
+      }
+      if (uncertain) throw Error("Policy publication could not be verified");
     }
   });
 }

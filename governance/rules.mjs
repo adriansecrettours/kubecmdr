@@ -51,6 +51,8 @@ export function desiredRules(appId, releaseActorId) {
             { context: "laptop/docs-release", integration_id: appId },
             { context: "laptop/unit-tests", integration_id: appId },
             { context: "laptop/dependencies", integration_id: appId },
+            { context: "parity-macos", integration_id: 15368 },
+            { context: "parity-windows", integration_id: 15368 },
           ],
         },
       },
@@ -109,22 +111,15 @@ export function drift(expected, actual) {
   return issues;
 }
 
-// Preview only. Keep the active four-check baseline until a coordinated rollout.
+// Preserve the explicit --native-parity interface. All modes require six checks.
 export function nativeParityRules(
   policyId,
   releaseId,
   { sourceOnly = false } = {},
 ) {
-  const rules = sourceOnly
+  return sourceOnly
     ? sourceRules(policyId, releaseId)
     : desiredRules(policyId, releaseId);
-  const checks = rules.main.rules.find(
-    (rule) => rule.type === "required_status_checks",
-  ).parameters.required_status_checks;
-  for (const context of ["parity-macos", "parity-windows"]) {
-    checks.push({ context, integration_id: 15368 });
-  }
-  return rules;
 }
 
 if (import.meta.main) {

@@ -22,6 +22,8 @@ test("readback tolerates generated metadata and rule ordering", () => {
     { context: "laptop/docs-release", integration_id: 10 },
     { context: "laptop/unit-tests", integration_id: 10 },
     { context: "laptop/dependencies", integration_id: 10 },
+    { context: "parity-macos", integration_id: 15368 },
+    { context: "parity-windows", integration_id: 15368 },
   ]);
   assert.deepEqual(actual.creation.bypass_actors, [
     { actor_type: "Integration", actor_id: 20, bypass_mode: "always" },
