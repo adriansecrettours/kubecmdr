@@ -13,6 +13,7 @@ export async function rehearse(env, run, report, request) {
       env.GITHUB_REF === "refs/heads/main" &&
       env.GITHUB_RUN_ATTEMPT === "1" &&
       env.GITHUB_EVENT_NAME === "workflow_dispatch" &&
+      env.CLA_REHEARSAL_BUCKET === "kubecmdr-cla-rehearsal" &&
       env.R2_ACCESS_KEY_ID &&
       env.R2_SECRET_ACCESS_KEY,
   );
