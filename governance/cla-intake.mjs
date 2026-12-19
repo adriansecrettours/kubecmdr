@@ -15,6 +15,7 @@ function requireValid(value) {
 const suspendedDocuments = new Set([
   "8b0cb1dc5e8f7586646bf37f4ebf79cd8dd79331abeae9883249a1f41cc5987c",
   "01847b7824ed50d279b8091949a31aaf9e65810a6003396927faae8593ddb98a",
+  "dbdbabd0067239cd49bde9688d5f403434a6492c3f23e0809eae41891fa5d4bc",
 ]);
 
 export function approvedDocuments(policy, terms, notice, time) {
