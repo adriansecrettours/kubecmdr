@@ -24,7 +24,7 @@ try {
       <stop stop-color="#fff6df"/><stop offset="1" stop-color="#ffbd97"/>
     </linearGradient>
     <rect x="10" y="10" width="100" height="100" rx="24" fill="url(#tile)"/>
-    <g transform="translate(21.5 21.5) scale(.77)">${artwork}</g>
+    <g transform="translate(16 16) scale(.88)">${artwork}</g>
   </svg>`,
   );
   execFileSync(join(root, "node_modules/.bin/tauri"), [

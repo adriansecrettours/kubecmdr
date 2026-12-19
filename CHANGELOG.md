@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Enlarged the wheel and terminal prompt in the Windows and macOS app icons by 14% to make them easier to see at small sizes.
+
 - Check authorship before inviting contributors and [independently verify confirmations](docs/guides/cla-review.md#verify-a-new-contributor-confirmation) after protected intake. External merges stay on hold.
 
 - Added a protected [merge handoff comparison](docs/guides/cla-review.md#verify-the-merge-handoff) without issuing any storage or GitHub App tokens.
