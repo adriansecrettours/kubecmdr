@@ -73,7 +73,7 @@ for (const [filename, workflow] of workflows) {
       const job = checked.jobs.intake;
       assert.equal(
         job.if,
-        "false && github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.event.issue.pull_request && (github.event.action == 'edited' || github.event.action == 'deleted' || (github.event.action == 'created' && vars.CLA_COLLECTION_ENABLED == 'true' && startsWith(github.event.comment.body, 'I agree to the kubecmdr CLA (SHA-256 ')))",
+        "github.repository_id == '1493706001' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && github.event.issue.pull_request && (github.event.action == 'edited' || github.event.action == 'deleted' || (github.event.action == 'created' && vars.CLA_COLLECTION_ENABLED == 'true' && startsWith(github.event.comment.body, 'I agree to the kubecmdr CLA (SHA-256 ')))",
       );
       assert.equal(job.environment, "cla-intake");
       assert.equal(job["runs-on"], "ubuntu-24.04");
@@ -81,6 +81,7 @@ for (const [filename, workflow] of workflows) {
         contents: "read",
         "pull-requests": "read",
         issues: "read",
+        checks: "read",
       });
       delete job.permissions;
       assert.equal(job.steps.length, 3);

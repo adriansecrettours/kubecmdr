@@ -14,7 +14,7 @@ const approval = {
   effectiveAt: 1800000000000,
   collectionAt: 1800000000000,
 };
-test("disabled intake exits before reading an event or opening storage", () => {
+test("untrusted intake exits before reading an event or opening storage", () => {
   const child = spawnSync(process.execPath, ["governance/cla-intake.mjs"], {
     encoding: "utf8",
     env: {
@@ -46,16 +46,16 @@ test("require both approved document hashes and the effective instant", () => {
       ),
     );
   }
-  // Freeze the closed texts for comparison. These hashes cannot enable intake.
-  const closedTexts = {
+  // Each document is required in its own role.
+  const pinnedTexts = {
     "CLA.md":
       "8b0cb1dc5e8f7586646bf37f4ebf79cd8dd79331abeae9883249a1f41cc5987c",
     "docs/contributor-privacy.md":
       "dbdbabd0067239cd49bde9688d5f403434a6492c3f23e0809eae41891fa5d4bc",
   };
   const record = readFileSync("docs/cla-activation.md", "utf8");
-  assert.match(record, /Collection is closed/);
-  for (const [path, expected] of Object.entries(closedTexts)) {
+  assert.match(record, /2026-12-19T23:00:00Z/);
+  for (const [path, expected] of Object.entries(pinnedTexts)) {
     assert.ok(record.includes(expected), path);
     const closed = readFileSync(path);
     assert.equal(digest(closed), expected, path);

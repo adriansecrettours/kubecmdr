@@ -6,6 +6,7 @@ export function checkPolicy(checked) {
   assert.equal(checked.on.workflow_dispatch, null);
   assert.equal(job.outputs, undefined);
   assert.deepEqual(job.steps[3].env, {
+    CLA_COLLECTION_ENABLED: "${{ vars.CLA_COLLECTION_ENABLED }}",
     NATIVE_REVIEW_ENABLED: "${{ vars.NATIVE_REVIEW_ENABLED }}",
     POLICY_ENABLED: "${{ vars.OPENAI_REVIEW_ENABLED }}",
     POLICY_INSTALLATION_ID: "${{ vars.POLICY_INSTALLATION_ID }}",

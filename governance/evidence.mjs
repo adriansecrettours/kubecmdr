@@ -178,6 +178,7 @@ export function productionClient(api, config, review) {
       base: p.base.ref,
       name: p.head.ref,
       authorId: p.user.id,
+      createdAt: Date.parse(p.created_at),
       ready: p.state === "open" && p.draft === false,
       merge: p.merge_commit_sha,
       count: p.commits,

@@ -1,8 +1,8 @@
 # Contributing to kubecmdr
 
-External merges are on hold until collection opens under the [agreement](CLA.md) and contributor coverage can be verified. Opening a PR gives no assent. Do not post signatures or employer records. See the [CLA review checklist](docs/guides/cla-review.md) for remaining steps. Discuss scope with a maintainer before submitting external work. Use [private reporting](SECURITY.md) for security issues.
+External merges are on hold. Opening a PR gives no assent. Discuss scope with a maintainer before submitting work. Use [private reporting](SECURITY.md) for security issues.
 
-Once enabled, the [GitHub comment process](CLA.md#acceptance-on-github) will let each person confirm once per agreement version. Review the [contributor privacy notice](docs/contributor-privacy.md) before considering it. The [activation record](docs/cla-activation.md) shows that collection is closed. Do not submit a confirmation or company records.
+Read the [CLA](CLA.md), [privacy notice](docs/contributor-privacy.md) and [activation record](docs/cla-activation.md). For new ready fork PRs targeting main, sign every commit and wait for an invitation in the current `kubecmdr-policy` check. The failed verdict reflects the external merge hold. Only follow the [confirmation procedure](CLA.md#acceptance-on-github) after the published start and when that check says collection is open for your PR. Do not post private information, signatures or employer records. Contact Dadasco privately about company authority.
 
 ## Start a change
 

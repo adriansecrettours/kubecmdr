@@ -25,3 +25,4 @@ import "../governance/cla-merge-access.test.mjs";
 import "../governance/cla-maintainer.test.mjs";
 import "../governance/cla-rule-proof.test.mjs";
 import "../governance/cla-initialize.test.mjs";
+import "../governance/cla-activation.test.mjs";

@@ -4,20 +4,12 @@ import { githubAcceptance, requireFreshConfirmation } from "./cla-github.mjs";
 import { withStorage } from "./cla-storage.mjs";
 import { request } from "./installation.mjs";
 
-// A separate protected change must pin both final documents after clearance.
-// No secret, workflow dispatch or repository variable can override this.
-const approved = null;
+import { approved, opening, requireInvitation } from "./cla-activation.mjs";
 function requireValid(value) {
   if (!value) throw Error("CLA intake unavailable.");
 }
-// These texts defer to the closed activation record. Remove the pins only
-// when a protected activation change binds both hashes and both UTC times.
-const suspendedDocuments = new Set([
-  "8b0cb1dc5e8f7586646bf37f4ebf79cd8dd79331abeae9883249a1f41cc5987c",
-  "01847b7824ed50d279b8091949a31aaf9e65810a6003396927faae8593ddb98a",
-  "dbdbabd0067239cd49bde9688d5f403434a6492c3f23e0809eae41891fa5d4bc",
-]);
-
+const obsoletePrivacy =
+  "01847b7824ed50d279b8091949a31aaf9e65810a6003396927faae8593ddb98a";
 export function approvedDocuments(policy, terms, notice, time) {
   requireValid(
     Number.isSafeInteger(time) &&
@@ -27,6 +19,15 @@ export function approvedDocuments(policy, terms, notice, time) {
       policy.collectionAt >= policy.effectiveAt &&
       policy.collectionAt <= time,
   );
+  if (
+    [policy.revision, policy.privacy].some(
+      (h) => h === approved.revision || h === approved.privacy,
+    )
+  ) {
+    requireValid(
+      Object.entries(approved).every(([key, v]) => policy[key] === v),
+    );
+  }
   for (const [bytes, hash] of [
     [terms, policy.revision],
     [notice, policy.privacy],
@@ -34,7 +35,7 @@ export function approvedDocuments(policy, terms, notice, time) {
     requireValid(
       Buffer.isBuffer(bytes) &&
         bytes.length > 0 &&
-        !suspendedDocuments.has(hash) &&
+        hash !== obsoletePrivacy &&
         createHash("sha256").update(bytes).digest("hex") === hash &&
         !/\bdraft\b|assent is disabled|no effective date|collection is closed/i.test(
           bytes.toString(),
@@ -47,7 +48,16 @@ export function approvedDocuments(policy, terms, notice, time) {
 
 export function intakeAdapter({ policy, terms, notice, now, call, store }) {
   const documents = approvedDocuments(policy, terms, notice, now());
-  return githubAcceptance({ ...store, ...documents, now, call });
+  return githubAcceptance({
+    ...store,
+    ...documents,
+    now,
+    call,
+    invitation:
+      documents.revision === approved.revision
+        ? async (pr, acceptedAt) => requireInvitation(call, pr, acceptedAt)
+        : undefined,
+  });
 }
 
 async function checkMain(env, call) {
@@ -103,11 +113,29 @@ async function intake(env) {
   );
   const call = (path, method = "GET", body) =>
     request("https://api.github.com" + path, env.GH_TOKEN, method, body);
+  const event = JSON.parse(await readFile(env.GITHUB_EVENT_PATH, "utf8"));
+  requireIntakeAction(env.CLA_COLLECTION_ENABLED, event.action);
+  // No pre-opening comment can be a confirmation. Unknown timestamps
+  // still take the conservative withdrawal path.
+  if (
+    event.action !== "created" &&
+    (Date.now() < approved.collectionAt ||
+      Date.parse(event.comment?.created_at) < approved.collectionAt)
+  )
+    return;
   await checkMain(env, call);
   const terms = await readFile("CLA.md");
   const notice = await readFile("docs/contributor-privacy.md");
-  const event = JSON.parse(await readFile(env.GITHUB_EVENT_PATH, "utf8"));
-  requireIntakeAction(env.CLA_COLLECTION_ENABLED, event.action);
+  if (event.action === "created")
+    requireValid(
+      opening(
+        env.CLA_COLLECTION_ENABLED,
+        terms,
+        notice,
+        await readFile("docs/cla-activation.md"),
+        Date.now(),
+      ),
+    );
   await withStorage("intake", env, async (store) => {
     const adapter = intakeAdapter({
       policy: approved,
