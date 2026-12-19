@@ -365,3 +365,106 @@ test("production invalidation orders suspension before the marker and preserves 
     }
   }
 });
+
+test("decision withdrawal closes the slot before a permanent, verified marker and preserves prior authorization", async () => {
+  const { withStorage } = await import("./cla-storage.mjs");
+  const { writeFile, readFile } = await import("node:fs/promises");
+  const env = {
+    R2_ACCOUNT_ID: "a".repeat(32),
+    R2_ACCESS_KEY_ID: "example",
+    R2_SECRET_ACCESS_KEY: "example",
+  };
+  const target = {
+    repoId: 1493706001,
+    sourceRepoId: 123,
+    prNumber: 5,
+    headSha: "a".repeat(40),
+    baseSha: "b".repeat(40),
+  };
+  const key =
+    "v1/withdrawn/" +
+    digest(
+      JSON.stringify({
+        domain: "kubecmdr/cla-decisions/v1",
+        ...target,
+        revision: approval.revision,
+        privacy: approval.privacy,
+      }),
+    );
+  for (const fault of [
+    "none",
+    "consumed",
+    "duplicate",
+    "unknown",
+    "lost",
+    "wrong",
+    "reopened",
+  ]) {
+    const decision = fault === "consumed" ? "d".repeat(64) : null;
+    let state = {
+      binding: "e".repeat(64),
+      status: decision ? "consumed" : "open",
+      decision,
+    };
+    let writes = 0,
+      marker = fault === "duplicate" ? '{"withdrawn":true}' : null;
+    const run = async (cmd, args) => {
+      const path = args[args.indexOf("--key") + 1];
+      assert.equal(args[args.indexOf("--bucket") + 1], "kubecmdr-cla");
+      const tag = () => '"' + digest(JSON.stringify(state)).slice(0, 32) + '"';
+      if (path === "v1/order/current") {
+        if (args[1] === "get-object")
+          await writeFile(args.at(-1), JSON.stringify(state));
+        else {
+          assert.equal(args[1], "put-object");
+          assert.equal(args[args.indexOf("--if-match") + 1], tag());
+          const next = JSON.parse(await readFile(args.at(-1), "utf8"));
+          assert.deepEqual(next, { ...state, status: "suspended" });
+          state = next;
+        }
+        return { stdout: JSON.stringify({ ETag: tag() }) };
+      }
+      assert.equal(path, key);
+      assert.equal(state.status, "suspended");
+      if (args[1] === "get-object") {
+        if (!marker)
+          throw {
+            code: 254,
+            stderr: JSON.stringify(
+              {
+                Code: fault === "unknown" ? "AccessDenied" : "NoSuchKey",
+                Message: "error",
+              },
+              null,
+              4,
+            ),
+          };
+        return writeFile(args.at(-1), fault === "wrong" ? "{}" : marker);
+      }
+      assert.equal(args[1], "put-object");
+      assert.equal(args[args.indexOf("--if-none-match") + 1], "*");
+      writes++;
+      marker = await readFile(args.at(-1), "utf8");
+      assert.equal(marker, '{"withdrawn":true}');
+      if (fault === "lost") throw Error();
+      if (fault === "reopened")
+        state = { binding: "f".repeat(64), status: "open", decision: null };
+    };
+    const result = withStorage(
+      "withdrawal",
+      env,
+      (withdraw) => withdraw(target, approval),
+      run,
+    );
+    if (["unknown", "lost", "wrong", "reopened"].includes(fault))
+      await assert.rejects(result);
+    else await result;
+    assert.equal(
+      writes,
+      ["duplicate", "unknown"].includes(fault) ? 0 : 1,
+      fault,
+    );
+    assert.equal(state.status, "suspended");
+    assert.equal(state.decision, decision);
+  }
+});

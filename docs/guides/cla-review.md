@@ -473,3 +473,11 @@ or credentials in a variable.
    data and cannot grant approval. A failed revocation requires investigation.
 4. Keep the window suspended. This probe does not test a live contributor
    decision, issue a coverage receipt or remove the external hold.
+
+## Decision withdrawal
+
+The [storage adapter](../../governance/cla-storage.mjs) provides a separate withdrawal operation with no live dispatcher. Keep intake closed. Verify the request privately and suspend the independent window first. Determine every affected revision and the applicable agreement and privacy hashes from trusted evidence. Never take an object path or digest from a PR.
+
+For each revision, the adapter derives the same key as the reader, suspends the current authorization without erasing any consumed decision and conditionally creates a permanent withdrawal marker. It verifies the exact marker bytes and checks the slot again even after an uncertain write. A prior durable authorization retains its place in the ordering. The marker blocks subsequent use of that decision.
+
+On missing evidence, unexpected reopening or uncertain storage results, keep issuance and merges suspended. Reconcile the slot, markers and GitHub outcome privately before acknowledging the request. Require a fresh independent decision for further work. Never remove a withdrawal marker to restore coverage.
