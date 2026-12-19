@@ -369,3 +369,138 @@ test("an integration requires matching guest evidence even with all six checks g
     assert.equal((await io.store.read()).status, "open");
   }
 });
+
+test("the protected handoff orders withdrawal, consumes once and never retries an uncertain merge", async () => {
+  const { mergeIntegration } = await import("./cla-integration.mjs");
+  const { authorityPreview } = await import("./cla-merge-audit.mjs");
+  const { readFile, writeFile } = await import("node:fs/promises");
+  for (const scenario of [
+    "scope",
+    "success",
+    "withdraw",
+    "suspended",
+    "race",
+    "unknown",
+    "lost",
+    "drift",
+    "bypass",
+    "wrong",
+    "denied",
+    "stale",
+  ]) {
+    const { io, evidence, data } = ordering();
+    const ids = {
+      main: 29527607,
+      authority: 5,
+      bot: 371003947,
+      merger: 6296080,
+      policy: 6214250,
+      release: 6214253,
+    };
+    const plan = authorityPreview(ids);
+    for (const key of ["main", "authority"])
+      Object.assign(plan[key], {
+        id: ids[key],
+        source_type: "Repository",
+        source: "dadasco/kubecmdr",
+      });
+    let reads = 0;
+    io.rules = async () => {
+      if (scenario === "bypass")
+        plan.main.bypass_actors = plan.authority.bypass_actors;
+      if (scenario === "drift" && ++reads === 3)
+        plan.authority.enforcement = "disabled";
+      return structuredClone(plan);
+    };
+    const env = {
+      R2_ACCOUNT_ID: "a".repeat(32),
+      R2_ACCESS_KEY_ID: "example",
+      R2_SECRET_ACCESS_KEY: "example",
+    };
+    let row = {
+      binding: evidence.binding,
+      status: scenario === "suspended" ? "suspended" : "open",
+      decision: null,
+    };
+    let writes = 0,
+      puts = 0;
+    const run = async (cmd, args, options) => {
+      const arg = (k) => args[args.indexOf(k) + 1];
+      assert.equal(cmd, "aws");
+      assert.equal(options.env.AWS_MAX_ATTEMPTS, "1");
+      assert.equal(arg("--key"), "v1/order/current");
+      assert.equal(arg("--bucket"), "kubecmdr-cla");
+      const tag = '"' + (writes ? "f" : "a").repeat(32) + '"';
+      if (args[1] === "get-object") {
+        await writeFile(args.at(-1), JSON.stringify(row));
+        return { stdout: JSON.stringify({ ETag: tag }) };
+      }
+      assert.equal(args[1], "put-object");
+      assert.equal(arg("--if-match"), tag);
+      assert.equal(row.status, "open");
+      writes++;
+      if (scenario === "withdraw") {
+        row.status = "suspended";
+        throw { code: 254, stderr: '{"Code":"PreconditionFailed"}' };
+      }
+      row = JSON.parse(await readFile(arg("--body"), "utf8"));
+      assert.equal(row.status, "consumed");
+      assert.match(row.decision, /^[0-9a-f]{64}$/);
+      if (scenario === "unknown") throw Error("lost write response");
+      if (scenario === "race") row.status = "suspended";
+      if (scenario === "stale") data.sourceOpen = false;
+      return { stdout: JSON.stringify({ ETag: '"' + "f".repeat(32) + '"' }) };
+    };
+    const sha = "9".repeat(40);
+    const send = async (url, o) => {
+      if (o.method === "GET") {
+        assert.equal(url, "https://api.github.com/installation/repositories");
+        return Response.json({
+          total_count: scenario === "scope" ? 2 : 1,
+          repositories: [
+            {
+              id: 1493706001,
+              full_name: "dadasco/kubecmdr",
+              owner: { id: 206176390 },
+              fork: false,
+              archived: false,
+            },
+          ],
+        });
+      }
+      puts++;
+      assert.equal(
+        url,
+        "https://api.github.com/repos/dadasco/kubecmdr/pulls/2/merge",
+      );
+      assert.equal(o.method, "PUT");
+      assert.equal(o.redirect, "error");
+      assert.deepEqual(JSON.parse(o.body), {
+        sha: data.target.headSha,
+        merge_method: "merge",
+      });
+      assert.equal(row.status, "consumed");
+      if (scenario === "lost") throw Error("unknown outcome");
+      return Response.json(
+        { merged: scenario !== "wrong", sha },
+        { status: scenario === "denied" ? 403 : 200 },
+      );
+    };
+    const attempt = () => mergeIntegration(io, env, "test", 5, send, run);
+    if (scenario === "success") assert.equal(await attempt(), sha);
+    else await assert.rejects(attempt());
+    assert.equal(
+      puts,
+      ["success", "lost", "wrong", "denied"].includes(scenario) ? 1 : 0,
+      scenario,
+    );
+    assert.equal(
+      writes,
+      ["scope", "suspended", "bypass"].includes(scenario) ? 0 : 1,
+      scenario,
+    );
+    const before = puts;
+    await assert.rejects(attempt());
+    assert.equal(puts, before);
+  }
+});

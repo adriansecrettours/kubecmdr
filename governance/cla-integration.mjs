@@ -1,5 +1,5 @@
 import { controller, names } from "./laptop.mjs";
-// Offline only. A trusted reader must independently authenticate both open,
+// No workflow activation. A trusted reader must independently authenticate both open,
 // non-draft PRs to main, the complete source participants, the Git trees,
 // the maintainer's pinned signature and the latest review. Never use PR
 // descriptions or contributor-supplied flags as evidence.
@@ -7,7 +7,9 @@ import { isDeepStrictEqual } from "node:util";
 import { readCoverage } from "./cla-coverage.mjs";
 import { createHash } from "node:crypto";
 import { decisionDigest, slot } from "./cla-order.mjs";
-import { desiredRules } from "./rules.mjs";
+import { authorityPreview } from "./cla-merge-audit.mjs";
+import { withStorage } from "./cla-storage.mjs";
+import { desiredRules, drift } from "./rules.mjs";
 import { declaration } from "./declaration.mjs";
 import { id, matches, revision } from "./github.mjs";
 
@@ -156,6 +158,10 @@ async function snapshot({ read, provider }) {
 // Simulate the last conditional write. Never submit to GitHub or return a
 // portable authorization. Unknown write outcomes require reconciliation.
 export async function rehearseIntegration(io) {
+  await authorize(io);
+}
+
+async function authorize(io, submit) {
   try {
     const prior = slot(await io.store.read());
     requireEvidence(prior.status === "open");
@@ -263,7 +269,107 @@ export async function rehearseIntegration(io) {
         isDeepStrictEqual(await io.read(), original),
     );
     valid(before);
+    if (submit) {
+      requireEvidence(observed.status === "consumed");
+      return await submit(target);
+    }
   } catch {
-    throw Error("Integration rehearsal unavailable");
+    throw Error(
+      submit
+        ? "Merge unconfirmed. Reconcile before any new attempt."
+        : "Integration rehearsal unavailable",
+    );
   }
+}
+
+// No dispatch entry point. Only a protected coordinator may provide the
+// authenticated readers, independently pinned authority ID and scoped token.
+// Keep the original PR evidence and the six-check rule separate from the
+// authority rule. Never turn a consumed decision into a reusable permit.
+export async function mergeIntegration(
+  io,
+  env,
+  token,
+  authority,
+  send = fetch,
+  run,
+) {
+  const ids = {
+    policy: 6214250,
+    release: 6214253,
+    merger: 6296080,
+    bot: 371003947,
+    main: 29527607,
+    authority,
+  };
+  const plan = authorityPreview(ids);
+  requireEvidence(typeof token === "string" && token.length > 0);
+  const scope = await send("https://api.github.com/installation/repositories", {
+    method: "GET",
+    headers: {
+      Authorization: "Bearer " + token,
+      "User-Agent": "kubecmdr-cla-merge",
+    },
+    redirect: "error",
+    signal: AbortSignal.timeout(15000),
+  });
+  requireEvidence(scope.status === 200);
+  const listing = await scope.json();
+  const [repo] = listing.repositories;
+  requireEvidence(
+    listing.total_count === 1 &&
+      listing.repositories.length === 1 &&
+      repo.id === repository &&
+      repo.full_name === "dadasco/kubecmdr" &&
+      repo.owner.id === 206176390 &&
+      repo.fork === false &&
+      repo.archived === false,
+  );
+  const control = async () => {
+    const state = await io.control();
+    const rules = await io.rules();
+    requireEvidence(drift(plan, rules).length === 0);
+    for (const name of ["main", "authority"]) {
+      const rule = rules[name];
+      requireEvidence(
+        rule.id === ids[name] &&
+          rule.source_type === "Repository" &&
+          rule.source === "dadasco/kubecmdr",
+      );
+    }
+    return state;
+  };
+  return withStorage(
+    "merge",
+    env,
+    (store) =>
+      authorize({ ...io, store, control }, async (target) => {
+        const url =
+          "https://api.github.com/repos/dadasco/kubecmdr/pulls/" +
+          target.prNumber +
+          "/merge";
+        const reply = await send(url, {
+          method: "PUT",
+          headers: {
+            Authorization: "Bearer " + token,
+            "User-Agent": "kubecmdr-cla-merge",
+            "Content-Type": "application/json",
+          },
+          redirect: "error",
+          signal: AbortSignal.timeout(15000),
+          body: JSON.stringify({ sha: target.headSha, merge_method: "merge" }),
+        });
+        requireEvidence(reply.status === 200);
+        const result = await reply.json();
+        requireEvidence(
+          result.merged === true &&
+            typeof result.sha === "string" &&
+            /^[a-f0-9]{40}$/.test(result.sha) &&
+            !/^0+$/.test(result.sha) &&
+            ![target.baseSha, target.headSha].includes(result.sha),
+        );
+        return result.sha;
+      }),
+    run,
+  );
 }

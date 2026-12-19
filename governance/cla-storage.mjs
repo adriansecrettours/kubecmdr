@@ -21,7 +21,9 @@ export async function withStorage(
   lab,
 ) {
   const synthetic = mode === "rehearsal";
-  check(synthetic || mode === "intake" || mode === "reader");
+  check(
+    synthetic || mode === "intake" || mode === "reader" || mode === "merge",
+  );
   const dir = await mkdtemp(join(tmpdir(), "cla-test-"));
   const temporary = () => join(dir, randomBytes(16).toString("hex"));
   const prefix = synthetic
@@ -68,6 +70,12 @@ export async function withStorage(
       this.endpoint = endpoint;
     }
     async call(operation, Key, ...args) {
+      if (mode === "merge")
+        check(
+          Key === "v1/order/current" &&
+            (operation === "get-object" ||
+              (operation === "put-object" && args[0] === "--if-match")),
+        );
       check(
         /^v1\/(acceptance|blocked)\/[a-f0-9]{64}$/.test(Key) ||
           (!synthetic && Key === "v1/order/current") ||
@@ -231,8 +239,8 @@ export async function withStorage(
         await rm(path, { force: true });
       }
     }
-    // One fixed production object. Only rehearsal can create slots or
-    // consume grants. Each operation has its own observed versions.
+    // One fixed production object. Only rehearsal can create slots. The merge adapter can
+    // only consume one open grant. Each operation has its own observed versions.
     function orderStore(Key) {
       const tags = new Map();
       async function read() {
@@ -263,10 +271,18 @@ export async function withStorage(
       }
       async function replace(previous, next) {
         const tag = tags.get(JSON.stringify(previous));
+        if (mode === "merge") {
+          check(
+            slot(previous).status === "open" &&
+              slot(next).status === "consumed",
+          );
+          tags.delete(JSON.stringify(previous));
+        }
         check(
           tag &&
             next.binding === previous.binding &&
             (synthetic ||
+              mode === "merge" ||
               (mode === "intake" &&
                 next.status === "suspended" &&
                 next.decision === previous.decision)),
@@ -323,6 +339,7 @@ export async function withStorage(
         before.binding === after.binding && before.decision === after.decision,
       );
     }
+    if (mode === "merge") return await work(current());
     if (mode === "reader")
       return await work(
         { lookup: store.lookup },
