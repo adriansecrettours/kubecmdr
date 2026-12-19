@@ -106,3 +106,13 @@ export async function verifyRun(api, rev, external, prefix, list, expected) {
     external,
   }));
 }
+
+// Match the private controller. The namespace can only remove trust.
+export function requiresGuest(pr, { repoId, maintainerId }) {
+  verify(typeof pr.name === "string" && pr.name.length > 0);
+  return (
+    pr.authorId !== maintainerId ||
+    pr.sourceRepoId !== repoId ||
+    pr.name.toLowerCase().startsWith("cla-integration/")
+  );
+}

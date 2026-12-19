@@ -323,6 +323,16 @@ Before dispatch, provision an independent random 32-byte `CLA_HANDOFF_KEY` as lo
 
 Keep the CLI probe read-only. Do not apply a repository-wide update restriction until ordinary maintainer PRs have a verified path through it. The separate authority rule would otherwise lock out normal merges.
 
+## Maintainer merge rehearsal
+
+Keep the update restriction off until the maintainer path succeeds. The [read-only preflight](../../governance/cla-maintainer.mjs) checks the current protected base, signed maintainer commits, the existing ruleset and all six results. It rejects forks, integration branches, co-authors and incomplete comparisons. Never route external work through this path.
+
+Require the maintainer to review the full head and PR number in the run title before approving the first deployment to `cla-merge`. Verify the approval for that same run and environment independently. A probe approval cannot authorize a merge. Recheck the candidate and deployment immediately before submitting a head-pinned request. Confirm the resulting parents, tree, actor, rules and token revocation privately. Freeze on uncertainty and never retry a possibly completed request.
+
+Run **Read-only CLA maintainer deployment** from protected main immediately after a protected merge. Enter the PR number and its full reviewed head SHA. Check the title and main commit before approval. The probe checks the approval and second parent on the current signed merge. It has no App credentials and cannot validate a future merge or replace the open PR preflight.
+
+This diagnostic grants no authority. A separate rollout must verify the protected dispatcher, rejection cases and recovery before changing the main rule.
+
 ## Verify the merge App
 
 Run **CLA merge App verification** manually on protected main. Approve only the reviewed first attempt in `cla-merge`. Keep administrator bypass off and require the maintainer. Expose only `CLA_MERGE_APP_KEY` to the probe. The [probe](../../governance/cla-merge-access.mjs) checks the registered App, its only installation and repository, requests read-only access and revokes that token. Stop on any failure, including unconfirmed revocation. Never use a rehearsal credential or a contributor checkout.

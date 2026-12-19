@@ -17,6 +17,28 @@ for (const [filename, workflow] of workflows) {
     assert.deepEqual(workflow.permissions, { contents: "read" });
     assert.equal(Object.hasOwn(workflow.on, "pull_request_target"), false);
     const checked = structuredClone(workflow);
+    if (filename === "cla-maintainer.yml") {
+      assert.deepEqual(Object.keys(checked.on), ["workflow_dispatch"]);
+      assert.deepEqual(Object.keys(checked.jobs), ["verify"]);
+      const job = checked.jobs.verify;
+      assert.equal(job.environment, "cla-merge");
+      assert.equal(
+        job.if,
+        "github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'",
+      );
+      assert.deepEqual(job.permissions, {
+        actions: "read",
+        contents: "read",
+        "pull-requests": "read",
+      });
+      assert.equal(job.steps.length, 3);
+      assert.equal(job.steps[0].with.ref, "${{ github.sha }}");
+      assert.equal(
+        job.steps[2].run,
+        "node governance/cla-maintainer-probe.mjs",
+      );
+      delete job.permissions;
+    }
     if (filename === "cla.yml") {
       assert.deepEqual(checked.on, {
         issue_comment: { types: ["created", "edited", "deleted"] },
@@ -437,6 +459,7 @@ for (const [filename, workflow] of workflows) {
   } else if (
     [
       "cla.yml",
+      "cla-maintainer.yml",
       "cla-rehearsal.yml",
       "cla-credentials.yml",
       "cla-signing.yml",
