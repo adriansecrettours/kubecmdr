@@ -184,9 +184,10 @@ for (const [filename, workflow] of workflows) {
       assert.deepEqual(job.steps[3], {
         run: "node governance/cla-rehearsal.mjs",
         env: {
+          CLA_REHEARSAL_BUCKET: "kubecmdr-cla-rehearsal",
           R2_ACCOUNT_ID: "${{ secrets.CLA_TEST_ACCOUNT_ID }}",
-          R2_ACCESS_KEY_ID: "${{ secrets.CLA_ISOLATED_ACCESS_KEY_ID }}",
-          R2_SECRET_ACCESS_KEY: "${{ secrets.CLA_ISOLATED_SECRET_ACCESS_KEY }}",
+          R2_ACCESS_KEY_ID: "${{ secrets.CLA_TEST_ACCESS_KEY_ID }}",
+          R2_SECRET_ACCESS_KEY: "${{ secrets.CLA_TEST_SECRET_ACCESS_KEY }}",
           CLA_LAB_HANDOFF: "${{ secrets.CLA_LAB_HANDOFF }}",
         },
       });
