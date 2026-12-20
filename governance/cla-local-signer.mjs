@@ -55,11 +55,19 @@ export function unlockCustodian(pem, passphrase, pin) {
 async function signDecision(
   privateKey,
   target,
-  { policy, now, currentCommit, reviewed, confirm, currentDigest },
+  { policy, now, currentCommit, reviewed, confirm, currentDigest, deployment },
 ) {
   try {
     check(privateKey);
     const scope = revision(target);
+    const job =
+      deployment === undefined ? undefined : structuredClone(deployment);
+    if (job)
+      check(
+        job.target.baseSha === scope.baseSha &&
+          job.target.prNumber !== scope.prNumber &&
+          job.target.headSha !== scope.headSha,
+      );
     check(Buffer.isBuffer(reviewed) && reviewed.length <= 262144);
     const bytes = Buffer.from(reviewed);
     const digest = createHash("sha256").update(bytes).digest("hex");
@@ -119,11 +127,32 @@ async function signDecision(
       digest,
       signature: sign(
         null,
-        approvalMessage(lookup, digest, binding),
+        approvalMessage(lookup, digest, binding, job),
         privateKey,
       ),
     };
   } catch {
     throw Error("CLA custodian signing unavailable");
   }
+}
+
+// Return only to the private operator's in-memory handoff. Never print this
+// envelope or send it as a workflow dispatch input.
+export async function preparePrivateInput(once, source, options, deployment) {
+  const scope = revision(source);
+  const target = revision(deployment.target);
+  const run = deployment.run;
+  const { digest, signature } = await once(scope, {
+    ...options,
+    deployment: { run, target },
+  });
+  return Buffer.from(
+    JSON.stringify({
+      source: scope,
+      target,
+      run,
+      digest,
+      signature: signature.toString("base64url"),
+    }),
+  ).toString("base64url");
 }

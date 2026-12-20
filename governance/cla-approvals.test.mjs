@@ -267,3 +267,122 @@ test("bind a private proof to one key, signed tip, recovery epoch and live windo
   w.value = approvalValue(oid, start);
   await assert.rejects(bind());
 });
+
+test("protected reader refuses a replay, a different workflow, approval or main", async () => {
+  const { requireDeployment } = await import("./cla-approval-job.mjs");
+  const path = ".github/workflows/cla-approval.yml";
+  const env = {
+    GITHUB_RUN_ID: "38",
+    GITHUB_REPOSITORY_ID: "1493706001",
+    GITHUB_ACTOR_ID: "152498",
+    GITHUB_SHA: oid,
+    GITHUB_WORKFLOW_SHA: oid,
+    GITHUB_WORKFLOW_REF: "dadasco/kubecmdr/" + path + "@refs/heads/main",
+    GITHUB_JOB: "verify",
+    GITHUB_EVENT_NAME: "workflow_dispatch",
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_RUN_ATTEMPT: "1",
+    CLA_MODE: "suspended",
+  };
+  const repo = { id: 1493706001 };
+  const run = {
+    id: 38,
+    repository: repo,
+    head_repository: repo,
+    actor: { id: 152498 },
+    path,
+    status: "in_progress",
+    head_sha: oid,
+    head_branch: "main",
+    event: "workflow_dispatch",
+    run_attempt: 1,
+    display_title: "Private CLA verification (suspended)",
+  };
+  const reviews = [
+    {
+      state: "approved",
+      user: { id: 152498 },
+      environments: [{ id: 31202630341, name: "cla-reader" }],
+    },
+  ];
+  const main = { protected: true, commit: { sha: oid } };
+  const read = ({ env, run, reviews, main }) =>
+    requireDeployment(
+      env,
+      async (p) =>
+        ({
+          "/repos/dadasco/kubecmdr/actions/runs/38": run,
+          "/repos/dadasco/kubecmdr/actions/runs/38/approvals": reviews,
+          "/repos/dadasco/kubecmdr/branches/main": main,
+        })[p],
+    );
+  const data = { env, run, reviews, main };
+  await read(data);
+  for (const mutate of [
+    (d) => d.run.run_attempt++,
+    (d) => (d.run.path = "untrusted.yml"),
+    (d) => (d.env.CLA_MODE = "verify"),
+    (d) => (d.env.GITHUB_WORKFLOW_SHA = "b".repeat(40)),
+    (d) => (d.main.protected = false),
+    (d) => (d.main.commit.sha = "a".repeat(40)),
+    (d) => d.reviews[0].user.id++,
+    (d) => d.reviews[0].environments[0].id++,
+    (d) => d.reviews.push(reviews[0]),
+    (d) => (d.reviews[0].state = "rejected"),
+  ]) {
+    const copy = structuredClone(data);
+    mutate(copy);
+    await assert.rejects(read(copy));
+  }
+});
+
+test("protected proof cannot move to another run or integration or use a legacy signature", async () => {
+  const { privateInput } = await import("./cla-approval-job.mjs");
+  const source = {
+    repoId: 1493706001,
+    sourceRepoId: 10,
+    prNumber: 1,
+    headSha: "a".repeat(40),
+    baseSha: oid,
+  };
+  const target = {
+    ...source,
+    sourceRepoId: 1493706001,
+    prNumber: 2,
+    headSha: "b".repeat(40),
+  };
+  const run = "38";
+  const f = fixture();
+  f.options.deployment = { run, target };
+  await assert.rejects(f.read());
+  const signature = sign(
+    null,
+    approvalMessage(key, digest, windowId, { run, target }),
+    privateKey,
+  ).toString("base64url");
+  const envelope = { source, target, run, digest, signature };
+  const input = (data) =>
+    privateInput({
+      GITHUB_RUN_ID: run,
+      GITHUB_SHA: oid,
+      CLA_PRIVATE_PROOF: Buffer.from(JSON.stringify(data)).toString(
+        "base64url",
+      ),
+    });
+  const snapshot = input(envelope);
+  f.options.readProof = async () => snapshot.proof;
+  assert.equal(await f.read(), digest);
+  f.options.deployment = { run: "39", target };
+  await assert.rejects(f.read());
+  f.options.deployment = { run, target: { ...target, prNumber: 3 } };
+  await assert.rejects(f.read());
+  for (const override of [
+    { run: "39" },
+    { signature: "fake" },
+    { extra: "untrusted" },
+    { target: source },
+    { source: target },
+    { source: { ...source, baseSha: "f".repeat(40) } },
+  ])
+    assert.throws(() => input({ ...envelope, ...override }));
+});

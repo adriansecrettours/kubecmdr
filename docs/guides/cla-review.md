@@ -529,7 +529,7 @@ On missing evidence, unexpected reopening or uncertain storage results, keep iss
 
 The [protected comparison](https://github.com/dadasco/kubecmdr/actions/runs/50590868374) confirmed that intake and merge agreed on the account and handoff key for that run. It did not issue an approval. Keep the independent window suspended until a genuine eligible fork has verified confirmations and the production coordinator is reviewed.
 
-The [reader adapter](../../governance/cla-access.mjs) has no workflow entry point. Supply authenticated source and integration revisions and an independent detached proof only inside the protected reader. Never put a proof, decision or contributor data in workflow inputs, outputs, artifacts or logs.
+The [reader adapter](../../governance/cla-access.mjs) runs only through [protected approval verification](#protected-approval-verification). Supply authenticated source and integration revisions and an independent detached proof only inside the protected reader. Never put a proof, decision or contributor data in workflow inputs, outputs, artifacts or logs.
 
 - Verify the signed private key tree and the live recovery cutoff before using the custodian proof. A change to either the cutoff value or its update time requires a reviewed pin update after independent recovery verification.
 - Use one live window for both coverage challenges and check the R2 order before and after signing. The reader returns no transferable approval. An expired window, withdrawal or token revocation failure stops verification.
@@ -537,3 +537,15 @@ The [reader adapter](../../governance/cla-access.mjs) has no workflow entry poin
 - A missing suite, late suspension or unexpected tree after submission leaves the outcome unconfirmed. Stop and reconcile privately before any further attempt. Never repeat the merge request to resolve read lag.
 
 This does not open the production order, deploy the coordinator or enable the general App restriction. Keep external merges on hold pending those steps and verification with a genuine contribution.
+
+## Protected approval verification
+
+Use [Private CLA verification](../../.github/workflows/cla-approval.yml) only on current protected main, on the first attempt, with a separate maintainer deployment approval for `cla-reader`. The workflow runs trusted verification code with read-only repository access. It never checks out contributor code, uploads an artifact, opens an R2 order or calls the merge App. A successful job cannot authorize a merge.
+
+- Select **suspended** before first use. Check the trusted SHA and run title before approving. Leave the private proof unset. The test checks the coverage key, both reader Apps, the recovery pins and the initial suspended order with no decision. It cannot verify a bucket that has already processed an authorization. Do not reset a used order to run the test.
+- Reserve **verify** for a genuine contribution with verified confirmations, an independent maintainer approval on the exact source head and a signed integration. Keep the production window suspended until the separate ordering and withdrawal procedure is ready. Refuse retargeting, force pushes, incomplete review history and unverified ownership. The operator must independently verify each company grant.
+- When authorized, dispatch once and record the pending run ID privately. Use the [local signer](../../governance/cla-local-signer.mjs) on a trusted device. Pass the original revision, fresh decision evidence and the exact run ID string and integration revision to `preparePrivateInput`. The custodian signature binds the private decision, current window, integration revision and run. The decision key binds the source and both documents.
+- The proposed handoff requires separate approval before use. Stage only the short-lived result as `CLA_PRIVATE_PROOF` in the protected reader environment for that run. Never send the passphrase, signing key, proof or ownership data in a workflow input, artifact, log or PR. Approve only that deployment and discard the temporary proof after the attempt, including failures and cancellations. Keep permanent and rehearsal credentials intact.
+- A missed 60-second window, withdrawal, change to either revision or failure to revoke a token stops verification. Suspend issuance, reconcile privately and obtain fresh evidence. Never extend the window or retry a stale signature. No genuine proof was used during setup.
+
+A separate protected coordinator must still check live coverage and all six checks at merge time, order the decision against withdrawals and audit the result. Keep external merges blocked until this succeeds.

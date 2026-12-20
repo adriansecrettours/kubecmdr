@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added [protected CLA verification](docs/guides/cla-review.md#protected-approval-verification) with a suspended test, signed source checks and run-specific proof validation. The reader cannot authorize merges.
+
 - Extended [protected App merges](docs/guides/cla-review.md#enforce-app-only-updates) to signed maintainer changes with a separate deployment approval and six mandatory checks. External merges stay on hold.
 
 - Bind [private CLA approval verification](docs/guides/cla-review.md#verify-one-private-approval) to the current recovery cutoff and require independent merge readback. External merges remain blocked.

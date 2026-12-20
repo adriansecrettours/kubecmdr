@@ -1,0 +1,51 @@
+name: Private CLA verification
+run-name: "Private CLA verification (${{ inputs.mode }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        description: Protected read-only check
+        required: true
+        default: suspended
+        options: [suspended, verify]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    environment: cla-reader
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      issues: read
+      checks: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node governance/cla-approval-job.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLA_MODE: ${{ inputs.mode }}
+          CLA_COLLECTION_ENABLED: ${{ vars.CLA_COLLECTION_ENABLED }}
+          CLA_PRIVATE_PROOF: ${{ secrets.CLA_PRIVATE_PROOF }}
+          CLA_COVERAGE_SIGNING_KEY: ${{ secrets.CLA_COVERAGE_SIGNING_KEY }}
+          CLA_APPROVAL_APP_KEY: ${{ secrets.CLA_APPROVAL_APP_KEY }}
+          CLA_APPROVAL_IDS: ${{ secrets.CLA_APPROVAL_IDS }}
+          CLA_WINDOW_APP_KEY: ${{ secrets.CLA_WINDOW_APP_KEY }}
+          CLA_WINDOW_IDS: ${{ secrets.CLA_WINDOW_IDS }}
+          R2_ACCOUNT_ID: ${{ secrets.CLA_R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.CLA_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.CLA_R2_SECRET_ACCESS_KEY }}
