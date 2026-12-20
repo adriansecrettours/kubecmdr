@@ -589,6 +589,17 @@ The [first relay rehearsal](https://github.com/dadasco/kubecmdr/actions/runs/506
 - The private reader receives only the pending row through an authenticated private channel. It verifies the complete row against its own read-only R2 view before and after signing and releases only the detached signature after revocation checks. The reply writer can fill an empty answer using the observed version. It cannot issue challenges or consume a grant through this adapter.
 - Keep production suspended. The worker interface still needs a protected channel between jobs and authenticated administrator and guest build evidence. Never put signatures, proofs or sessions in Actions outputs, logs or artifacts. A successful synthetic test does not authorize an external merge.
 
+### Authenticate the reader and merge jobs
+
+The [peer verifier](../../governance/cla-peer.mjs) is an offline prototype. No relay service is deployed. It has no R2, App or contributor credentials. Keep the production grant window suspended.
+
+1. Before opening the 60-second window, independently verify protected main, both heads, all deployment approvals, the first workflow attempt and both distinct GitHub job check IDs. Pin the run ID, main revision, check IDs and deadline in the trusted host. Never accept this configuration from a connecting client.
+2. Use separate confidential connections. Follow the [GitHub OIDC reference](https://docs.github.com/en/actions/reference/security/oidc) and [issuer metadata](https://token.actions.githubusercontent.com/.well-known/openid-configuration). Each job requests a fresh token with audience `urn:kubecmdr:cla:private-link:v1:RUN:ROLE`. Replace RUN with the decimal run ID and ROLE with `reader` or `merge`. Keep tokens out of URLs, logs, artifacts and workflow outputs.
+3. Supply a reviewed JOSE implementation to verify signatures against GitHub’s fixed key endpoint. Verify the immutable repository subject, protected environment, workflow path and SHA, job identity, actor and runner. A missing or differently typed claim stops the attempt. Verify live claim formats privately before rollout.
+4. Reserve each run and role atomically in durable storage before pairing. Reserve through the full authorization window across restarts. Stop on unknown outcomes, disconnects or clock rollback. Never log the message bodies, reuse a reservation or extend the deadline.
+5. Give only the authenticated merge connection the exchange callback. Forward two distinct digests to the authenticated reader and return its matching replies. The merge verifier still checks each detached signature. Terminate both connections at expiry or failure. Never deliver a reader token to the merge job.
+6. Rehearse with synthetic jobs and an isolated order. Verify restart protection, connection teardown, token rejection, expiry and withdrawal before production use. Offline tests do not establish confidentiality, GitHub claim availability or durable replay protection on the deployed host.
+
 ### Verify administrator and guest evidence
 
 External merges remain suspended. The [local issuer](../../governance/cla-external-local.mjs) and [coordinator verifier](../../governance/cla-external-proof.mjs) have no production dispatch workflow. This evidence supplements the six live checks and both private coverage challenges. It grants no permission by itself.
