@@ -350,19 +350,25 @@ Run **Read-only CLA maintainer deployment** immediately after a protected merge.
 
 This diagnostic grants no authority. A separate rollout must verify the protected dispatcher, rejection cases and recovery before changing the main rule.
 
-## Protected maintainer pilot
+## Protected maintainer merges
 
-Use the [protected maintainer workflow](../../.github/workflows/cla-pilot.yml) only for signed maintainer changes. The workflow rejects forks and integration branches. Freeze retargeting, branch updates, other merges and rule edits from inspection through readback. GitHub pins the head in its merge request but does not accept a base SHA precondition. The separate update rule establishes exclusive merge authority only after activation.
+Use the [protected maintainer workflow](../../.github/workflows/cla-pilot.yml) only for signed maintainer changes. The workflow rejects forks and integration branches. Freeze retargeting, branch updates, other merges and rule edits from inspection through readback. GitHub pins the head in its merge request but does not accept a base SHA precondition. Only the merge App may update main through a PR.
 
 From a clean checkout of protected main, verify the approved PR number, base and full head, resolved conversations, six checks and successful policy refresh. Run `node governance/cla-rule-local.mjs NUMBER --dispatch-merge FULL_HEAD_SHA` once. The administrator signs a separate merge statement valid for 15 minutes. Confirm the trusted main revision and exact PR and head in **Protected maintainer merge** before approving the first deployment to `cla-merge`. Never approve a duplicate. The workflow loads only main, rechecks provenance and checks, and requests a single repository-scoped App merge. No CLA records are read.
 
-Require successful revocation, matching bot, parents, tree, verified merge signature and unchanged rules. Independently check the active rules and rule suite with administrator access. On error or cancellation, hold further writes, reconcile GitHub history and audit the installation token until revocation or expiry. Do not retry an uncertain submission. Keep the separate update restriction off until the general maintainer path and recovery have been tested. External merges remain closed.
+Require successful revocation, matching bot, parents, tree, verified merge signature and unchanged rules. Independently check the active rules and rule suite with administrator access. On error or cancellation, hold further writes, reconcile GitHub history and audit the installation token until revocation or expiry. Do not retry an uncertain submission. External merges remain closed.
 
 ### Enforce App-only updates
 
-Stage repository rule 30037113 disabled with only an update restriction on main and a PR-only exception for App 6296080. Keep rule 29527607 active without exceptions. The maintainer signature binds the branch, both commits, PR, main protection and rollout phase. During staging, verify the disabled rule as administrator and the effective rules through the workflow. After activation both readers check the active rule and its update time. An earlier signature cannot cross that boundary.
+On 20 December 2026 the [protected deployment](https://github.com/dadasco/kubecmdr/actions/runs/50608586192) merged [PR #176](https://github.com/dadasco/kubecmdr/pull/176) while the update rule was disabled. The resulting commit `55f5d7624f5f23947e640c9a4d574787422513cd` is the baseline for the first merge under active enforcement.
 
-Before activation verify an ordinary protected merge, pause all writers, check for pending dispatches and independently compare both rules. Activate only the update restriction. Confirm the effective main rules, PR-only exception, no main bypass and unchanged tag rules. Check the first protected merge's rule suite. Hold external work for independent CLA authorization. The maintainer dispatcher cannot process it.
+Dadasco then activated [rule 30037113](https://github.com/dadasco/kubecmdr/rules/30037113) for updates to main. It permits only App 6296080 through a PR. [Rule 29527607](https://github.com/dadasco/kubecmdr/rules/29527607) still requires all six checks with no exceptions. The maintainer signature binds the branch, both commits, PR, main protection and rollout phase. A staging signature expires at cutover even if its 15 minutes have not elapsed.
+
+For the first merge after activation and after any recovery, verify the following before resuming other writes.
+
+1. Read the PR and merge commit independently. Confirm bot account 371003947, the approved head and a verified signature. The first parent must be the recorded main baseline and the second the reviewed head. The merge tree must equal the reviewed tree.
+2. Read the matching GitHub rule suite for `refs/heads/main` by its before and after SHAs. Use the [merge audit](../../governance/cla-merge-audit.mjs) with current administrator reads of both rules. Expect an overall `bypass` only for the PR-only update exception. The single `update` evaluation must show `fail` under 30037113 and every evaluation under 29527607 must show `pass`.
+3. Check token revocation, the post-merge policy refresh and unchanged tag rules. Stop on missing, unexpected or contradictory evidence. Keep external merges blocked pending separate CLA authorization.
 
 If the App cannot merge, freeze submissions. Check the PR, main, suite and revocation before recovery. With separate administrator approval, return only the authority rule to disabled and verify main protection and tag rules against the saved baseline. Rehearse again before reactivation.
 
@@ -515,7 +521,7 @@ or credentials in a variable.
 
 The [first deployment](https://github.com/dadasco/kubecmdr/actions/runs/50525329353) started after the signed statement expired. That check precedes App token issuance. A fresh signature and [new deployment approval](https://github.com/dadasco/kubecmdr/actions/runs/50531978012) were required. The App merged [the withdrawal safeguards](https://github.com/dadasco/kubecmdr/pull/166) with all six checks passing. The signed merge matched the reviewed tree and both expected parents. GitHub recorded a pass for every main rule. The workflow confirmed token revocation.
 
-This establishes the one-branch pilot only. Keep the general update restriction off until the protected maintainer workflow supports ordinary changes and recovery. No contributor decision was consumed.
+That pilot covered one branch. The [general maintainer workflow](#protected-maintainer-merges) followed in [PR #175](https://github.com/dadasco/kubecmdr/pull/175). No contributor decision was consumed.
 
 ## Decision withdrawal
 
@@ -536,7 +542,7 @@ The [reader adapter](../../governance/cla-access.mjs) runs only through [protect
 - For an authorized external merge, the coordinator must supply fresh GitHub evidence for the PR, reviewed head, signed merge, current main and matching rule suite. The [merge adapter](../../governance/cla-integration.mjs) rereads both rules and the consumed order. Confirm that the merge App used only its PR update exception and every main rule passed.
 - A missing suite, late suspension or unexpected tree after submission leaves the outcome unconfirmed. Stop and reconcile privately before any further attempt. Never repeat the merge request to resolve read lag.
 
-This does not open the production order, deploy the coordinator or enable the general App restriction. Keep external merges on hold pending those steps and verification with a genuine contribution.
+The active update restriction also covers integration branches targeting main. Keep external merges on hold until the protected coordinator can verify a genuine contribution and consume its authorization.
 
 ## Protected approval verification
 
