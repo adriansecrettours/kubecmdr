@@ -43,7 +43,7 @@ export async function probeRecovery(env, mode, send = fetch) {
     suspendedPin,
   );
 }
-async function probe(key, ids, send, window, anchor) {
+async function probe(key, ids, send, window, anchor, use) {
   const slug = window ? "kubecmdr-cla-window" : "kubecmdr-cla-reader";
   const permission = window ? "environments" : "contents";
   check(/^\d+:\d+:\d+$/.test(ids));
@@ -133,6 +133,7 @@ async function probe(key, ids, send, window, anchor) {
         check(result.name === name);
         return result;
       };
+      if (use) return await use(variable);
       for (let i = 0; i < 2; i++) {
         const w = await variable("CLA_APPROVAL_WINDOW");
         check(w.value === "suspended");
@@ -146,6 +147,7 @@ async function probe(key, ids, send, window, anchor) {
         check(path === "/graphql" && method === "POST");
         return request(root + path, token, method, body, fresh);
       };
+      if (use) return await use(call, repo);
       for (let i = 0; i < 2; i++) await verifyCustodianPin(call, repo, anchor);
     }
   } finally {
@@ -192,4 +194,40 @@ export function verifyRecoveryCutoff(w, c, anchor, now) {
     c.updated_at,
   ]);
   check(createHash("sha256").update(bytes).digest("hex") === anchor);
+}
+
+// No workflow entry point. Keep both read-only installations scoped to this
+// evaluation. Neither token is returned or placed in the storage environment.
+export async function verifyPrivateApproval(env, input, send = fetch) {
+  try {
+    const { evaluateApproval } = await import("./cla-authority.mjs");
+    await probe(
+      env.CLA_WINDOW_APP_KEY,
+      env.CLA_WINDOW_IDS,
+      send,
+      true,
+      undefined,
+      async (variable) => {
+        check((await variable("CLA_APPROVAL_WINDOW")).value !== "suspended");
+        await probe(
+          env.CLA_APPROVAL_APP_KEY,
+          env.CLA_APPROVAL_IDS,
+          send,
+          false,
+          treePin,
+          (call, repositoryId) =>
+            evaluateApproval(env, input, {
+              call,
+              repositoryId,
+              variable,
+              treePin,
+              cutoffPin:
+                "ad36b95ef3a72f336f49d381a788106d69347257a1d44460ed52a5e2ea4fe5bb",
+            }),
+        );
+      },
+    );
+  } catch {
+    throw Error("Private approval verification unavailable");
+  }
 }

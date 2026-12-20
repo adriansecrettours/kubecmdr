@@ -213,3 +213,57 @@ test("bind the verified public key to the approved signed tree without reading p
     await assert.rejects(probe(f));
   }
 });
+
+test("bind a private proof to one key, signed tip, recovery epoch and live window", async () => {
+  const { bindApproval } = await import("./cla-authority.mjs");
+  const { approvalValue, approvalWindow } = await import("./cla-window.mjs");
+  const { createHash } = await import("node:crypto");
+  const hash = (fields) =>
+    createHash("sha256").update(JSON.stringify(fields)).digest("hex");
+  const start = 1800000000000;
+  const now = () => start;
+  const cutoff = new Date(start - 5000).toISOString();
+  const c = { name: "CLA_RECOVERY_CUTOFF", value: cutoff, updated_at: cutoff };
+  const w = {
+    name: "CLA_APPROVAL_WINDOW",
+    value: approvalValue(oid, start),
+    updated_at: new Date(start).toISOString(),
+  };
+  const operator = approvalWindow({
+    expected: oid,
+    now,
+    get: async () => w,
+    recoveryCutoff: async () => Date.parse(cutoff),
+  });
+  await operator();
+  const proof = {
+    digest,
+    signature: sign(
+      null,
+      approvalMessage(key, digest, operator.binding()),
+      privateKey,
+    ),
+  };
+  const f = fixture();
+  const apps = {
+    call: f.options.call,
+    repositoryId: 77,
+    treePin: hash(["kubecmdr/cla-custodian/v1", 77, oid, keyId, pin]),
+    cutoffPin: hash(["kubecmdr/cla-live-cutoff/v1", cutoff, cutoff]),
+    variable: async (name) => (name === w.name ? w : c),
+  };
+  const bind = () => bindApproval(apps, now, key, proof);
+  const reader = await bind();
+  assert.equal(await reader.currentDigest(key), digest);
+  await assert.rejects(reader.currentDigest("e".repeat(64)));
+  c.updated_at = new Date(start).toISOString();
+  await assert.rejects(reader.currentDigest(key));
+  await assert.rejects(bind());
+  c.updated_at = cutoff;
+  await assert.rejects(reader.currentDigest(key));
+  const fresh = await bind();
+  w.value = "suspended";
+  await assert.rejects(fresh.currentDigest(key));
+  w.value = approvalValue(oid, start);
+  await assert.rejects(bind());
+});

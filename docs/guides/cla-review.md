@@ -516,3 +516,16 @@ The [storage adapter](../../governance/cla-storage.mjs) provides a separate with
 For each revision, the adapter derives the same key as the reader, suspends the current authorization without erasing any consumed decision and conditionally creates a permanent withdrawal marker. It verifies the exact marker bytes and checks the slot again even after an uncertain write. A prior durable authorization retains its place in the ordering. The marker blocks subsequent use of that decision.
 
 On missing evidence, unexpected reopening or uncertain storage results, keep issuance and merges suspended. Reconcile the slot, markers and GitHub outcome privately before acknowledging the request. Require a fresh independent decision for further work. Never remove a withdrawal marker to restore coverage.
+
+## Verify one private approval
+
+The [protected comparison](https://github.com/dadasco/kubecmdr/actions/runs/50590868374) confirmed that intake and merge agreed on the account and handoff key for that run. It did not issue an approval. Keep the independent window suspended until a genuine eligible fork has verified confirmations and the production coordinator is reviewed.
+
+The [reader adapter](../../governance/cla-access.mjs) has no workflow entry point. Supply authenticated source and integration revisions and an independent detached proof only inside the protected reader. Never put a proof, decision or contributor data in workflow inputs, outputs, artifacts or logs.
+
+- Verify the signed private key tree and the live recovery cutoff before using the custodian proof. A change to either the cutoff value or its update time requires a reviewed pin update after independent recovery verification.
+- Use one live window for both coverage challenges and check the R2 order before and after signing. The reader returns no transferable approval. An expired window, withdrawal or token revocation failure stops verification.
+- For an authorized external merge, the coordinator must supply fresh GitHub evidence for the PR, reviewed head, signed merge, current main and matching rule suite. The [merge adapter](../../governance/cla-integration.mjs) rereads both rules and the consumed order. Confirm that the merge App used only its PR update exception and every main rule passed.
+- A missing suite, late suspension or unexpected tree after submission leaves the outcome unconfirmed. Stop and reconcile privately before any further attempt. Never repeat the merge request to resolve read lag.
+
+This does not open the production order, deploy the coordinator or enable the general App restriction. Keep external merges on hold pending those steps and verification with a genuine contribution.

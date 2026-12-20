@@ -237,3 +237,21 @@ test("do not mint a token for an unknown recovery mode", async () => {
   await assert.rejects(probeRecovery(env, "other", m.send));
   assert.deepEqual(m.calls, []);
 });
+
+test("suspension stops private evaluation before acquiring record access", async () => {
+  const { verifyPrivateApproval } = await import("./cla-access.mjs");
+  const m = mock(true);
+  await assert.rejects(
+    verifyPrivateApproval(
+      {
+        ...env,
+        CLA_WINDOW_APP_KEY: env.CLA_APPROVAL_APP_KEY,
+        CLA_WINDOW_IDS: "11:22:1493706001",
+      },
+      {},
+      m.send,
+    ),
+    /Private approval verification unavailable/,
+  );
+  assert.deepEqual(m.calls, ["GET", "GET", "POST", "GET", "GET", "DELETE"]);
+});
