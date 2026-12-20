@@ -41,6 +41,7 @@ export async function withStorage(
       synthetic ||
       mode === "intake" ||
       mode === "reader" ||
+      mode === "challenge" ||
       scoped,
   );
   const session = scoped ? orderCredentials(env) : null;
@@ -91,6 +92,8 @@ export async function withStorage(
       this.endpoint = endpoint;
     }
     async call(operation, Key, ...args) {
+      if (mode === "challenge")
+        check(operation === "get-object" && Key === "v1/order/current");
       if (initializing)
         check(
           Key === "v1/order/current" &&
@@ -471,6 +474,7 @@ export async function withStorage(
       return await work((target, policy) =>
         withdrawDecision(current(), target, policy),
       );
+    if (mode === "challenge") return await work(current().read);
     if (scoped) return await work(current());
     if (mode === "reader")
       return await work(
@@ -574,7 +578,12 @@ export async function withStorage(
           check((await decision(digest)) === withdrawn);
         }
         const currentRow = trial
-          ? await rehearseRelay({ read, replace }, open, orderStore(Key, true))
+          ? await rehearseRelay(
+              { read, replace },
+              open,
+              orderStore(Key, true),
+              { read: orderStore(Key).read },
+            )
           : open;
         const granted = await replace(currentRow, consumed);
         check(granted === !withdrawalFirst);

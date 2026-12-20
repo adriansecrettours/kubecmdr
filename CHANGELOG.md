@@ -4,6 +4,8 @@
 
 - Staged [authentication checks for the CLA reader and merge jobs](docs/guides/cla-review.md#authenticate-the-reader-and-merge-jobs). No production service or permission changes.
 
+- Added [private CLA challenge delivery checks](docs/guides/cla-review.md#verify-private-challenge-delivery) and a two-process rehearsal. The reader retrieves the pending order independently. External merges remain suspended.
+
 - Added [signed administrator and guest build evidence](docs/guides/cla-review.md#verify-administrator-and-guest-evidence) for the suspended external merge coordinator. Recorded the isolated R2 withdrawal and cleanup results.
 
 - Separated [CLA challenge replies](docs/guides/cla-review.md#verify-the-reply-writer) from merge requests. The private reader checks the pending R2 challenge before and after signing.

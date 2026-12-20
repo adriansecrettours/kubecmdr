@@ -1393,7 +1393,13 @@ test("the reply transport only answers observed challenges with a scoped session
     run,
   );
   assert.equal(writes, 0);
-  await serveReplies(session, opts, request, run);
+  const { readerEndpoint } = await import("./cla-private-link.mjs");
+  const receive = readerEndpoint(
+    opts,
+    () => withStorage("challenge", credentials, (read) => read(), run),
+    request,
+  );
+  await serveReplies(session, opts, receive, run);
   assert.equal(writes, 2);
 });
 
