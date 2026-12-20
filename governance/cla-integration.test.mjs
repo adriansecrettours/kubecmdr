@@ -1120,6 +1120,17 @@ test("require all three protected approvals on the exact first run", async () =>
       target,
     );
   await validate({ run, approval, env });
+  const { checkExternalRun } = await import("./cla-coordinator.mjs");
+  const branch = { protected: true, commit: { sha: main } };
+  const waiting = { ...run, status: "waiting" };
+  checkExternalRun(waiting, branch, "1", source, target, "waiting");
+  assert.throws(() =>
+    checkExternalRun(run, branch, "1", source, target, "waiting"),
+  );
+  assert.throws(() =>
+    checkExternalRun(waiting, branch, "2", source, target, "waiting"),
+  );
+  await assert.rejects(validate({ run: waiting, approval, env }));
   for (const change of [
     (f) => f.run.run_attempt++,
     (f) => (f.run.head_sha = source.headSha),
@@ -1405,4 +1416,94 @@ test("an independently polling reply worker can start before either challenge", 
   const two = await sender.ask(one, 2, "b".repeat(64));
   await answering;
   assert.equal(two.relay.answer, Buffer.alloc(64, 2).toString("base64url"));
+});
+
+test("external evidence binds the run, both revisions, source review, guest job and live rules", async () => {
+  const { externalStatement, verifyExternalRules } =
+    await import("./cla-external-proof.mjs");
+  const { authorityPreview } = await import("./cla-merge-audit.mjs");
+  const { data, evidence, io } = ordering();
+  const now = io.provider.now();
+  data.approval.reviewId = 121;
+  const plan = authorityPreview({
+    main: 29527607,
+    authority: 30037113,
+    policy: 6214250,
+    release: 6214253,
+    merger: 6296080,
+    bot: 371003947,
+  });
+  const rows = [];
+  const rules = {};
+  for (const [name, id] of [
+    ["main", 29527607],
+    ["authority", 30037113],
+  ]) {
+    rules["rulesets/" + id] = {
+      ...plan[name],
+      id,
+      source_type: "Repository",
+      source: "dadasco/kubecmdr",
+      updated_at: new Date(now - 1000).toISOString(),
+    };
+    rows.push(
+      ...plan[name].rules.map(({ type }) => ({
+        type,
+        ruleset_id: id,
+        ruleset_source_type: "Repository",
+      })),
+    );
+  }
+  rules["rules/branches/main?per_page=100"] = rows;
+  const api = async (p) => structuredClone(rules[p]);
+  const context = { run: "45", data, guest: evidence.guest, issued: now };
+  const expected = await externalStatement(api, context, () => now);
+  const verify = async (message) => message === expected;
+  const main = rules["rulesets/29527607"],
+    update = rules["rulesets/30037113"];
+  delete main.bypass_actors;
+  delete update.bypass_actors;
+  await assert.rejects(externalStatement(api, context, () => now));
+  const check = (ctx = context, t = now, fn = verify) =>
+    verifyExternalRules(api, ctx, fn, () => t);
+  assert.deepEqual(
+    (await check()).authority.bypass_actors,
+    plan.authority.bypass_actors,
+  );
+  for (const change of [
+    (c) => (c.run = "46"),
+    (c) => (c.run = "045"),
+    (c) => c.issued--,
+    (c) => c.data.approval.reviewId++,
+    (c) => (c.data.source.headSha = "f".repeat(40)),
+    (c) => c.data.target.prNumber++,
+    (c) => c.guest.forEach((x) => x.runId++),
+    (c) => c.guest[0].jobId++,
+    (c) => (c.guest[0].external = false),
+    (c) => (c.guest[0].controller = "f".repeat(64)),
+    (c) => c.guest.pop(),
+    (c) => (c.guest[0].verified = false),
+  ]) {
+    const bad = structuredClone(context);
+    change(bad);
+    await assert.rejects(check(bad));
+  }
+  await assert.rejects(check(context, now - 1));
+  await assert.rejects(check(context, now + 900000));
+  await assert.rejects(check(context, now, async () => false));
+  await assert.rejects(
+    check(context, now, async () => {
+      update.updated_at = new Date(now - 1).toISOString();
+      return true;
+    }),
+  );
+  update.updated_at = main.updated_at;
+  update.bypass_actors = [];
+  await assert.rejects(check());
+  delete update.bypass_actors;
+  main.bypass_actors = [{ actor_type: "OrganizationAdmin" }];
+  await assert.rejects(check());
+  delete main.bypass_actors;
+  rows.pop();
+  await assert.rejects(check());
 });

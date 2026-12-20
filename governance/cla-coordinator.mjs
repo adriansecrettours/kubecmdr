@@ -11,7 +11,8 @@ import { approved } from "./cla-activation.mjs";
 import { coveragePin } from "./cla-signing.mjs";
 import { integrationProvenance, snapshot } from "./cla-integration.mjs";
 import { integrationDecision, slot } from "./cla-order.mjs";
-import { authorityState } from "./cla-rule-proof.mjs";
+import { authorityState, verifySignature } from "./cla-rule-proof.mjs";
+import { verifyExternalRules } from "./cla-external-proof.mjs";
 import { mergeWithApp } from "./cla-merge-access.mjs";
 import { id, revision } from "./github.mjs";
 import { laptopEvidence } from "./laptop.mjs";
@@ -314,7 +315,15 @@ export async function coordinate(
     return { ...build, binding, tip, expiresAt };
   };
   const expected = await control();
-  const rules = () => readRules(services.admin);
+  const { issued, signature } = services.proof;
+  const keys = await services.call("/users/astachowiak/gpg_keys");
+  const rules = () =>
+    verifyExternalRules(
+      services.admin,
+      { run, data: first, guest: expected.guest, issued },
+      (message) => verifySignature(message, signature, keys),
+    );
+
   await rules();
   check(isDeepStrictEqual(first, await read()));
   const io = {
@@ -354,6 +363,38 @@ function buildCommitment({ native, checks, guest }) {
     .digest("hex");
 }
 
+export function checkExternalRun(r, branch, run, source, target, status) {
+  check(
+    id(Number(run)) &&
+      String(Number(run)) === run &&
+      source.baseSha === target.baseSha &&
+      ["waiting", "in_progress"].includes(status),
+  );
+  check(
+    r.id === Number(run) &&
+      r.repository.id === 1493706001 &&
+      r.head_repository.id === 1493706001 &&
+      r.head_sha === target.baseSha &&
+      r.head_branch === "main" &&
+      r.event === "workflow_dispatch" &&
+      r.actor.id === 152498 &&
+      r.run_attempt === 1 &&
+      r.path === ".github/workflows/cla-external.yml" &&
+      r.status === status &&
+      r.display_title ===
+        "External PR #" +
+          source.prNumber +
+          " at " +
+          source.headSha +
+          " via #" +
+          target.prNumber +
+          " at " +
+          target.headSha &&
+      branch.protected === true &&
+      branch.commit.sha === target.baseSha,
+  );
+}
+
 // Do not infer deployment approval from the actor or a successful job.
 export async function inspectExternalDeployment(api, env, source, target) {
   const name = ".github/workflows/cla-external.yml";
@@ -381,29 +422,7 @@ export async function inspectExternalDeployment(api, env, source, target) {
     api(path + "/approvals"),
     api("branches/main"),
   ]);
-  check(
-    r.id === Number(run) &&
-      r.repository.id === 1493706001 &&
-      r.head_repository.id === 1493706001 &&
-      r.head_sha === env.GITHUB_SHA &&
-      r.head_branch === "main" &&
-      r.event === "workflow_dispatch" &&
-      r.actor.id === 152498 &&
-      r.run_attempt === 1 &&
-      r.path === name &&
-      r.status === "in_progress" &&
-      r.display_title ===
-        "External PR #" +
-          source.prNumber +
-          " at " +
-          source.headSha +
-          " via #" +
-          target.prNumber +
-          " at " +
-          target.headSha &&
-      branch.protected === true &&
-      branch.commit.sha === env.GITHUB_SHA,
-  );
+  checkExternalRun(r, branch, run, source, target, "in_progress");
   const required = new Map([
     ["cla-reader", 31202630341],
     ["cla-intake", 31202628643],
