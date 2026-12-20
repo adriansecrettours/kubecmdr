@@ -543,3 +543,32 @@ test("a restored encrypted signer and replayed window cannot reuse proof after a
   assert.equal(await verifyProof(original), false);
   assert.equal(checks.length, 2);
 });
+
+test("encrypted local signer produces a scoped private reader input", async () => {
+  const { preparePrivateInput } = await import("./cla-local-signer.mjs");
+  const { privateInput } = await import("./cla-approval-job.mjs");
+  const { state, options, unlock, pair } = signing();
+  const run = "38";
+  const integration = {
+    ...target,
+    prNumber: 9,
+    sourceRepoId: target.repoId,
+    headSha: "e".repeat(40),
+  };
+  const job = { run, target: integration };
+  const raw = await preparePrivateInput(unlock(), target, options, job);
+  const input = privateInput({
+    GITHUB_SHA: target.baseSha,
+    GITHUB_RUN_ID: run,
+    CLA_PRIVATE_PROOF: raw,
+  });
+  assert.deepEqual(input.source, target);
+  assert.deepEqual(input.target, integration);
+  const message = approvalMessage(
+    state.lookup,
+    input.proof.digest,
+    options.currentCommit.binding(),
+    job,
+  );
+  assert(verify(null, message, pair.publicKey, input.proof.signature));
+});

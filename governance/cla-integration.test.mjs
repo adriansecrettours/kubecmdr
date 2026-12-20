@@ -714,3 +714,153 @@ test("withdrawal during the final control read prevents consuming the authorizat
   assert.equal(count, 2);
   assert.equal((await io.store.read()).status, "open");
 });
+
+test("live provenance requires complete signed commits, unchanged PRs and current source review", async () => {
+  const { liveSource } = await import("./cla-live-source.mjs");
+  const { source, target, request, wrapper, sourceTree } = example();
+  const start = Date.parse("2026-12-20T08:00:00Z");
+  const account = (id) => ({ databaseId: id });
+  const person = { user: account(41) };
+  const signed = (c) => ({
+    oid: c.sha,
+    message: c.message,
+    tree: { oid: sourceTree },
+    author: { user: account(152498) },
+    committer: { user: account(152498) },
+    signature: {
+      __typename: "GpgSignature",
+      state: "VALID",
+      isValid: true,
+      keyId: "89EE65BA06C2D577",
+      signer: account(152498),
+    },
+    parents: {
+      totalCount: c.parents.length,
+      nodes: c.parents.map((oid) => ({ oid })),
+    },
+  });
+  const connection = (nodes) => ({
+    nodes,
+    totalCount: nodes.length,
+    pageInfo: { hasNextPage: false },
+  });
+  const commits = connection([
+    {
+      commit: {
+        oid: source.headSha,
+        author: person,
+        message: "change",
+        authors: connection([person]),
+        signature: { isValid: true, state: "VALID", signer: account(41) },
+      },
+    },
+  ]);
+  const original = {
+    number: 1,
+    createdAt: new Date(start - 5000).toISOString(),
+    state: "OPEN",
+    isDraft: false,
+    baseRefName: "main",
+    author: { __typename: "User", databaseId: 41 },
+    baseRefOid: source.baseSha,
+    headRefOid: source.headSha,
+    headRepository: account(10),
+    commits,
+  };
+  const pull = (r) => ({
+    number: r.prNumber,
+    state: "open",
+    draft: false,
+    merged: false,
+    user: { type: "User", id: r === source ? 41 : 152498 },
+    base: { ref: "main", repo: { id: r.repoId }, sha: r.baseSha },
+    head: {
+      ref: r === source ? "external" : "cla-integration/1",
+      repo: { id: r.sourceRepoId },
+      sha: r.headSha,
+    },
+  });
+  const review = {
+    user: { id: 152498, type: "User" },
+    id: 15,
+    state: "APPROVED",
+    commit_id: source.headSha,
+    submitted_at: new Date(start - 1000).toISOString(),
+  };
+  const pages = {
+    "pulls/1": pull(source),
+    "pulls/2": pull(target),
+    "branches/main": { protected: true, commit: { sha: source.baseSha } },
+    ["commits/" + source.headSha]: {
+      sha: source.headSha,
+      commit: { tree: { sha: sourceTree } },
+    },
+    ["compare/" + source.baseSha + "..." + source.headSha + "?per_page=1"]: {
+      status: "ahead",
+      merge_base_commit: { sha: source.baseSha },
+    },
+    "pulls/1/reviews?per_page=100": [review],
+  };
+  const fixture = {
+    pages,
+    original,
+    request: signed(request),
+    wrapper: signed(wrapper),
+    moves: 0,
+  };
+  function checkSource(f) {
+    return liveSource(
+      async (path, method, body) => {
+        if (path !== "/graphql")
+          return f.pages[path.slice("/repos/dadasco/kubecmdr/".length)];
+        const { head } = body.variables;
+        return {
+          data: {
+            repository: {
+              databaseId: source.repoId,
+              pullRequest: head
+                ? {
+                    timelineItems: {
+                      totalCount: 4,
+                      nodes: Array(f.moves).fill({
+                        __typename: "BaseRefChangedEvent",
+                      }),
+                      pageInfo: { hasNextPage: false },
+                    },
+                  }
+                : f.original,
+              object: head === request.sha ? f.request : f.wrapper,
+            },
+          },
+        };
+      },
+      source,
+      target,
+      () => start,
+    )();
+  }
+  const data = await checkSource(fixture);
+  assert.equal(data.approval.reviewId, 15);
+  assert.deepEqual([...data.contributors], [41]);
+  for (const change of [
+    (f) => f.moves++,
+    (f) => (f.original.commits.pageInfo.hasNextPage = true),
+    (f) => (f.original.createdAt = "2026-12-18T12:00:00Z"),
+    (f) => (f.wrapper.signature.keyId = "BAD"),
+    (f) => (f.pages["pulls/1"].draft = true),
+    (f) => (f.pages["pulls/2"].head.ref = "other"),
+    (f) => (f.pages["branches/main"].protected = false),
+    (f) =>
+      f.pages["pulls/1/reviews?per_page=100"].push({
+        ...review,
+        state: "DISMISSED",
+      }),
+    (f) => (f.pages["pulls/1/reviews?per_page=100"] = Array(100).fill(review)),
+    (f) =>
+      (f.pages["pulls/1/reviews?per_page=100"][0].commit_id = target.headSha),
+  ]) {
+    const f = structuredClone(fixture);
+    change(f);
+    await assert.rejects(checkSource(f));
+  }
+});

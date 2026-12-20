@@ -2,7 +2,7 @@ import { createHash, createPublicKey } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { approved } from "./cla-activation.mjs";
 import { verifyCustodianPin, githubApprovals } from "./cla-approvals.mjs";
-import { decisionKey } from "./cla-custodian.mjs";
+import { decisionKey, custodianSource } from "./cla-custodian.mjs";
 import { approvalWindow } from "./cla-window.mjs";
 import { privateReader } from "./cla-reader.mjs";
 import { coveragePin } from "./cla-signing.mjs";
@@ -22,6 +22,7 @@ export async function bindApproval(
   now,
   key,
   proof,
+  deployment,
 ) {
   const { tip, signer, text } = await verifyCustodianPin(
     call,
@@ -53,6 +54,7 @@ export async function bindApproval(
   });
   const currentDigest = githubApprovals({
     repositoryId,
+    deployment,
     call,
     currentCommit,
     keyId: signer,
@@ -83,10 +85,16 @@ export async function evaluateApproval(
   );
   const now = Date.now;
   const key = decisionKey(scope, approved);
-  const authority = await bindApproval(apps, now, key, {
-    digest: proof.digest,
-    signature: Buffer.from(proof.signature),
-  });
+  const authority = await bindApproval(
+    apps,
+    now,
+    key,
+    {
+      digest: proof.digest,
+      signature: Buffer.from(proof.signature),
+    },
+    { run: env.GITHUB_RUN_ID, target: integration },
+  );
   const terms = await readFile("CLA.md"),
     notice = await readFile("docs/contributor-privacy.md");
   const activationRecord = await readFile("docs/cla-activation.md");
@@ -107,8 +115,20 @@ export async function evaluateApproval(
       format: "der",
       type: "spki",
     });
+    // Ownership comes from the signed decision, never the workflow or PR.
+    const binding = authority.currentCommit.binding();
+    check((await requireOpen(binding)) === true);
+    const snapshot = await custodianSource({
+      policy: approved,
+      now,
+      readObject,
+      currentDigest: authority.currentDigest,
+    })(scope);
+    const owners = new Map(
+      snapshot.people.map((p) => [p.id, p.organizationId]),
+    );
     const bound = await integrationCoverage({
-      read,
+      read: async () => ({ ...(await read()), owners: new Map(owners) }),
       provider: {
         publicKey,
         agreement: approved.revision,
@@ -119,7 +139,6 @@ export async function evaluateApproval(
       },
     });
     check(matches(integration, bound.target) && matches(scope, bound.source));
-    const binding = authority.currentCommit.binding();
     await authority.currentDigest(key);
     check(
       (await requireOpen(binding)) === true &&

@@ -1,6 +1,6 @@
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { coveragePin } from "./cla-signing.mjs";
-import { id } from "./github.mjs";
+import { id, revision } from "./github.mjs";
 
 // Read the file through the same commit whose signature is checked. Never
 // follow a URL or select a repository supplied by a contributor.
@@ -21,9 +21,31 @@ function check(value) {
 }
 
 // Bind the independent decision to both the scoped lookup and the exact window.
-export function approvalMessage(key, digest, windowId) {
+export function approvalMessage(key, digest, windowId, deployment) {
   for (const field of [key, digest, windowId])
     check(typeof field === "string" && /^[a-f0-9]{64}$/.test(field));
+  if (deployment !== undefined) {
+    const { run, target } = deployment;
+    check(
+      typeof run === "string" && id(Number(run)) && String(Number(run)) === run,
+    );
+    const scope = revision(target);
+    check(
+      scope.repoId === 1493706001 &&
+        scope.sourceRepoId === scope.repoId &&
+        scope.headSha !== scope.baseSha,
+    );
+    return Buffer.from(
+      JSON.stringify([
+        "kubecmdr/cla-approval/v3",
+        key,
+        digest,
+        windowId,
+        run,
+        scope,
+      ]),
+    );
+  }
   return Buffer.from(
     JSON.stringify(["kubecmdr/cla-approval/v2", key, digest, windowId]),
   );
@@ -38,6 +60,7 @@ export function githubApprovals({
   call,
   pin,
   readProof,
+  deployment,
 }) {
   return async (key) => {
     try {
@@ -60,7 +83,12 @@ export function githubApprovals({
       check(
         Buffer.isBuffer(proof) &&
           proof.length === 64 &&
-          verify(null, approvalMessage(key, digest, binding), publicKey, proof),
+          verify(
+            null,
+            approvalMessage(key, digest, binding, deployment),
+            publicKey,
+            proof,
+          ),
       );
       check(
         (await currentCommit()) === pinned &&

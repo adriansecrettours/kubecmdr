@@ -65,6 +65,62 @@ for (const [filename, workflow] of workflows) {
       if (pilot) delete job.steps[2].env.CLA_MERGE_APP_KEY;
       delete job.permissions;
     }
+    if (filename === "cla-approval.yml") {
+      assert.deepEqual(checked.on, {
+        workflow_dispatch: {
+          inputs: {
+            mode: {
+              type: "choice",
+              description: "Protected read-only check",
+              required: true,
+              default: "suspended",
+              options: ["suspended", "verify"],
+            },
+          },
+        },
+      });
+      assert.deepEqual(Object.keys(checked.jobs), ["verify"]);
+      const job = checked.jobs.verify;
+      assert.equal(job.environment, "cla-reader");
+      assert.equal(
+        job.if,
+        "github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'",
+      );
+      assert.deepEqual(job.permissions, {
+        actions: "read",
+        checks: "read",
+        contents: "read",
+        issues: "read",
+        "pull-requests": "read",
+      });
+      assert.equal(job.steps.length, 3);
+      assert.equal(job.steps[0].with.ref, "${{ github.sha }}");
+      assert.equal(job.steps[1].with["package-manager-cache"], false);
+      const env = {
+        GH_TOKEN: "${{ github.token }}",
+        CLA_MODE: "${{ inputs.mode }}",
+        CLA_COLLECTION_ENABLED: "${{ vars.CLA_COLLECTION_ENABLED }}",
+      };
+      for (const key of [
+        "CLA_PRIVATE_PROOF",
+        "CLA_COVERAGE_SIGNING_KEY",
+        "CLA_APPROVAL_APP_KEY",
+        "CLA_APPROVAL_IDS",
+        "CLA_WINDOW_APP_KEY",
+        "CLA_WINDOW_IDS",
+        "CLA_R2_ACCOUNT_ID",
+        "CLA_R2_ACCESS_KEY_ID",
+        "CLA_R2_SECRET_ACCESS_KEY",
+      ]) {
+        env[key.replace(/^CLA_R2_/, "R2_")] = "${{ secrets." + key + " }}";
+      }
+      assert.deepEqual(job.steps[2], {
+        run: "node governance/cla-approval-job.mjs",
+        env,
+      });
+      delete job.permissions;
+      delete job.steps[2].env;
+    }
     if (filename === "cla.yml") {
       assert.deepEqual(checked.on, {
         issue_comment: { types: ["created", "edited", "deleted"] },
@@ -587,6 +643,7 @@ for (const [filename, workflow] of workflows) {
       "cla.yml",
       "cla-maintainer.yml",
       "cla-pilot.yml",
+      "cla-approval.yml",
       "cla-rehearsal.yml",
       "cla-handoff-check.yml",
       "cla-credentials.yml",
