@@ -579,3 +579,12 @@ Verify the disposable guest job for the integration, both native jobs and the ex
 Run the [protected synthetic rehearsal](../../.github/workflows/cla-rehearsal.yml) on current main in the isolated EU bucket. Verify both signed relay exchanges, refusal of stale writes, withdrawal and cleanup. The disposable rehearsal signer cannot authorize production. Keep the three rehearsal secrets in place.
 
 Before production dispatch, verify a protected transport for the scoped reply writer and independently authenticated rule and guest evidence. Require a live contributor acceptance and a separately reviewed activation change. Keep grant issuance suspended on missed deadlines, incomplete access or failed evidence. Do not copy private credentials into the merge environment to work around missing access.
+
+### Verify the reply writer
+
+The [first relay rehearsal](https://github.com/dadasco/kubecmdr/actions/runs/50623275739) on `85be279` passed both conditional write orders, two signed rounds, session isolation and cleanup. It supplied each pending challenge directly to the responder. The revised rehearsal uses a separate R2 read and independent version tracking for each peer. It still runs in one job with a disposable signer. Repeat it with the isolated bucket before deploying the writer.
+
+- Supply the reply worker with only the account ID and a five-minute session for the order object. Independently pin the run, binding, build commitment and deadline. R2 restricts access to the object. The trusted adapter restricts the allowed transitions within that object.
+- Start the worker once for both rounds. It waits for the first unanswered challenge and then for a different second challenge following its own exact first answer. A concurrent call, lost write, expired deadline or withdrawal stops progress. Reconcile privately before starting any new attempt.
+- The private reader receives only the pending row through an authenticated private channel. It verifies the complete row against its own read-only R2 view before and after signing and releases only the detached signature after revocation checks. The reply writer can fill an empty answer using the observed version. It cannot issue challenges or consume a grant through this adapter.
+- Keep production suspended. The worker interface still needs a protected channel between jobs and authenticated administrator and guest build evidence. Never put signatures, proofs or sessions in Actions outputs, logs or artifacts. A successful synthetic test does not authorize an external merge.

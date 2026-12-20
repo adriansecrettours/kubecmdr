@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Separated [CLA challenge replies](docs/guides/cla-review.md#verify-the-reply-writer) from merge requests. The private reader checks the pending R2 challenge before and after signing.
+
 - Staged the [external merge coordinator](docs/guides/cla-review.md#external-merge-coordinator) with signed integration checks and withdrawal tests. External merges remain suspended.
 
 - Activated [App-only updates to main](docs/guides/cla-review.md#enforce-app-only-updates) and documented how to verify the first merge and recover from a failed deployment. All six checks remain mandatory.

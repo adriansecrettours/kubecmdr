@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { rehearseRelay, relayTransition } from "./cla-relay.mjs";
 // Shared transport. Only the synthetic mode can delete objects.
 import { execFile } from "node:child_process";
@@ -32,6 +33,7 @@ export async function withStorage(
     "initial-verify",
   ].includes(mode);
   const withdrawing = mode === "withdrawal";
+  const scoped = mode === "merge" || mode === "reply";
   const synthetic = mode === "rehearsal";
   check(
     initializing ||
@@ -39,9 +41,9 @@ export async function withStorage(
       synthetic ||
       mode === "intake" ||
       mode === "reader" ||
-      mode === "merge",
+      scoped,
   );
-  const session = mode === "merge" ? orderCredentials(env) : null;
+  const session = scoped ? orderCredentials(env) : null;
   const dir = await mkdtemp(join(tmpdir(), "cla-test-"));
   const temporary = () => join(dir, randomBytes(16).toString("hex"));
   const prefix = synthetic
@@ -109,7 +111,7 @@ export async function withStorage(
                   args[0] === "--if-none-match" &&
                   args[1] === "*"))),
         );
-      if (mode === "merge")
+      if (scoped)
         check(
           Key === "v1/order/current" &&
             (operation === "get-object" ||
@@ -327,7 +329,7 @@ export async function withStorage(
     }
     // One fixed production object. Only rehearsal can create slots. The merge adapter can
     // advance the two relay rounds and consume one open grant. Each operation has its own observed versions.
-    function orderStore(Key) {
+    function orderStore(Key, replyOnly = mode === "reply") {
       const tags = new Map();
       async function read() {
         const file = temporary();
@@ -357,13 +359,20 @@ export async function withStorage(
       }
       async function replace(previous, next) {
         const tag = tags.get(JSON.stringify(previous));
-        if (mode === "merge") {
+        if (replyOnly) {
+          check(
+            slot(previous).relay?.answer === null &&
+              relayTransition(previous, slot(next)),
+          );
+          tags.delete(JSON.stringify(previous));
+        } else if (scoped) {
           check(
             slot(previous).status === "open" &&
               (slot(next).status === "consumed"
                 ? !previous.relay ||
                   (previous.relay.round === 2 && previous.relay.answer !== null)
-                : relayTransition(previous, next)),
+                : next.relay?.answer === null &&
+                  relayTransition(previous, next)),
           );
           tags.delete(JSON.stringify(previous));
         }
@@ -371,7 +380,7 @@ export async function withStorage(
           tag &&
             next.binding === previous.binding &&
             (synthetic ||
-              mode === "merge" ||
+              scoped ||
               ((mode === "intake" || withdrawing) &&
                 next.status === "suspended" &&
                 next.decision === previous.decision)),
@@ -410,10 +419,11 @@ export async function withStorage(
       return { read, replace };
     }
     const current = () => orderStore("v1/order/current");
-    async function requireOpen(order, binding) {
+    async function requireOpen(order, binding, pending) {
       const row = await order.read();
       check(
         row.binding === binding &&
+          (pending === undefined || isDeepStrictEqual(row, pending)) &&
           row.status === "open" &&
           !/^0+$/.test(binding),
       );
@@ -461,12 +471,12 @@ export async function withStorage(
       return await work((target, policy) =>
         withdrawDecision(current(), target, policy),
       );
-    if (mode === "merge") return await work(current());
+    if (scoped) return await work(current());
     if (mode === "reader")
       return await work(
         { lookup: store.lookup },
         (digest) => decision(digest),
-        (binding) => requireOpen(current(), binding),
+        (binding, pending) => requireOpen(current(), binding, pending),
       );
     if (!synthetic)
       return await work({
@@ -564,7 +574,7 @@ export async function withStorage(
           check((await decision(digest)) === withdrawn);
         }
         const currentRow = trial
-          ? await rehearseRelay({ read, replace }, open)
+          ? await rehearseRelay({ read, replace }, open, orderStore(Key, true))
           : open;
         const granted = await replace(currentRow, consumed);
         check(granted === !withdrawalFirst);

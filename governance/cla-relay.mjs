@@ -124,8 +124,35 @@ export function relay(
   return { ask, answer, read };
 }
 
+// Only the writer sees the scoped session. The reader receives a copy of
+// the pending row and cannot choose the write target or replacement body.
+export function replyWorker(store, options, sign, now = Date.now) {
+  const link = relay(store, options, now);
+  let ready = true,
+    prior;
+  return async function respond() {
+    check(ready);
+    ready = false;
+    for (let i = 0; i < 60; i++) {
+      const row = await link.read();
+      if (prior ? same(prior, row) : !row.relay) {
+        await delay(500);
+        continue;
+      }
+      check(
+        row.relay?.answer === null &&
+          (prior ? relayTransition(prior, row) : row.relay.round === 1),
+      );
+      prior = await link.answer(row, () => sign(structuredClone(row)));
+      ready = prior.relay.round === 1;
+      return;
+    }
+    throw Error("Missing CLA challenge");
+  };
+}
+
 // Exercise only the synthetic session under the random rehearsal prefix.
-export async function rehearseRelay(store, open) {
+export async function rehearseRelay(store, open, replyStore) {
   const { randomBytes, generateKeyPairSync, sign, verify } =
     await import("node:crypto");
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
@@ -136,18 +163,16 @@ export async function rehearseRelay(store, open) {
     expiresAt: Date.now() + 60000,
     commitment: hex(),
   };
-  const sender = relay(store, options),
-    responder = relay(store, options);
+  const sender = relay(store, options);
   const message = (challenge) =>
     Buffer.from(JSON.stringify(["kubecmdr/relay-test/v1", options, challenge]));
+  const respond = replyWorker(replyStore, options, (pending) =>
+    sign(null, message(pending.relay.challenge), privateKey),
+  );
   let prior = open;
   for (const round of [1, 2]) {
     const nonce = hex();
-    prior = await sender.ask(prior, round, nonce, (pending) =>
-      responder.answer(pending, (challenge) =>
-        sign(null, message(challenge), privateKey),
-      ),
-    );
+    prior = await sender.ask(prior, round, nonce, () => respond());
     const signature = Buffer.from(prior.relay.answer, "base64url");
     check(
       verify(null, message(nonce), publicKey, signature) &&
