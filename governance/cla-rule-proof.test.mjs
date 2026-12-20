@@ -87,3 +87,48 @@ test("read-only proof binds the revisions, rule version, policy and lifetime", a
     ),
   );
 });
+
+test("administrator checks the staged exception and active readers reject drift", async () => {
+  const { authorityState } = await import("./cla-rule-proof.mjs");
+  const { authorityPreview } = await import("./cla-merge-audit.mjs");
+  const authority = 30037113;
+  const rule = {
+    ...authorityPreview({
+      main: 29527607,
+      authority,
+      policy: 6214250,
+      release: 6214253,
+      merger: 6296080,
+      bot: 371003947,
+    }).authority,
+    id: authority,
+    source: "dadasco/kubecmdr",
+    source_type: "Repository",
+    updated_at: new Date(now).toISOString(),
+    enforcement: "disabled",
+  };
+  const rows = sample().rules.map((r) => ({
+    type: r.type,
+    ruleset_id: 29527607,
+    ruleset_source_type: "Repository",
+  }));
+  const api = async (p) => (p === "rulesets/30037113" ? rule : rows);
+  assert.equal(await authorityState(api, true), "staged");
+  const actors = rule.bypass_actors;
+  delete rule.bypass_actors;
+  await assert.rejects(authorityState(api, true));
+  rule.bypass_actors = actors;
+  rule.enforcement = "active";
+  await assert.rejects(authorityState(api, true));
+  rows.push({
+    type: "update",
+    ruleset_id: authority,
+    ruleset_source_type: "Repository",
+  });
+  assert.equal(await authorityState(api, true), await authorityState(api));
+  rule.bypass_actors[0].bypass_mode = "always";
+  await assert.rejects(authorityState(api));
+  rows.pop();
+  rows.pop();
+  await assert.rejects(authorityState(api));
+});

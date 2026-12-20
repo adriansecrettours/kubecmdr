@@ -191,10 +191,12 @@ test("protected probes load in a clean checkout without npm packages", async () 
 
 test("pilot binds separate approval and signature, stops on drift and never repeats an uncertain merge", async () => {
   const { pilot } = await import("./cla-pilot.mjs");
-  const { pilotBranch, pilotStatement, ruleMessage } =
-    await import("./cla-rule-proof.mjs");
+  const { mergeStatement, ruleMessage } = await import("./cla-rule-proof.mjs");
   for (const fault of [
     "none",
+    "renamed",
+    "cutover",
+    "active",
     "probe",
     "signature",
     "scope",
@@ -210,9 +212,46 @@ test("pilot binds separate approval and signature, stops on drift and never repe
     const { pr, pages, rule, checks } = sample();
     const issued = Date.now();
     rule.updated_at = new Date(issued - 1000).toISOString();
-    const expected = pilotStatement(ruleMessage(rule, rev, issued, issued));
+    const { authorityState } = await import("./cla-rule-proof.mjs");
+    const { authorityPreview } = await import("./cla-merge-audit.mjs");
+    const auth = authorityPreview({
+      main: 29527607,
+      authority: 30037113,
+      policy: 6214250,
+      release: 6214253,
+      merger: 6296080,
+      bot: 371003947,
+    }).authority;
+    const rows = (pages["rules/branches/main?per_page=100"] = rule.rules.map(
+      (r) => ({
+        type: r.type,
+        ruleset_id: rule.id,
+        ruleset_source_type: "Repository",
+      }),
+    ));
+    const activate = () => {
+      rows.push({
+        type: "update",
+        ruleset_id: 30037113,
+        ruleset_source_type: "Repository",
+      });
+      pages["rulesets/30037113"] = {
+        ...auth,
+        id: 30037113,
+        source_type: "Repository",
+        source: rule.source,
+        updated_at: rule.updated_at,
+      };
+    };
+    if (fault === "active") activate();
+    const expected = mergeStatement(
+      ruleMessage(rule, rev, issued, issued),
+      pr.head.ref,
+      await authorityState(async (k) => pages[k]),
+    );
+    if (fault === "active") delete pages["rulesets/30037113"].bypass_actors;
     delete rule.bypass_actors;
-    pr.head.ref = fault === "scope" ? "cla-integration/1" : pilotBranch;
+    pr.head.ref = fault === "scope" ? "cla-integration/1" : pr.head.ref;
     const path = ".github/workflows/cla-pilot.yml";
     const env = {
       PR: "2",
@@ -259,6 +298,8 @@ test("pilot binds separate approval and signature, stops on drift and never repe
       (m) => fault !== "signature" && m === expected,
       async (submit) => {
         grants++;
+        if (fault === "renamed") pr.head.ref = "codex/renamed";
+        if (fault === "cutover") activate();
         if (fault === "rules") rule.bypass_actors = [{}];
         if (fault === "race") checks[3].conclusion = "failure";
         const result = await submit(async (url, body) => {
@@ -288,14 +329,20 @@ test("pilot binds separate approval and signature, stops on drift and never repe
         return result;
       },
     );
-    if (fault === "none") await pending;
+    if (["none", "active"].includes(fault)) await pending;
     else await assert.rejects(pending);
     assert.equal(
       writes,
       Number(
-        ["none", "lost", "revocation", "actor", "tree", "parents"].includes(
-          fault,
-        ),
+        [
+          "none",
+          "active",
+          "lost",
+          "revocation",
+          "actor",
+          "tree",
+          "parents",
+        ].includes(fault),
       ),
       fault,
     );

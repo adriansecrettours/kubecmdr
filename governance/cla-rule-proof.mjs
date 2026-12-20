@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { authorityPreview } from "./cla-merge-audit.mjs";
 import { id, revision } from "./github.mjs";
 import { desiredRules, drift } from "./rules.mjs";
 import { requireEvidence as check } from "./installation.mjs";
@@ -146,11 +147,67 @@ export function verifySignature(message, signature, keys) {
   }
 }
 
-export const pilotBranch = "codex/cla-withdrawal-1219";
-export function pilotStatement(snapshot) {
+const authorityId = 30037113;
+const expected = authorityPreview({
+  main: 29527607,
+  authority: authorityId,
+  policy: 6214250,
+  release: 6214253,
+  merger: 6296080,
+  bot: 371003947,
+}).authority;
+
+// Public readers may not see a disabled ruleset. Independently check the
+// effective rules and sign the phase, so a staging signature cannot survive cutover.
+export async function authorityState(api, admin = false) {
+  const effective = await api("rules/branches/main?per_page=100");
+  const updates = effective.filter((r) => r.type === "update");
+  check(
+    effective.length === main.rules.length + updates.length &&
+      updates.length <= 1 &&
+      main.rules.every((r) =>
+        effective.some(
+          (row) =>
+            row.ruleset_id === 29527607 &&
+            row.ruleset_source_type === "Repository" &&
+            row.type === r.type,
+        ),
+      ),
+  );
+  const active = updates.length === 1;
+  if (active)
+    check(
+      updates[0].ruleset_id === authorityId &&
+        updates[0].ruleset_source_type === "Repository",
+    );
+  if (!active && !admin) return "staged";
+  const live = await api("rulesets/" + authorityId);
+  const plan = { ...expected, enforcement: active ? "active" : "disabled" };
+  const seen = admin
+    ? live
+    : { bypass_actors: expected.bypass_actors, ...live };
+  check(
+    live.id === authorityId &&
+      live.source_type === "Repository" &&
+      live.source === "dadasco/kubecmdr" &&
+      drift({ authority: plan }, { authority: seen }).length === 0,
+  );
+  if (!active) return "staged";
+  const stamp = Date.parse(live.updated_at);
+  check(id(stamp));
+  return JSON.stringify([authorityId, stamp, canonical(plan)]);
+}
+export function mergeStatement(snapshot, branch, phase) {
+  check(
+    typeof branch === "string" &&
+      branch.length > 0 &&
+      branch !== "main" &&
+      !/^cla-integration\//i.test(branch),
+  );
   return JSON.stringify([
-    "kubecmdr/maintainer-merge-pilot/v1",
-    pilotBranch,
+    "kubecmdr/maintainer-merge/v2",
+    branch,
+    phase,
     snapshot,
   ]);
 }
