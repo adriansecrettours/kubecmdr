@@ -555,3 +555,27 @@ Use [Private CLA verification](../../.github/workflows/cla-approval.yml) only on
 - A missed 60-second window, withdrawal, change to either revision or failure to revoke a token stops verification. Suspend issuance, reconcile privately and obtain fresh evidence. Never extend the window or retry a stale signature. No genuine proof was used during setup.
 
 A separate protected coordinator must still check live coverage and all six checks at merge time, order the decision against withdrawals and audit the result. Keep external merges blocked until this succeeds.
+
+## External merge coordinator
+
+External merging stays suspended. The [coordinator](../../governance/cla-coordinator.mjs) and [order relay](../../governance/cla-relay.mjs) are staged for verification. The existing maintainer workflow still rejects integration branches. No workflow dispatches a production external merge or opens a production order in this revision.
+
+### Review a signed integration
+
+Keep `CLA_INTEGRATION_REVIEW` unset until the protected rollout. This flag controls the code review check only. Collection must also be active. A fork cannot qualify directly. For a signed integration, verify the current source approval and compare the complete set of signed fork commits with the integration history. The only additions permitted are the exact wrapper and the empty review declaration. Check the original contributors separately from the maintainer, even if all the check results are green.
+
+Verify the disposable guest job for the integration, both native jobs and the exact native receipt. The automatic request agent currently accepts maintainer commits only. Use the [manual reservation procedure](review-operations.md#request-a-review-manually) following separate consent and verification of the signed request. Never publish a duplicate request.
+
+### Order and audit
+
+1. Freeze concurrent writes and reconcile all earlier attempts. Require a genuine eligible fork, a current independent source approval, verified personal and company authority, fresh custodian proof and a new authorization binding. Never open the production order for synthetic evidence.
+2. Use protected main on the first attempt only. Verify explicit approval of intake, reader and merge for the same run and both displayed heads. Keep the private controller, reader and App credentials separate. The merge job requires authenticated access to the full rule configuration and policy evidence. Redaction of the bypass list blocks the operation.
+3. Use a five-minute session limited to the single order object. The reader retains read-only access to contributor records. Its reply must pass through a separate conditional writer. Never store session credentials, contributor records, private proofs or build logs in the order. The relay carries the run number, expiry, round, random challenge, build commitment and detached signature.
+4. In each round, verify the source, complete private coverage twice, the independent window and the recovery cutoff. Release a response only after revoking both reader tokens. The App verifies the signature against the pinned key and its own observations. Require two different challenges within the same original 60-second window. Never extend that window to accommodate a slow deployment.
+5. Consume the exact second answered version with a conditional write. A prior suspension defeats the write. A later suspension retains the durable decision and requires reconciliation. Never retry a lost write or merge. Check the merged tree, both parents, App identity, protected main rules and the single PR-only update exception before ending the freeze.
+
+### Rollout gates
+
+Run the [protected synthetic rehearsal](../../.github/workflows/cla-rehearsal.yml) on current main in the isolated EU bucket. Verify both signed relay exchanges, refusal of stale writes, withdrawal and cleanup. The disposable rehearsal signer cannot authorize production. Keep the three rehearsal secrets in place.
+
+Before production dispatch, verify a protected transport for the scoped reply writer and independently authenticated rule and guest evidence. Require a live contributor acceptance and a separately reviewed activation change. Keep grant issuance suspended on missed deadlines, incomplete access or failed evidence. Do not copy private credentials into the merge environment to work around missing access.

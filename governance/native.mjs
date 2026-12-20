@@ -155,6 +155,8 @@ export async function runPolicy(
     } catch {
       config.collection = false;
     }
+    config.integrationReview =
+      config.collection === true && env.CLA_INTEGRATION_REVIEW === "true";
     stage = "App authentication";
     const api = await authenticate(config, env.POLICY_PRIVATE_KEY);
     await refresh(config.repoId, reviewClient(api, config, env), (phase) => {

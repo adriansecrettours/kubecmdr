@@ -84,7 +84,7 @@ export function liveSource(call, source, target, now = Date.now) {
       await Promise.all([
         pull(from),
         pull(to),
-        participants(call, from.prNumber, now()),
+        participants(call, from.prNumber, now(), true),
         call(root + "branches/main"),
         call(
           root +
@@ -131,6 +131,7 @@ export function liveSource(call, source, target, now = Date.now) {
       targetBranch: b.head.ref,
       main: main.commit.sha,
       contributors: set.contributors,
+      sourceCommits: set.sourceCommits,
       sourceTree: original.commit.tree.sha,
       sourceComparison: {
         status: compare.status,

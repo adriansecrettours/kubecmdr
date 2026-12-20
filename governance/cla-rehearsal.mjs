@@ -38,7 +38,7 @@ if (import.meta.main) {
         "Synthetic withdrawal blocked the first grant. The lab App merged the pinned PR after a fresh grant and the slot was suspended.",
       );
     console.log(
-      "Synthetic GitHub confirmation, R2 coverage, decision withdrawal during download, both conditional write orders, temporary session isolation and cleanup passed.",
+      "Synthetic GitHub confirmation, R2 coverage, decision withdrawal during download, both conditional write orders, two signed relay rounds, temporary session isolation and cleanup passed.",
     );
   } catch {
     console.error(

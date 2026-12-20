@@ -864,3 +864,330 @@ test("live provenance requires complete signed commits, unchanged PRs and curren
     await assert.rejects(checkSource(f));
   }
 });
+
+test("bind reader challenges to the protected run, guest, native review and joint decision", async () => {
+  const { signControl, verifyControl } = await import("./cla-coordinator.mjs");
+  const { integrationDecision } = await import("./cla-order.mjs");
+  const { approved } = await import("./cla-activation.mjs");
+  const { data, evidence } = ordering();
+  data.approval.reviewId = 101;
+  evidence.native = { digest: "9".repeat(64) };
+  const decision = integrationDecision({
+    source: data.source,
+    scope: data.target,
+    agreement: approved.revision,
+    ...evidence,
+  });
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const input = [
+    "123",
+    decision,
+    data,
+    evidence,
+    externalApproved.now,
+    "a".repeat(64),
+  ];
+  const signed = signControl(privateKey, ...input);
+  verifyControl(publicKey, signed, ...input);
+  assert.throws(() =>
+    verifyControl(generateKeyPairSync("ed25519").publicKey, signed, ...input),
+  );
+  for (const mutate of [
+    (a) => (a[0] = "124"),
+    (a) => (a[1] = "1".repeat(64)),
+    (a) => a[2].approval.reviewId++,
+    (a) => a[2].contributors.add(43),
+    (a) => (a[2].sourceOpen = false),
+    (a) => a[3].checks[1].id++,
+    (a) => a[3].guest[0].jobId++,
+    (a) => (a[3].native.digest = "3".repeat(64)),
+    (a) => (a[3].binding = "a".repeat(64)),
+    (a) => (a[3].tip = "7".repeat(40)),
+    (a) => a[3].expiresAt++,
+    (a) => (a[4] = a[3].expiresAt),
+    (a) => (a[5] = "b".repeat(64)),
+  ]) {
+    const copy = structuredClone(input);
+    mutate(copy);
+    assert.throws(() => verifyControl(publicKey, signed, ...copy));
+  }
+});
+
+test("verify the exact six App and hosted rows, even when every conclusion says success", async () => {
+  const { checkedRows } = await import("./cla-coordinator.mjs");
+  const { data, evidence } = ordering();
+  const rev = data.target;
+  const rows = evidence.checks.map((c) => ({
+    id: c.id,
+    app: { id: c.issuer },
+    head_sha: rev.headSha,
+    status: "completed",
+    conclusion: "success",
+    external_id: JSON.stringify(rev),
+    name: c.name,
+  }));
+  const list = { total_count: 6, check_runs: rows };
+  const parity = { jobs: [5, 6] };
+  assert.deepEqual(checkedRows(rev, list, parity), evidence.checks);
+  for (const change of [
+    (l) => l.total_count++,
+    (l) => l.check_runs.pop(),
+    (l) => l.check_runs[0].app.id++,
+    (l) => (l.check_runs[0].external_id = JSON.stringify(data.source)),
+    (l) => (l.check_runs[3].status = "queued"),
+    (l) => (l.check_runs[0].conclusion = "skipped"),
+    (l) => (l.check_runs[0].id = 2),
+    (l) => (l.check_runs[1].head_sha = rev.baseSha),
+    (l) => (l.check_runs[4].id = 99),
+  ]) {
+    const copy = structuredClone(list);
+    change(copy);
+    assert.throws(() => checkedRows(rev, copy, parity));
+  }
+});
+test("reject ambiguous, missing or mismatched GitHub audit suites", async () => {
+  const { readAudit } = await import("./cla-coordinator.mjs");
+  const { target } = example(),
+    sha = "7".repeat(40);
+  const row = {
+    before_sha: target.baseSha,
+    after_sha: sha,
+    id: 12,
+    result: "bypass",
+  };
+  let rows = [row];
+  const api = async (path) =>
+    path.includes("?") ? rows : path.startsWith("rulesets/") ? row : { sha };
+  assert.equal((await readAudit(api, target, sha)).suite.id, 12);
+  for (rows of [
+    [],
+    [row, row],
+    [{ ...row, result: "fail" }],
+    [{ ...row, after_sha: target.headSha }],
+    [{ ...row, id: 13 }],
+  ])
+    await assert.rejects(readAudit(api, target, sha));
+});
+
+test("integration review preserves the exact signed fork history and no other incoming commits", async () => {
+  const { integrationReview, verifyIntegrationHistory } =
+    await import("./evidence.mjs");
+  const data = example();
+  data.approval.reviewId = 3;
+  data.sourceCommits = [data.source.headSha];
+  const pr = {
+    ...data.target,
+    authorId: data.targetAuthor,
+    name: data.targetBranch,
+  };
+  const verified = integrationReview(data, pr, 200);
+  const commits = [data.source.headSha, data.wrapper.sha, data.request.sha].map(
+    (sha) => ({
+      sha,
+      commit: {
+        verification: { verified: true },
+        tree: { sha: data.sourceTree },
+      },
+    }),
+  );
+  verifyIntegrationHistory(commits, verified);
+  assert.deepEqual(verified.contributors, [41, 42]);
+  for (const change of [
+    (c) => c.pop(),
+    (c) => c.push(c[1]),
+    (c) => (c[0].sha = "9".repeat(40)),
+    (c) => (c[1].commit.tree.sha = data.main),
+    (c) => (c[0].commit.verification.verified = false),
+  ]) {
+    const copy = structuredClone(commits);
+    change(copy);
+    assert.throws(() => verifyIntegrationHistory(copy, verified));
+  }
+  assert.throws(() =>
+    integrationReview(data, { ...pr, name: "fix/elsewhere" }, 200),
+  );
+  assert.throws(() =>
+    integrationReview(data, { ...pr, headSha: data.source.headSha }, 200),
+  );
+});
+
+test("a withdrawal at either relay round cannot be overwritten by a delayed signature", async () => {
+  const { relay } = await import("./cla-relay.mjs");
+  const { slot } = await import("./cla-order.mjs");
+  for (const phase of [1, 2]) {
+    const { io, evidence } = ordering();
+    const link = relay(
+      io.store,
+      { ...evidence, run: "5", commitment: "1".repeat(64) },
+      io.provider.now,
+    );
+    let row = await link.read();
+    const step = (i) =>
+      link.ask(row, i, String(i).repeat(64), (pending) =>
+        link.answer(pending, async () => {
+          if (phase === i) await suspendAuthorizations(io.store);
+          return Buffer.alloc(64);
+        }),
+      );
+    if (phase === 2) row = await step(1);
+    await assert.rejects(step(phase));
+    const result = slot(await io.store.read());
+    assert.deepEqual(result, {
+      binding: evidence.binding,
+      decision: null,
+      status: "suspended",
+    });
+  }
+});
+
+test("relay rejects cross-run, repeated, malformed and expired requests without a fresh write", async () => {
+  const { relay } = await import("./cla-relay.mjs");
+  const { slot } = await import("./cla-order.mjs");
+  const { io, evidence } = ordering();
+  const opts = { ...evidence, run: "5", commitment: "1".repeat(64) };
+  const link = relay(io.store, opts, io.provider.now);
+  const open = await link.read();
+  const first = await link.ask(open, 1, "3".repeat(64), (pending) =>
+    link.answer(pending, () => Buffer.alloc(64)),
+  );
+  await assert.rejects(link.ask(first, 1, "4".repeat(64)));
+  await assert.rejects(link.ask(first, 2, "3".repeat(64)));
+  await assert.rejects(link.answer(first, () => Buffer.alloc(64)));
+  await assert.rejects(
+    relay(io.store, { ...opts, run: "6" }, io.provider.now).read(),
+  );
+  await assert.rejects(relay(io.store, opts, () => opts.expiresAt).read());
+  assert.throws(() => slot({ ...first, status: "suspended" }));
+  assert.throws(() =>
+    slot({ ...first, relay: { ...first.relay, answer: "bad" } }),
+  );
+  assert.deepEqual(await io.store.read(), first);
+});
+
+test("require all three protected approvals on the exact first run", async () => {
+  const { inspectExternalDeployment } = await import("./cla-coordinator.mjs");
+  const { source, target, main } = example();
+  const path = ".github/workflows/cla-external.yml";
+  const env = {
+    GITHUB_RUN_ID: "1",
+    GITHUB_RUN_ATTEMPT: "1",
+    GITHUB_ACTOR_ID: "152498",
+    GITHUB_JOB: "merge",
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_EVENT_NAME: "workflow_dispatch",
+    GITHUB_SHA: main,
+    GITHUB_WORKFLOW_SHA: main,
+    GITHUB_REPOSITORY_ID: "1493706001",
+    GITHUB_WORKFLOW_REF: "dadasco/kubecmdr/" + path + "@refs/heads/main",
+    CLA_EXTERNAL_ENABLED: "true",
+    CLA_COLLECTION_ENABLED: "true",
+  };
+  const repo = { id: target.repoId },
+    actor = { id: 152498 };
+  const run = {
+    id: 1,
+    actor,
+    repository: repo,
+    head_repository: repo,
+    head_branch: "main",
+    head_sha: main,
+    run_attempt: 1,
+    event: "workflow_dispatch",
+    path,
+    status: "in_progress",
+    display_title:
+      "External PR #1 at " + source.headSha + " via #2 at " + target.headSha,
+  };
+  const approval = {
+    state: "approved",
+    user: actor,
+    environments: [
+      { name: "cla-intake", id: 31202628643 },
+      { name: "cla-reader", id: 31202630341 },
+      { name: "cla-merge", id: 31386322351 },
+    ],
+  };
+  const validate = ({ run, approval, env }) =>
+    inspectExternalDeployment(
+      async (key) =>
+        ({
+          "actions/runs/1": run,
+          "actions/runs/1/approvals": [approval],
+          "branches/main": { protected: true, commit: { sha: main } },
+        })[key],
+      env,
+      source,
+      target,
+    );
+  await validate({ run, approval, env });
+  for (const change of [
+    (f) => f.run.run_attempt++,
+    (f) => (f.run.head_sha = source.headSha),
+    (f) => (f.env.CLA_EXTERNAL_ENABLED = "false"),
+    (f) => (f.run.display_title += "!"),
+    (f) => f.approval.environments.pop(),
+    (f) => f.approval.environments[1].id++,
+    (f) => (f.approval.user = { id: 9 }),
+    (f) => (f.approval.state = "rejected"),
+  ]) {
+    const copy = structuredClone({ run, approval, env });
+    change(copy);
+    await assert.rejects(validate(copy));
+  }
+});
+
+test("only fresh double coverage can sign a run-bound reader response", async () => {
+  const { readerResponse, verifyControl } =
+    await import("./cla-coordinator.mjs");
+  const { approved } = await import("./cla-activation.mjs");
+  const { integrationDecision } = await import("./cla-order.mjs");
+  const { io, data } = rehearsal();
+  const { evidence: control } = ordering();
+  control.native = { digest: "a".repeat(64) };
+  data.approval.reviewId = 3;
+  const clock = io.provider.now();
+  io.provider.agreement = approved.revision;
+  let calls = 0;
+  io.change = (rows) => {
+    calls++;
+    for (const row of rows) row.revision = approved.revision;
+  };
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const challenge = { run: "55", control, challenge: "1".repeat(64) };
+  const window = { ...control, deadline: clock + 15000 };
+  const decision = integrationDecision({
+    ...control,
+    source: data.source,
+    scope: data.target,
+    agreement: approved.revision,
+  });
+  const signature = await readerResponse(io, privateKey, challenge, window);
+  assert.equal(calls, 2);
+  verifyControl(
+    publicKey,
+    signature,
+    challenge.run,
+    decision,
+    data,
+    control,
+    clock,
+    challenge.challenge,
+  );
+  await assert.rejects(
+    readerResponse(io, privateKey, challenge, {
+      ...window,
+      deadline: clock + 1,
+    }),
+  );
+  await assert.rejects(
+    readerResponse(io, privateKey, challenge, {
+      ...window,
+      binding: "2".repeat(64),
+    }),
+  );
+  io.change = (rows) => {
+    for (const r of rows) r.revision = approved.revision;
+    rows[0].revoked = true;
+  };
+  await assert.rejects(readerResponse(io, privateKey, challenge, window));
+});

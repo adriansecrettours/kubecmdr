@@ -5,7 +5,7 @@ import { verifyCustodianPin, githubApprovals } from "./cla-approvals.mjs";
 import { decisionKey, custodianSource } from "./cla-custodian.mjs";
 import { approvalWindow } from "./cla-window.mjs";
 import { privateReader } from "./cla-reader.mjs";
-import { coveragePin } from "./cla-signing.mjs";
+import { coveragePin, loadSigner } from "./cla-signing.mjs";
 import { intakeAdapter } from "./cla-intake.mjs";
 import { withStorage } from "./cla-storage.mjs";
 import { integrationCoverage } from "./cla-integration.mjs";
@@ -72,7 +72,7 @@ export async function bindApproval(
 // independently of the integration reader. No grant or reusable receipt leaves.
 export async function evaluateApproval(
   env,
-  { source, target, proof, read, call },
+  { source, target, proof, read, call, challenge },
   apps,
 ) {
   const scope = revision(source),
@@ -98,51 +98,89 @@ export async function evaluateApproval(
   const terms = await readFile("CLA.md"),
     notice = await readFile("docs/contributor-privacy.md");
   const activationRecord = await readFile("docs/cla-activation.md");
-  await withStorage("reader", env, async (store, readObject, requireOpen) => {
-    const options = { policy: approved, terms, notice, now, call, store };
-    const { request } = privateReader(scope, {
-      ...options,
-      ...authority,
-      activationRecord,
-      collectionEnabled: env.CLA_COLLECTION_ENABLED,
-      encodedKey: env.CLA_COVERAGE_SIGNING_KEY,
-      readObject,
-      requireOpen,
-    });
-    const { readComment } = intakeAdapter(options);
-    const publicKey = createPublicKey({
-      key: Buffer.from(coveragePin, "base64"),
-      format: "der",
-      type: "spki",
-    });
-    // Ownership comes from the signed decision, never the workflow or PR.
-    const binding = authority.currentCommit.binding();
-    check((await requireOpen(binding)) === true);
-    const snapshot = await custodianSource({
-      policy: approved,
-      now,
-      readObject,
-      currentDigest: authority.currentDigest,
-    })(scope);
-    const owners = new Map(
-      snapshot.people.map((p) => [p.id, p.organizationId]),
-    );
-    const bound = await integrationCoverage({
-      read: async () => ({ ...(await read()), owners: new Map(owners) }),
-      provider: {
-        publicKey,
-        agreement: approved.revision,
-        effectiveAt: approved.collectionAt,
+  return await withStorage(
+    "reader",
+    env,
+    async (store, readObject, requireOpen) => {
+      const options = { policy: approved, terms, notice, now, call, store };
+      const { request } = privateReader(scope, {
+        ...options,
+        ...authority,
+        activationRecord,
+        collectionEnabled: env.CLA_COLLECTION_ENABLED,
+        encodedKey: env.CLA_COVERAGE_SIGNING_KEY,
+        readObject,
+        requireOpen,
+      });
+      const { readComment } = intakeAdapter(options);
+      const publicKey = createPublicKey({
+        key: Buffer.from(coveragePin, "base64"),
+        format: "der",
+        type: "spki",
+      });
+      // Ownership comes from the signed decision, never the workflow or PR.
+      const binding = authority.currentCommit.binding();
+      check((await requireOpen(binding)) === true);
+      const snapshot = await custodianSource({
+        policy: approved,
         now,
-        request,
-        readComment,
-      },
-    });
-    check(matches(integration, bound.target) && matches(scope, bound.source));
-    await authority.currentDigest(key);
-    check(
-      (await requireOpen(binding)) === true &&
-        authority.currentCommit.binding() === binding,
-    );
-  });
+        readObject,
+        currentDigest: authority.currentDigest,
+      })(scope);
+      const owners = new Map(
+        snapshot.people.map((p) => [p.id, p.organizationId]),
+      );
+      const io = {
+        read: async () => {
+          const observed = await read();
+          check(
+            matches(scope, observed.source) &&
+              matches(integration, observed.target),
+          );
+          return { ...observed, owners: new Map(owners) };
+        },
+        provider: {
+          publicKey,
+          agreement: approved.revision,
+          effectiveAt: approved.collectionAt,
+          now,
+          request,
+          readComment,
+        },
+      };
+      let response;
+
+      if (challenge) {
+        check(challenge.run === env.GITHUB_RUN_ID);
+        const { readerResponse } = await import("./cla-coordinator.mjs");
+        response = await readerResponse(
+          io,
+          loadSigner(env.CLA_COVERAGE_SIGNING_KEY),
+          {
+            ...challenge,
+            control: {
+              ...challenge.control,
+              tip: await authority.currentCommit(),
+            },
+          },
+          {
+            binding,
+            tip: await authority.currentCommit(),
+            deadline: authority.currentCommit.deadline(),
+          },
+        );
+      } else {
+        const bound = await integrationCoverage(io);
+        check(
+          matches(integration, bound.target) && matches(scope, bound.source),
+        );
+      }
+      await authority.currentDigest(key);
+      check(
+        (await requireOpen(binding)) === true &&
+          authority.currentCommit.binding() === binding,
+      );
+      return response;
+    },
+  );
 }

@@ -108,7 +108,12 @@ function complete(connection) {
   );
   return connection.nodes;
 }
-export async function participants(call, prNumber, asOf) {
+export async function participants(
+  call,
+  prNumber,
+  asOf,
+  includeCommits = false,
+) {
   const result = await call("/graphql", "POST", {
     query: participationQuery,
     variables: { number: prNumber },
@@ -154,6 +159,7 @@ export async function participants(call, prNumber, asOf) {
   requireMatch(commits.has(pr.headRefOid));
   return {
     contributors,
+    ...(includeCommits ? { sourceCommits: [...commits] } : {}),
     createdAt: Date.parse(pr.createdAt),
     baseSha: pr.baseRefOid,
     headSha: pr.headRefOid,

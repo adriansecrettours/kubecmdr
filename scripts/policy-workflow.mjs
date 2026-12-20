@@ -7,6 +7,7 @@ export function checkPolicy(checked) {
   assert.equal(job.outputs, undefined);
   assert.deepEqual(job.steps[3].env, {
     CLA_COLLECTION_ENABLED: "${{ vars.CLA_COLLECTION_ENABLED }}",
+    CLA_INTEGRATION_REVIEW: "${{ vars.CLA_INTEGRATION_REVIEW }}",
     NATIVE_REVIEW_ENABLED: "${{ vars.NATIVE_REVIEW_ENABLED }}",
     POLICY_ENABLED: "${{ vars.OPENAI_REVIEW_ENABLED }}",
     POLICY_INSTALLATION_ID: "${{ vars.POLICY_INSTALLATION_ID }}",

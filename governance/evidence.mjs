@@ -1,3 +1,4 @@
+import { integrationProvenance } from "./cla-integration.mjs";
 import {
   laptopEvidence,
   laptopRoute,
@@ -251,7 +252,27 @@ export function productionClient(api, config, review) {
         if (!laptop.length) return blocked;
       }
       // GitHub returns null for a conflict or while computing mergeability.
-      if (!pr.ready || external || pr.merge === null) return blocked;
+      if (!pr.ready || pr.merge === null) return blocked;
+      let integration;
+      if (external) {
+        if (
+          !local ||
+          !config.integrationReview ||
+          !config.collection ||
+          pr.authorId !== maintainerId ||
+          pr.sourceRepoId !== repoId ||
+          !/^cla-integration\/[1-9]\d*$/.test(pr.name)
+        )
+          return blocked;
+        try {
+          const number = Number(pr.name.split("/")[1]);
+          const source = await read(repoId, number);
+          const data = await api.integration(revision(source), rev);
+          integration = integrationReview(data, pr, Date.now());
+        } catch {
+          return blocked;
+        }
+      }
       const rows = await pulls();
       verify(
         rows.some(
@@ -295,22 +316,31 @@ export function productionClient(api, config, review) {
           compare.total_commits === pr.count &&
           compare.commits.length === pr.count,
       );
-      const commits = compare.commits.map((c) => {
-        verify(
-          c.author?.id === maintainerId &&
-            c.author.type === "User" &&
-            c.committer?.id === maintainerId &&
-            c.commit.verification.verified === true &&
-            !/co-authored-by\s*:/i.test(c.commit.message),
-        );
-        return {
-          sha: c.sha,
-          authorId: maintainerId,
-          coauthors: [],
-          inherited: false,
-          verified: true,
-        };
-      });
+      // Original fork commits have already been authenticated on the source
+      // by participants(). Keep their identities in the integration snapshot.
+      // Only the two new signed commits belong to the maintainer.
+      if (integration) verifyIntegrationHistory(compare.commits, integration);
+      const commits = compare.commits
+        .filter(
+          (c) =>
+            !integration || [integration.wrapper, rev.headSha].includes(c.sha),
+        )
+        .map((c) => {
+          verify(
+            c.author?.id === maintainerId &&
+              c.author.type === "User" &&
+              c.committer?.id === maintainerId &&
+              c.commit.verification.verified === true &&
+              !/co-authored-by\s*:/i.test(c.commit.message),
+          );
+          return {
+            sha: c.sha,
+            authorId: maintainerId,
+            coauthors: [],
+            inherited: false,
+            verified: true,
+          };
+        });
       const headCommit = compare.commits.at(-1);
       verify(headCommit.sha === rev.headSha);
       const impact = declaration(rev, maintainerId, headCommit.commit.message);
@@ -365,6 +395,7 @@ export function productionClient(api, config, review) {
         laptop,
         state: {
           ...pr,
+          ...(integration ? { integration } : {}),
           maintainerId,
           complete: true,
           current: true,
@@ -380,4 +411,41 @@ export function productionClient(api, config, review) {
       };
     },
   };
+}
+
+// Code review only. The merge App separately requires live private coverage.
+export function integrationReview(data, pr, now) {
+  const { source, target, contributors } = integrationProvenance(data, now);
+  verify(
+    matches(target, pr) &&
+      data.targetBranch === pr.name &&
+      data.targetAuthor === pr.authorId &&
+      id(data.approval.reviewId) &&
+      Array.isArray(data.sourceCommits) &&
+      data.sourceCommits.length > 0 &&
+      data.sourceCommits.includes(source.headSha) &&
+      new Set(data.sourceCommits).size === data.sourceCommits.length,
+  );
+  return {
+    source,
+    target,
+    contributors,
+    reviewId: data.approval.reviewId,
+    wrapper: data.wrapper.sha,
+    sourceCommits: data.sourceCommits,
+    tree: data.sourceTree,
+  };
+}
+export function verifyIntegrationHistory(commits, integration) {
+  const { wrapper, target, sourceCommits, tree } = integration;
+  const expected = new Set([...sourceCommits, wrapper, target.headSha]);
+  verify(
+    expected.size === sourceCommits.length + 2 &&
+      commits.length === expected.size,
+  );
+  for (const c of commits) {
+    verify(expected.delete(c.sha) && c.commit.verification.verified === true);
+    if (c.sha === target.headSha || c.sha === wrapper)
+      verify(c.commit.tree.sha === tree);
+  }
 }

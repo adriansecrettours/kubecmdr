@@ -110,7 +110,13 @@ export async function snapshot(client, pr) {
   state.checks = evidence?.laptop
     ? evidence.laptop.filter(
         (j) =>
-          j.external === false &&
+          j.external === (state.integration !== undefined) &&
+          (!state.integration ||
+            (client.config.integrationReview === true &&
+              client.config.collection === true &&
+              matches(rev, state.integration.target) &&
+              state.name ===
+                "cla-integration/" + state.integration.source.prNumber)) &&
           matches(rev, j) &&
           id(j.runId) &&
           id(j.jobId) &&
