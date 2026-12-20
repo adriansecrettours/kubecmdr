@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Activated [App-only updates to main](docs/guides/cla-review.md#enforce-app-only-updates) and documented how to verify the first merge and recover from a failed deployment. All six checks remain mandatory.
+
 - Added [protected CLA verification](docs/guides/cla-review.md#protected-approval-verification) with a suspended test, signed source checks and run-specific proof validation. The reader cannot authorize merges.
 
 - Extended [protected App merges](docs/guides/cla-review.md#enforce-app-only-updates) to signed maintainer changes with a separate deployment approval and six mandatory checks. External merges stay on hold.
@@ -20,7 +22,7 @@
 
 - Exercise the decision withdrawal adapter in the [isolated CLA rehearsal](docs/guides/cla-review.md#private-storage-rehearsal) and verify that repeat requests preserve the original marker.
 
-- Added a [protected maintainer merge pilot](docs/guides/cla-review.md#protected-maintainer-pilot) with separate deployment approval and six required checks.
+- Added a [protected maintainer merge pilot](docs/guides/cla-review.md#protected-maintainer-merges) with separate deployment approval and six required checks.
 
 - Added [decision withdrawal checks](docs/guides/cla-review.md#decision-withdrawal) that preserve earlier merge authorizations and verify the withdrawal marker before confirmation.
 
