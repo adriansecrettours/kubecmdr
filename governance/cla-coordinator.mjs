@@ -1,3 +1,4 @@
+import { readerEndpoint, writerEndpoint } from "./cla-private-link.mjs";
 import { relay, replyWorker } from "./cla-relay.mjs";
 import {
   createHash,
@@ -445,7 +446,7 @@ export async function inspectExternalDeployment(api, env, source, target) {
 
 // The protected transport supplies the independently bound run, build digest
 // and order session. Never pass the reader an R2 writer or an App token.
-export async function serveReplies(session, options, requestSignature, run) {
+export async function serveReplies(session, options, exchange, run) {
   const { withStorage } = await import("./cla-storage.mjs");
   check(
     Object.keys(session).sort().join() === "CLA_ORDER_SESSION,R2_ACCOUNT_ID",
@@ -454,7 +455,11 @@ export async function serveReplies(session, options, requestSignature, run) {
     "reply",
     session,
     async (store) => {
-      const respond = replyWorker(store, options, requestSignature);
+      const respond = replyWorker(
+        store,
+        options,
+        writerEndpoint(options, exchange),
+      );
       await respond();
       await respond();
     },
@@ -462,9 +467,41 @@ export async function serveReplies(session, options, requestSignature, run) {
   );
 }
 
+// Build once for the lifetime of the approved reader job. The transport
+// cannot supply a row, choose a record key or obtain the signing function.
+export function privateReaderChannel(env, call, options) {
+  check(
+    env.GITHUB_JOB === "reader" &&
+      env.GITHUB_RUN_ID === options.run &&
+      env.GITHUB_RUN_ATTEMPT === "1" &&
+      env.CLA_EXTERNAL_ENABLED === "true" &&
+      env.CLA_COLLECTION_ENABLED === "true" &&
+      !env.CLA_MERGE_APP_KEY &&
+      !env.CLA_HANDOFF_KEY &&
+      !env.CLA_ORDER_SESSION &&
+      !env.CLA_SEALED_SESSION &&
+      !env.POLICY_PRIVATE_KEY,
+  );
+  const read = async () => {
+    const { privateInput } = await import("./cla-approval-job.mjs");
+    const { source, target } = privateInput(env);
+    await inspectExternalDeployment(
+      (path) => call("/repos/dadasco/kubecmdr/" + path),
+      env,
+      source,
+      target,
+    );
+    const { withStorage } = await import("./cla-storage.mjs");
+    return withStorage("challenge", env, (readOrder) => readOrder());
+  };
+  return readerEndpoint(options, read, (row) =>
+    answerChallenge(env, call, row),
+  );
+}
+
 // Only a detached signature can leave the private reader. Its read-only
 // storage must see this exact pending row before and after verification.
-export async function answerChallenge(env, call, row) {
+async function answerChallenge(env, call, row) {
   const pending = slot(row);
   const { privateInput } = await import("./cla-approval-job.mjs");
   const { liveSource } = await import("./cla-live-source.mjs");
