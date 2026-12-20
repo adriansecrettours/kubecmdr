@@ -4,8 +4,8 @@ import {
   inspectMergeDeployment,
 } from "./cla-maintainer.mjs";
 import {
-  pilotBranch,
-  pilotStatement,
+  authorityState,
+  mergeStatement,
   ruleMessage,
   verifySignature,
 } from "./cla-rule-proof.mjs";
@@ -22,15 +22,18 @@ export async function pilot(env, api, verify, grant) {
   });
   check(String(rev.prNumber) === env.PR);
   const path = "pulls/" + rev.prNumber;
+  const branch = (await api(path)).head.ref;
   const trusted = async (key) => {
     const data = await api(key);
-    if (key === path) check(data.head.ref === pilotBranch);
+    if (key === path) check(data.head.ref === branch);
     if (key !== "rulesets/29527607") return data;
     const rule = { bypass_actors: [], ...data };
     check(
       (await verify(
-        pilotStatement(
+        mergeStatement(
           ruleMessage(rule, rev, Number(env.RULE_ISSUED), Date.now()),
+          branch,
+          await authorityState(api),
         ),
       )) === true,
     );
@@ -54,6 +57,7 @@ export async function pilot(env, api, verify, grant) {
         pr.head.sha === rev.headSha &&
         pr.head.repo.id === rev.repoId,
     );
+    check((await api("commits/main")).sha === rev.baseSha);
     const result = await put(path + "/merge", {
       sha: rev.headSha,
       merge_method: "merge",

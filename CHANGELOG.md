@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Extended [protected App merges](docs/guides/cla-review.md#enforce-app-only-updates) to signed maintainer changes with a separate deployment approval and six mandatory checks. External merges stay on hold.
+
 - Bind [private CLA approval verification](docs/guides/cla-review.md#verify-one-private-approval) to the current recovery cutoff and require independent merge readback. External merges remain blocked.
 
 - Enlarged the wheel and terminal prompt in the Windows and macOS app icons by 14% to make them easier to see at small sizes.

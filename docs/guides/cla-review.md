@@ -352,11 +352,19 @@ This diagnostic grants no authority. A separate rollout must verify the protecte
 
 ## Protected maintainer pilot
 
-Use the [merge pilot](../../.github/workflows/cla-pilot.yml) only for the signed withdrawal safeguards on `codex/cla-withdrawal-1219`. Freeze retargeting, branch updates, other merges and rule edits from inspection through readback. GitHub pins the head in its merge request but does not accept a base SHA precondition. Do not rely on this pilot for exclusive merge authority.
+Use the [protected maintainer workflow](../../.github/workflows/cla-pilot.yml) only for signed maintainer changes. The workflow rejects forks and integration branches. Freeze retargeting, branch updates, other merges and rule edits from inspection through readback. GitHub pins the head in its merge request but does not accept a base SHA precondition. The separate update rule establishes exclusive merge authority only after activation.
 
-From a clean checkout of protected main, verify the approved PR number, base and full head, resolved conversations, six checks and successful policy refresh. Run `node governance/cla-rule-local.mjs NUMBER --dispatch-pilot` once. The administrator signs a separate merge statement valid for 15 minutes. Confirm the trusted main revision and exact PR and head in **Protected maintainer merge pilot** before approving the first deployment to `cla-merge`. Never approve a duplicate. The workflow loads only main, rechecks provenance and checks, and requests a single repository-scoped App merge. No CLA records are read.
+From a clean checkout of protected main, verify the approved PR number, base and full head, resolved conversations, six checks and successful policy refresh. Run `node governance/cla-rule-local.mjs NUMBER --dispatch-merge FULL_HEAD_SHA` once. The administrator signs a separate merge statement valid for 15 minutes. Confirm the trusted main revision and exact PR and head in **Protected maintainer merge** before approving the first deployment to `cla-merge`. Never approve a duplicate. The workflow loads only main, rechecks provenance and checks, and requests a single repository-scoped App merge. No CLA records are read.
 
-Require successful revocation, matching bot, parents, tree, verified merge signature and unchanged rules. Independently check the active rules and rule suite with administrator access. On error or cancellation, hold further writes, reconcile GitHub history and audit the installation token until revocation or expiry. Do not retry an uncertain submission. Keep the separate update restriction off until the general maintainer path and recovery have been tested. Intake and external merges remain closed.
+Require successful revocation, matching bot, parents, tree, verified merge signature and unchanged rules. Independently check the active rules and rule suite with administrator access. On error or cancellation, hold further writes, reconcile GitHub history and audit the installation token until revocation or expiry. Do not retry an uncertain submission. Keep the separate update restriction off until the general maintainer path and recovery have been tested. External merges remain closed.
+
+### Enforce App-only updates
+
+Stage repository rule 30037113 disabled with only an update restriction on main and a PR-only exception for App 6296080. Keep rule 29527607 active without exceptions. The maintainer signature binds the branch, both commits, PR, main protection and rollout phase. During staging, verify the disabled rule as administrator and the effective rules through the workflow. After activation both readers check the active rule and its update time. An earlier signature cannot cross that boundary.
+
+Before activation verify an ordinary protected merge, pause all writers, check for pending dispatches and independently compare both rules. Activate only the update restriction. Confirm the effective main rules, PR-only exception, no main bypass and unchanged tag rules. Check the first protected merge's rule suite. Hold external work for independent CLA authorization. The maintainer dispatcher cannot process it.
+
+If the App cannot merge, freeze submissions. Check the PR, main, suite and revocation before recovery. With separate administrator approval, return only the authority rule to disabled and verify main protection and tag rules against the saved baseline. Rehearse again before reactivation.
 
 ## Signed ruleset rehearsal
 

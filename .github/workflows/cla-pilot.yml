@@ -1,11 +1,11 @@
-name: Protected maintainer merge pilot
+name: Protected maintainer merge
 run-name: "Merge maintainer PR #${{ inputs.pr }} at ${{ inputs.head }}"
 
 on:
   workflow_dispatch:
     inputs:
       pr:
-        description: Open withdrawal safeguards PR
+        description: Open signed maintainer PR
         required: true
         type: string
       head:
@@ -17,7 +17,7 @@ on:
         required: true
         type: string
       proof:
-        description: Detached signature for this merge pilot
+        description: Detached signature for this maintainer merge
         required: true
         type: string
 
