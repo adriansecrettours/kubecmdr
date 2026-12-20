@@ -600,6 +600,10 @@ The [peer verifier](../../governance/cla-peer.mjs) is an offline prototype. No r
 5. Give only the authenticated merge connection the exchange callback. Forward two distinct digests to the authenticated reader and return its matching replies. The merge verifier still checks each detached signature. Terminate both connections at expiry or failure. Never deliver a reader token to the merge job.
 6. Rehearse with synthetic jobs and an isolated order. Verify restart protection, connection teardown, token rejection, expiry and withdrawal before production use. Offline tests do not establish confidentiality, GitHub claim availability or durable replay protection on the deployed host.
 
+The [stream adapter](../../governance/cla-peer-stream.mjs) accepts two dedicated binary streams after the host establishes TLS. Each job must verify the server certificate and hostname before sending anything. The host must enforce a connection deadline even while waiting for the second job. Never supply plaintext sockets or enable automatic reconnects.
+
+Prefix each message with a two-byte unsigned big-endian byte count. Send printable ASCII without whitespace. Each job sends its own token first (up to 16,384 bytes). For each round the merge job sends a 64-character lowercase hex digest and waits for the reader’s 151-character reply before sending another. Both streams close after two replies or on failure. A successful write proves no authorization. Require the signed reply and the final conditional order update.
+
 ### Verify administrator and guest evidence
 
 External merges remain suspended. The [local issuer](../../governance/cla-external-local.mjs) and [coordinator verifier](../../governance/cla-external-proof.mjs) have no production dispatch workflow. This evidence supplements the six live checks and both private coverage challenges. It grants no permission by itself.

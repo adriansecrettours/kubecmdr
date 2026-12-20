@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Staged [authentication checks for the CLA reader and merge jobs](docs/guides/cla-review.md#authenticate-the-reader-and-merge-jobs). No production service or permission changes.
+- Staged [authentication and private message framing for the CLA reader and merge jobs](docs/guides/cla-review.md#authenticate-the-reader-and-merge-jobs). No production service or permission changes.
 
 - Added [private CLA challenge delivery checks](docs/guides/cla-review.md#verify-private-challenge-delivery) and a two-process rehearsal. The reader retrieves the pending order independently. External merges remain suspended.
 
