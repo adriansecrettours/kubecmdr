@@ -54,6 +54,12 @@ Before approval, independently check each contributor and any company representa
 - The [activation policy](../../governance/cla-activation.mjs) pins the final documents, activation record and UTC instants. Review changes and regression tests together. A private reviewer must assess employer authority separately.
 - Approval delays count toward the 15-minute creation window. Reject stale intake and re-evaluate outstanding withdrawals on interruption or when main moves. Keep external merges blocked throughout. Switching off intake is insufficient to revoke existing approvals.
 
+### Verify the merge handoff
+
+Run [CLA handoff comparison](../../.github/workflows/cla-handoff-check.yml) once from current protected main after staging or rotating either protected value. Approve the intake and merge environments separately on the same first attempt. Review the current workflow SHA and both job results.
+
+The jobs compare a run-specific authentication tag over the account ID using the shared handoff key. Neither job receives an R2 access key or App key. The comparison never contacts storage or creates a session. A match proves that the two environments agree. Verify the intake account separately against the intended bucket. A mismatch, stale revision, missing output or interrupted approval keeps merge authorization suspended.
+
 ### Verify credential separation
 
 Run [CLA credential separation](../../.github/workflows/cla-credentials.yml) manually from the current protected main after inspecting both environments and Cloudflare permissions. Approve intake first and reader second for the same SHA. Each job calls only [HeadBucket](https://developers.cloudflare.com/r2/api/s3/api/) on the EU endpoint. No object listing, payload reads, writes or deletes are needed. The first job passes run-specific digests of the account and access key ID. The second requires a matching account and a distinct key. Never print these values or enable runner debug logs.
