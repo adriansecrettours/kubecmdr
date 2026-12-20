@@ -152,7 +152,7 @@ export function replyWorker(store, options, sign, now = Date.now) {
 }
 
 // Exercise only the synthetic session under the random rehearsal prefix.
-export async function rehearseRelay(store, open, replyStore) {
+export async function rehearseRelay(store, open, replyStore, readerStore) {
   const { randomBytes, generateKeyPairSync, sign, verify } =
     await import("node:crypto");
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
@@ -166,8 +166,15 @@ export async function rehearseRelay(store, open, replyStore) {
   const sender = relay(store, options);
   const message = (challenge) =>
     Buffer.from(JSON.stringify(["kubecmdr/relay-test/v1", options, challenge]));
-  const respond = replyWorker(replyStore, options, (pending) =>
+  const { readerEndpoint, writerEndpoint } =
+    await import("./cla-private-link.mjs");
+  const receive = readerEndpoint(options, readerStore.read, (pending) =>
     sign(null, message(pending.relay.challenge), privateKey),
+  );
+  const respond = replyWorker(
+    replyStore,
+    options,
+    writerEndpoint(options, receive),
   );
   let prior = open;
   for (const round of [1, 2]) {
