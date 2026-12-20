@@ -1,3 +1,4 @@
+import { validateRelay } from "./cla-relay.mjs";
 import { createHash } from "node:crypto";
 import { revision } from "./github.mjs";
 import { isDeepStrictEqual } from "node:util";
@@ -9,9 +10,12 @@ function requireCurrent(ok) {
 // replace(previous, next) must compare and swap atomically. Only an explicit
 // conflict returns false. Unknown outcomes must throw, never retry a grant.
 export function slot(row) {
+  const relay = row && Object.hasOwn(row, "relay");
+  if (relay) validateRelay(row);
   requireCurrent(
     row &&
-      Object.keys(row).sort().join() === "binding,decision,status" &&
+      Object.keys(row).sort().join() ===
+        (relay ? "binding,decision,relay,status" : "binding,decision,status") &&
       typeof row.binding === "string" &&
       /^[a-f0-9]{64}$/.test(row.binding) &&
       ["open", "consumed", "suspended"].includes(row.status) &&
@@ -29,10 +33,16 @@ export function slot(row) {
 // then. Never acknowledge a withdrawal until both writes are verified.
 export async function suspendAuthorizations(store) {
   try {
-    for (let i = 0; i < 2; i++) {
+    // Four monotonic relay writes and consumption may each win one CAS.
+    // Retry only confirmed conflicts. Never retry an unknown write.
+    for (let i = 0; i < 6; i++) {
       const prior = slot(await store.read());
       if (prior.status === "suspended") return prior;
-      const next = { ...prior, status: "suspended" };
+      const next = {
+        binding: prior.binding,
+        status: "suspended",
+        decision: prior.decision,
+      };
       const result = await store.replace(prior, next);
       if (result === false) continue;
       requireCurrent(

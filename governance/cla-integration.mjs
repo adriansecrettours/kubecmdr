@@ -105,7 +105,7 @@ export function integrationProvenance(data, now) {
 export async function integrationCoverage(io) {
   return (await snapshot(io)).bound;
 }
-async function snapshot({ read, provider }) {
+export async function snapshot({ read, provider }) {
   try {
     const start = provider.now();
     const original = structuredClone(await read());
@@ -163,16 +163,16 @@ export async function rehearseIntegration(io) {
 async function authorize(io, submit, expected) {
   try {
     const prior = slot(await io.store.read());
-    requireEvidence(prior.status === "open");
+    requireEvidence(prior.status === "open" && !prior.relay);
     const start = io.provider.now();
     const control = structuredClone(await io.control());
-    const {
-      bound,
-      original,
-      prior: receipts,
-      agreement,
-      last,
-    } = await snapshot(io);
+    const verified = io.attestation
+      ? await (
+          await import("./cla-coordinator.mjs")
+        ).attestSnapshot(io, control, prior)
+      : await snapshot(io);
+    const { bound, original, agreement, last } = verified;
+    const receipts = verified.prior;
     const { source, target } = bound;
     const requirements = desiredRules(6214250, 6214253).main.rules.find(
       (r) => r.type === "required_status_checks",
@@ -241,20 +241,25 @@ async function authorize(io, submit, expected) {
           time < control.expiresAt &&
           original.approval.expiresAt > time &&
           agreement === io.provider.agreement &&
-          receipts.every(
-            (r) => r.expiresAt > time && (!r.grant || r.grant.expiresAt > time),
-          ),
+          (io.attestation
+            ? time < verified.deadline
+            : receipts.every(
+                (r) =>
+                  r.expiresAt > time && (!r.grant || r.grant.expiresAt > time),
+              )),
       );
       return time;
     };
     requireEvidence(isDeepStrictEqual(await io.read(), original));
     // A comment can be edited while the final checks are being read.
     // Re-read the live comments and their withdrawal markers before the CAS.
-    await verifyComments(receipts, io.provider);
+    let current = prior;
+    if (io.attestation) current = await verified.refresh();
+    else await verifyComments(receipts, io.provider);
     requireEvidence(isDeepStrictEqual(await io.read(), original));
     const before = valid(last);
     requireEvidence(
-      (await io.store.replace(prior, {
+      (await io.store.replace(current, {
         ...prior,
         status: "consumed",
         decision,

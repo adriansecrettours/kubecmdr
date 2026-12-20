@@ -1,3 +1,4 @@
+import { rehearseRelay, relayTransition } from "./cla-relay.mjs";
 // Shared transport. Only the synthetic mode can delete objects.
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -325,7 +326,7 @@ export async function withStorage(
       }
     }
     // One fixed production object. Only rehearsal can create slots. The merge adapter can
-    // only consume one open grant. Each operation has its own observed versions.
+    // advance the two relay rounds and consume one open grant. Each operation has its own observed versions.
     function orderStore(Key) {
       const tags = new Map();
       async function read() {
@@ -359,7 +360,10 @@ export async function withStorage(
         if (mode === "merge") {
           check(
             slot(previous).status === "open" &&
-              slot(next).status === "consumed",
+              (slot(next).status === "consumed"
+                ? !previous.relay ||
+                  (previous.relay.round === 2 && previous.relay.answer !== null)
+                : relayTransition(previous, next)),
           );
           tags.delete(JSON.stringify(previous));
         }
@@ -559,7 +563,10 @@ export async function withStorage(
           await withdrawDecision(order, target, policy);
           check((await decision(digest)) === withdrawn);
         }
-        const granted = await replace(open, consumed);
+        const currentRow = trial
+          ? await rehearseRelay({ read, replace }, open)
+          : open;
+        const granted = await replace(currentRow, consumed);
         check(granted === !withdrawalFirst);
         // Reject a competing writer using the original version before dispatch.
         if (granted) check((await replace(open, suspended)) === false);

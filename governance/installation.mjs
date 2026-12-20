@@ -127,6 +127,10 @@ export async function installation(config, key, send = fetch) {
       access.repositories[0].owner.id === config.organizationId,
   );
   const api = (path, ...args) => call("/repos/" + repo + "/" + path, ...args);
+  api.integration = async (source, target) => {
+    const { liveSource } = await import("./cla-live-source.mjs");
+    return liveSource(call, source, target)();
+  };
   api.claParticipants = (number) => participants(call, number, Date.now());
   api.nativeInfo = (number, ids) => nativeInfo(call, number, ids);
   // Use a separate single-repository grant. Never send the public checks

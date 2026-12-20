@@ -95,5 +95,9 @@ export function approvalWindow({ expected, now, get, recoveryCutoff }) {
       )
       .digest("hex");
   };
+  currentCommit.deadline = () => {
+    currentCommit.binding();
+    return Number(pinned.split(".")[1]) + 60000;
+  };
   return currentCommit;
 }

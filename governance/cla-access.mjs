@@ -201,7 +201,7 @@ export function verifyRecoveryCutoff(w, c, anchor, now) {
 export async function verifyPrivateApproval(env, input, send = fetch) {
   try {
     const { evaluateApproval } = await import("./cla-authority.mjs");
-    await probe(
+    return await probe(
       env.CLA_WINDOW_APP_KEY,
       env.CLA_WINDOW_IDS,
       send,
@@ -209,7 +209,7 @@ export async function verifyPrivateApproval(env, input, send = fetch) {
       undefined,
       async (variable) => {
         check((await variable("CLA_APPROVAL_WINDOW")).value !== "suspended");
-        await probe(
+        return await probe(
           env.CLA_APPROVAL_APP_KEY,
           env.CLA_APPROVAL_IDS,
           send,
