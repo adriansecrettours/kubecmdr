@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added [signed administrator and guest build evidence](docs/guides/cla-review.md#verify-administrator-and-guest-evidence) for the suspended external merge coordinator. Recorded the isolated R2 withdrawal and cleanup results.
+
 - Separated [CLA challenge replies](docs/guides/cla-review.md#verify-the-reply-writer) from merge requests. The private reader checks the pending R2 challenge before and after signing.
 
 - Staged the [external merge coordinator](docs/guides/cla-review.md#external-merge-coordinator) with signed integration checks and withdrawal tests. External merges remain suspended.
