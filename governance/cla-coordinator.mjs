@@ -1,4 +1,4 @@
-import { relay } from "./cla-relay.mjs";
+import { relay, replyWorker } from "./cla-relay.mjs";
 import {
   createHash,
   createPublicKey,
@@ -10,7 +10,7 @@ import { isDeepStrictEqual } from "node:util";
 import { approved } from "./cla-activation.mjs";
 import { coveragePin } from "./cla-signing.mjs";
 import { integrationProvenance, snapshot } from "./cla-integration.mjs";
-import { integrationDecision } from "./cla-order.mjs";
+import { integrationDecision, slot } from "./cla-order.mjs";
 import { authorityState } from "./cla-rule-proof.mjs";
 import { mergeWithApp } from "./cla-merge-access.mjs";
 import { id, revision } from "./github.mjs";
@@ -424,10 +424,29 @@ export async function inspectExternalDeployment(api, env, source, target) {
   check(required.size === 0);
 }
 
-// A separate order-only session can write a reply to the observed challenge.
-// Keep it out of the reader storage adapter and never copy its credentials
-// into the reader environment. A failed token revocation yields no reply.
-export async function answerChallenge(env, call, link, pending) {
+// The protected transport supplies the independently bound run, build digest
+// and order session. Never pass the reader an R2 writer or an App token.
+export async function serveReplies(session, options, requestSignature, run) {
+  const { withStorage } = await import("./cla-storage.mjs");
+  check(
+    Object.keys(session).sort().join() === "CLA_ORDER_SESSION,R2_ACCOUNT_ID",
+  );
+  await withStorage(
+    "reply",
+    session,
+    async (store) => {
+      const respond = replyWorker(store, options, requestSignature);
+      await respond();
+      await respond();
+    },
+    run,
+  );
+}
+
+// Only a detached signature can leave the private reader. Its read-only
+// storage must see this exact pending row before and after verification.
+export async function answerChallenge(env, call, row) {
+  const pending = slot(row);
   const { privateInput } = await import("./cla-approval-job.mjs");
   const { liveSource } = await import("./cla-live-source.mjs");
   const { verifyPrivateApproval } = await import("./cla-access.mjs");
@@ -436,7 +455,10 @@ export async function answerChallenge(env, call, link, pending) {
     env.GITHUB_JOB === "reader" &&
       !env.CLA_MERGE_APP_KEY &&
       !env.CLA_HANDOFF_KEY &&
+      !env.CLA_ORDER_SESSION &&
+      !env.CLA_SEALED_SESSION &&
       !env.POLICY_PRIVATE_KEY &&
+      pending.relay?.answer === null &&
       pending.relay.run === env.GITHUB_RUN_ID,
   );
   const read = liveSource(call, source, target);
@@ -447,22 +469,22 @@ export async function answerChallenge(env, call, link, pending) {
       source,
       target,
     );
-  return link.answer(pending, async (challenge) => {
-    await checkJob();
-    const { run, commitment, expiresAt } = pending.relay;
-    const signature = await verifyPrivateApproval(env, {
-      source,
-      target,
-      proof,
-      read,
-      call,
-      challenge: {
-        run,
-        challenge,
-        control: { binding: pending.binding, commitment, expiresAt },
-      },
-    });
-    await checkJob();
-    return signature;
+  await checkJob();
+  const { run, commitment, expiresAt, challenge } = pending.relay;
+  const signature = await verifyPrivateApproval(env, {
+    source,
+    target,
+    proof,
+    read,
+    call,
+    challenge: {
+      run,
+      challenge,
+      pending,
+      control: { binding: pending.binding, commitment, expiresAt },
+    },
   });
+  await checkJob();
+  check(Date.now() < expiresAt);
+  return signature;
 }

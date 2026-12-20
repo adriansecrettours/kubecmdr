@@ -120,7 +120,7 @@ export async function evaluateApproval(
       });
       // Ownership comes from the signed decision, never the workflow or PR.
       const binding = authority.currentCommit.binding();
-      check((await requireOpen(binding)) === true);
+      check((await requireOpen(binding, challenge?.pending)) === true);
       const snapshot = await custodianSource({
         policy: approved,
         now,
@@ -151,7 +151,16 @@ export async function evaluateApproval(
       let response;
 
       if (challenge) {
-        check(challenge.run === env.GITHUB_RUN_ID);
+        const pending = challenge.pending?.relay;
+        check(
+          pending?.answer === null &&
+            challenge.run === env.GITHUB_RUN_ID &&
+            challenge.run === pending.run &&
+            challenge.challenge === pending.challenge &&
+            challenge.control.binding === challenge.pending.binding &&
+            challenge.control.expiresAt === pending.expiresAt &&
+            challenge.control.commitment === pending.commitment,
+        );
         const { readerResponse } = await import("./cla-coordinator.mjs");
         response = await readerResponse(
           io,
@@ -177,7 +186,7 @@ export async function evaluateApproval(
       }
       await authority.currentDigest(key);
       check(
-        (await requireOpen(binding)) === true &&
+        (await requireOpen(binding, challenge?.pending)) === true &&
           authority.currentCommit.binding() === binding,
       );
       return response;
