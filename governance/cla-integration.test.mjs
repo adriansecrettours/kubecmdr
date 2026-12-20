@@ -382,6 +382,12 @@ test("the protected handoff orders withdrawal, consumes once and never retries a
     "grant",
     "revoke",
     "success",
+    "wrongTree",
+    "wrongActor",
+    "lag",
+    "missingAudit",
+    "lateWithdrawal",
+    "failedRule",
     "withdraw",
     "suspended",
     "race",
@@ -569,27 +575,7 @@ test("the protected handoff orders withdrawal, consumes once and never retries a
         { status: scenario === "denied" ? 403 : 200 },
       );
     };
-    const attempt = () => mergeWithApp(io, env, 5, send, run);
-    if (scenario === "success") assert.equal(await attempt(), sha);
-    else await assert.rejects(attempt());
-    assert.equal(
-      puts,
-      ["success", "lost", "wrong", "denied", "revoke"].includes(scenario)
-        ? 1
-        : 0,
-      scenario,
-    );
-    assert.equal(
-      writes,
-      ["scope", "suspended", "bypass", "grant", "otherDecision"].includes(
-        scenario,
-      )
-        ? 0
-        : 1,
-      scenario,
-    );
-    if (scenario === "lost") {
-      const { reconcileMerge } = await import("./cla-merge-audit.mjs");
+    function auditEvidence() {
       const { source, target: scope } = data;
       const tree = { sha: data.sourceTree };
       const attempt = {
@@ -637,6 +623,60 @@ test("the protected handoff orders withdrawal, consumes once and never retries a
           commit: { tree, verification: { verified: true } },
         },
       };
+      return recovery;
+    }
+    if (scenario !== "missingAudit")
+      io.audit = async (pr, result) => {
+        assert.equal(pr, data.target.prNumber);
+        assert.equal(result, sha);
+        assert.equal(puts, 1);
+        const e = auditEvidence();
+        if (scenario === "lag") throw Error("not yet visible");
+        if (scenario === "wrongTree") e.head.commit.tree.sha = "9".repeat(40);
+        if (scenario === "wrongActor") e.pr.merged_by.id++;
+        if (scenario === "failedRule")
+          e.rules.suite.rule_evaluations[0].result = "fail";
+        if (scenario === "lateWithdrawal") row.status = "suspended";
+        return { ...e, suite: e.rules.suite };
+      };
+    const attempt = () => mergeWithApp(io, env, 5, send, run);
+    if (scenario === "success") assert.equal(await attempt(), sha);
+    else await assert.rejects(attempt());
+    assert.equal(
+      puts,
+      [
+        "success",
+        "lost",
+        "wrong",
+        "denied",
+        "revoke",
+        "wrongTree",
+        "wrongActor",
+        "lag",
+        "lateWithdrawal",
+        "failedRule",
+      ].includes(scenario)
+        ? 1
+        : 0,
+      scenario,
+    );
+    assert.equal(
+      writes,
+      [
+        "scope",
+        "suspended",
+        "bypass",
+        "grant",
+        "otherDecision",
+        "missingAudit",
+      ].includes(scenario)
+        ? 0
+        : 1,
+      scenario,
+    );
+    if (scenario === "lost") {
+      const { reconcileMerge } = await import("./cla-merge-audit.mjs");
+      const recovery = auditEvidence();
       assert.equal(reconcileMerge(ids, recovery), "merged");
       for (const mutate of [
         (d) => delete d.attempt.source,

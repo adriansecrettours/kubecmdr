@@ -1,0 +1,129 @@
+import { createHash, createPublicKey } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { approved } from "./cla-activation.mjs";
+import { verifyCustodianPin, githubApprovals } from "./cla-approvals.mjs";
+import { decisionKey } from "./cla-custodian.mjs";
+import { approvalWindow } from "./cla-window.mjs";
+import { privateReader } from "./cla-reader.mjs";
+import { coveragePin } from "./cla-signing.mjs";
+import { intakeAdapter } from "./cla-intake.mjs";
+import { withStorage } from "./cla-storage.mjs";
+import { integrationCoverage } from "./cla-integration.mjs";
+import { matches, revision } from "./github.mjs";
+
+function check(ok) {
+  if (!ok) throw Error("Private approval unavailable");
+}
+
+// Pins come only from the protected reader. Use a separate cutoff commitment:
+// the commissioning probe also commits to a suspended window's update time.
+export async function bindApproval(
+  { call, repositoryId, variable, treePin, cutoffPin },
+  now,
+  key,
+  proof,
+) {
+  const { tip, signer, text } = await verifyCustodianPin(
+    call,
+    repositoryId,
+    treePin,
+  );
+  const currentCommit = approvalWindow({
+    expected: tip,
+    now,
+    get: () => variable("CLA_APPROVAL_WINDOW"),
+    async recoveryCutoff() {
+      const c = await variable("CLA_RECOVERY_CUTOFF");
+      const time = Date.parse(c.value);
+      check(
+        c.name === "CLA_RECOVERY_CUTOFF" &&
+          new Date(time).toISOString() === c.value &&
+          createHash("sha256")
+            .update(
+              JSON.stringify([
+                "kubecmdr/cla-live-cutoff/v1",
+                c.value,
+                c.updated_at,
+              ]),
+            )
+            .digest("hex") === cutoffPin,
+      );
+      return time;
+    },
+  });
+  const currentDigest = githubApprovals({
+    repositoryId,
+    call,
+    currentCommit,
+    keyId: signer,
+    pin: text,
+    readProof: async (lookup) => {
+      check(lookup === key);
+      return proof;
+    },
+  });
+  await currentDigest(key);
+  return { currentCommit, currentDigest };
+}
+
+// Trusted private coordinator only. The source and detached proof are pinned
+// independently of the integration reader. No grant or reusable receipt leaves.
+export async function evaluateApproval(
+  env,
+  { source, target, proof, read, call },
+  apps,
+) {
+  const scope = revision(source),
+    integration = revision(target);
+  check(
+    scope.repoId === 1493706001 &&
+      scope.sourceRepoId !== scope.repoId &&
+      Buffer.isBuffer(proof.signature) &&
+      proof.signature.length === 64,
+  );
+  const now = Date.now;
+  const key = decisionKey(scope, approved);
+  const authority = await bindApproval(apps, now, key, {
+    digest: proof.digest,
+    signature: Buffer.from(proof.signature),
+  });
+  const terms = await readFile("CLA.md"),
+    notice = await readFile("docs/contributor-privacy.md");
+  const activationRecord = await readFile("docs/cla-activation.md");
+  await withStorage("reader", env, async (store, readObject, requireOpen) => {
+    const options = { policy: approved, terms, notice, now, call, store };
+    const { request } = privateReader(scope, {
+      ...options,
+      ...authority,
+      activationRecord,
+      collectionEnabled: env.CLA_COLLECTION_ENABLED,
+      encodedKey: env.CLA_COVERAGE_SIGNING_KEY,
+      readObject,
+      requireOpen,
+    });
+    const { readComment } = intakeAdapter(options);
+    const publicKey = createPublicKey({
+      key: Buffer.from(coveragePin, "base64"),
+      format: "der",
+      type: "spki",
+    });
+    const bound = await integrationCoverage({
+      read,
+      provider: {
+        publicKey,
+        agreement: approved.revision,
+        effectiveAt: approved.collectionAt,
+        now,
+        request,
+        readComment,
+      },
+    });
+    check(matches(integration, bound.target) && matches(scope, bound.source));
+    const binding = authority.currentCommit.binding();
+    await authority.currentDigest(key);
+    check(
+      (await requireOpen(binding)) === true &&
+        authority.currentCommit.binding() === binding,
+    );
+  });
+}

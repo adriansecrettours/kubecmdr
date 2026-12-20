@@ -85,6 +85,7 @@ export async function verifyCustodianPin(call, repositoryId, expected) {
     text,
   ]);
   check(createHash("sha256").update(bytes).digest("hex") === expected);
+  return { tip, signer, text };
 }
 async function readCustodian(call, repositoryId) {
   check(id(repositoryId) && repositoryId !== 1493706001);

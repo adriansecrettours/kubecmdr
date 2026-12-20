@@ -6,7 +6,7 @@ import { controller, names } from "./laptop.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { readCoverage, verifyComments } from "./cla-coverage.mjs";
 import { integrationDecision, slot } from "./cla-order.mjs";
-import { authorityPreview } from "./cla-merge-audit.mjs";
+import { authorityPreview, reconcileMerge } from "./cla-merge-audit.mjs";
 import { withStorage } from "./cla-storage.mjs";
 import { desiredRules, drift } from "./rules.mjs";
 import { declaration } from "./declaration.mjs";
@@ -271,7 +271,10 @@ async function authorize(io, submit, expected) {
     valid(before);
     if (submit) {
       requireEvidence(observed.status === "consumed");
-      return await submit(target);
+      return await submit(
+        { source, scope: target, agreement, tip, binding },
+        original.sourceTree,
+      );
     }
   } catch {
     throw Error(
@@ -304,6 +307,7 @@ export async function mergeIntegration(
     authority,
   };
   const plan = authorityPreview(ids);
+  requireEvidence(typeof io.audit === "function");
   requireEvidence(typeof token === "string" && token.length > 0);
   const scope = await send("https://api.github.com/installation/repositories", {
     method: "GET",
@@ -346,7 +350,8 @@ export async function mergeIntegration(
     (store) =>
       authorize(
         { ...io, store, control },
-        async (target) => {
+        async (attempt, tree) => {
+          const target = attempt.scope;
           const url =
             "https://api.github.com/repos/dadasco/kubecmdr/pulls/" +
             target.prNumber +
@@ -373,6 +378,23 @@ export async function mergeIntegration(
               /^[a-f0-9]{40}$/.test(result.sha) &&
               !/^0+$/.test(result.sha) &&
               ![target.baseSha, target.headSha].includes(result.sha),
+          );
+          // Never treat a successful PUT as proof of the committed tree or
+          // enforcement. Never repeat the PUT if GitHub readback lags.
+          const evidence = structuredClone(
+            await io.audit(target.prNumber, result.sha),
+          );
+          const rules = await io.rules();
+          const record = await store.read();
+          requireEvidence(
+            evidence.branch === result.sha &&
+              evidence.head.commit.tree.sha === tree &&
+              reconcileMerge(ids, {
+                ...evidence,
+                attempt,
+                record,
+                rules: { ...rules, suite: evidence.suite },
+              }) === "merged",
           );
           return result.sha;
         },
