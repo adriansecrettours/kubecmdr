@@ -659,3 +659,46 @@ test("withdrawal requires exact marker bytes on initial verification and repeat,
     assert.equal(objects.size, 0);
   }
 });
+
+import { exchange } from "./cla-relay-test.mjs";
+test("separate lab peers sign two R2 challenges before withdrawal and reject stale consumption", async () => {
+  const { run, objects, calls } = fixture();
+  const env2 = { ...env, GITHUB_RUN_ID: "123", GITHUB_SHA: "a".repeat(40) };
+  const expiry = String(Date.now() + 55000);
+  const queues = [[expiry], []];
+  const pending = [];
+  function channel(index) {
+    return {
+      async read() {
+        if (queues[index].length) return queues[index].shift();
+        return new Promise((resolve) => {
+          pending[index] = resolve;
+        });
+      },
+      send(text) {
+        const next = 1 - index;
+        const payload = text.length === 43 ? expiry + "." + text : text;
+        if (pending[next]) {
+          pending[next](payload);
+          pending[next] = null;
+        } else queues[next].push(payload);
+      },
+    };
+  }
+  const reader = async (cmd, args, options) => {
+    assert.equal(args[1], "get-object");
+    assert(options.env.AWS_SESSION_TOKEN);
+    return run(cmd, args, options);
+  };
+  await Promise.all([
+    exchange(env2, "reader", channel(0), reader),
+    exchange(env2, "merge", channel(1), run),
+  ]);
+  assert.equal(objects.size, 0);
+  assert.equal(calls.filter(([op]) => op === "delete-object").length, 3);
+  assert.equal(
+    calls.filter(([op, key]) => op === "put-object" && key.includes("/order/"))
+      .length,
+    7,
+  );
+});

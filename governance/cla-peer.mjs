@@ -13,6 +13,15 @@ function requirePeer(ok) {
 }
 
 export function githubPeers(jose, consume) {
+  return verifier(jose, consume, false);
+}
+
+// Separate entry point. Production callers cannot select a rehearsal
+// identity with a client-controlled role, audience or scope.
+export function rehearsalPeers(jose, consume) {
+  return verifier(jose, consume, true);
+}
+function verifier(jose, consume, lab) {
   const keys = jose.createRemoteJWKSet(new URL(issuer + "/.well-known/jwks"), {
     timeoutDuration: 3000,
   });
@@ -34,9 +43,15 @@ export function githubPeers(jose, consume) {
           now < expiresAt &&
           expiresAt - now <= 60000,
       );
-      const environment = "cla-" + role;
+      const environment = lab ? "cla-rehearsal" : "cla-" + role;
       const subject = prefix + ":environment:" + environment;
-      const audience = "urn:kubecmdr:cla:private-link:v1:" + run + ":" + role;
+      const audience =
+        (lab
+          ? "urn:kubecmdr:cla:relay-lab:v1:"
+          : "urn:kubecmdr:cla:private-link:v1:") +
+        run +
+        ":" +
+        role;
       const { payload: p, protectedHeader: h } = await jose.jwtVerify(
         token,
         keys,
@@ -68,7 +83,10 @@ export function githubPeers(jose, consume) {
           p.ref === "refs/heads/main" &&
           p.ref_type === "branch" &&
           p.sha === base &&
-          p.workflow_ref === workflow &&
+          p.workflow_ref ===
+            (lab
+              ? repo + "/.github/workflows/cla-relay-test.yml@refs/heads/main"
+              : workflow) &&
           p.workflow_sha === base &&
           [p.iat, p.nbf, p.exp].every(Number.isSafeInteger) &&
           p.iat * 1000 <= after &&

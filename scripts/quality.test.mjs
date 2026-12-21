@@ -415,6 +415,24 @@ for (const [filename, workflow] of workflows) {
         delete job.steps[3].env;
       }
     }
+    if (filename === "cla-relay-test.yml") {
+      assert.deepEqual(checked.on, { workflow_dispatch: null });
+      assert.deepEqual(Object.keys(checked.jobs), ["reader", "merge"]);
+      const original = workflows.find(
+        ([file]) => file === "cla-rehearsal.yml",
+      )[1].jobs.storage;
+      for (const role of ["reader", "merge"]) {
+        const expected = structuredClone(original);
+        expected.permissions = { "id-token": "write", contents: "read" };
+        expected.steps[3].run = "node governance/cla-relay-test.mjs " + role;
+        delete expected.steps[3].env.CLA_LAB_HANDOFF;
+        expected.steps.push(expected.steps[2]);
+        const actual = checked.jobs[role];
+        assert.deepEqual(actual, expected);
+        delete actual.permissions;
+        delete actual.steps[3].env;
+      }
+    }
     if (filename === "cla-rehearsal.yml") {
       assert.deepEqual(checked.on, { workflow_dispatch: null });
       assert.deepEqual(Object.keys(checked.jobs), ["storage"]);
@@ -679,6 +697,7 @@ for (const [filename, workflow] of workflows) {
       "cla-approval.yml",
       "cla-external.yml",
       "cla-rehearsal.yml",
+      "cla-relay-test.yml",
       "cla-handoff-check.yml",
       "cla-credentials.yml",
       "cla-initialize.yml",

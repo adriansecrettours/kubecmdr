@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { githubPeers } from "./cla-peer.mjs";
+import { githubPeers, rehearsalPeers } from "./cla-peer.mjs";
 
 // Exercise policy after verification. The injected test double never accepts
 // real credentials, reads the network or tests the provider's signature.
@@ -216,4 +216,54 @@ test("failed pairing, invalid frames and lost responses stop delivery", async ()
     }
     assert.equal(calls, ["auth", "request"].includes(fault) ? 0 : 1);
   }
+});
+
+test("synthetic peers have a separate workflow, audience and environment", async () => {
+  const { runtime, scope, consume, reservations } = fixture();
+  const lab = {
+    ...runtime,
+    async jwtVerify(token, keys, options) {
+      const role = options.audience.split(":").at(-1);
+      assert.equal(
+        options.audience,
+        "urn:kubecmdr:cla:relay-lab:v1:321:" + role,
+      );
+      assert.equal(
+        options.subject,
+        "repo:dadasco@206176390/kubecmdr@1493706001:environment:cla-rehearsal",
+      );
+      const result = await runtime.jwtVerify(token, keys, {
+        ...options,
+        audience: options.audience.replace("relay-lab", "private-link"),
+        subject: options.subject.replace("rehearsal", role),
+      });
+      result.payload.aud = options.audience;
+      result.payload.environment = "cla-rehearsal";
+      result.payload.workflow_ref = result.payload.workflow_ref.replace(
+        "cla-external",
+        "cla-relay-test",
+      );
+      return result;
+    },
+  };
+  const data = await lab.jwtVerify("synthetic", "fixed", {
+    algorithms: ["RS256"],
+    issuer: "https://token.actions.githubusercontent.com",
+    maxTokenAge: 60,
+    requiredClaims: ["iat", "nbf", "exp", "jti"],
+    audience: "urn:kubecmdr:cla:relay-lab:v1:321:reader",
+    subject:
+      "repo:dadasco@206176390/kubecmdr@1493706001:environment:cla-rehearsal",
+  });
+  const replay = { ...runtime, jwtVerify: async () => data };
+  await assert.rejects(
+    githubPeers(replay, consume)("synthetic", scope, "reader"),
+  );
+  await assert.rejects(
+    rehearsalPeers(replay, consume)("synthetic", scope, "merge"),
+  );
+  assert.equal(reservations.size, 0);
+  for (const role of ["reader", "merge"])
+    await rehearsalPeers(lab, consume)("synthetic", scope, role);
+  assert.equal(reservations.size, 2);
 });
