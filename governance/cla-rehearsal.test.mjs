@@ -702,3 +702,122 @@ test("separate lab peers sign two R2 challenges before withdrawal and reject sta
     7,
   );
 });
+
+import {
+  openLab,
+  sealLab,
+  openSession,
+  sealSession,
+} from "./cla-order-session.mjs";
+const labIssuer = {
+  ...env,
+  GITHUB_RUN_ID: "123",
+  GITHUB_SHA: "a".repeat(40),
+  CLA_HANDOFF_KEY: "d".repeat(64),
+};
+const {
+  R2_ACCESS_KEY_ID: issuerId,
+  R2_SECRET_ACCESS_KEY: issuerSecret,
+  ...labConsumer
+} = labIssuer;
+test("lab envelope rejects production, parent keys and changed binding", () => {
+  const binding = "a".repeat(64);
+  const consumer = {
+    ...labConsumer,
+    binding,
+    CLA_SEALED_SESSION: sealLab({ ...labIssuer, binding }),
+  };
+  assert(openLab(consumer).sessionToken);
+  assert.throws(() => openSession(consumer, binding));
+  assert.throws(() =>
+    openLab({
+      ...consumer,
+      CLA_SEALED_SESSION: sealSession(labIssuer, binding),
+    }),
+  );
+  assert.throws(() =>
+    openLab({
+      ...consumer,
+      R2_ACCESS_KEY_ID: issuerId,
+      R2_SECRET_ACCESS_KEY: issuerSecret,
+    }),
+  );
+  assert.throws(() => openLab({ ...consumer, binding: "b".repeat(64) }));
+});
+for (const mismatch of [false, true])
+  test(
+    "three lab jobs use one order and require matching cleanup receipt, mismatch=" +
+      mismatch,
+    async () => {
+      const { run, objects, calls } = fixture();
+      const expiry = String(Date.now() + 55000);
+      const queues = { reader: [expiry], merge: [], intake: [] },
+        pending = {};
+      function deliver(role, value) {
+        const resolve = pending[role];
+        delete pending[role];
+        if (resolve) resolve(value);
+        else queues[role].push(value);
+      }
+      let greeting;
+      function channel(role) {
+        return {
+          read: async () =>
+            queues[role].length
+              ? queues[role].shift()
+              : new Promise((resolve) => {
+                  pending[role] = resolve;
+                }),
+          send(text) {
+            if (role === "reader" && text.length === 43) {
+              greeting = expiry + "." + text;
+              deliver("intake", greeting);
+            } else if (role === "intake")
+              deliver("merge", greeting + "." + text);
+            else if (role === "merge" && text.includes(".")) {
+              deliver(
+                "intake",
+                mismatch ? text.slice(0, 33) + "0".repeat(64) : text,
+              );
+              deliver("reader", "complete");
+              deliver("merge", "complete");
+            } else deliver(role === "reader" ? "merge" : "reader", text);
+          },
+        };
+      }
+      const limited = (cmd, args, options) => {
+        assert(options.env.AWS_SESSION_TOKEN);
+        assert(["get-object", "put-object"].includes(args[1]));
+        if (args[1] === "put-object") assert(args.includes("--if-match"));
+        return run(cmd, args, options);
+      };
+      const results = await Promise.allSettled(
+        ["reader", "merge", "intake"].map((role) =>
+          exchange(
+            role === "merge"
+              ? labConsumer
+              : role === "reader"
+                ? {
+                    ...env,
+                    GITHUB_RUN_ID: "123",
+                    GITHUB_SHA: labIssuer.GITHUB_SHA,
+                  }
+                : labIssuer,
+            role,
+            channel(role),
+            role === "intake" ? run : limited,
+            undefined,
+            true,
+          ),
+        ),
+      );
+      for (const result of results.slice(0, mismatch ? 2 : 3))
+        if (result.status === "rejected") throw result.reason;
+      assert.equal(results[2].status, mismatch ? "rejected" : "fulfilled");
+      assert.equal(objects.size, mismatch ? 1 : 0);
+      assert.equal(
+        calls.filter(([op]) => op === "delete-object").length,
+        mismatch ? 1 : 3,
+      );
+    },
+  );

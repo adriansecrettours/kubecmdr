@@ -14,11 +14,13 @@ export async function identity(env, role, lab, live = false) {
   );
   url.searchParams.set(
     "audience",
-    (live
-      ? "urn:kubecmdr:cla:coordinate:v1:"
-      : lab
-        ? "urn:kubecmdr:cla:relay-lab:v1:"
-        : "urn:kubecmdr:cla:private-link:v1:") +
+    (live && lab
+      ? "urn:kubecmdr:cla:trio-lab:v1:"
+      : live
+        ? "urn:kubecmdr:cla:coordinate:v1:"
+        : lab
+          ? "urn:kubecmdr:cla:relay-lab:v1:"
+          : "urn:kubecmdr:cla:private-link:v1:") +
       env.GITHUB_RUN_ID +
       ":" +
       role,

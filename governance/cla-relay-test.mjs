@@ -1,3 +1,4 @@
+import { sealLab } from "./cla-order-session.mjs";
 import {
   createHash,
   generateKeyPairSync,
@@ -30,7 +31,7 @@ function scope(env, expiry, key) {
 }
 const message = (options, nonce) =>
   Buffer.from(JSON.stringify(["kubecmdr/relay-test/v1", options, nonce]));
-export async function exchange(env, role, channel, run, report) {
+export async function exchange(env, role, channel, run, report, trio = false) {
   const hello = await channel.read();
   if (role === "reader") {
     const { privateKey, publicKey } = generateKeyPairSync("ed25519");
@@ -46,22 +47,40 @@ export async function exchange(env, role, channel, run, report) {
         channel.send(key);
         for (let i = 0; i < 2; i++)
           channel.send(await receive(await channel.read()));
+        if (trio) check((await channel.read()) === "complete");
       },
       run,
       report,
     );
   }
-  check(role === "merge" && /^\d{13}\.[\w-]{43}$/.test(hello));
-  const [expiry, key] = hello.split(".");
+  const [expiry, key, packet, ...extra] = hello.split(".");
+  check(!extra.length && /^\d{13}$/.test(expiry));
   const options = scope(env, expiry, key);
+  const scopedEnv = { ...env, binding: options.binding };
+  if (role === "intake") {
+    check(trio && packet === undefined);
+    return withStorage(
+      "relay-merge",
+      scopedEnv,
+      async () => {
+        channel.send(sealLab(scopedEnv));
+        const receipt = await channel.read();
+        check(/^[a-f0-9]{32}\.[a-f0-9]{64}$/.test(receipt));
+        return receipt;
+      },
+      run,
+      report,
+    );
+  }
+  check(role === "merge" && (trio ? Boolean(packet) : packet === undefined));
   const publicKey = createPublicKey({
     format: "jwk",
     key: { kty: "OKP", crv: "Ed25519", x: key },
   });
   await withStorage(
-    "relay-merge",
-    { ...env, binding: options.binding },
-    async (store, replies) => {
+    trio ? "relay-scoped" : "relay-merge",
+    { ...scopedEnv, CLA_SEALED_SESSION: packet },
+    async (store, replies, latest) => {
       const sender = relay(store, options);
       const answer = replyWorker(
         replies,
@@ -84,6 +103,10 @@ export async function exchange(env, role, channel, run, report) {
           ),
         );
       }
+      if (trio) {
+        channel.send(latest() + "." + hash(row));
+        check((await channel.read()) === "complete");
+      }
     },
     run,
     report,
@@ -91,7 +114,7 @@ export async function exchange(env, role, channel, run, report) {
 }
 async function main(env, role) {
   check(
-    ["reader", "merge"].includes(role) &&
+    ["reader", "intake", "merge"].includes(role) &&
       env.GITHUB_JOB === role &&
       env.GITHUB_RUN_ATTEMPT === "1" &&
       env.GITHUB_REF === "refs/heads/main" &&
@@ -102,11 +125,11 @@ async function main(env, role) {
         "dadasco/kubecmdr/.github/workflows/cla-relay-test.yml@refs/heads/main" &&
       env.CLA_REHEARSAL_BUCKET === "kubecmdr-cla-rehearsal",
   );
-  const jwt = await identity(env, role, true);
-  const channel = await connect(role, jwt, true);
+  const jwt = await identity(env, role, true, true);
+  const channel = await connect(role, jwt, true, true);
   try {
     const hello = await channel.read();
-    const duplicate = await connect(role, jwt, true);
+    const duplicate = await connect(role, jwt, true, true);
     try {
       check((await duplicate.read()) === "reserved");
     } finally {
@@ -129,11 +152,14 @@ async function main(env, role) {
       },
       undefined,
       console.error,
+      true,
     );
     console.log(
       role === "reader"
         ? "Both independent challenge reads and signatures passed."
-        : "Both signatures verified. Withdrawal blocked stale authorization. Synthetic cleanup passed.",
+        : role === "merge"
+          ? "Scoped handoff and both signatures verified."
+          : "Withdrawal blocked stale authorization. Synthetic cleanup passed.",
     );
   } finally {
     channel.close();

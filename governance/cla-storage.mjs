@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { rehearseRelay, relayTransition } from "./cla-relay.mjs";
 // Shared transport. Only the synthetic mode can delete objects.
 import { execFile } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 import { decisionKey } from "./cla-custodian.mjs";
 import { slot, suspendAuthorizations } from "./cla-order.mjs";
 import {
+  openLab,
   orderCredentials,
   rehearsalCredentials,
 } from "./cla-order-session.mjs";
@@ -34,7 +35,8 @@ export async function withStorage(
   ].includes(mode);
   const withdrawing = mode === "withdrawal";
   const scoped = mode === "merge" || mode === "reply";
-  const exchange = mode === "relay-reader" || mode === "relay-merge";
+  const peer = mode === "relay-scoped";
+  const exchange = peer || mode === "relay-reader" || mode === "relay-merge";
   const synthetic = mode === "rehearsal" || exchange;
   if (exchange)
     check(
@@ -52,6 +54,7 @@ export async function withStorage(
       mode === "challenge" ||
       scoped,
   );
+  const limited = peer ? openLab(env) : null;
   const session = scoped ? orderCredentials(env) : null;
   const dir = await mkdtemp(join(tmpdir(), "cla-test-"));
   const temporary = () => join(dir, randomBytes(16).toString("hex"));
@@ -64,10 +67,11 @@ export async function withStorage(
   let stage = "Verification failed.";
   let attemptedWrite = false;
   let uncertainWrite = false;
-  const credentials = session ?? {
-    accessKeyId: env.R2_ACCESS_KEY_ID,
-    secretAccessKey: env.R2_SECRET_ACCESS_KEY,
-  };
+  const credentials = limited ??
+    session ?? {
+      accessKeyId: env.R2_ACCESS_KEY_ID,
+      secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+    };
   // Use the runner's installed AWS CLI. Never install packages in the secret step.
   function readErrorCode(error) {
     if (
@@ -102,6 +106,13 @@ export async function withStorage(
       this.endpoint = endpoint;
     }
     async call(operation, Key, ...args) {
+      if (peer)
+        check(
+          Key === "v1/order/" + env.binding &&
+            (operation === "get-object" ||
+              (operation === "put-object" && args[0] === "--if-match")) &&
+            openLab(env).sessionToken === limited.sessionToken,
+        );
       if (mode === "relay-reader")
         check(operation === "get-object" && Key === "v1/order/" + env.binding);
       if (mode === "challenge")
@@ -346,7 +357,7 @@ export async function withStorage(
     // advance the two relay rounds and consume one open grant. Each operation has its own observed versions.
     function orderStore(Key, replyOnly = mode === "reply") {
       const tags = new Map();
-      async function read() {
+      async function read(receipt) {
         const file = temporary();
         try {
           const reply = await client.call(
@@ -361,13 +372,29 @@ export async function withStorage(
           check(
             typeof tag === "string" &&
               /^"[0-9a-f]{32}"$/.test(tag) &&
-              (mode === "relay-reader"
+              (peer ||
+              mode === "relay-reader" ||
+              (mode === "relay-merge" && receipt)
                 ? !tags.has(raw) || tags.get(raw) === tag
                 : !synthetic || tag === created.get(Key)) &&
               Buffer.byteLength(raw) < 2048,
           );
           const row = slot(JSON.parse(raw));
           check(JSON.stringify(row) === raw);
+          if (mode === "relay-merge" && receipt) {
+            check(
+              row.binding === env.binding &&
+                row.relay?.round === 2 &&
+                row.relay.answer !== null &&
+                row.relay.run === env.GITHUB_RUN_ID &&
+                row.relay.expiresAt > Date.now() &&
+                receipt ===
+                  tag.slice(1, -1) +
+                    "." +
+                    createHash("sha256").update(raw).digest("hex"),
+            );
+            created.set(Key, tag);
+          }
           tags.set(raw, tag);
           return row;
         } finally {
@@ -380,6 +407,12 @@ export async function withStorage(
           check(
             slot(previous).relay?.answer === null &&
               relayTransition(previous, slot(next)),
+          );
+          tags.delete(JSON.stringify(previous));
+        } else if (peer) {
+          check(
+            slot(next).relay?.answer === null &&
+              relayTransition(slot(previous), next),
           );
           tags.delete(JSON.stringify(previous));
         } else if (scoped) {
@@ -483,6 +516,12 @@ export async function withStorage(
         await client.putObject({ Key, Body, IfNoneMatch: "*" });
         await confirmed();
       });
+    }
+    if (peer) {
+      const Key = "v1/order/" + env.binding;
+      return await work(orderStore(Key), orderStore(Key, true), () =>
+        created.get(Key).slice(1, -1),
+      );
     }
     if (mode === "relay-reader") {
       const Key = "v1/order/" + env.binding;
@@ -591,8 +630,8 @@ export async function withStorage(
         if (exchange) {
           stage = "Authenticated rounds failed.";
           trial = rehearsalCredentials(env, prefix + Key);
-          await work({ read, replace }, orderStore(Key, true));
-          candidate = await read();
+          const receipt = await work({ read, replace }, orderStore(Key, true));
+          candidate = await read(receipt);
           check(
             candidate.relay?.round === 2 &&
               candidate.relay.answer !== null &&

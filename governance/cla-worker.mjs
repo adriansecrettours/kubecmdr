@@ -51,7 +51,7 @@ export function pairClass(authenticator, exchangeKey) {
     constructor(ctx, env) {
       super(ctx, env);
       this.pin = pin(env);
-      check(!exchangeKey || !this.pin.intake);
+      this.trio = Boolean(exchangeKey && this.pin.intake);
       this.claim = reservations((sql, ...args) =>
         ctx.storage.sql.exec(sql, ...args).toArray(),
       );
@@ -155,7 +155,7 @@ export function pairClass(authenticator, exchangeKey) {
         },
         { token: merge },
       );
-      if (this.pin.intake) {
+      if (this.pin.intake && !this.trio) {
         this.phase = "handoff";
         this.peers.intake.send("ready");
         return;
@@ -168,6 +168,11 @@ export function pairClass(authenticator, exchangeKey) {
       if (this.phase === "handoff") {
         check(role === "intake" && /^[A-Za-z0-9_-]{80,1024}$/.test(data));
         this.phase = "request";
+        if (this.trio) {
+          check(data.length <= 960);
+          this.peers.merge.send(this.greeting + "." + data);
+          return;
+        }
         this.peers.merge.send(data);
         const intake = this.peers.intake;
         delete this.peers.intake;
@@ -175,15 +180,23 @@ export function pairClass(authenticator, exchangeKey) {
         intake.close(1000);
       } else if (this.phase === "key") {
         check(role === "reader" && /^[A-Za-z0-9_-]{43}$/.test(data));
-        this.phase = "request";
-        this.peers.merge.send(this.scope.expiresAt + "." + data);
+        this.phase = this.trio ? "handoff" : "request";
+        this.greeting = this.scope.expiresAt + "." + data;
+        (this.trio ? this.peers.intake : this.peers.merge).send(this.greeting);
+      } else if (this.phase === "receipt") {
+        check(role === "merge" && /^[a-f0-9]{32}\.[a-f0-9]{64}$/.test(data));
+        this.peers.intake.send(data);
+        this.peers.reader.send("complete");
+        this.peers.merge.send("complete");
+        this.stop();
       } else if (this.phase === "request") {
         check(role === "merge");
         this.phase = "answer";
         const reply = await this.exchange(data);
         check(!this.closed);
         this.peers.merge.send(reply);
-        if (this.second) this.stop();
+        if (this.second && this.trio) this.phase = "receipt";
+        else if (this.second) this.stop();
         else {
           this.second = true;
           this.phase = "request";
