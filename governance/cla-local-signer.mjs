@@ -156,3 +156,54 @@ export async function preparePrivateInput(once, source, options, deployment) {
     }),
   ).toString("base64url");
 }
+
+// Private, one-way custodian instruction. The caller supplies the protected
+// run and main SHA, independently verified source revision and key tuple.
+export async function prepareWithdrawal(pem, passphrase, record) {
+  try {
+    const { withdrawalMessage, withdrawalTarget } =
+      await import("./cla-withdrawal.mjs");
+    const { run, base, repositoryId, tip, signer, text } = record;
+    const target = revision(record.target),
+      issued = Date.now();
+    check(
+      Buffer.isBuffer(passphrase) &&
+        passphrase.length > 0 &&
+        Buffer.isBuffer(pem) &&
+        pem.length < 4096 &&
+        pem.toString().startsWith("-----BEGIN ENCRYPTED PRIVATE KEY-----"),
+    );
+    const key = createPrivateKey({ format: "pem", key: pem, passphrase });
+    check(
+      key.asymmetricKeyType === "ed25519" &&
+        createPublicKey(key)
+          .export({ format: "der", type: "spki" })
+          .toString("base64") === text,
+    );
+    const signature = sign(
+      null,
+      withdrawalMessage({ run, base, issued, target }),
+      key,
+    ).toString("base64url");
+    const raw = Buffer.from(
+      JSON.stringify({
+        run,
+        base,
+        issued,
+        target,
+        repositoryId,
+        tip,
+        signer,
+        text,
+        signature,
+      }),
+    ).toString("base64url");
+    withdrawalTarget(
+      { GITHUB_RUN_ID: run, GITHUB_SHA: base, CLA_WITHDRAWAL: raw },
+      Date.now(),
+    );
+    return raw;
+  } finally {
+    if (Buffer.isBuffer(passphrase)) passphrase.fill(0);
+  }
+}

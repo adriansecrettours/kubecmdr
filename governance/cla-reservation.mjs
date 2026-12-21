@@ -9,7 +9,7 @@ export function reservations(query) {
       typeof run !== "string" ||
       !/^[1-9][0-9]{0,15}$/.test(run) ||
       !Number.isSafeInteger(Number(run)) ||
-      !["reader", "merge"].includes(role)
+      !["reader", "merge", "intake"].includes(role)
     )
       throw Error("Invalid reservation");
     const rows = query(

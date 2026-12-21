@@ -29,10 +29,10 @@ function check(ok) {
 
 // The policy installation supplies both clients. Never accept a job ID
 // selected in a PR, or infer isolation from a successful check name.
-export async function buildEvidence(api, target) {
+export async function buildEvidence(api, target, signedGuest) {
   const scope = revision(target);
   const [guest, parity, native, checks, threads] = await Promise.all([
-    laptopEvidence(api.laptop, scope, true),
+    signedGuest ?? laptopEvidence(api.laptop, scope, true),
     liveParity(api, scope),
     connectorEvidence(api, scope),
     api("commits/" + scope.headSha + "/check-runs?filter=all&per_page=100"),
@@ -244,7 +244,7 @@ export async function attestSnapshot(io, control, initial) {
   let last = now();
   async function refresh() {
     const challenge = randomBytes(32).toString("hex");
-    current = await link.ask(current, ++round, challenge);
+    current = await link.ask(current, ++round, challenge, io.respond);
     const signature = Buffer.from(current.relay.answer, "base64url");
     const end = now();
     check(end >= last);
@@ -302,7 +302,11 @@ export async function coordinate(
   const first = await read();
   const control = async () => {
     await inspectExternalDeployment(services.admin, env, source, scope);
-    const build = await buildEvidence(services.policy, scope);
+    const build = await buildEvidence(
+      services.policy,
+      scope,
+      services.proof.guest,
+    );
     const pr = await services.admin("pulls/" + scope.prNumber);
     check(
       pr.mergeable === true &&
@@ -342,11 +346,28 @@ export async function coordinate(
       return readAudit(services.admin, scope, sha);
     },
   };
-  return mergeWithApp(
-    io,
-    { ...env, CLA_EXPECTED_DECISION: decision },
-    authority,
-  );
+  check(typeof services.exchange === "function");
+  const { openSession } = await import("./cla-order-session.mjs");
+  const { withStorage } = await import("./cla-storage.mjs");
+  const session = openSession(env, decision);
+  const options = {
+    run,
+    binding,
+    expiresAt,
+    commitment: buildCommitment(expected),
+  };
+  return withStorage("reply", session, (store) => {
+    const respond = replyWorker(
+      store,
+      options,
+      writerEndpoint(options, services.exchange),
+    );
+    return mergeWithApp(
+      { ...io, respond },
+      { ...env, CLA_EXPECTED_DECISION: decision },
+      authority,
+    );
+  });
 }
 
 function buildCommitment({ native, checks, guest }) {
@@ -379,8 +400,9 @@ export function checkExternalRun(r, branch, run, source, target, status) {
       r.head_branch === "main" &&
       r.event === "workflow_dispatch" &&
       r.actor.id === 152498 &&
+      r.triggering_actor.id === 152498 &&
       r.run_attempt === 1 &&
-      r.path === ".github/workflows/cla-external.yml" &&
+      r.path === ".github/workflows/cla-coordinate.yml" &&
       r.status === status &&
       r.display_title ===
         "External PR #" +
@@ -398,7 +420,7 @@ export function checkExternalRun(r, branch, run, source, target, status) {
 
 // Do not infer deployment approval from the actor or a successful job.
 export async function inspectExternalDeployment(api, env, source, target) {
-  const name = ".github/workflows/cla-external.yml";
+  const name = ".github/workflows/cla-coordinate.yml";
   const run = env.GITHUB_RUN_ID;
   check(
     id(Number(run)) &&
@@ -413,7 +435,7 @@ export async function inspectExternalDeployment(api, env, source, target) {
       env.GITHUB_REPOSITORY_ID === "1493706001" &&
       env.GITHUB_ACTOR_ID === "152498" &&
       env.GITHUB_EVENT_NAME === "workflow_dispatch" &&
-      ["reader", "merge"].includes(env.GITHUB_JOB) &&
+      ["reader", "merge", "intake"].includes(env.GITHUB_JOB) &&
       env.CLA_COLLECTION_ENABLED === "true" &&
       env.CLA_EXTERNAL_ENABLED === "true",
   );

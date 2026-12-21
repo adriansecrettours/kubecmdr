@@ -516,6 +516,11 @@ test("the protected handoff orders withdrawal, consumes once and never retries a
           },
         ]);
       if (path === "/app/installations/194794312/access_tokens") {
+        if (JSON.parse(o.body).permissions.contents === "read") {
+          const read = { ...permissions, contents: "read" };
+          assert.deepEqual(JSON.parse(o.body), { permissions: read });
+          return Response.json({ token: "test", permissions: read });
+        }
         assert.deepEqual(JSON.parse(o.body), {
           repository_ids: [1493706001],
           permissions,
@@ -539,7 +544,7 @@ test("the protected handoff orders withdrawal, consumes once and never retries a
         assert.equal(o.method, "DELETE");
         revoked++;
         return new Response(null, {
-          status: scenario === "revoke" ? 403 : 204,
+          status: scenario === "revoke" && revoked % 2 === 0 ? 403 : 204,
         });
       }
       if (o.method === "GET") {
@@ -696,7 +701,7 @@ test("the protected handoff orders withdrawal, consumes once and never retries a
     const before = puts;
     await assert.rejects(attempt());
     assert.equal(puts, before);
-    assert.equal(revoked, 2);
+    assert.equal(revoked, scenario === "scope" ? 2 : 4, scenario);
   }
 });
 test("withdrawal during the final control read prevents consuming the authorization", async () => {
@@ -1067,7 +1072,7 @@ test("relay rejects cross-run, repeated, malformed and expired requests without 
 test("require all three protected approvals on the exact first run", async () => {
   const { inspectExternalDeployment } = await import("./cla-coordinator.mjs");
   const { source, target, main } = example();
-  const path = ".github/workflows/cla-external.yml";
+  const path = ".github/workflows/cla-coordinate.yml";
   const env = {
     GITHUB_RUN_ID: "1",
     GITHUB_RUN_ATTEMPT: "1",
@@ -1087,6 +1092,7 @@ test("require all three protected approvals on the exact first run", async () =>
   const run = {
     id: 1,
     actor,
+    triggering_actor: actor,
     repository: repo,
     head_repository: repo,
     head_branch: "main",

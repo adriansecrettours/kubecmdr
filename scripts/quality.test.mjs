@@ -17,6 +17,85 @@ for (const [filename, workflow] of workflows) {
     assert.deepEqual(workflow.permissions, { contents: "read" });
     assert.equal(Object.hasOwn(workflow.on, "pull_request_target"), false);
     const checked = structuredClone(workflow);
+    if (filename === "cla-withdraw.yml" || filename === "cla-coordinate.yml") {
+      const live = filename === "cla-coordinate.yml";
+      const r2 = "R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY";
+      const apps = "APPROVAL_APP_KEY APPROVAL_IDS WINDOW_APP_KEY WINDOW_IDS";
+      const roles = live
+        ? {
+            reader: r2 + " " + apps + " PRIVATE_PROOF COVERAGE_SIGNING_KEY",
+            intake: r2 + " ORDER_CONTEXT HANDOFF_KEY",
+            merge:
+              "R2_ACCOUNT_ID ORDER_CONTEXT HANDOFF_KEY MERGE_APP_KEY EXTERNAL_PROOF",
+          }
+        : { before: apps, withdraw: r2 + " WITHDRAWAL", after: apps };
+      const pins = ["source_pr", "source_head", "target_pr", "target_head"];
+      assert.deepEqual(checked.on, {
+        workflow_dispatch: live
+          ? {
+              inputs: Object.fromEntries(
+                pins.map((k) => [k, { type: "string", required: true }]),
+              ),
+            }
+          : null,
+      });
+      assert.deepEqual(Object.keys(checked.jobs), Object.keys(roles));
+      for (const [role, keys] of Object.entries(roles)) {
+        const job = checked.jobs[role];
+        const gate =
+          "github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'";
+        const env = { GH_TOKEN: "${{ github.token }}" };
+        if (live) {
+          for (const k of pins)
+            env[k.toUpperCase()] = "${{ inputs." + k + " }}";
+          for (const k of [
+            "CLA_EXTERNAL_ENABLED",
+            "CLA_COLLECTION_ENABLED",
+            "CLA_INTEGRATION_REVIEW",
+          ])
+            env[k] = "${{ vars." + k + " }}";
+        }
+        for (const k of keys.split(" "))
+          env[k.startsWith("R2_") ? k : "CLA_" + k] =
+            "${{ secrets.CLA_" + k + " }}";
+        assert.deepEqual(job, {
+          ...(!live && role !== "before"
+            ? { needs: role === "withdraw" ? "before" : "withdraw" }
+            : {}),
+          if:
+            gate +
+            (live
+              ? " && vars.CLA_EXTERNAL_ENABLED == 'true' && vars.CLA_COLLECTION_ENABLED == 'true' && vars.CLA_INTEGRATION_REVIEW == 'true'"
+              : ""),
+          environment:
+            "cla-" + (live ? role : role === "withdraw" ? "intake" : "reader"),
+          permissions: {
+            contents: "read",
+            actions: "read",
+            ...(live ? { "id-token": "write" } : {}),
+            ...(live && role !== "intake"
+              ? { "pull-requests": "read", checks: "read", issues: "read" }
+              : {}),
+          },
+          "runs-on": "ubuntu-24.04",
+          "timeout-minutes": 8,
+          steps: [
+            ...workflows
+              .find(([n]) => n === "cla-external.yml")[1]
+              .jobs.reader.steps.slice(0, 2),
+            {
+              run:
+                "node governance/cla-" +
+                (live ? "coordinate-job" : "withdrawal") +
+                ".mjs",
+              env,
+            },
+          ],
+        });
+        delete job.permissions;
+        delete job.steps[2].env;
+      }
+    }
     const pilot = filename === "cla-pilot.yml";
     if (pilot || filename === "cla-maintainer.yml") {
       assert.deepEqual(Object.keys(checked.on), ["workflow_dispatch"]);
@@ -716,6 +795,8 @@ for (const [filename, workflow] of workflows) {
     [
       "cla.yml",
       "cla-maintainer.yml",
+      "cla-coordinate.yml",
+      "cla-withdraw.yml",
       "cla-pilot.yml",
       "cla-approval.yml",
       "cla-external.yml",

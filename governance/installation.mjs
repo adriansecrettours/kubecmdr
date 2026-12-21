@@ -132,7 +132,7 @@ export async function installation(config, key, send = fetch) {
     return liveSource(call, source, target)();
   };
   api.claParticipants = (number) => participants(call, number, Date.now());
-  api.nativeInfo = (number, ids) => nativeInfo(call, number, ids);
+  attachReviewReads(api, call, config.repoId);
   // Use a separate single-repository grant. Never send the public checks
   // token to the private runner repository or expose either to a PR.
   let privateReader;
@@ -145,6 +145,11 @@ export async function installation(config, key, send = fetch) {
     privateReader ??= laptopReader(root, app.id, jwt, send);
     return (await privateReader)(path);
   };
+  return api;
+}
+
+export function attachReviewReads(api, call, repoId) {
+  api.nativeInfo = (number, ids) => nativeInfo(call, number, ids);
   api.threads = async (number) => {
     const result = await call("/graphql", "POST", {
       query:
@@ -152,7 +157,7 @@ export async function installation(config, key, send = fetch) {
       variables: { number },
     });
     requireEvidence(
-      !result.errors && result.data.repository.databaseId === config.repoId,
+      !result.errors && result.data.repository.databaseId === repoId,
     );
     return result.data.repository.pullRequest;
   };
