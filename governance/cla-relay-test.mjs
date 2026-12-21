@@ -6,91 +6,13 @@ import {
   sign,
   verify,
 } from "node:crypto";
-import { once } from "node:events";
+import { connect, identity } from "./cla-socket.mjs";
 import { readerEndpoint, writerEndpoint } from "./cla-private-link.mjs";
 import { relay, replyWorker } from "./cla-relay.mjs";
 import { withStorage } from "./cla-storage.mjs";
 
 function check(ok) {
   if (!ok) throw Error("Relay rehearsal unavailable");
-}
-async function identity(env, role) {
-  const url = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
-  check(
-    url.protocol === "https:" &&
-      url.hostname.endsWith(".actions.githubusercontent.com") &&
-      !url.port &&
-      !url.username &&
-      !url.password &&
-      env.ACTIONS_ID_TOKEN_REQUEST_TOKEN,
-  );
-  url.searchParams.set(
-    "audience",
-    "urn:kubecmdr:cla:relay-lab:v1:" + env.GITHUB_RUN_ID + ":" + role,
-  );
-  const result = await fetch(url, {
-    headers: { Authorization: "Bearer " + env.ACTIONS_ID_TOKEN_REQUEST_TOKEN },
-    redirect: "error",
-    signal: AbortSignal.timeout(6000),
-  });
-  check(result.ok);
-  const { value } = await result.json();
-  check(typeof value === "string" && value.length <= 16384 && value.length > 0);
-  return value;
-}
-async function connect(role, jwt) {
-  const ws = new WebSocket(
-    "wss://kubecmdr-cla-relay-lab.dadasco.workers.dev/" + role,
-  );
-  const timer = setTimeout(() => ws.close(), 65000);
-  const queue = [];
-  let waiting,
-    ended = false;
-  function finish() {
-    clearTimeout(timer);
-    ended = true;
-    waiting?.reject(Error("Closed"));
-    waiting = null;
-  }
-  ws.addEventListener("close", finish);
-  ws.addEventListener("error", finish);
-  ws.addEventListener("message", ({ data }) => {
-    if (typeof data !== "string" || data.length > 151 || queue.length) {
-      finish();
-      ws.close();
-      return;
-    }
-    if (waiting) {
-      waiting.resolve(data);
-      waiting = null;
-    } else queue.push(data);
-  });
-  const close = () => {
-    finish();
-    ws.close();
-  };
-  function send(text) {
-    check(!ended && ws.readyState === 1);
-    ws.send(text);
-  }
-  try {
-    await once(ws, "open", { signal: AbortSignal.timeout(6000) });
-    send(jwt);
-    return {
-      send,
-      close,
-      async read() {
-        if (queue.length) return queue.shift();
-        check(!ended && !waiting);
-        return new Promise((resolve, reject) => {
-          waiting = { resolve, reject };
-        });
-      },
-    };
-  } catch {
-    close();
-    throw Error("Unavailable");
-  }
 }
 const hash = (data) =>
   createHash("sha256").update(JSON.stringify(data)).digest("hex");
@@ -180,11 +102,11 @@ async function main(env, role) {
         "dadasco/kubecmdr/.github/workflows/cla-relay-test.yml@refs/heads/main" &&
       env.CLA_REHEARSAL_BUCKET === "kubecmdr-cla-rehearsal",
   );
-  const jwt = await identity(env, role);
-  const channel = await connect(role, jwt);
+  const jwt = await identity(env, role, true);
+  const channel = await connect(role, jwt, true);
   try {
     const hello = await channel.read();
-    const duplicate = await connect(role, jwt);
+    const duplicate = await connect(role, jwt, true);
     try {
       check((await duplicate.read()) === "reserved");
     } finally {

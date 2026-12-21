@@ -66,7 +66,17 @@ for (const [filename, workflow] of workflows) {
       delete job.permissions;
     }
     if (filename === "cla-external.yml") {
-      assert.deepEqual(checked.on, { workflow_dispatch: null });
+      assert.deepEqual(checked.on, {
+        workflow_dispatch: {
+          inputs: {
+            transport: {
+              type: "boolean",
+              default: false,
+              description: "Test the pinned production relay",
+            },
+          },
+        },
+      });
       assert.deepEqual(Object.keys(checked.jobs), ["reader", "merge"]);
       for (const role of ["reader", "merge"]) {
         const job = checked.jobs[role];
@@ -93,8 +103,21 @@ for (const [filename, workflow] of workflows) {
               run: "node governance/cla-identity-probe.mjs " + role,
               env: { GH_TOKEN: "${{ github.token }}" },
             },
+            {
+              if: "inputs.transport",
+              run: "node governance/cla-transport-probe.mjs " + role,
+              ...(role === "reader"
+                ? {
+                    env: {
+                      CLA_RELAY_DIAGNOSTIC_KEY:
+                        "${{ secrets.CLA_RELAY_DIAGNOSTIC_KEY }}",
+                    },
+                  }
+                : {}),
+            },
           ],
         });
+        if (role === "reader") delete job.steps[3].env.CLA_RELAY_DIAGNOSTIC_KEY;
         delete job.permissions;
       }
     }
