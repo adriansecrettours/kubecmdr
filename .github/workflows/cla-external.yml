@@ -2,6 +2,11 @@ name: CLA identity diagnostic
 
 on:
   workflow_dispatch:
+    inputs:
+      transport:
+        type: boolean
+        default: false
+        description: Test the pinned production relay
 
 permissions:
   contents: read
@@ -28,6 +33,10 @@ jobs:
       - run: node governance/cla-identity-probe.mjs reader
         env:
           GH_TOKEN: ${{ github.token }}
+      - if: inputs.transport
+        run: node governance/cla-transport-probe.mjs reader
+        env:
+          CLA_RELAY_DIAGNOSTIC_KEY: ${{ secrets.CLA_RELAY_DIAGNOSTIC_KEY }}
   merge:
     permissions:
       actions: read
@@ -49,3 +58,5 @@ jobs:
       - run: node governance/cla-identity-probe.mjs merge
         env:
           GH_TOKEN: ${{ github.token }}
+      - if: inputs.transport
+        run: node governance/cla-transport-probe.mjs merge
