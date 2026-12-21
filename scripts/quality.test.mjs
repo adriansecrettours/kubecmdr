@@ -65,6 +65,39 @@ for (const [filename, workflow] of workflows) {
       if (pilot) delete job.steps[2].env.CLA_MERGE_APP_KEY;
       delete job.permissions;
     }
+    if (filename === "cla-external.yml") {
+      assert.deepEqual(checked.on, { workflow_dispatch: null });
+      assert.deepEqual(Object.keys(checked.jobs), ["reader", "merge"]);
+      for (const role of ["reader", "merge"]) {
+        const job = checked.jobs[role];
+        assert.deepEqual(job, {
+          permissions: {
+            actions: "read",
+            contents: "read",
+            "id-token": "write",
+          },
+          if: "github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'",
+          environment: "cla-" + role,
+          "runs-on": "ubuntu-24.04",
+          "timeout-minutes": 8,
+          steps: [
+            {
+              uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+              with: { ref: "${{ github.sha }}", "persist-credentials": false },
+            },
+            {
+              uses: "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+              with: { "node-version": 24, "package-manager-cache": false },
+            },
+            {
+              run: "node governance/cla-identity-probe.mjs " + role,
+              env: { GH_TOKEN: "${{ github.token }}" },
+            },
+          ],
+        });
+        delete job.permissions;
+      }
+    }
     if (filename === "cla-approval.yml") {
       assert.deepEqual(checked.on, {
         workflow_dispatch: {
@@ -644,6 +677,7 @@ for (const [filename, workflow] of workflows) {
       "cla-maintainer.yml",
       "cla-pilot.yml",
       "cla-approval.yml",
+      "cla-external.yml",
       "cla-rehearsal.yml",
       "cla-handoff-check.yml",
       "cla-credentials.yml",

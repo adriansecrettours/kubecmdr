@@ -29,3 +29,4 @@ import "../governance/cla-maintainer.test.mjs";
 import "../governance/cla-rule-proof.test.mjs";
 import "../governance/cla-initialize.test.mjs";
 import "../governance/cla-activation.test.mjs";
+import "../governance/cla-identity-probe.test.mjs";
