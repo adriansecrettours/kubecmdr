@@ -36,7 +36,7 @@ test("concurrent processes and restarted workers cannot reuse a reserved role", 
         child.on("exit", resolve);
       });
     }
-    for (const role of ["reader", "merge"]) {
+    for (const role of ["reader", "merge", "intake"]) {
       assert.deepEqual(
         (await Promise.all([run("7", role), run("7", role)])).sort(),
         [0, 2],

@@ -525,11 +525,16 @@ That pilot covered one branch. The [general maintainer workflow](#protected-main
 
 ## Decision withdrawal
 
-The [storage adapter](../../governance/cla-storage.mjs) provides a separate withdrawal operation with no live dispatcher. Pause intake for a disputed decision. Verify the request privately and suspend the independent window first. Determine every affected revision and the applicable agreement and privacy hashes from trusted evidence. Never take an object path or digest from a PR.
+Use the [manual withdrawal workflow](../../.github/workflows/cla-withdraw.yml) for a privately verified custodian instruction. The [storage adapter](../../governance/cla-storage.mjs) handles one decision per run. Pause intake for a disputed decision. Verify the request privately and suspend the independent window first. Determine every affected revision and the applicable agreement and privacy hashes from trusted evidence. Never take an object path or digest from a PR.
 
 For each revision, the adapter derives the same key as the reader, suspends the current authorization without erasing any consumed decision and conditionally creates a permanent withdrawal marker. It verifies the exact marker bytes and checks the slot again even after an uncertain write. A prior durable authorization retains its place in the ordering. The marker blocks subsequent use of that decision.
 
 On missing evidence, unexpected reopening or uncertain storage results, keep issuance and merges suspended. Reconcile the slot, markers and GitHub outcome privately before acknowledging the request. Require a fresh independent decision for further work. Never remove a withdrawal marker to restore coverage.
+
+1. Freeze merges, order changes and restores. Confirm the independent window is suspended. Use the first attempt on protected main. Check the actor, run ID and frozen workflow SHA before approving the reader. It checks suspension and the current custodian key with separate read-only Apps.
+2. On the trusted device use [prepareWithdrawal](../../governance/cla-local-signer.mjs) with the encrypted key, private passphrase buffer and verified record. Supply the decimal run ID as a string, protected main SHA as `base`, exact original fork revision as `target` and the private repository ID, tip, signer and key text used by the pinned custodian check. Only the currently approved document pair is supported. Stop for separate review of historical terms.
+3. Stage the resulting private packet only as `CLA_WITHDRAWAL` in protected intake before approving that job. Never supply it through dispatch, command arguments, PRs or logs. The [writer](../../governance/cla-withdrawal.mjs) verifies the pinned key, run, base, document pair, source and 15-minute validity before invoking the withdrawal operation. No contributor checkout or merge key is used.
+4. Require the final reader checks and independent reconciliation before acknowledgment. A failed stage may have already suspended the order or written the marker. Never infer that a failed run rolled back a write. Remove only the matching one-use packet after reconciliation. Keep the window suspended.
 
 ## Verify one private approval
 
@@ -558,7 +563,18 @@ A separate protected coordinator must still check live coverage and all six chec
 
 ## External merge coordinator
 
-External merging stays suspended. The [coordinator](../../governance/cla-coordinator.mjs) and [order relay](../../governance/cla-relay.mjs) are staged for verification. The existing maintainer workflow still rejects integration branches. No workflow dispatches a production external merge or opens a production order in this revision.
+External merging stays suspended. The [coordinator](../../governance/cla-coordinator.mjs) and [order relay](../../governance/cla-relay.mjs) are staged for verification. The existing maintainer workflow still rejects integration branches. The [protected coordinator workflow](../../.github/workflows/cla-coordinate.yml) is gated off. It cannot create or reopen an order. Keep both integration flags unset until separate activation review.
+
+### Protected three-job handoff
+
+The [production diagnostic](https://github.com/dadasco/kubecmdr/actions/runs/50772407919) verified two identities and replay rejection. The [suspended readback](https://github.com/dadasco/kubecmdr/actions/runs/50772944683) and [isolated withdrawal test](https://github.com/dadasco/kubecmdr/actions/runs/50773301551) passed on the same main revision. None of these runs exercised a live three-job merge.
+
+- Keep the deployed Worker closed. Before activation, rehearse the reviewed three-job bundle separately with synthetic identities, disposable credentials and no production grants. Confirm the role restrictions, replay refusal after restart, time budget, suspension, audit access and cleanup. The 60-second window includes startup and both signed exchanges. If staging or verification cannot meet it, stop. Do not extend or reuse the deadline.
+- The [job adapter](../../governance/cla-coordinate-job.mjs) requires all three flags, including `CLA_EXTERNAL_ENABLED`, and all three deployment approvals. Only the public source and integration PR numbers and exact head SHAs are dispatch inputs. Never supply a decision, proof or token there. Require a frozen protected base and the displayed head pair. Check the workflow path, actor, first attempt and job IDs before any approval.
+- The production Worker pin adds the intake job ID as a sixth field after the existing expiry. Require three distinct IDs. The audience is `urn:kubecmdr:cla:coordinate:v1:RUN:ROLE` and the workflow is `cla-coordinate.yml`. Reserve each role once. Keep the lab and diagnostic pins separate. Close the pin after every attempt. Confirm reader, intake and merge reject upgrades.
+- Use [prepareExternalProof](../../governance/cla-external-local.mjs) against both signed revisions and live private builds while the run waits. Encode the result as base64url JSON in `CLA_EXTERNAL_PROOF` only in merge. The signed statement binds the external guest job and controller. Recheck public tests, review, rules and threads from merge. No policy App credential crosses environments.
+- Use the existing run-bound `CLA_PRIVATE_PROOF` only in reader. Once an independently verified window and matching open order exist, use `prepareOrderContext` with that same window and both revisions. Stage the identical `CLA_ORDER_CONTEXT` privately in intake and merge only. Each side derives the decision. Intake checks the open slot and sends one encrypted session through the authenticated relay. Merge pins the account and opens the session. Reader sees only challenges and rechecks the private evidence before signing. Keep packets out of job outputs, artifacts and logs.
+- Remove only the matching one-use packets after reconciliation. Never retry a lost authorization or merge response. This workflow does not provision decisions or open the independent window. Keep source collection separate from permission to merge.
 
 ### Review a signed integration
 
@@ -591,7 +607,7 @@ The [first relay rehearsal](https://github.com/dadasco/kubecmdr/actions/runs/506
 
 ### Authenticate the reader and merge jobs
 
-The [peer verifier](../../governance/cla-peer.mjs) separates production and synthetic identities. The deployed lab relay accepts only a pinned rehearsal. No production service is active. It has no R2, App or contributor credentials. Keep the production grant window suspended.
+The [peer verifier](../../governance/cla-peer.mjs) separates production and synthetic identities. The deployed lab relay accepts only a pinned rehearsal. The separately deployed production relay remains closed between approved runs. It has no R2, App or contributor credentials. Keep the production grant window suspended.
 
 1. Before opening the 60-second window, independently verify protected main, both heads, all deployment approvals, the first workflow attempt and both distinct GitHub job check IDs. Pin the run ID, main revision, check IDs and deadline in the trusted host. Never accept this configuration from a connecting client.
 2. Use separate confidential connections. Follow the [GitHub OIDC reference](https://docs.github.com/en/actions/reference/security/oidc) and [issuer metadata](https://token.actions.githubusercontent.com/.well-known/openid-configuration). Each job requests a fresh token with audience `urn:kubecmdr:cla:private-link:v1:RUN:ROLE`. Replace RUN with the decimal run ID and ROLE with `reader` or `merge`. Keep tokens out of URLs, logs, artifacts and workflow outputs.

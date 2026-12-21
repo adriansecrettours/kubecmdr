@@ -1,0 +1,80 @@
+name: Withdraw a private CLA decision
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  before:
+    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    environment: cla-reader
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node governance/cla-withdrawal.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLA_APPROVAL_APP_KEY: ${{ secrets.CLA_APPROVAL_APP_KEY }}
+          CLA_APPROVAL_IDS: ${{ secrets.CLA_APPROVAL_IDS }}
+          CLA_WINDOW_APP_KEY: ${{ secrets.CLA_WINDOW_APP_KEY }}
+          CLA_WINDOW_IDS: ${{ secrets.CLA_WINDOW_IDS }}
+  withdraw:
+    needs: before
+    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    environment: cla-intake
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node governance/cla-withdrawal.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_ACCOUNT_ID: ${{ secrets.CLA_R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.CLA_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.CLA_R2_SECRET_ACCESS_KEY }}
+          CLA_WITHDRAWAL: ${{ secrets.CLA_WITHDRAWAL }}
+  after:
+    needs: withdraw
+    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    environment: cla-reader
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node governance/cla-withdrawal.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLA_APPROVAL_APP_KEY: ${{ secrets.CLA_APPROVAL_APP_KEY }}
+          CLA_APPROVAL_IDS: ${{ secrets.CLA_APPROVAL_IDS }}
+          CLA_WINDOW_APP_KEY: ${{ secrets.CLA_WINDOW_APP_KEY }}
+          CLA_WINDOW_IDS: ${{ secrets.CLA_WINDOW_IDS }}

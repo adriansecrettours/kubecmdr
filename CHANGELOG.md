@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Connected [custodian withdrawals](docs/guides/cla-review.md#decision-withdrawal) and the [three-job merge coordinator](docs/guides/cla-review.md#protected-three-job-handoff). External merging remains disabled pending live verification.
+
 - Added a [protected production relay diagnostic](docs/guides/cla-review.md#test-the-production-relay) and a read-only check for the first contributor invitation. External merges remain suspended.
 
 - Added an [isolated two-job withdrawal rehearsal](docs/guides/cla-review.md#rehearse-authenticated-withdrawal) with GitHub job authentication, durable replay protection and a stale authorization test. Production grants remain suspended.

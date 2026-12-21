@@ -20,7 +20,7 @@ export function probeWindow(env, send = fetch) {
   return probe(env.CLA_WINDOW_APP_KEY, env.CLA_WINDOW_IDS, send, true);
 }
 // Exact commissioning pins. Rotation or recovery requires independent review.
-const treePin =
+export const treePin =
   "684507d36d85bbee87ec60926ca317cff2f30b983128341d956010474e1525dd";
 const suspendedPin =
   "6577f09b9e9efd6161ebb45898fdc127ba89f80b09433d343d2be4e9660eca40";

@@ -32,3 +32,4 @@ import "../governance/cla-activation.test.mjs";
 import "../governance/cla-identity-probe.test.mjs";
 import "../governance/cla-reservation.test.mjs";
 import "../governance/cla-transport-probe.test.mjs";
+import "../governance/cla-coordinate-job.test.mjs";

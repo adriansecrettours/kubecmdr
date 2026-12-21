@@ -7,10 +7,14 @@ function check(ok) {
   if (!ok) throw Error("Unavailable");
 }
 function pin(env) {
-  const [run, base, reader, merge, end, ...extra] = env.PIN.split(",");
+  const [run, base, reader, merge, end, intake, ...extra] = env.PIN.split(",");
   const until = Number(end);
   check(
     !extra.length &&
+      (intake === undefined ||
+        (/^[1-9]\d{0,15}$/.test(intake) &&
+          intake !== merge &&
+          intake !== reader)) &&
       [run, reader, merge].every((x) => /^[1-9]\d{0,15}$/.test(x)) &&
       reader !== merge &&
       /^[a-f0-9]{40}$/.test(base) &&
@@ -18,19 +22,20 @@ function pin(env) {
       until > Date.now() &&
       until - Date.now() <= 900000,
   );
-  return { run, base, reader, merge, until };
+  return { run, base, reader, merge, until, intake };
 }
 const deny = () => new Response(null, { status: 404 });
 export default {
   async fetch(req, env) {
     try {
-      const { run } = pin(env);
+      const { run, intake } = pin(env);
       const url = new URL(req.url);
       check(
         req.method === "GET" &&
           url.protocol === "https:" &&
           !url.search &&
-          /^\/(reader|merge)$/.test(url.pathname) &&
+          (/^\/(reader|merge)$/.test(url.pathname) ||
+            (intake && url.pathname === "/intake")) &&
           req.headers.get("Upgrade")?.toLowerCase() === "websocket" &&
           !req.headers.has("Origin"),
       );
@@ -46,6 +51,7 @@ export function pairClass(authenticator, exchangeKey) {
     constructor(ctx, env) {
       super(ctx, env);
       this.pin = pin(env);
+      check(!exchangeKey || !this.pin.intake);
       this.claim = reservations((sql, ...args) =>
         ctx.storage.sql.exec(sql, ...args).toArray(),
       );
@@ -53,7 +59,11 @@ export function pairClass(authenticator, exchangeKey) {
     }
     async fetch(req) {
       const role = new URL(req.url).pathname.slice(1);
-      if (!["reader", "merge"].includes(role)) return deny();
+      if (
+        !["reader", "merge"].includes(role) &&
+        !(role === "intake" && this.pin.intake)
+      )
+        return deny();
       const [client, socket] = Object.values(new WebSocketPair());
       socket.accept();
       let first = true;
@@ -98,7 +108,12 @@ export function pairClass(authenticator, exchangeKey) {
                 scope.expiresAt - Date.now(),
               );
             }
-            if (this.peers.reader && this.peers.merge) await this.start();
+            if (
+              this.peers.reader &&
+              this.peers.merge &&
+              (!this.pin.intake || this.peers.intake)
+            )
+              await this.start();
             return;
           }
           check(
@@ -140,12 +155,25 @@ export function pairClass(authenticator, exchangeKey) {
         },
         { token: merge },
       );
+      if (this.pin.intake) {
+        this.phase = "handoff";
+        this.peers.intake.send("ready");
+        return;
+      }
       this.phase = exchangeKey ? "key" : "request";
       if (!exchangeKey) merge.send(String(this.scope.expiresAt));
       reader.send(String(this.scope.expiresAt));
     }
     async message(role, data) {
-      if (this.phase === "key") {
+      if (this.phase === "handoff") {
+        check(role === "intake" && /^[A-Za-z0-9_-]{80,1024}$/.test(data));
+        this.phase = "request";
+        this.peers.merge.send(data);
+        const intake = this.peers.intake;
+        delete this.peers.intake;
+        intake.send("delivered");
+        intake.close(1000);
+      } else if (this.phase === "key") {
         check(role === "reader" && /^[A-Za-z0-9_-]{43}$/.test(data));
         this.phase = "request";
         this.peers.merge.send(this.scope.expiresAt + "." + data);

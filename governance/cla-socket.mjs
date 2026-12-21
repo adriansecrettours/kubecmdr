@@ -2,7 +2,7 @@ import { once } from "node:events";
 function check(ok) {
   if (!ok) throw Error("Relay unavailable");
 }
-export async function identity(env, role, lab) {
+export async function identity(env, role, lab, live = false) {
   const url = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
   check(
     url.protocol === "https:" &&
@@ -14,9 +14,11 @@ export async function identity(env, role, lab) {
   );
   url.searchParams.set(
     "audience",
-    (lab
-      ? "urn:kubecmdr:cla:relay-lab:v1:"
-      : "urn:kubecmdr:cla:private-link:v1:") +
+    (live
+      ? "urn:kubecmdr:cla:coordinate:v1:"
+      : lab
+        ? "urn:kubecmdr:cla:relay-lab:v1:"
+        : "urn:kubecmdr:cla:private-link:v1:") +
       env.GITHUB_RUN_ID +
       ":" +
       role,
@@ -31,7 +33,7 @@ export async function identity(env, role, lab) {
   check(typeof value === "string" && value.length <= 16384 && value.length > 0);
   return value;
 }
-export async function connect(role, jwt, lab) {
+export async function connect(role, jwt, lab, live = false) {
   const ws = new WebSocket(
     (lab
       ? "wss://kubecmdr-cla-relay-lab.dadasco.workers.dev/"
@@ -50,7 +52,11 @@ export async function connect(role, jwt, lab) {
   ws.addEventListener("close", finish);
   ws.addEventListener("error", finish);
   ws.addEventListener("message", ({ data }) => {
-    if (typeof data !== "string" || data.length > 151 || queue.length) {
+    if (
+      typeof data !== "string" ||
+      data.length > (live && role === "merge" ? 1024 : 151) ||
+      queue.length
+    ) {
       finish();
       ws.close();
       return;

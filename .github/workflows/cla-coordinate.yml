@@ -1,0 +1,129 @@
+name: Protected external integration
+run-name: "External PR #${{ inputs.source_pr }} at ${{ inputs.source_head }} via #${{ inputs.target_pr }} at ${{ inputs.target_head }}"
+on:
+  workflow_dispatch:
+    inputs:
+      source_pr:
+        type: string
+        required: true
+      source_head:
+        type: string
+        required: true
+      target_pr:
+        type: string
+        required: true
+      target_head:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  reader:
+    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && vars.CLA_EXTERNAL_ENABLED == 'true' && vars.CLA_COLLECTION_ENABLED == 'true' && vars.CLA_INTEGRATION_REVIEW == 'true'
+    environment: cla-reader
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      pull-requests: read
+      checks: read
+      issues: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node governance/cla-coordinate-job.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLA_EXTERNAL_ENABLED: ${{ vars.CLA_EXTERNAL_ENABLED }}
+          CLA_COLLECTION_ENABLED: ${{ vars.CLA_COLLECTION_ENABLED }}
+          CLA_INTEGRATION_REVIEW: ${{ vars.CLA_INTEGRATION_REVIEW }}
+          SOURCE_PR: ${{ inputs.source_pr }}
+          SOURCE_HEAD: ${{ inputs.source_head }}
+          TARGET_PR: ${{ inputs.target_pr }}
+          TARGET_HEAD: ${{ inputs.target_head }}
+          R2_ACCOUNT_ID: ${{ secrets.CLA_R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.CLA_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.CLA_R2_SECRET_ACCESS_KEY }}
+          CLA_APPROVAL_APP_KEY: ${{ secrets.CLA_APPROVAL_APP_KEY }}
+          CLA_APPROVAL_IDS: ${{ secrets.CLA_APPROVAL_IDS }}
+          CLA_WINDOW_APP_KEY: ${{ secrets.CLA_WINDOW_APP_KEY }}
+          CLA_WINDOW_IDS: ${{ secrets.CLA_WINDOW_IDS }}
+          CLA_PRIVATE_PROOF: ${{ secrets.CLA_PRIVATE_PROOF }}
+          CLA_COVERAGE_SIGNING_KEY: ${{ secrets.CLA_COVERAGE_SIGNING_KEY }}
+  intake:
+    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && vars.CLA_EXTERNAL_ENABLED == 'true' && vars.CLA_COLLECTION_ENABLED == 'true' && vars.CLA_INTEGRATION_REVIEW == 'true'
+    environment: cla-intake
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node governance/cla-coordinate-job.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLA_EXTERNAL_ENABLED: ${{ vars.CLA_EXTERNAL_ENABLED }}
+          CLA_COLLECTION_ENABLED: ${{ vars.CLA_COLLECTION_ENABLED }}
+          CLA_INTEGRATION_REVIEW: ${{ vars.CLA_INTEGRATION_REVIEW }}
+          SOURCE_PR: ${{ inputs.source_pr }}
+          SOURCE_HEAD: ${{ inputs.source_head }}
+          TARGET_PR: ${{ inputs.target_pr }}
+          TARGET_HEAD: ${{ inputs.target_head }}
+          R2_ACCOUNT_ID: ${{ secrets.CLA_R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.CLA_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.CLA_R2_SECRET_ACCESS_KEY }}
+          CLA_ORDER_CONTEXT: ${{ secrets.CLA_ORDER_CONTEXT }}
+          CLA_HANDOFF_KEY: ${{ secrets.CLA_HANDOFF_KEY }}
+  merge:
+    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && vars.CLA_EXTERNAL_ENABLED == 'true' && vars.CLA_COLLECTION_ENABLED == 'true' && vars.CLA_INTEGRATION_REVIEW == 'true'
+    environment: cla-merge
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      pull-requests: read
+      checks: read
+      issues: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node governance/cla-coordinate-job.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLA_EXTERNAL_ENABLED: ${{ vars.CLA_EXTERNAL_ENABLED }}
+          CLA_COLLECTION_ENABLED: ${{ vars.CLA_COLLECTION_ENABLED }}
+          CLA_INTEGRATION_REVIEW: ${{ vars.CLA_INTEGRATION_REVIEW }}
+          SOURCE_PR: ${{ inputs.source_pr }}
+          SOURCE_HEAD: ${{ inputs.source_head }}
+          TARGET_PR: ${{ inputs.target_pr }}
+          TARGET_HEAD: ${{ inputs.target_head }}
+          R2_ACCOUNT_ID: ${{ secrets.CLA_R2_ACCOUNT_ID }}
+          CLA_ORDER_CONTEXT: ${{ secrets.CLA_ORDER_CONTEXT }}
+          CLA_HANDOFF_KEY: ${{ secrets.CLA_HANDOFF_KEY }}
+          CLA_MERGE_APP_KEY: ${{ secrets.CLA_MERGE_APP_KEY }}
+          CLA_EXTERNAL_PROOF: ${{ secrets.CLA_EXTERNAL_PROOF }}
