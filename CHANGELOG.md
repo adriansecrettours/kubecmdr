@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Staged [authentication and private message framing for the CLA reader and merge jobs](docs/guides/cla-review.md#authenticate-the-reader-and-merge-jobs). No production service or permission changes.
+
 - Added [private CLA challenge delivery checks](docs/guides/cla-review.md#verify-private-challenge-delivery) and a two-process rehearsal. The reader retrieves the pending order independently. External merges remain suspended.
 
 - Added a [protected diagnostic for GitHub job identities](docs/guides/cla-review.md#verify-live-github-job-identities) for the CLA reader and merge jobs. External merges stay suspended.
