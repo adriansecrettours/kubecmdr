@@ -1,0 +1,19 @@
+name = "kubecmdr-cla-relay-lab"
+main = "worker.mjs"
+compatibility_date = "2026-01-15"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = false
+
+[vars]
+PIN = "closed"
+
+[[durable_objects.bindings]]
+name = "PAIRS"
+class_name = "Pair"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Pair"]

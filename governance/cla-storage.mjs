@@ -34,7 +34,15 @@ export async function withStorage(
   ].includes(mode);
   const withdrawing = mode === "withdrawal";
   const scoped = mode === "merge" || mode === "reply";
-  const synthetic = mode === "rehearsal";
+  const exchange = mode === "relay-reader" || mode === "relay-merge";
+  const synthetic = mode === "rehearsal" || exchange;
+  if (exchange)
+    check(
+      env.CLA_REHEARSAL_BUCKET === "kubecmdr-cla-rehearsal" &&
+        typeof env.binding === "string" &&
+        /^[0-9a-f]{64}$/.test(env.binding) &&
+        !lab,
+    );
   check(
     initializing ||
       withdrawing ||
@@ -48,7 +56,9 @@ export async function withStorage(
   const dir = await mkdtemp(join(tmpdir(), "cla-test-"));
   const temporary = () => join(dir, randomBytes(16).toString("hex"));
   const prefix = synthetic
-    ? "rehearsal/" + randomBytes(16).toString("hex") + "/"
+    ? "rehearsal/" +
+      (exchange ? env.binding.slice(0, 32) : randomBytes(16).toString("hex")) +
+      "/"
     : "";
   const created = new Map();
   let stage = "Verification failed.";
@@ -92,6 +102,8 @@ export async function withStorage(
       this.endpoint = endpoint;
     }
     async call(operation, Key, ...args) {
+      if (mode === "relay-reader")
+        check(operation === "get-object" && Key === "v1/order/" + env.binding);
       if (mode === "challenge")
         check(operation === "get-object" && Key === "v1/order/current");
       if (initializing)
@@ -349,7 +361,9 @@ export async function withStorage(
           check(
             typeof tag === "string" &&
               /^"[0-9a-f]{32}"$/.test(tag) &&
-              (!synthetic || tag === created.get(Key)) &&
+              (mode === "relay-reader"
+                ? !tags.has(raw) || tags.get(raw) === tag
+                : !synthetic || tag === created.get(Key)) &&
               Buffer.byteLength(raw) < 2048,
           );
           const row = slot(JSON.parse(raw));
@@ -470,6 +484,11 @@ export async function withStorage(
         await confirmed();
       });
     }
+    if (mode === "relay-reader") {
+      const Key = "v1/order/" + env.binding;
+      trial = rehearsalCredentials(env, prefix + Key);
+      return await work(orderStore(Key).read);
+    }
     if (withdrawing)
       return await work((target, policy) =>
         withdrawDecision(current(), target, policy),
@@ -497,8 +516,10 @@ export async function withStorage(
     let clean = true;
     let passed = false;
     try {
-      await work(store);
-      check(created.size === 2);
+      if (!exchange) {
+        await work(store);
+        check(created.size === 2);
+      }
       stage = "Decision test failed.";
       const target = {
         repoId: 1493706001,
@@ -522,8 +543,10 @@ export async function withStorage(
       check(Buffer.isBuffer(initial) && initial.equals(Buffer.from(body)));
       stage = "Order test failed.";
       let other;
-      for (const withdrawalFirst of [true, false]) {
-        const binding = randomBytes(32).toString("hex");
+      for (const withdrawalFirst of exchange ? [true] : [true, false]) {
+        const binding = exchange
+          ? env.binding
+          : randomBytes(32).toString("hex");
         const Key = "v1/order/" + binding;
         const open = { binding, status: "open", decision: null };
         await client.putObject({
@@ -564,6 +587,20 @@ export async function withStorage(
           stage = "Order test failed.";
         }
         await lab?.ready();
+        let candidate = open;
+        if (exchange) {
+          stage = "Authenticated rounds failed.";
+          trial = rehearsalCredentials(env, prefix + Key);
+          await work({ read, replace }, orderStore(Key, true));
+          candidate = await read();
+          check(
+            candidate.relay?.round === 2 &&
+              candidate.relay.answer !== null &&
+              candidate.relay.expiresAt > Date.now(),
+          );
+          trial = undefined;
+          stage = "Final withdrawal failed.";
+        }
         if (withdrawalFirst) {
           const order = { read, replace };
           await requireOpen(order, binding);
@@ -572,7 +609,7 @@ export async function withStorage(
           const during = await decision(digest, () =>
             withdrawDecision(order, target, policy),
           );
-          check(during === withdrawn && created.size === 5);
+          check(during === withdrawn && created.size === (exchange ? 3 : 5));
           // Repeating a withdrawal must verify the same bytes without another write.
           await withdrawDecision(order, target, policy);
           check((await decision(digest)) === withdrawn);
@@ -584,7 +621,7 @@ export async function withStorage(
               orderStore(Key, true),
               { read: orderStore(Key).read },
             )
-          : open;
+          : candidate;
         const granted = await replace(currentRow, consumed);
         check(granted === !withdrawalFirst);
         // Reject a competing writer using the original version before dispatch.
@@ -605,7 +642,7 @@ export async function withStorage(
             JSON.stringify({ ...winner, status: "suspended" }),
         );
       }
-      check(created.size === 6);
+      check(created.size === (exchange ? 3 : 6));
       passed = true;
     } finally {
       trial = undefined;
