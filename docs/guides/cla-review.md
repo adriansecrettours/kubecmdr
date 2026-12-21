@@ -599,6 +599,16 @@ External merges remain suspended. The [local issuer](../../governance/cla-extern
 4. The restricted reader reconstructs only absent bypass lists from the pinned policy. It must verify the signature against the reconstructed statement and read the rules again. An explicit conflicting list, changed rule version, different job or changed review stops the attempt. The coordinator still requires fresh policy evidence and deployment approvals. Never accept a cached guest result on the strength of the signature.
 5. Before activation, rehearse the authenticated private transport for the signature, guest evidence and reply writer. Verify rejection of stale evidence and complete a genuine contributor readback. Keep the production order suspended until these checks and a separately approved rollout succeed.
 
+### Verify live GitHub job identities
+
+The [identity diagnostic](../../.github/workflows/cla-external.yml) checks the identity claims available to two protected jobs. It cannot grant access, send a challenge, read records or merge a PR. Keep the grant window suspended.
+
+1. Dispatch **CLA identity diagnostic** manually on protected main as the maintainer. Check the SHA and first attempt before approving both `cla-reader` and `cla-merge` on that run. Hold other updates to main until both jobs finish.
+2. Each [probe](../../governance/cla-identity-probe.mjs) checks the current main SHA and reads both job IDs from the Actions API. Each asks GitHub for its own short-lived identity using the diagnostic audience `urn:kubecmdr:cla:diagnostic:v1:RUN:ROLE`. The transport rejects this audience. No environment secrets are mapped into either job.
+3. Require both jobs to confirm a matching GitHub signature, immutable subject, workflow, job, revision and validity period. A failure identifies only a verification stage or claim name. Never dump a token, claims, request URL or runner environment for debugging. Keep the live gate closed on failure. A successful diagnostic still requires an independent host, replay storage and an authenticated two-job rehearsal before use.
+
+The [isolated rehearsal on 21 December 2026](https://github.com/dadasco/kubecmdr/actions/runs/50746808111) verified the private challenge exchange on the revision from PR #181, including both signed rounds, withdrawal during download, conditional write ordering and cleanup. It used synthetic identities.
+
 ### Verify private challenge delivery
 
 The [private exchange](../../governance/cla-private-link.mjs) stages the message format. It does not establish a network connection or supply peer authentication. Keep the production grant window suspended.
