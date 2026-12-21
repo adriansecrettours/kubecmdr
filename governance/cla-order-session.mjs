@@ -59,12 +59,18 @@ function issue(account, issuer, secret, rehearsalPath) {
 // The trusted channel authenticates the issuer and pins the expected account.
 // R2 authenticates the signature. Reconstruct the exact claims locally so no
 // general-purpose token, endpoint or long-lived secret can be supplied.
-export function orderCredentials({
-  R2_ACCOUNT_ID,
-  CLA_ORDER_SESSION: s,
-  R2_ACCESS_KEY_ID,
-  R2_SECRET_ACCESS_KEY,
-}) {
+export function orderCredentials(env) {
+  return validate(env);
+}
+function validate(
+  {
+    R2_ACCOUNT_ID,
+    CLA_ORDER_SESSION: s,
+    R2_ACCESS_KEY_ID,
+    R2_SECRET_ACCESS_KEY,
+  },
+  path,
+) {
   check(
     !R2_ACCESS_KEY_ID &&
       !R2_SECRET_ACCESS_KEY &&
@@ -74,7 +80,7 @@ export function orderCredentials({
       typeof s.mac === "string" &&
       /^[\w-]{43}$/.test(s.mac),
   );
-  const body = payload(s.account, s.issuer, s.iat);
+  const body = payload(s.account, s.issuer, s.iat, path);
   const now = seconds();
   check(s.iat <= now && now < s.iat + 300);
   return credentials(body, s);
@@ -90,7 +96,7 @@ function credentials(body, s) {
 
 // Both protected jobs independently supply the workflow run and joint
 // decision. Neither is trusted from the encrypted message.
-function context(env, decision) {
+function context(env, decision, lab) {
   const {
     GITHUB_RUN_ID: run,
     GITHUB_RUN_ATTEMPT: attempt,
@@ -108,18 +114,35 @@ function context(env, decision) {
   return {
     key: Buffer.from(key, "hex"),
     aad: Buffer.from(
-      JSON.stringify(["kubecmdr/order-session/v1", run, attempt, decision]),
+      JSON.stringify([
+        lab ? "kubecmdr/lab-session/v1" : "kubecmdr/order-session/v1",
+        run,
+        attempt,
+        decision,
+      ]),
     ),
   };
 }
 
 export function sealSession(env, decision) {
-  const { key, aad } = context(env, decision);
+  return seal(env, decision);
+}
+function seal(env, decision, path) {
+  const { key, aad } = context(env, decision, path);
   check(env.CLA_HANDOFF_KEY !== env.R2_SECRET_ACCESS_KEY);
   const nonce = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, nonce);
   cipher.setAAD(aad);
-  const body = cipher.update(JSON.stringify(issueOrderSession(env)));
+  const body = cipher.update(
+    JSON.stringify(
+      issue(
+        env.R2_ACCOUNT_ID,
+        env.R2_ACCESS_KEY_ID,
+        env.R2_SECRET_ACCESS_KEY,
+        path,
+      ),
+    ),
+  );
   return Buffer.concat([
     nonce,
     body,
@@ -129,7 +152,10 @@ export function sealSession(env, decision) {
 }
 
 export function openSession(env, decision) {
-  const { key, aad } = context(env, decision);
+  return open(env, decision);
+}
+function open(env, decision, path) {
+  const { key, aad } = context(env, decision, path);
   const text = env.CLA_SEALED_SESSION;
   check(
     !env.R2_ACCESS_KEY_ID &&
@@ -151,6 +177,7 @@ export function openSession(env, decision) {
     R2_ACCOUNT_ID: env.R2_ACCOUNT_ID,
     CLA_ORDER_SESSION: JSON.parse(clear.toString()),
   };
+  if (path) return validate(session, path);
   orderCredentials(session);
   return session;
 }
@@ -169,4 +196,19 @@ export function rehearsalCredentials(env, path) {
     path,
   );
   return credentials(payload(s.account, s.issuer, s.iat, path), s);
+}
+
+function labPath(env) {
+  check(
+    env.CLA_REHEARSAL_BUCKET === "kubecmdr-cla-rehearsal" &&
+      typeof env.binding === "string" &&
+      /^[a-f0-9]{64}$/.test(env.binding),
+  );
+  return "rehearsal/" + env.binding.slice(0, 32) + "/v1/order/" + env.binding;
+}
+export function sealLab(env) {
+  return seal(env, env.binding, labPath(env));
+}
+export function openLab(env) {
+  return open(env, env.binding, labPath(env));
 }

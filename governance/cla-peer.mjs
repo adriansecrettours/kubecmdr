@@ -30,8 +30,7 @@ function verifier(jose, consume, lab) {
       const { run, base, reader, merge, expiresAt, intake } = scope;
       const live = intake !== undefined;
       requirePeer(
-        !live ||
-          (!lab && numeric(intake) && intake !== reader && intake !== merge),
+        !live || (numeric(intake) && intake !== reader && intake !== merge),
       );
       const now = Date.now();
       requirePeer(
@@ -51,11 +50,13 @@ function verifier(jose, consume, lab) {
       const environment = lab ? "cla-rehearsal" : "cla-" + role;
       const subject = prefix + ":environment:" + environment;
       const audience =
-        (live
-          ? "urn:kubecmdr:cla:coordinate:v1:"
-          : lab
-            ? "urn:kubecmdr:cla:relay-lab:v1:"
-            : "urn:kubecmdr:cla:private-link:v1:") +
+        (live && lab
+          ? "urn:kubecmdr:cla:trio-lab:v1:"
+          : live
+            ? "urn:kubecmdr:cla:coordinate:v1:"
+            : lab
+              ? "urn:kubecmdr:cla:relay-lab:v1:"
+              : "urn:kubecmdr:cla:private-link:v1:") +
         run +
         ":" +
         role;
@@ -91,7 +92,7 @@ function verifier(jose, consume, lab) {
           p.ref_type === "branch" &&
           p.sha === base &&
           p.workflow_ref ===
-            (live
+            (live && !lab
               ? repo + "/.github/workflows/cla-coordinate.yml@refs/heads/main"
               : lab
                 ? repo + "/.github/workflows/cla-relay-test.yml@refs/heads/main"

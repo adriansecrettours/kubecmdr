@@ -519,15 +519,26 @@ for (const [filename, workflow] of workflows) {
     }
     if (filename === "cla-relay-test.yml") {
       assert.deepEqual(checked.on, { workflow_dispatch: null });
-      assert.deepEqual(Object.keys(checked.jobs), ["reader", "merge"]);
+      assert.deepEqual(Object.keys(checked.jobs), [
+        "reader",
+        "intake",
+        "merge",
+      ]);
       const original = workflows.find(
         ([file]) => file === "cla-rehearsal.yml",
       )[1].jobs.storage;
-      for (const role of ["reader", "merge"]) {
+      for (const role of ["reader", "intake", "merge"]) {
         const expected = structuredClone(original);
         expected.permissions = { "id-token": "write", contents: "read" };
         expected.steps[3].run = "node governance/cla-relay-test.mjs " + role;
         delete expected.steps[3].env.CLA_LAB_HANDOFF;
+        const secrets = expected.steps[3].env;
+        if (role !== "reader")
+          secrets.CLA_HANDOFF_KEY = "${{ secrets.CLA_LAB_HANDOFF_KEY }}";
+        if (role === "merge") {
+          delete secrets.R2_ACCESS_KEY_ID;
+          delete secrets.R2_SECRET_ACCESS_KEY;
+        }
         expected.steps.push(expected.steps[2]);
         const actual = checked.jobs[role];
         assert.deepEqual(actual, expected);
