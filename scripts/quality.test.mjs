@@ -33,17 +33,48 @@ for (const [filename, workflow] of workflows) {
       assert.deepEqual(checked.on, {
         workflow_dispatch: live
           ? {
-              inputs: Object.fromEntries(
-                pins.map((k) => [k, { type: "string", required: true }]),
-              ),
+              inputs: {
+                diagnostic: {
+                  type: "boolean",
+                  default: false,
+                  description:
+                    "Test all three identities with synthetic messages only",
+                },
+                ...Object.fromEntries(
+                  pins.map((k) => [k, { type: "string", required: true }]),
+                ),
+              },
             }
           : null,
       });
-      assert.deepEqual(Object.keys(checked.jobs), Object.keys(roles));
+      assert.deepEqual(Object.keys(checked.jobs), [
+        ...Object.keys(roles),
+        ...(live ? Object.keys(roles).map((role) => "probe_" + role) : []),
+      ]);
       for (const [role, keys] of Object.entries(roles)) {
         const job = checked.jobs[role];
         const gate =
           "github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1'";
+        if (live) {
+          const probe = checked.jobs["probe_" + role];
+          assert.deepEqual(probe, {
+            if:
+              gate +
+              " && inputs.diagnostic && vars.CLA_EXTERNAL_ENABLED == '' && vars.CLA_INTEGRATION_REVIEW == ''" +
+              pins.map((k) => " && inputs." + k + " == 'probe'").join(""),
+            environment: "cla-" + role,
+            permissions: { contents: "read", "id-token": "write" },
+            "runs-on": "ubuntu-24.04",
+            "timeout-minutes": 8,
+            steps: [
+              ...workflows
+                .find(([n]) => n === "cla-external.yml")[1]
+                .jobs.reader.steps.slice(0, 2),
+              { run: "node governance/cla-coordinate-probe.mjs " + role },
+            ],
+          });
+          delete probe.permissions;
+        }
         const env = { GH_TOKEN: "${{ github.token }}" };
         if (live) {
           for (const k of pins)
@@ -65,7 +96,7 @@ for (const [filename, workflow] of workflows) {
           if:
             gate +
             (live
-              ? " && vars.CLA_EXTERNAL_ENABLED == 'true' && vars.CLA_COLLECTION_ENABLED == 'true' && vars.CLA_INTEGRATION_REVIEW == 'true'"
+              ? " && !inputs.diagnostic && vars.CLA_EXTERNAL_ENABLED == 'true' && vars.CLA_COLLECTION_ENABLED == 'true' && vars.CLA_INTEGRATION_REVIEW == 'true'"
               : ""),
           environment:
             "cla-" + (live ? role : role === "withdraw" ? "intake" : "reader"),

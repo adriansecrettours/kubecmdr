@@ -3,6 +3,10 @@ run-name: "External PR #${{ inputs.source_pr }} at ${{ inputs.source_head }} via
 on:
   workflow_dispatch:
     inputs:
+      diagnostic:
+        type: boolean
+        default: false
+        description: Test all three identities with synthetic messages only
       source_pr:
         type: string
         required: true
@@ -19,7 +23,7 @@ permissions:
   contents: read
 jobs:
   reader:
-    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && vars.CLA_EXTERNAL_ENABLED == 'true' && vars.CLA_COLLECTION_ENABLED == 'true' && vars.CLA_INTEGRATION_REVIEW == 'true'
+    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && !inputs.diagnostic && vars.CLA_EXTERNAL_ENABLED == 'true' && vars.CLA_COLLECTION_ENABLED == 'true' && vars.CLA_INTEGRATION_REVIEW == 'true'
     environment: cla-reader
     permissions:
       contents: read
@@ -59,7 +63,7 @@ jobs:
           CLA_PRIVATE_PROOF: ${{ secrets.CLA_PRIVATE_PROOF }}
           CLA_COVERAGE_SIGNING_KEY: ${{ secrets.CLA_COVERAGE_SIGNING_KEY }}
   intake:
-    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && vars.CLA_EXTERNAL_ENABLED == 'true' && vars.CLA_COLLECTION_ENABLED == 'true' && vars.CLA_INTEGRATION_REVIEW == 'true'
+    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && !inputs.diagnostic && vars.CLA_EXTERNAL_ENABLED == 'true' && vars.CLA_COLLECTION_ENABLED == 'true' && vars.CLA_INTEGRATION_REVIEW == 'true'
     environment: cla-intake
     permissions:
       contents: read
@@ -92,7 +96,7 @@ jobs:
           CLA_ORDER_CONTEXT: ${{ secrets.CLA_ORDER_CONTEXT }}
           CLA_HANDOFF_KEY: ${{ secrets.CLA_HANDOFF_KEY }}
   merge:
-    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && vars.CLA_EXTERNAL_ENABLED == 'true' && vars.CLA_COLLECTION_ENABLED == 'true' && vars.CLA_INTEGRATION_REVIEW == 'true'
+    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && !inputs.diagnostic && vars.CLA_EXTERNAL_ENABLED == 'true' && vars.CLA_COLLECTION_ENABLED == 'true' && vars.CLA_INTEGRATION_REVIEW == 'true'
     environment: cla-merge
     permissions:
       contents: read
@@ -127,3 +131,57 @@ jobs:
           CLA_HANDOFF_KEY: ${{ secrets.CLA_HANDOFF_KEY }}
           CLA_MERGE_APP_KEY: ${{ secrets.CLA_MERGE_APP_KEY }}
           CLA_EXTERNAL_PROOF: ${{ secrets.CLA_EXTERNAL_PROOF }}
+  probe_reader:
+    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && inputs.diagnostic && vars.CLA_EXTERNAL_ENABLED == '' && vars.CLA_INTEGRATION_REVIEW == '' && inputs.source_pr == 'probe' && inputs.source_head == 'probe' && inputs.target_pr == 'probe' && inputs.target_head == 'probe'
+    environment: cla-reader
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node governance/cla-coordinate-probe.mjs reader
+  probe_intake:
+    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && inputs.diagnostic && vars.CLA_EXTERNAL_ENABLED == '' && vars.CLA_INTEGRATION_REVIEW == '' && inputs.source_pr == 'probe' && inputs.source_head == 'probe' && inputs.target_pr == 'probe' && inputs.target_head == 'probe'
+    environment: cla-intake
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node governance/cla-coordinate-probe.mjs intake
+  probe_merge:
+    if: github.repository_id == '1493706001' && github.actor_id == '152498' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && inputs.diagnostic && vars.CLA_EXTERNAL_ENABLED == '' && vars.CLA_INTEGRATION_REVIEW == '' && inputs.source_pr == 'probe' && inputs.source_head == 'probe' && inputs.target_pr == 'probe' && inputs.target_head == 'probe'
+    environment: cla-merge
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node governance/cla-coordinate-probe.mjs merge

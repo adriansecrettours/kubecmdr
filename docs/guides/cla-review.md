@@ -576,6 +576,15 @@ The [production diagnostic](https://github.com/dadasco/kubecmdr/actions/runs/507
 - Use the existing run-bound `CLA_PRIVATE_PROOF` only in reader. Once an independently verified window and matching open order exist, use `prepareOrderContext` with that same window and both revisions. Stage the identical `CLA_ORDER_CONTEXT` privately in intake and merge only. Each side derives the decision. Intake checks the open slot and sends one encrypted session through the authenticated relay. Merge pins the account and opens the session. Reader sees only challenges and rechecks the private evidence before signing. Keep packets out of job outputs, artifacts and logs.
 - Remove only the matching one-use packets after reconciliation. Never retry a lost authorization or merge response. This workflow does not provision decisions or open the independent window. Keep source collection separate from permission to merge.
 
+### Verify the production coordinator while suspended
+
+The [isolated three-job rehearsal](https://github.com/dadasco/kubecmdr/actions/runs/50794618854) verified the encrypted order handoff, two independent signatures, withdrawal before consumption and synthetic cleanup. The production relay was deployed closed on 24 December 2026.
+
+1. Freeze writes through cleanup. Confirm protected main, both integration flags absent, the approval window suspended and a successful private suspended readback. Confirm the production Worker is closed and matches the reviewed bundle.
+2. Dispatch **Protected external integration** on main with `diagnostic` checked and the literal `probe` in all four revision fields. Confirm attempt one, the maintainer actor, the current SHA, three skipped live jobs and three waiting diagnostic jobs. The diagnostic has no App, storage or signing credentials. It uses public test messages derived from the run and revision.
+3. Pin only the production Worker to this run using the six fields above. Use the job IDs for `probe_reader`, `probe_merge` and `probe_intake` in the corresponding positions. Approve all three environments together. Verify the three successful stages, duplicate refusal and unchanged main. Restore the closed pin even on failure and confirm all three endpoints reject upgrades. Never reuse a run or pin.
+4. This verifies transport and GitHub identities only. Keep the integration flags absent. Real authorization requires a genuine source, independent review, private custodian evidence, a separately authorized open order and a reviewed activation change. The diagnostic cannot issue a grant or merge.
+
 ### Review a signed integration
 
 Keep `CLA_INTEGRATION_REVIEW` unset until the protected rollout. This flag controls the code review check only. Collection must also be active. A fork cannot qualify directly. For a signed integration, verify the current source approval and compare the complete set of signed fork commits with the integration history. The only additions permitted are the exact wrapper and the empty review declaration. Check the original contributors separately from the maintainer, even if all the check results are green.
