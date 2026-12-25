@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { approved } from "./cla-activation.mjs";
-import { integrationProvenance } from "./cla-integration.mjs";
+import { reviewBinding, integrationProvenance } from "./cla-integration.mjs";
 import { authorityPreview } from "./cla-merge-audit.mjs";
 import { authorityState, ruleMessage } from "./cla-rule-proof.mjs";
 import { id, matches } from "./github.mjs";
@@ -31,7 +31,6 @@ async function snapshot(api, { run, data, guest, issued }, clock, issuer) {
     typeof run === "string" &&
       id(Number(run)) &&
       String(Number(run)) === run &&
-      id(data.approval.reviewId) &&
       Date.parse(authority.updated_at) <= issued,
   );
   const rules = { main, authority };
@@ -78,7 +77,7 @@ async function snapshot(api, { run, data, guest, issued }, clock, issuer) {
         data.sourceTree,
         data.sourceAuthor,
         contributors,
-        data.approval.reviewId,
+        reviewBinding(data.approval),
         approved.revision,
         approved.privacy,
         privateId,

@@ -118,6 +118,9 @@ export function reviewClient(api, config, env) {
       // The App compares the snapshot before and after review and after publication.
       if (evidence.state.impact?.engine === "native") {
         evidence.state.connector = await readNative(pr);
+        const binding = evidence.state.integration?.reviewBinding;
+        if (typeof binding === "string")
+          verify(binding === "codex:" + evidence.state.connector.digest);
         evidence.state.parity = await liveParity(api, revision(pr));
       }
       return evidence;

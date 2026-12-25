@@ -92,7 +92,7 @@ const participationQuery = `query($number:Int!){
      number createdAt state isDraft baseRefName baseRefOid headRefOid headRepository{databaseId}
      author{__typename ... on User{databaseId}}
      commits(first:100){totalCount pageInfo{hasNextPage} nodes{commit{
-       oid message author{user{databaseId}}
+       oid message author{user{databaseId}} committer{user{databaseId}}
        authors(first:100){totalCount pageInfo{hasNextPage} nodes{user{databaseId}}}
        signature{isValid state signer{databaseId}}
      }}}
@@ -134,6 +134,7 @@ export async function participants(
   );
   const contributors = new Set([pr.author.databaseId]);
   const commits = new Set();
+  const committers = new Set();
   for (const { commit } of complete(pr.commits)) {
     const primary = commit.author.user.databaseId;
     requireMatch(
@@ -146,6 +147,7 @@ export async function participants(
         commit.signature.signer.databaseId === primary,
     );
     commits.add(commit.oid);
+    committers.add(commit.committer?.user?.databaseId);
     const authors = complete(commit.authors).map((a) => a.user.databaseId);
     const trailers = commit.message.match(/co-authored-by\s*:/gi) ?? [];
     requireMatch(
@@ -159,7 +161,7 @@ export async function participants(
   requireMatch(commits.has(pr.headRefOid));
   return {
     contributors,
-    ...(includeCommits ? { sourceCommits: [...commits] } : {}),
+    ...(includeCommits ? { sourceCommits: [...commits], committers } : {}),
     createdAt: Date.parse(pr.createdAt),
     baseSha: pr.baseRefOid,
     headSha: pr.headRefOid,

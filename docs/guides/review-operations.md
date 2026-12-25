@@ -24,7 +24,7 @@ On [PR #69](https://github.com/dadasco/kubecmdr/pull/69), the connector supplied
 
 ### Request a review manually
 
-Use this procedure when the Mac cannot deliver a request, for example when the fix for the requester itself is still under review. Start with a signed, authorized head without a `Review-Request` line.
+Use this procedure when the Mac cannot deliver a request, for example when the fix for the requester itself is still under review. For ordinary maintainer PRs, start with a signed, authorized head without a `Review-Request` line. For a [signed integration](cla-review.md#review-a-signed-integration), pause the requester before marking the PR ready and retain the mandatory `Review-Request` line naming the integration PR. Verify that nobody has sent or reserved a request before proceeding.
 
 1. Wait for the three [laptop checks](#laptop-check-migration) to pass. Pause the idle [Mac requester](#operate-the-mac-requester). Confirm the ready PR still targets current main and the head matches the authorized SHA.
 2. Check the PR timeline, local log and attempts directory. If any request may already have been sent or is pending, stop. Keep any reservation and wait for evidence.

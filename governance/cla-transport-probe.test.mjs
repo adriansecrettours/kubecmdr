@@ -186,9 +186,11 @@ test("source preflight requires two matching complete snapshots and the precise 
   pull.isDraft = true;
   await assert.rejects(run());
   pull.isDraft = false;
-  pull.author.databaseId = 279047136;
+  user.databaseId = pull.author.databaseId = 279047136;
+  assert.equal(await run(), 1);
+  user.databaseId = pull.author.databaseId = 152498;
   await assert.rejects(run());
-  pull.author.databaseId = user.databaseId;
+  user.databaseId = pull.author.databaseId = 918;
   row.output.title = "unverified";
   await assert.rejects(run());
 });

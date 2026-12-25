@@ -1,4 +1,4 @@
-import { integrationProvenance } from "./cla-integration.mjs";
+import { reviewBinding, integrationProvenance } from "./cla-integration.mjs";
 import {
   laptopEvidence,
   laptopRoute,
@@ -420,7 +420,6 @@ export function integrationReview(data, pr, now) {
     matches(target, pr) &&
       data.targetBranch === pr.name &&
       data.targetAuthor === pr.authorId &&
-      id(data.approval.reviewId) &&
       Array.isArray(data.sourceCommits) &&
       data.sourceCommits.length > 0 &&
       data.sourceCommits.includes(source.headSha) &&
@@ -430,7 +429,7 @@ export function integrationReview(data, pr, now) {
     source,
     target,
     contributors,
-    reviewId: data.approval.reviewId,
+    reviewBinding: reviewBinding(data.approval),
     wrapper: data.wrapper.sha,
     sourceCommits: data.sourceCommits,
     tree: data.sourceTree,
