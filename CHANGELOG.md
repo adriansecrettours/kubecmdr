@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Documented [per-commit SSH signing for forks](CONTRIBUTING.md#sign-a-fork-commit-without-changing-other-worktrees) so contributors can switch identities without changing other worktrees.
+
 - Updated [fork review requirements](docs/guides/cla-review.md#source-review-policy) for sole maintainer contributions through the linked account. Independent human approval remains mandatory for other contributors.
 
 - Added a [production coordinator diagnostic](docs/guides/cla-review.md#verify-the-production-coordinator-while-suspended) for three protected GitHub jobs while external merges are suspended.

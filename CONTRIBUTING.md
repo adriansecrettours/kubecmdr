@@ -17,7 +17,22 @@ npm run start:task -- docs/example-unique-topic
 
 Choose a new name for every PR, including documentation. The helper requires a clean checkout, fetches upstream main and creates a topic without an upstream. It checks local branches and the intended push remote (`fork` when configured, otherwise `origin`). Check `git remote -v` first and keep fetch and push URLs pointed at the same repository for each remote. Never reuse a merged name. Deleted branches may be absent locally. The proposed GitHub policy check checks merged PR history by source repository ID and name. Commit ancestry shows which commits a topic contains. It cannot prove when someone created the local branch or began editing.
 
-To isolate a task while preserving another checkout, run `git fetch origin main:refs/remotes/origin/main`, then `git worktree add --detach ../new-task origin/main`. Run the helper inside the new worktree. Configure your signing key with `git config --local user.signingkey KEY` and enable signing with `git config --local commit.gpgsign true`. For SSH signing also set `git config --local gpg.format ssh` and use the public key path as KEY.
+To isolate a task while preserving another checkout, run `git fetch origin main:refs/remotes/origin/main`, then `git worktree add --detach ../new-task origin/main`. Run the helper inside the new worktree.
+
+### Sign a fork commit without changing other worktrees
+
+Linked worktrees share the repository’s `git config --local` settings. If you use different accounts for the fork and upstream, changing the signing key there can affect commits in both checkouts. Check the author and committer privately with `git var GIT_AUTHOR_IDENT` and `git var GIT_COMMITTER_IDENT`. Switching the GitHub CLI account alone leaves these identities unchanged.
+
+For SSH signing, load the matching private key into your SSH agent and register its public key as a signing key on the fork account. After staging and reviewing the intended paths, replace the example values below with your name, a verified email for that account and the path to your public key. Run this from the topic worktree in a POSIX shell.
+
+```sh
+git -c user.name="Your Name" -c user.email="you@example.org" \
+  -c gpg.format=ssh -c user.signingkey="$HOME/.ssh/fork.pub" \
+  commit -S -m "Describe the change"
+git log -1 --format='Author %an <%ae>%nCommitter %cn <%ce>'
+```
+
+The overrides last for one command. Repeat them for each commit. If either identity is wrong, check for `GIT_AUTHOR_*` or `GIT_COMMITTER_*` environment overrides before pushing. After pushing to the fork, check the commit’s **Verified** details on GitHub. The signer must match the primary author. A browser commit signed by GitHub can show **Verified** and still fail that requirement.
 
 ### Optional local push guard
 
