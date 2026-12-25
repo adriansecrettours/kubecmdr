@@ -12,6 +12,19 @@ function check(value) {
   if (!value) throw Error("Source verification unavailable");
 }
 
+// GitHub returns reviews chronologically. Comments and dismissed reviews
+// carry no decision and cannot resolve someone else's objection.
+function noOutstandingRequests(reviews) {
+  const objections = new Set();
+  for (const { user, state } of reviews) {
+    check(id(user.id));
+    if (state === "CHANGES_REQUESTED") objections.add(user.id);
+    else if (state === "APPROVED") objections.delete(user.id);
+    else check(["COMMENTED", "DISMISSED", "PENDING"].includes(state));
+  }
+  return objections.size === 0;
+}
+
 const query = `query($head:GitObjectID!,$number:Int!){
  repository(owner:"dadasco",name:"kubecmdr"){
   databaseId
@@ -125,7 +138,7 @@ export function liveSource(call, source, target, now = Date.now) {
           set.contributors.size === 1 &&
           set.committers.size === 1 &&
           set.committers.has(linkedAuthor) &&
-          !reviews.some((r) => r.state === "CHANGES_REQUESTED"),
+          noOutstandingRequests(reviews),
       );
       const api = attachReviewReads((path) => call(root + path), call, repo);
       evidence = {

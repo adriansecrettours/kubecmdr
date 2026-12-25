@@ -892,6 +892,30 @@ test("live provenance requires complete signed commits, unchanged PRs and curren
   );
   assert.match(proof.reviewBinding, /^codex:[a-f0-9]{64}$/);
   assert.deepEqual(proof.contributors, [279047136]);
+  const objection = { ...review, state: "CHANGES_REQUESTED" };
+  const approval = { ...review, id: 16 };
+  const other = { ...approval, user: { id: 42, type: "User" } };
+  for (const [history, allowed] of [
+    [[objection, approval], true],
+    [[{ ...objection, state: "DISMISSED" }], true],
+    [[objection, { ...approval, state: "COMMENTED" }], false],
+    [[objection, other], false],
+    [[objection, approval, { ...objection, id: 17 }], false],
+    [
+      [
+        objection,
+        { ...other, state: "CHANGES_REQUESTED" },
+        { ...approval, id: 17 },
+      ],
+      false,
+    ],
+  ]) {
+    const sample = owned();
+    sample.f.pages["pulls/1/reviews?per_page=100"] = history;
+    const verified = checkSource(sample.f, sample.bot);
+    if (allowed) await verified;
+    else await assert.rejects(verified);
+  }
   for (const change of [
     (f) => f.pages["pulls/1"].head.repo.owner.id++,
     (f) => f.pages["pulls/1"].user.id++,
