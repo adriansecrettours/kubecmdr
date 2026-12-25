@@ -4,6 +4,8 @@ External merges are on hold. Opening a PR gives no assent. Discuss scope with a 
 
 Read the [CLA](CLA.md), [privacy notice](docs/contributor-privacy.md) and [activation record](docs/cla-activation.md). For new ready fork PRs targeting main, sign each commit yourself as its primary author, use GitHub-linked coauthor identities and wait for an invitation in the current `kubecmdr-policy` check. The failed verdict reflects the external merge hold. Only follow the [confirmation procedure](CLA.md#acceptance-on-github) after the published start and when that check says collection is open for your PR. Do not post private information, signatures or employer records. Contact Dadasco privately about company authority.
 
+The [source review policy](docs/guides/cla-review.md#source-review-policy) requires independent human approval for other contributors and mandatory native Codex review for every signed integration. A maintainer contributing alone through the designated linked fork account may rely on the verified Codex review of the unchanged tree. This exception does not waive CLA requirements or any of the six checks.
+
 ## Start a change
 
 Use a repository clone with upstream as `origin`. If contributing through an authorized fork, name the fork remote `fork` and push your topic there. Keep private code within authorized boundaries. Configure Git commit signing with a key registered to your GitHub account and a verified email.
@@ -81,7 +83,7 @@ Review-OpenAI: native
 Review-Request: 123
 ```
 
-Mark the PR ready and leave the branch and comments unchanged while the Mac agent sends the request. For [manual delivery](docs/guides/review-operations.md#request-a-review-manually), omit `Review-Request` and follow the pause and reservation procedure. Never send a parallel request.
+Mark the PR ready and leave the branch and comments unchanged while the Mac agent sends the request. For ordinary maintainer PRs using [manual delivery](docs/guides/review-operations.md#request-a-review-manually), omit `Review-Request` and follow the pause and reservation procedure. Signed integrations must retain their request line and follow the integration instructions in that same procedure. Never send a parallel request.
 
 If main advances or the head changes, follow [Review after a branch update](docs/guides/review-refresh.md#review-after-a-branch-update). Even a documentation-only merge or empty consent commit changes the SHA. Check the [summary and receipt](docs/guides/review-operations.md#how-to-verify-a-receipt) for that exact commit.
 

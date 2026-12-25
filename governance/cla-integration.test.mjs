@@ -813,9 +813,20 @@ test("live provenance requires complete signed commits, unchanged PRs and curren
     wrapper: signed(wrapper),
     moves: 0,
   };
-  function checkSource(f) {
+  function checkSource(f, connector) {
     return liveSource(
       async (path, method, body) => {
+        if (path.startsWith("/repos/dadasco/kubecmdr/issues/2/comments?"))
+          return connector.api(path.slice("/repos/dadasco/kubecmdr/".length));
+        if (body?.variables?.ids) {
+          const { pr, comments } = await connector.api.nativeInfo();
+          return {
+            data: {
+              repository: { databaseId: source.repoId, pullRequest: pr },
+              nodes: comments,
+            },
+          };
+        }
         if (path !== "/graphql")
           return f.pages[path.slice("/repos/dadasco/kubecmdr/".length)];
         const { head } = body.variables;
@@ -845,6 +856,108 @@ test("live provenance requires complete signed commits, unchanged PRs and curren
     )();
   }
   const data = await checkSource(fixture);
+  const { connectorFixture } = await import("../scripts/native-fixture.mjs");
+  const { integrationReview } = await import("./evidence.mjs");
+  function owned() {
+    const f = structuredClone(fixture);
+    const alias = 279047136;
+    f.pages["pulls/1"].user.id = f.original.author.databaseId = alias;
+    f.pages["pulls/1"].head.repo.owner = { id: alias, type: "User" };
+    const c = f.original.commits.nodes[0].commit;
+    c.committer = c.author = { user: account(alias) };
+    c.authors = connection([c.author]);
+    c.signature.signer = account(alias);
+    f.pages["pulls/1/reviews?per_page=100"] = [];
+    const bot = connectorFixture(target.prNumber);
+    for (const row of bot.rows)
+      row.issue_url = row.issue_url.replace("/issues/17", "/issues/2");
+    bot.meta.headRefOid =
+      bot.meta.history.nodes[0].commit.oid =
+      bot.verdict.commit_sha =
+        target.headSha;
+    bot.meta.baseRefOid = target.baseSha;
+    bot.receipt.body = bot.receipt.body.replace(
+      "aaaaaaaaaa",
+      target.headSha.slice(0, 10),
+    );
+    bot.render();
+    return { f, bot };
+  }
+  const { f, bot } = owned();
+  const result = await checkSource(f, bot);
+  const proof = integrationReview(
+    result,
+    { ...target, authorId: 152498, name: "cla-integration/1" },
+    start,
+  );
+  assert.match(proof.reviewBinding, /^codex:[a-f0-9]{64}$/);
+  assert.deepEqual(proof.contributors, [279047136]);
+  const objection = { ...review, state: "CHANGES_REQUESTED" };
+  const approval = { ...review, id: 16 };
+  const other = { ...approval, user: { id: 42, type: "User" } };
+  for (const [history, allowed] of [
+    [[objection, approval], true],
+    [[{ ...objection, state: "DISMISSED" }], true],
+    [[objection, { ...approval, state: "COMMENTED" }], false],
+    [[objection, other], false],
+    [[objection, approval, { ...objection, id: 17 }], false],
+    [
+      [
+        objection,
+        { ...other, state: "CHANGES_REQUESTED" },
+        { ...approval, id: 17 },
+      ],
+      false,
+    ],
+  ]) {
+    const sample = owned();
+    sample.f.pages["pulls/1/reviews?per_page=100"] = history;
+    const verified = checkSource(sample.f, sample.bot);
+    if (allowed) await verified;
+    else await assert.rejects(verified);
+  }
+  for (const change of [
+    (f) => f.pages["pulls/1"].head.repo.owner.id++,
+    (f) => f.pages["pulls/1"].user.id++,
+    (f) =>
+      (f.original.commits.nodes[0].commit.committer = { user: account(41) }),
+    (f) => {
+      const c = f.original.commits.nodes[0].commit;
+      c.authors = connection([c.author, person]);
+      c.message += "\nCo-authored-by: Other";
+      f.pages["pulls/1/reviews?per_page=100"] = [review];
+    },
+    (f) =>
+      f.pages["pulls/1/reviews?per_page=100"].push({
+        ...review,
+        state: "CHANGES_REQUESTED",
+      }),
+    (f) => (f.request.tree.oid = "9".repeat(40)),
+    (f, b) => b.rows.pop(),
+    (f, b) => (b.meta.baseRefOid = "8".repeat(40)),
+    (f, b) => {
+      b.verdict.commit_sha = source.headSha;
+      b.render();
+    },
+    (f, b) => {
+      b.verdict.has_any_findings = true;
+      b.render();
+    },
+    (f, b) => b.receipt.user.id++,
+  ]) {
+    const sample = owned();
+    change(sample.f, sample.bot);
+    await assert.rejects(checkSource(sample.f, sample.bot));
+  }
+  const thirdParty = structuredClone(fixture);
+  thirdParty.pages["pulls/1/reviews?per_page=100"] = [];
+  await assert.rejects(checkSource(thirdParty, bot));
+  const substituted = structuredClone(result);
+  substituted.approval = data.approval;
+  assert.throws(() => integrationProvenance(substituted, start));
+  assert.throws(() =>
+    integrationProvenance({ ...data, approval: result.approval }, start),
+  );
   assert.equal(data.approval.reviewId, 15);
   assert.deepEqual([...data.contributors], [41]);
   for (const change of [
@@ -892,6 +1005,32 @@ test("bind reader challenges to the protected run, guest, native review and join
     externalApproved.now,
     "a".repeat(64),
   ];
+  const sole = structuredClone(input);
+  const owned = sole[2],
+    alias = 279047136;
+  owned.sourceAuthor = owned.forkOwner = alias;
+  owned.contributors = new Set([alias]);
+  owned.committers = new Set([alias]);
+  owned.approval = {
+    ...owned.source,
+    state: "CODEX_VERIFIED",
+    native: { ...owned.target, digest: sole[3].native.digest },
+    dismissed: false,
+    expiresAt: owned.approval.expiresAt,
+  };
+  const ownedSignature = signControl(privateKey, ...sole);
+  verifyControl(publicKey, ownedSignature, ...sole);
+  for (const mutate of [
+    (d) => (d.approval.native.digest = "7".repeat(64)),
+    (d) => (d.approval.native.headSha = d.source.headSha),
+    (d) => d.contributors.add(42),
+    (d) => (d.approval.reviewerId = 152498),
+    (d) => d.forkOwner++,
+  ]) {
+    const changed = structuredClone(sole);
+    mutate(changed[2]);
+    assert.throws(() => verifyControl(publicKey, ownedSignature, ...changed));
+  }
   const signed = signControl(privateKey, ...input);
   verifyControl(publicKey, signed, ...input);
   assert.throws(() =>

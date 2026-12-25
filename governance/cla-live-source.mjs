@@ -2,12 +2,27 @@ import { participants } from "./cla-github.mjs";
 import { fingerprint } from "./cla-rule-proof.mjs";
 import { id, revision } from "./github.mjs";
 import { approved } from "./cla-activation.mjs";
-import { integrationProvenance } from "./cla-integration.mjs";
+import { connectorEvidence } from "./connector.mjs";
+import { attachReviewReads } from "./installation.mjs";
+import { integrationProvenance, linkedAuthor } from "./cla-integration.mjs";
 
 const root = "/repos/dadasco/kubecmdr/";
 const repo = 1493706001;
 function check(value) {
   if (!value) throw Error("Source verification unavailable");
+}
+
+// GitHub returns reviews chronologically. Comments and dismissed reviews
+// carry no decision and cannot resolve someone else's objection.
+function noOutstandingRequests(reviews) {
+  const objections = new Set();
+  for (const { user, state } of reviews) {
+    check(id(user.id));
+    if (state === "CHANGES_REQUESTED") objections.add(user.id);
+    else if (state === "APPROVED") objections.delete(user.id);
+    else check(["COMMENTED", "DISMISSED", "PENDING"].includes(state));
+  }
+  return objections.size === 0;
 }
 
 const query = `query($head:GitObjectID!,$number:Int!){
@@ -112,21 +127,49 @@ export function liveSource(call, source, target, now = Date.now) {
         request.parents.length === 1,
     );
     const review = reviews.filter((r) => r.user.id === 152498).at(-1);
-    const submitted = Date.parse(review.submitted_at);
-    check(
-      id(review.id) &&
-        review.user.type === "User" &&
-        review.state === "APPROVED" &&
-        review.commit_id === from.headSha &&
-        submitted >= set.createdAt &&
-        submitted <= start,
-    );
+    const linked = set.contributors.has(linkedAuthor);
+    let evidence;
+    if (linked) {
+      // Never count a second account as independent human approval.
+      check(
+        a.user.id === linkedAuthor &&
+          a.head.repo.owner?.type === "User" &&
+          a.head.repo.owner.id === linkedAuthor &&
+          set.contributors.size === 1 &&
+          set.committers.size === 1 &&
+          set.committers.has(linkedAuthor) &&
+          noOutstandingRequests(reviews),
+      );
+      const api = attachReviewReads((path) => call(root + path), call, repo);
+      evidence = {
+        state: "CODEX_VERIFIED",
+        native: await connectorEvidence(api, to),
+      };
+    } else {
+      const submitted = Date.parse(review.submitted_at);
+      check(
+        id(review.id) &&
+          review.user.type === "User" &&
+          review.state === "APPROVED" &&
+          review.commit_id === from.headSha &&
+          submitted >= set.createdAt &&
+          submitted <= start,
+      );
+      evidence = {
+        reviewId: review.id,
+        reviewerId: review.user.id,
+        state: review.state,
+      };
+    }
     const data = {
       source: { ...from },
       target: { ...to },
       sourceOpen: true,
       targetOpen: true,
       sourceAuthor: a.user.id,
+      ...(linked
+        ? { forkOwner: a.head.repo.owner.id, committers: set.committers }
+        : {}),
       targetAuthor: b.user.id,
       targetBranch: b.head.ref,
       main: main.commit.sha,
@@ -141,9 +184,7 @@ export function liveSource(call, source, target, now = Date.now) {
       wrapper: await signed(call, request.parents[0], from.prNumber),
       approval: {
         ...from,
-        reviewId: review.id,
-        reviewerId: review.user.id,
-        state: review.state,
+        ...evidence,
         dismissed: false,
         expiresAt: start + 60000,
       },

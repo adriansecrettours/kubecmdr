@@ -33,11 +33,7 @@ export async function preflight(call, number, now = Date.now) {
       repoId: 1493706001,
       ready: source.isDraft === false,
     };
-    check(
-      eligible(pr) &&
-        !pr.contributors.has(152498) &&
-        !pr.contributors.has(279047136),
-    );
+    check(eligible(pr) && !pr.contributors.has(152498));
     check((await call(root + "/commits/main")).sha === pr.baseSha);
     await requireInvitation(call, pr, now());
     return pr;

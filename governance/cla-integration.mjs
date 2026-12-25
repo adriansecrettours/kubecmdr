@@ -13,6 +13,21 @@ import { declaration } from "./declaration.mjs";
 import { id, matches, revision } from "./github.mjs";
 
 const owner = 152498;
+// This linked account is never an independent reviewer. A login, email,
+// branch name or PR declaration cannot opt another contributor into this rule.
+export const linkedAuthor = 279047136;
+
+export function reviewBinding(approval) {
+  if (approval.state === "CODEX_VERIFIED") {
+    const digest = approval.native?.digest;
+    requireEvidence(
+      typeof digest === "string" && /^[a-f0-9]{64}$/.test(digest),
+    );
+    return "codex:" + digest;
+  }
+  requireEvidence(approval.state === "APPROVED" && id(approval.reviewId));
+  return approval.reviewId;
+}
 const repository = 1493706001;
 function requireEvidence(value) {
   if (!value) throw Error("Unverified integration provenance");
@@ -44,12 +59,31 @@ export function integrationProvenance(data, now) {
       !contributors.has(owner) &&
       id(now) &&
       matches(source, approval) &&
-      approval.reviewerId === owner &&
-      approval.state === "APPROVED" &&
       approval.dismissed === false &&
       id(approval.expiresAt) &&
       approval.expiresAt > now,
   );
+  if (contributors.has(linkedAuthor)) {
+    requireEvidence(
+      contributors.size === 1 &&
+        data.sourceAuthor === linkedAuthor &&
+        data.forkOwner === linkedAuthor &&
+        data.committers instanceof Set &&
+        data.committers.size === 1 &&
+        data.committers.has(linkedAuthor) &&
+        approval.state === "CODEX_VERIFIED" &&
+        matches(target, approval.native) &&
+        !Object.hasOwn(approval, "reviewId") &&
+        !Object.hasOwn(approval, "reviewerId"),
+    );
+    reviewBinding(approval);
+  } else {
+    requireEvidence(
+      approval.state === "APPROVED" &&
+        approval.reviewerId === owner &&
+        !Object.hasOwn(approval, "native"),
+    );
+  }
   for (const commit of [request, wrapper]) {
     requireEvidence(
       commit.verified === true &&

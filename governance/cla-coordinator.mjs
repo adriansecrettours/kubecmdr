@@ -10,7 +10,11 @@ import {
 import { isDeepStrictEqual } from "node:util";
 import { approved } from "./cla-activation.mjs";
 import { coveragePin } from "./cla-signing.mjs";
-import { integrationProvenance, snapshot } from "./cla-integration.mjs";
+import {
+  reviewBinding,
+  integrationProvenance,
+  snapshot,
+} from "./cla-integration.mjs";
 import { integrationDecision, slot } from "./cla-order.mjs";
 import { authorityState, verifySignature } from "./cla-rule-proof.mjs";
 import { verifyExternalRules } from "./cla-external-proof.mjs";
@@ -94,7 +98,6 @@ function message(run, decision, data, control, now, challenge) {
       id(expiresAt) &&
       expiresAt > now &&
       expiresAt - now <= 60000 &&
-      id(data.approval.reviewId) &&
       decision ===
         integrationDecision({
           source,
@@ -115,7 +118,7 @@ function message(run, decision, data, control, now, challenge) {
     expiresAt,
     data.sourceTree,
     data.sourceAuthor,
-    data.approval.reviewId,
+    reviewBinding(data.approval),
     contributors,
     commitment,
   ]);
@@ -307,6 +310,8 @@ export async function coordinate(
       scope,
       services.proof.guest,
     );
+    if (first.approval.native)
+      check(isDeepStrictEqual(first.approval.native, build.native));
     const pr = await services.admin("pulls/" + scope.prNumber);
     check(
       pr.mergeable === true &&
